@@ -319,9 +319,155 @@ example {m : ℕ} (hm : 0 < m) (S : Fin m → ℕ) :
   have h := empiricalRademacherComplexity_le_of_polynomial_covering hm S 0
     (R := 1) (C := Real.sqrt 8) (d := 4) zero_lt_one h1le hbound
     fun ε hε => by
-      simpa only [show 4 * 1 = 4 by norm_num] using
-        empiricalCoveringNumber_bitClass_le_of_vcDim hsh S hε.1 hε.2
+      have hεpos : 0 < ε := hε.1
+      have hcov := empiricalCoveringNumber_bitClass_le_of_vcDim hsh S hεpos hε.2
+      have hreal := (Nat.cast_le.2 (ENat.toNat_le_of_le_natCast hcov)).trans
+        (Nat.floor_le (by positivity))
+      simpa only [show 4 * 1 = 4 by norm_num] using hreal
   simpa using h
+
+private theorem two_le_empiricalCoveringNumber_of_dist {Z : Type*} {F : Set (Z → ℝ)} {m : ℕ}
+    {S : Fin m → Z} {ε : ℝ} (hε : 0 ≤ ε) {f₁ f₂ : Z → ℝ} (hf₁ : f₁ ∈ F) (hf₂ : f₂ ∈ F)
+    (hdist : 2 * ε < dist (empiricalL2Vec S f₁) (empiricalL2Vec S f₂)) :
+    (2 : ℕ∞) ≤ empiricalCoveringNumber F S ε := by
+  let v₁ := empiricalL2Vec S f₁
+  let v₂ := empiricalL2Vec S f₂
+  have hne : v₁ ≠ v₂ := fun h => by
+    have : 2 * ε < 0 := by simpa [v₁, v₂, h] using hdist
+    linarith
+  have hpack : (2 : ℕ∞) ≤ packingNumber (empiricalL2Vec S '' F) (2 * ε) := by
+    let P : Finset (EuclideanSpace ℝ (Fin m)) := {v₁, v₂}
+    have hsub : ∀ x ∈ P, x ∈ empiricalL2Vec S '' F := by
+      intro x hx
+      simp only [P, Finset.mem_insert, Finset.mem_singleton] at hx
+      rcases hx with rfl | rfl
+      · exact ⟨f₁, hf₁, rfl⟩
+      · exact ⟨f₂, hf₂, rfl⟩
+    have hsep : ∀ x ∈ P, ∀ y ∈ P, x ≠ y → 2 * ε < dist x y := by
+      intro x hx y hy hxy
+      simp only [P, Finset.mem_insert, Finset.mem_singleton] at hx hy
+      rcases hx with rfl | rfl <;> rcases hy with rfl | rfl
+      · exact (hxy rfl).elim
+      · exact hdist
+      · rw [dist_comm]
+        exact hdist
+      · exact (hxy rfl).elim
+    simpa [P, Finset.card_pair hne] using card_le_packingNumber hsub hsep
+  exact hpack.trans (packingNumber_two_mul_le_coveringNumber (empiricalL2Vec S '' F) ε)
+
+/-- `ℕ∞` empirical covering-number and finiteness witnesses for
+`empiricalCoveringNumber_lipschitz_ball_le` (both nontrivial `2 ≤ N ≤ 9 < ⊤` on `clippedShift` and
+the `L = 0` boundary `≤ 1`). -/
+example :
+    let S : Fin 1 → ℝ := fun _ => 0
+    (2 : ℕ∞) ≤ empiricalCoveringNumber (clippedShift '' Metric.closedBall (0 : ℝ) 2) S (1 / 2) ∧
+    empiricalCoveringNumber (clippedShift '' Metric.closedBall (0 : ℝ) 2) S (1 / 2) ≤ 9 ∧
+    empiricalCoveringNumber (clippedShift '' Metric.closedBall (0 : ℝ) 2) S (1 / 2) < ⊤ ∧
+    empiricalCoveringNumber ((fun (_θ : ℝ) (_x : ℝ) => (7 : ℝ)) ''
+      Metric.closedBall (0 : ℝ) 5) S 1 ≤ 1 := by
+  intro S
+  have hup := empiricalCoveringNumber_lipschitz_ball_le S (θ₀ := (0 : ℝ)) (r := 2) (L := 1)
+    (ε := 1 / 2) (by norm_num) zero_le_one (by norm_num) Set.Subset.rfl
+    fun θ₁ _ θ₂ _ => dist_empiricalL2Vec_le_of_abs_sub_le S (mul_nonneg zero_le_one dist_nonneg)
+      fun i => abs_clippedShift_sub_le θ₁ θ₂ (S i)
+  have hup9 :
+      empiricalCoveringNumber (clippedShift '' Metric.closedBall (0 : ℝ) 2) S (1 / 2) ≤ 9 := by
+    have hfl : ⌊(1 + 2 * ((1 : ℝ) * 2) / (1 / 2)) ^ Module.finrank ℝ ℝ⌋₊ = 9 := by
+      rw [Module.finrank_self, pow_one]
+      norm_num
+    rw [hfl] at hup
+    exact_mod_cast hup
+  have hdist : 2 * (1 / 2 : ℝ) <
+      dist (empiricalL2Vec S (clippedShift (-2))) (empiricalL2Vec S (clippedShift 2)) := by
+    have hsq : dist (empiricalL2Vec S (clippedShift (-2)))
+        (empiricalL2Vec S (clippedShift 2)) ^ 2 = 4 := by
+      rw [dist_sq_empiricalL2Vec (by omega)]
+      simp [S, clippedShift]
+      norm_num
+    nlinarith [dist_nonneg (x := empiricalL2Vec S (clippedShift (-2)))
+      (y := empiricalL2Vec S (clippedShift 2))]
+  have hlow := two_le_empiricalCoveringNumber_of_dist
+    (F := clippedShift '' Metric.closedBall (0 : ℝ) 2) (by norm_num)
+    ⟨-2, by simp [Metric.mem_closedBall], rfl⟩ ⟨2, by simp [Metric.mem_closedBall], rfl⟩ hdist
+  have hL0 := empiricalCoveringNumber_lipschitz_ball_le S
+    (Φ := fun (_θ : ℝ) (_x : ℝ) => (7 : ℝ)) (θ₀ := (0 : ℝ)) (r := 5) (L := 0) (ε := 1)
+    (by norm_num) le_rfl zero_lt_one Set.Subset.rfl fun _ _ _ _ => by simp
+  refine ⟨hlow, hup9, hup9.trans_lt (ENat.natCast_lt_top 9), ?_⟩
+  simpa using hL0
+
+/-- Subset-only Lipschitzness witness: `empiricalCoveringNumber_lipschitz_ball_le` requires
+Lipschitzness only on `Θ`, not on the ambient closed ball (here `Φ` jumps at `0 ∉ Θ`). -/
+example :
+    let S : Fin 1 → ℝ := fun _ => 0
+    let Θ : Set ℝ := {θ | θ ∈ Metric.closedBall (0 : ℝ) 1 ∧ θ ≠ 0}
+    let Φ : ℝ → ℝ → ℝ := fun θ x => if θ = 0 then 100 else clippedShift θ x
+    empiricalCoveringNumber (Φ '' Θ) S 1 ≤ 3 := by
+  intro S Θ Φ
+  have hup := empiricalCoveringNumber_lipschitz_ball_le S (Φ := Φ) (θ₀ := (0 : ℝ)) (r := 1)
+    (L := 1) (ε := 1) zero_le_one zero_le_one zero_lt_one (Θ := Θ) (fun _ h => h.1)
+    fun θ₁ h₁ θ₂ h₂ => dist_empiricalL2Vec_le_of_abs_sub_le S
+      (mul_nonneg zero_le_one dist_nonneg) fun i => by
+        simpa [Φ, h₁.2, h₂.2] using abs_clippedShift_sub_le θ₁ θ₂ (S i)
+  refine hup.trans_eq ?_
+  rw [Module.finrank_self, pow_one]
+  exact_mod_cast (by norm_num : ⌊1 + 2 * ((1 : ℝ) * 1) / 1⌋₊ = 3)
+
+/-- `ℕ∞` empirical covering-number and finiteness witnesses for
+`empiricalCoveringNumber_bitClass_le_of_vcDim` on `thresholdClass ℕ` (`2 ≤ N ≤ 16384 < ⊤` at
+`ε = 1 / 4` and `N ≤ 64 < ⊤` at `ε = 1` for every sample size `m`, including `m = 0`). -/
+example {m : ℕ} (S' : Fin m → ℕ) :
+    let S : Fin 1 → ℕ := fun _ => 0
+    (2 : ℕ∞) ≤ empiricalCoveringNumber (bitClass (thresholdClass ℕ)) S (1 / 4) ∧
+    empiricalCoveringNumber (bitClass (thresholdClass ℕ)) S (1 / 4) ≤ 16384 ∧
+    empiricalCoveringNumber (bitClass (thresholdClass ℕ)) S (1 / 4) < ⊤ ∧
+    empiricalCoveringNumber (bitClass (thresholdClass ℕ)) S' 1 ≤ 64 := by
+  intro S
+  have hsh : ∀ W : Finset ℕ, SetShatters (thresholdClass ℕ) ↑W → W.card ≤ 1 := fun W hW => by
+    by_contra hgt
+    exact not_setShatters_thresholdClass (by omega) hW
+  have hsq8 : (Real.sqrt 8) ^ 2 = 8 := Real.sq_sqrt (by norm_num)
+  have hup14 : empiricalCoveringNumber (bitClass (thresholdClass ℕ)) S (1 / 4) ≤ 16384 := by
+    have h := empiricalCoveringNumber_bitClass_le_of_vcDim hsh S (ε := 1 / 4)
+      (by norm_num) (by norm_num)
+    have hfl : ⌊(Real.sqrt 8 / (1 / 4 : ℝ)) ^ (4 * 1)⌋₊ = 16384 := by
+      have hval : (Real.sqrt 8 / (1 / 4 : ℝ)) ^ (4 * 1) = 16384 := by
+        calc (Real.sqrt 8 / (1 / 4 : ℝ)) ^ (4 * 1) = ((Real.sqrt 8) ^ 2) ^ 2 * 4 ^ 4 := by ring
+          _ = 16384 := by
+            rw [hsq8]
+            norm_num
+      rw [hval]
+      norm_num
+    rw [hfl] at h
+    exact_mod_cast h
+  have hup1 : empiricalCoveringNumber (bitClass (thresholdClass ℕ)) S' 1 ≤ 64 := by
+    have h := empiricalCoveringNumber_bitClass_le_of_vcDim hsh S' (ε := 1) zero_lt_one le_rfl
+    have hfl : ⌊(Real.sqrt 8 / (1 : ℝ)) ^ (4 * 1)⌋₊ = 64 := by
+      have hval : (Real.sqrt 8 / (1 : ℝ)) ^ (4 * 1) = 64 := by
+        calc (Real.sqrt 8 / (1 : ℝ)) ^ (4 * 1) = ((Real.sqrt 8) ^ 2) ^ 2 := by ring
+          _ = 64 := by
+            rw [hsq8]
+            norm_num
+      rw [hval]
+      norm_num
+    rw [hfl] at h
+    exact_mod_cast h
+  have hdist : 2 * (1 / 4 : ℝ) <
+      dist (empiricalL2Vec S fun x => Cslib.BitString.bitVal ℝ (thresholdConcept (0 : ℕ) x))
+        (empiricalL2Vec S fun x => Cslib.BitString.bitVal ℝ (thresholdConcept (1 : ℕ) x)) := by
+    have hsq : dist
+        (empiricalL2Vec S fun x => Cslib.BitString.bitVal ℝ (thresholdConcept (0 : ℕ) x))
+        (empiricalL2Vec S fun x => Cslib.BitString.bitVal ℝ (thresholdConcept (1 : ℕ) x)) ^ 2 =
+          1 := by
+      rw [dist_sq_empiricalL2Vec (by omega)]
+      simp [S, Cslib.BitString.bitVal]
+    nlinarith [dist_nonneg
+      (x := empiricalL2Vec S fun x => Cslib.BitString.bitVal ℝ (thresholdConcept (0 : ℕ) x))
+      (y := empiricalL2Vec S fun x => Cslib.BitString.bitVal ℝ (thresholdConcept (1 : ℕ) x))]
+  have hlow := two_le_empiricalCoveringNumber_of_dist
+    (F := bitClass (thresholdClass ℕ)) (by norm_num)
+    (mem_bitClass.2 ⟨thresholdConcept 0, thresholdConcept_mem_thresholdClass 0, rfl⟩)
+    (mem_bitClass.2 ⟨thresholdConcept 1, thresholdConcept_mem_thresholdClass 1, rfl⟩) hdist
+  exact ⟨hlow, hup14, hup14.trans_lt (ENat.natCast_lt_top 16384), hup1⟩
 
 /-- Direct `norm_sq_empiricalL2Vec` and `dist_sq_empiricalL2Vec` check on `Fin 2`. -/
 example :

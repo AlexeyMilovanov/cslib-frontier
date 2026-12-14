@@ -8,14 +8,8 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.MachineLearning.Replicable.Amplification
-import CslibFrontier.MachineLearning.Replicable.Basic
 import CslibFrontier.MachineLearning.Replicable.BiasEstimation
-import CslibFrontier.MachineLearning.Replicable.Composition
 import CslibFrontier.MachineLearning.Replicable.MoserTardos
-import CslibFrontier.MachineLearning.Replicable.Rounding
-import CslibFrontier.Probability.IID
-import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.Product
 import Mathlib.Analysis.Complex.ExponentialBounds
 
 /-! Nonvacuous checks and counterexamples for replicable learning algorithms:
@@ -487,101 +481,75 @@ section
 
 open Cslib.Probability.PMF
 
-private noncomputable def nontrivialIntAlg (K : ℕ) [NeZero K] : Algorithm Bool (Fin K) ℤ 1 :=
-  constExceptZeroAlg K 1 (1 : ℤ) fun S => if S 0 then 1 else 2
+private noncomputable def twoSolutionIntAlg : Algorithm Bool (Fin 2) ℤ 1 :=
+  Algorithm.deterministic (uniformOfFintype (Fin 2)) fun S r =>
+    if r.val = 0 then (if S 0 then 1 else 2) else 1
 
-private theorem pmf_bind_apply_ge {α β : Type} (p : PMF α) (f : α → PMF β) (a : α) (b : β) :
-    p a * f a b ≤ (p.bind f) b := by
-  rw [PMF.bind_apply]
-  exact le_tsum (fun x => p x * f x b) a
+private theorem disagreeProb_twoSolutionIntAlg_fairCoin :
+    twoSolutionIntAlg.disagreeProb fairCoin = 1 / 4 := by
+  rw [twoSolutionIntAlg, Algorithm.disagreeProb_deterministic_eq_tsum_samples]
+  have hiid (S : Fin 1 → Bool) : (iid fairCoin 1 S).toReal = 1 / 2 := by
+    rw [iid_apply, Fin.prod_univ_one, fairCoin_apply]
+    norm_num
+  have hsum : ∀ f : (Fin 1 → Bool) → ℝ,
+      ∑' S : Fin 1 → Bool, f S = f (fun _ => true) + f (fun _ => false) := fun f => by
+    rw [tsum_fintype,
+      Fintype.sum_equiv (Equiv.funUnique (Fin 1) Bool) _ (fun b => f fun _ => b) fun S => by
+        congr 1
+        ext i
+        fin_cases i
+        rfl,
+      Fintype.sum_bool]
+  simp only [hsum, hiid, toOuterMeasure_uniformOfFintype_toReal, Fintype.card_fin]
+  have hcard0 : (Finset.univ.filter fun r : Fin 2 => r = 0).card = 1 := by decide
+  norm_num [hcard0]
 
-private theorem disagreeProb_nontrivialIntAlg_pos (K : ℕ) [NeZero K] :
-    0 < (nontrivialIntAlg K).disagreeProb fairCoin := by
-  let A := nontrivialIntAlg K
-  have h0 := pmf_bind_apply_ge A.seed
-    (fun r => (iid fairCoin 1).bind fun S₁ => (iid fairCoin 1).bind fun S₂ =>
-      (A.run S₁ r).bind fun y₁ => (A.run S₂ r).map fun y₂ => (y₁, y₂))
-    (0 : Fin K) (1, 2)
-  have h1 := pmf_bind_apply_ge (iid fairCoin 1)
-    (fun S₁ => (iid fairCoin 1).bind fun S₂ =>
-      (A.run S₁ 0).bind fun y₁ => (A.run S₂ 0).map fun y₂ => (y₁, y₂))
-    (fun _ => true) (1, 2)
-  have h2 := pmf_bind_apply_ge (iid fairCoin 1)
-    (fun S₂ => (A.run (fun _ => true) 0).bind fun y₁ =>
-      (A.run S₂ 0).map fun y₂ => (y₁, y₂))
-    (fun _ => false) (1, 2)
-  have hterm : ((A.run (fun _ => true) 0).bind fun y₁ =>
-      (A.run (fun _ => false) 0).map fun y₂ => (y₁, y₂)) (1, 2) = 1 := by
-    simp [A, nontrivialIntAlg, constExceptZeroAlg, PMF.pure_bind, PMF.map]
-  have hS1 : (iid fairCoin 1) (fun _ => true) = (1 / 2 : ENNReal) := by
-    rw [iid_apply, Fin.prod_univ_one]
-    simp [fairCoin]
-  have hS2 : (iid fairCoin 1) (fun _ => false) = (1 / 2 : ENNReal) := by
-    rw [iid_apply, Fin.prod_univ_one]
-    simp [fairCoin]
-  have hK : A.seed 0 = (K : ENNReal)⁻¹ := by
-    simp [A, nontrivialIntAlg, constExceptZeroAlg, uniformOfFintype_apply]
-  have hlower : (K : ENNReal)⁻¹ * ((1 / 2 : ENNReal) * (1 / 2 : ENNReal)) ≤
-      (A.pairedOutput fairCoin) (1, 2) := by
-    rw [hterm, mul_one, hS2] at h2
-    rw [hS1] at h1
-    rw [hK] at h0
-    calc (K : ENNReal)⁻¹ * ((1 / 2 : ENNReal) * (1 / 2 : ENNReal))
-        ≤ (K : ENNReal)⁻¹ * ((1 / 2 : ENNReal) *
-            ((iid fairCoin 1).bind fun S₂ =>
-              (A.run (fun _ => true) 0).bind fun y₁ =>
-                (A.run S₂ 0).map fun y₂ => (y₁, y₂)) (1, 2)) := by
-          gcongr
-      _ ≤ (K : ENNReal)⁻¹ *
-            ((iid fairCoin 1).bind fun S₁ => (iid fairCoin 1).bind fun S₂ =>
-              (A.run S₁ 0).bind fun y₁ => (A.run S₂ 0).map fun y₂ => (y₁, y₂)) (1, 2) := by
-          gcongr
-      _ ≤ (A.pairedOutput fairCoin) (1, 2) := h0
-  have hpos : 0 < (A.pairedOutput fairCoin) (1, 2) := by
-    refine lt_of_lt_of_le ?_ hlower
-    refine ENNReal.mul_pos (ENNReal.inv_ne_zero.mpr (ENNReal.natCast_ne_top K)) ?_
-    exact ne_of_gt (ENNReal.mul_pos (by norm_num) (by norm_num))
-  have hle : (A.pairedOutput fairCoin) (1, 2) ≤
-      (A.pairedOutput fairCoin).toOuterMeasure {p | p.1 ≠ p.2} := by
-    rw [← PMF.toOuterMeasure_apply_singleton]
-    exact MeasureTheory.OuterMeasure.mono _ (Set.singleton_subset_iff.mpr (by norm_num))
-  have hne : (A.pairedOutput fairCoin).toOuterMeasure {p | p.1 ≠ p.2} ≠ ⊤ :=
-    ne_top_of_le_ne_top ENNReal.one_ne_top
-      (le_trans (MeasureTheory.OuterMeasure.mono _ (Set.subset_univ _))
-        (by simp [PMF.toOuterMeasure_apply, PMF.tsum_coe]))
-  rw [Algorithm.disagreeProb]
-  exact ENNReal.toReal_pos (ne_of_gt (lt_of_lt_of_le hpos hle)) hne
+private theorem isAccurateFor_twoSolutionIntAlg :
+    IsAccurateFor twoSolutionIntAlg {fairCoin} (fun _ => ({1, 2} : Set ℤ)) 0 := by
+  intro D _
+  rw [Algorithm.marginal_eq_seed_bind]
+  suffices ((twoSolutionIntAlg.seed.bind fun r =>
+      (iid D 1).bind fun S => twoSolutionIntAlg.run S r).toOuterMeasure ({1, 2} : Set ℤ)ᶜ) = 0 by
+    simp [this]
+  rw [PMF.toOuterMeasure_bind_apply]
+  refine tsum_eq_zero_iff.mpr fun r => ?_
+  rw [PMF.toOuterMeasure_bind_apply]
+  suffices ∀ S : Fin 1 → Bool, (twoSolutionIntAlg.run S r).toOuterMeasure ({1, 2} : Set ℤ)ᶜ = 0 by
+    simp [this]
+  intro S
+  dsimp [twoSolutionIntAlg, Algorithm.deterministic]
+  rw [PMF.toOuterMeasure_pure_apply]
+  by_cases hr : r.val = 0 <;> by_cases hS : S 0 <;> simp [hr, hS]
 
-/-- Concrete nontrivial algorithm on infinite `[DecidableEq ℤ]` with strictly positive
-disagreement probability simultaneously amplified to `1 / 100`-replicability and `1 / 100`-accuracy
-for outputting `1`. -/
+/-- Genuine replicability amplification on infinite `[DecidableEq ℤ]` with a multi-solution
+acceptable set `{1, 2}`: `twoSolutionIntAlg` has exact disagreement probability `1 / 4` on
+`fairCoin` (so it is **not** `1 / 100`-replicable) and `0` error for `{1, 2}`, and
+`amplifyReplicability` strictly reduces its disagreement probability from `1 / 4` to `≤ 1 / 100`
+while maintaining `1 / 100`-accuracy on `{1, 2}`. -/
 theorem amplifyReplicability_nontrivialInt_check :
-    ∃ (K : ℕ) (_ : NeZero K) (a b : ℝ) (T k₁ k₂ N : ℕ)
+    twoSolutionIntAlg.disagreeProb fairCoin = 1 / 4 ∧
+    ¬ IsReplicableFor twoSolutionIntAlg {fairCoin} (1 / 100) ∧
+    IsAccurateFor twoSolutionIntAlg {fairCoin} (fun _ => ({1, 2} : Set ℤ)) 0 ∧
+    ∃ (a b : ℝ) (T k₁ k₂ N : ℕ)
       (_ : NeZero T) (_ : NeZero k₁) (_ : NeZero k₂) (_ : NeZero N),
-      0 < (nontrivialIntAlg K).disagreeProb fairCoin ∧
-      IsReplicableFor (amplifyReplicability (nontrivialIntAlg K) a b T k₁ k₂ N)
+      IsReplicableFor (amplifyReplicability twoSolutionIntAlg a b T k₁ k₂ N)
         {fairCoin} (1 / 100) ∧
-      IsAccurateFor (amplifyReplicability (nontrivialIntAlg K) a b T k₁ k₂ N)
-        {fairCoin} (fun _ => {1}) (1 / 100) := by
+      IsAccurateFor (amplifyReplicability twoSolutionIntAlg a b T k₁ k₂ N)
+        {fairCoin} (fun _ => ({1, 2} : Set ℤ)) (1 / 100) := by
   obtain ⟨a, b, T, k₁, k₂, N, hT, hk₁, hk₂, hN, β₀_req, hβ₀_pos, hspec⟩ :=
     exists_amplifyReplicability_accurate (ρ₀ := (1 / 4 : ℝ)) (ρ := 1 / 100) (β := 1 / 100)
       (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-  obtain ⟨K₀, hK₀⟩ := exists_nat_one_div_lt hβ₀_pos
-  let K := max 4 (K₀ + 1)
-  have : NeZero K := ⟨by omega⟩
-  have hK_ge4 : (4 : ℝ) ≤ K := by exact_mod_cast le_max_left 4 (K₀ + 1)
-  have hK_inv : 1 / (K : ℝ) ≤ β₀_req := by
-    have hle : (K₀ + 1 : ℝ) ≤ K := by exact_mod_cast le_max_right 4 (K₀ + 1)
-    exact (one_div_le_one_div_of_le (by positivity) hle).trans hK₀.le
-  have hrepA : IsReplicableFor (nontrivialIntAlg K) {fairCoin} (1 / 4) := by
-    intro D hD
-    exact (isReplicableFor_constExceptZeroAlg K 1 (1 : ℤ) _ _ D hD).trans
-      (one_div_le_one_div_of_le (by norm_num) hK_ge4)
-  have haccA : IsAccurateFor (nontrivialIntAlg K) {fairCoin} (fun _ => {1}) (1 / K) :=
-    isAccurateFor_constExceptZeroAlg K 1 (1 : ℤ) _ _
-  obtain ⟨hrepAmp, haccAmp⟩ := hspec (nontrivialIntAlg K) hrepA haccA hK_inv
-  exact ⟨K, inferInstance, a, b, T, k₁, k₂, N, hT, hk₁, hk₂, hN,
-    disagreeProb_nontrivialIntAlg_pos K, hrepAmp, haccAmp⟩
+  have hrepA : IsReplicableFor twoSolutionIntAlg {fairCoin} (1 / 4) := by
+    rintro D rfl
+    exact disagreeProb_twoSolutionIntAlg_fairCoin.le
+  have hnotRep : ¬ IsReplicableFor twoSolutionIntAlg {fairCoin} (1 / 100) := fun h => by
+    have hle := h fairCoin rfl
+    rw [disagreeProb_twoSolutionIntAlg_fairCoin] at hle
+    norm_num at hle
+  obtain ⟨hrepAmp, haccAmp⟩ :=
+    hspec twoSolutionIntAlg hrepA isAccurateFor_twoSolutionIntAlg hβ₀_pos.le
+  exact ⟨disagreeProb_twoSolutionIntAlg_fairCoin, hnotRep, isAccurateFor_twoSolutionIntAlg,
+    a, b, T, k₁, k₂, N, hT, hk₁, hk₂, hN, hrepAmp, haccAmp⟩
 
 end
 

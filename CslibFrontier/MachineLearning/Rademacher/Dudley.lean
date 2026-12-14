@@ -30,12 +30,13 @@ covering bounds:
   normed space `E` of dimension `d` by `16 L r √(d (1 + log 3) / m)` with no `log m` factor.
 * **VC empirical `L²(P_m)` covering bound** (`empiricalCoveringNumber_bitClass_le_of_vcDim`): links
   the Hamming-distance packing bound `card_le_div_pow_of_le_hammingDist` of
-  `CslibFrontier/MachineLearning/PACLearning/Packing.lean` to `(√8 / ε) ^ (4 d)`.
+  `CslibFrontier/MachineLearning/PACLearning/Packing.lean` to `⌊(√8 / ε) ^ (4 d)⌋₊` in `ℕ∞`.
 
 ## Main results
 
-* `Cslib.MachineLearning.empiricalCoveringNumber_lipschitz_ball_le`: empirical covering bound for
-  an `L`-Lipschitz parametric family on a ball of radius `r` in a finite-dimensional normed space.
+* `Cslib.MachineLearning.empiricalCoveringNumber_lipschitz_ball_le`: `ℕ∞` empirical covering bound
+  `⌊(1 + 2 L r / ε) ^ dim E⌋₊` (and finiteness `< ⊤`) for an `L`-Lipschitz parametric family on a
+  subset of a ball of radius `r` in a finite-dimensional normed space.
 * `Cslib.MachineLearning.empiricalRademacherComplexity_lipschitz_ball_le`: `O(L r √(d / m))`
   empirical Rademacher bound for `L`-Lipschitz parametric classes.
 * `Cslib.MachineLearning.empiricalRademacherComplexity_lipschitz_ball_le_of_pointwise`:
@@ -43,8 +44,9 @@ covering bounds:
 * `Cslib.MachineLearning.rademacherComplexity_lipschitz_ball_le`: population form on finite `Z`.
 * `Cslib.MachineLearning.lipschitz_ball_generalization_bound`: high-probability uniform
   generalization bound for bounded `L`-Lipschitz parametric classes.
-* `Cslib.MachineLearning.empiricalCoveringNumber_bitClass_le_of_vcDim`: empirical `L²(P_m)`
-  covering bound `(√8 / ε) ^ (4 d)` for VC classes via `card_le_div_pow_of_le_hammingDist`.
+* `Cslib.MachineLearning.empiricalCoveringNumber_bitClass_le_of_vcDim`: `ℕ∞` empirical `L²(P_m)`
+  covering bound `⌊(√8 / ε) ^ (4 d)⌋₊` (and finiteness `< ⊤`) for VC classes via
+  `card_le_div_pow_of_le_hammingDist`.
 
 ## References
 
@@ -72,44 +74,42 @@ section LipschitzParametric
 variable {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] [FiniteDimensional ℝ E]
 
 /-- **Empirical `L²(P_m)` covering bound for an `L`-Lipschitz parametric class**: if
-`Θ ⊆ closedBall θ₀ r` and `Φ : E → Z → ℝ` is `L`-Lipschitz in empirical `L²(P_m)` distance, then
-`empiricalCoveringNumber (Φ '' Θ) S ε ≤ (1 + 2 L r / ε) ^ dim E` for every `ε > 0`. -/
+`Θ ⊆ closedBall θ₀ r` (`0 ≤ r`) and `Φ : E → Z → ℝ` is `L`-Lipschitz (`0 ≤ L`) on `Θ` in empirical
+`L²(P_m)` distance, then for every `ε > 0`,
+
+`empiricalCoveringNumber (Φ '' Θ) S ε ≤ ⌊(1 + 2 L r / ε) ^ dim E⌋₊`
+
+in `ℕ∞` (in particular, `empiricalCoveringNumber (Φ '' Θ) S ε < ⊤`). -/
 theorem empiricalCoveringNumber_lipschitz_ball_le {Z : Type*} {m : ℕ} (S : Fin m → Z)
-    {Φ : E → Z → ℝ} {θ₀ : E} {r L ε : ℝ} (hr : 0 ≤ r) (hL : 0 < L) (hε : 0 < ε)
+    {Φ : E → Z → ℝ} {θ₀ : E} {r L ε : ℝ} (hr : 0 ≤ r) (hL : 0 ≤ L) (hε : 0 < ε)
     {Θ : Set E} (hΘ : Θ ⊆ Metric.closedBall θ₀ r)
-    (hΦ : ∀ θ₁ ∈ Metric.closedBall θ₀ r, ∀ θ₂ ∈ Metric.closedBall θ₀ r,
+    (hΦ : ∀ θ₁ ∈ Θ, ∀ θ₂ ∈ Θ,
       dist (empiricalL2Vec S (Φ θ₁)) (empiricalL2Vec S (Φ θ₂)) ≤ L * dist θ₁ θ₂) :
-    ((empiricalCoveringNumber (Φ '' Θ) S ε).toNat : ℝ) ≤
-      (1 + 2 * (L * r) / ε) ^ Module.finrank ℝ E := by
-  have hεL : 0 < ε / L := div_pos hε hL
-  have h1 : empiricalCoveringNumber (Φ '' Θ) S ε ≤
-      empiricalCoveringNumber (Φ '' Metric.closedBall θ₀ r) S ε :=
-    coveringNumber_mono (Set.image_mono (Set.image_mono hΘ)) ε
-  have h2 : empiricalCoveringNumber (Φ '' Metric.closedBall θ₀ r) S ε ≤
-      internalCoveringNumber (empiricalL2Vec S '' (Φ '' Metric.closedBall θ₀ r)) ε :=
-    coveringNumber_le_internalCoveringNumber _ ε
-  have h3 : internalCoveringNumber (empiricalL2Vec S '' (Φ '' Metric.closedBall θ₀ r)) ε ≤
-      internalCoveringNumber (Metric.closedBall θ₀ r) (ε / L) := by
-    have himg : empiricalL2Vec S '' (Φ '' Metric.closedBall θ₀ r) =
-        (fun θ => empiricalL2Vec S (Φ θ)) '' Metric.closedBall θ₀ r := by
-      ext y
-      simp [Set.mem_image]
-    have hmul : L * (ε / L) = ε := mul_div_cancel₀ ε hL.ne'
-    simpa only [himg, hmul] using internalCoveringNumber_image_le_of_lipschitz hL.le hΦ (ε / L)
-  have hlt_ball : internalCoveringNumber (Metric.closedBall θ₀ r) (ε / L) < ⊤ :=
-    lt_of_le_of_lt (internalCoveringNumber_le_packingNumber _ hεL.le)
-      (packingNumber_closedBall_lt_top θ₀ hr hεL)
-  have hnat : (empiricalCoveringNumber (Φ '' Θ) S ε).toNat ≤
-      (internalCoveringNumber (Metric.closedBall θ₀ r) (ε / L)).toNat :=
-    ENat.toNat_le_toNat ((h1.trans h2).trans h3) hlt_ball.ne
-  have hvol := internalCoveringNumber_closedBall_toNat_le θ₀ hr hεL
-  calc ((empiricalCoveringNumber (Φ '' Θ) S ε).toNat : ℝ)
-      ≤ ((internalCoveringNumber (Metric.closedBall θ₀ r) (ε / L)).toNat : ℝ) :=
-        Nat.cast_le.2 hnat
-    _ ≤ (1 + 2 * r / (ε / L)) ^ Module.finrank ℝ E := hvol
-    _ = (1 + 2 * (L * r) / ε) ^ Module.finrank ℝ E := by
-        congr 1
-        field_simp
+    empiricalCoveringNumber (Φ '' Θ) S ε ≤
+      ⌊(1 + 2 * (L * r) / ε) ^ Module.finrank ℝ E⌋₊ := by
+  rcases eq_or_lt_of_le hL with rfl | hL_pos
+  · simp only [zero_mul, mul_zero, zero_div, add_zero, one_pow, Nat.floor_one, Nat.cast_one]
+    rcases Θ.eq_empty_or_nonempty with rfl | ⟨θ₁, hθ₁⟩
+    · simp [empiricalCoveringNumber, coveringNumber_empty]
+    · refine coveringNumber_le_one_of_subset_closedBall (x₀ := empiricalL2Vec S (Φ θ₁)) ?_
+      rintro _ ⟨_, ⟨θ, hθ, rfl⟩, rfl⟩
+      exact (hΦ θ hθ θ₁ hθ₁).trans (by simpa using hε.le)
+  have hεL : 0 < ε / L := div_pos hε hL_pos
+  calc empiricalCoveringNumber (Φ '' Θ) S ε
+      ≤ internalCoveringNumber (empiricalL2Vec S '' (Φ '' Θ)) ε :=
+        coveringNumber_le_internalCoveringNumber _ ε
+    _ ≤ internalCoveringNumber Θ (ε / L) := by
+        simpa only [Set.image_image, Function.comp_apply, mul_div_cancel₀ ε hL_pos.ne'] using
+          internalCoveringNumber_image_le_of_lipschitz hL_pos.le hΦ (ε / L)
+    _ ≤ packingNumber Θ (ε / L) :=
+        internalCoveringNumber_le_packingNumber Θ hεL.le
+    _ ≤ packingNumber (Metric.closedBall θ₀ r) (ε / L) :=
+        packingNumber_mono hΘ (ε / L)
+    _ ≤ ⌊(1 + 2 * (L * r) / ε) ^ Module.finrank ℝ E⌋₊ :=
+        packingNumber_le_of_forall_card_le fun P hP hsep => by
+          have hcard := card_le_of_separated_closedBall hr hεL hP hsep
+          rw [show 2 * r / (ε / L) = 2 * (L * r) / ε by field_simp] at hcard
+          exact_mod_cast Nat.le_floor hcard
 
 /-- **Empirical Rademacher complexity of an `L`-Lipschitz parametric class** [Vershynin2018,
 Section 8.1] (locator unverified). For any finite-dimensional real normed space `E` of dimension
@@ -158,11 +158,13 @@ theorem empiricalRademacherComplexity_lipschitz_ball_le {Z : Type*} {m : ℕ} (h
       ((empiricalCoveringNumber (Φ '' Θ) S ε).toNat : ℝ) ≤
         (3 * (L * r) / ε) ^ Module.finrank ℝ E := by
     intro ε hε
-    refine (empiricalCoveringNumber_lipschitz_ball_le S hr hL_pos hε.1 hΘ hΦ).trans ?_
-    refine pow_le_pow_left₀ (by
-      have := hε.1
-      positivity) ?_ _
-    have h1 : (1 : ℝ) ≤ (L * r) / ε := (one_le_div hε.1).2 hε.2
+    have hεpos : 0 < ε := hε.1
+    have hle := empiricalCoveringNumber_lipschitz_ball_le S hr hL_pos.le hεpos hΘ
+      fun θ₁ h₁ θ₂ h₂ => hΦ θ₁ (hΘ h₁) θ₂ (hΘ h₂)
+    refine ((Nat.cast_le.2 (ENat.toNat_le_of_le_natCast hle)).trans
+      (Nat.floor_le (by positivity))).trans ?_
+    refine pow_le_pow_left₀ (by positivity) ?_ _
+    have h1 : (1 : ℝ) ≤ (L * r) / ε := (one_le_div hεpos).2 hε.2
     linarith [show 3 * (L * r) / ε = (L * r) / ε + 2 * (L * r) / ε by ring]
   have hres := empiricalRademacherComplexity_le_of_polynomial_covering hm S (Φ θ₀)
     hR_pos (by linarith : L * r ≤ 3 * (L * r)) hbound hcov
@@ -282,14 +284,15 @@ private theorem packingNumber_bitClass_le_of_vcDim {α : Type*} {C : ConceptClas
 (locator unverified): if every set shattered by `C` has at most `d` points, then for every sample
 `S : Fin m → α` and every `0 < ε ≤ 1`,
 
-`empiricalCoveringNumber (bitClass C) S ε ≤ (√8 / ε) ^ (4 * d)`.
+`empiricalCoveringNumber (bitClass C) S ε ≤ ⌊(√8 / ε) ^ (4 * d)⌋₊`
 
-Directly lifts the Hamming-distance packing bound `card_le_div_pow_of_le_hammingDist`. -/
+in `ℕ∞` (in particular, `empiricalCoveringNumber (bitClass C) S ε < ⊤`). Directly lifts the
+Hamming-distance packing bound `card_le_div_pow_of_le_hammingDist`. -/
 theorem empiricalCoveringNumber_bitClass_le_of_vcDim {α : Type*} {C : ConceptClass α Bool}
     {d : ℕ} (hC : ∀ W : Finset α, SetShatters C ↑W → W.card ≤ d)
     {m : ℕ} (S : Fin m → α) {ε : ℝ} (hε : 0 < ε) (hε1 : ε ≤ 1) :
-    ((empiricalCoveringNumber (bitClass C) S ε).toNat : ℝ) ≤
-      (Real.sqrt 8 / ε) ^ (4 * d) := by
+    empiricalCoveringNumber (bitClass C) S ε ≤
+      ⌊(Real.sqrt 8 / ε) ^ (4 * d)⌋₊ := by
   classical
   have hone_le : (1 : ℝ) ≤ (Real.sqrt 8 / ε) ^ (4 * d) :=
     one_le_pow₀ ((one_le_div hε).2 (hε1.trans (Real.one_le_sqrt.2 (by norm_num))))
@@ -302,13 +305,10 @@ theorem empiricalCoveringNumber_bitClass_le_of_vcDim {α : Type*} {C : ConceptCl
           ext i
           exact i.elim0
         simpa [hv] using hε.le
-    exact (Nat.cast_le.2 (ENat.toNat_le_of_le_natCast (n := 1) (by simpa using hle1))).trans
-      (by simpa using hone_le)
-  have hcov_le : empiricalCoveringNumber (bitClass C) S ε ≤ ⌊(8 / ε ^ 2) ^ (2 * d)⌋₊ :=
-    (coveringNumber_le_internalCoveringNumber _ ε).trans
-      ((internalCoveringNumber_le_packingNumber _ hε.le).trans
-        (packingNumber_bitClass_le_of_vcDim hC hm S hε hε1))
+    exact hle1.trans (by exact_mod_cast (Nat.one_le_floor_iff _).2 hone_le)
   rw [hpow_eq]
-  exact (Nat.cast_le.2 (ENat.toNat_le_of_le_natCast hcov_le)).trans (Nat.floor_le (by positivity))
+  exact (coveringNumber_le_internalCoveringNumber _ ε).trans
+    ((internalCoveringNumber_le_packingNumber _ hε.le).trans
+      (packingNumber_bitClass_le_of_vcDim hC hm S hε hε1))
 
 end Cslib.MachineLearning
