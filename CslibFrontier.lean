@@ -8569,6 +8569,7 @@ public import CslibFrontier.Logics.Propositional.PseudoBoolean.Text.Formula
 public import CslibFrontier.Foundations.Algebra.Polynomial.Lorentzian
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.Relays
 public import CslibFrontier.Computability.WordRAM.Trace.PackedVertex
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Lowering
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.OfflineOnline.SimplePIR
 public import CslibFrontier.Computability.Probabilistic.Time
 public import CslibFrontier.Foundations.Data.MvPolynomial.Catalecticant
@@ -11191,6 +11192,7 @@ public import CslibFrontier.Crypto.Protocols.PIR.Computational.GoldwasserMicali
 public import CslibFrontier.Foundations.Combinatorics.SetPartition.Basic
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.PackedEncoding
 public import CslibFrontier.Languages.Probabilistic.UntilBad
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.WirePos
 public import CslibFrontier.Foundations.Quantum.StabilizerCode
 public import CslibFrontier.Algorithms.Reachability.MinIsolation.Generator.SeedWeight
 public import CslibFrontier.Crypto.Protocols.SecretSharing.PVSS

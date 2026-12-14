@@ -130,6 +130,7 @@ theorem ctrlPhase_cond_apply (k : ℕ) (inv : Bool) (y x : Fin k → Bool) :
 end Gate
 
 /-- The controlled phase gate, or for `inv` its inverse, on the qubits `e`. -/
+@[expose]
 noncomputable def PlacedGate.ctrlPhase (inv : Bool) {k : ℕ} (e : Fin k ↪ Fin m) : PlacedGate m :=
   ⟨k, bif inv then (Gate.ctrlPhase k)⁻¹ else Gate.ctrlPhase k, e⟩
 

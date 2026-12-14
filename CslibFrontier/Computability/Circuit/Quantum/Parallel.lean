@@ -492,55 +492,81 @@ theorem glue_blockEmb_apply {o : ℕ} (h : o + m ≤ N) (r : Fin m → Bool) (X 
     rw [← hj, blockEmb_apply_val]
     omega
 
+/-- Relabelling preserves the decoded gate when the new labels agree with an embedding of
+just its occupied wires. Other labels may coincide or lie outside the destination register. -/
+theorem GateCode.toPlacedGate?_relabel_of_eq_some {c : GateCode} {g : PlacedGate m}
+    (hg : toPlacedGate? m c = some g) (ρ : ℕ → ℕ) (w : Fin g.arity ↪ Fin N)
+    (hw : ∀ i, ρ (g.wires i) = (w i : ℕ)) :
+    toPlacedGate? N (c.relabel ρ) = some ⟨g.arity, g.gate, w⟩ := by
+  obtain ⟨h, t, cs⟩ := c
+  match cs, h, hg with
+  | [], h, hg =>
+    cases h
+    all_goals
+      simp only [toPlacedGate?] at hg
+      split_ifs at hg
+      obtain rfl := Option.some.inj hg
+      change Fin 1 ↪ Fin N at w
+      have h0 : ρ t = (w ⟨0, by decide⟩ : ℕ) := hw (0 : Fin 1)
+      have fit : ρ t < N := by
+        rw [h0]
+        exact (w _).isLt
+      simp only [relabel, toPlacedGate?, List.map_nil,
+        dite_eq_left fit, Option.some.injEq]
+      simp only [PlacedGate.mk.injEq, heq_eq_eq, true_and]
+      apply Function.Embedding.ext
+      intro i
+      fin_cases i
+      · exact Fin.ext h0
+  | [c], false, hg =>
+    simp only [toPlacedGate?] at hg
+    split_ifs at hg
+    obtain rfl := Option.some.inj hg
+    change Fin 2 ↪ Fin N at w
+    have h0 : ρ c = (w ⟨0, by decide⟩ : ℕ) := hw (0 : Fin 2)
+    have h1 : ρ t = (w ⟨1, by decide⟩ : ℕ) := hw (1 : Fin 2)
+    have fit : ρ c < N ∧ ρ t < N ∧ ρ c ≠ ρ t := by
+      rw [h0, h1]
+      simp [Fin.val_inj, w.injective.eq_iff]
+    simp only [relabel, toPlacedGate?, List.map_cons, List.map_nil,
+      dite_eq_left fit, Option.some.injEq]
+    simp only [PlacedGate.mk.injEq, heq_eq_eq, true_and]
+    apply Function.Embedding.ext
+    intro i
+    fin_cases i
+    · exact Fin.ext h0
+    · exact Fin.ext h1
+  | [c₁, c₂], false, hg =>
+    simp only [toPlacedGate?] at hg
+    split_ifs at hg
+    obtain rfl := Option.some.inj hg
+    change Fin 3 ↪ Fin N at w
+    have h0 : ρ c₁ = (w ⟨0, by decide⟩ : ℕ) := hw (0 : Fin 3)
+    have h1 : ρ c₂ = (w ⟨1, by decide⟩ : ℕ) := hw (1 : Fin 3)
+    have h2 : ρ t = (w ⟨2, by decide⟩ : ℕ) := hw (2 : Fin 3)
+    have fit : ρ c₁ < N ∧ ρ c₂ < N ∧ ρ t < N ∧ ρ c₁ ≠ ρ c₂ ∧ ρ c₁ ≠ ρ t ∧ ρ c₂ ≠ ρ t := by
+      rw [h0, h1, h2]
+      simp [Fin.val_inj, w.injective.eq_iff]
+    simp only [relabel, toPlacedGate?, List.map_cons, List.map_nil,
+      dite_eq_left fit, Option.some.injEq]
+    simp only [PlacedGate.mk.injEq, heq_eq_eq, true_and]
+    apply Function.Embedding.ext
+    intro i
+    fin_cases i
+    · exact Fin.ext h0
+    · exact Fin.ext h1
+    · exact Fin.ext h2
+  | _ :: _, true, hg => simp [toPlacedGate?] at hg
+  | _ :: _ :: _ :: _, false, hg => simp [toPlacedGate?] at hg
+
 /-- **A relabelled well-formed gate code denotes the gate mapped along the embedding** with which
 `ρ` agrees on the source register. -/
 theorem GateCode.toPlacedGate?_relabel (e : Fin m ↪ Fin N) (ρ : ℕ → ℕ)
     (hρ : ∀ i : Fin m, ρ i = (e i : ℕ)) {g : GateCode} (hg : WellFormed m g) :
     toPlacedGate? N (g.relabel ρ) = (toPlacedGate? m g).map (PlacedGate.mapWires e) := by
-  have hlt {i : ℕ} (hi : i < m) : ρ i < N := by rw [hρ ⟨i, hi⟩]; exact (e ⟨i, hi⟩).isLt
-  have hinj {i j : ℕ} (hi : i < m) (hj : j < m) (hij : i ≠ j) : ρ i ≠ ρ j := by
-    rw [hρ ⟨i, hi⟩, hρ ⟨j, hj⟩, Ne, Fin.val_inj, e.injective.eq_iff, Fin.mk.injEq]; exact hij
-  have key {k : ℕ} (U : Gate k) (A : Fin k ↪ Fin m) (A' : Fin k ↪ Fin N)
-      (hA : ∀ i, (A' i : ℕ) = ρ (A i)) :
-      (⟨k, U, A'⟩ : PlacedGate N) = PlacedGate.mapWires e ⟨k, U, A⟩ := by
-    simp only [PlacedGate.mapWires, PlacedGate.mk.injEq, heq_eq_eq, true_and]
-    exact Function.Embedding.ext fun i => Fin.ext ((hA i).trans (hρ (A i)))
-  match g, hg with
-  | ⟨true, t, []⟩, hg =>
-    have ht : t < m := hg.1
-    simp only [relabel, toPlacedGate?, ht, hlt ht, ↓reduceDIte, List.map_nil, Option.map_some,
-      Option.some.injEq]
-    exact key _ _ _ fun i => by fin_cases i; rfl
-  | ⟨true, _, _ :: _⟩, hg => exact absurd hg.2 (List.cons_ne_nil _ _)
-  | ⟨false, t, []⟩, hg =>
-    have ht : t < m := hg.2.2 t (List.mem_cons_self ..)
-    simp only [relabel, toPlacedGate?, ht, hlt ht, ↓reduceDIte, List.map_nil, Option.map_some,
-      Option.some.injEq]
-    exact key _ _ _ fun i => by fin_cases i; rfl
-  | ⟨false, t, [c]⟩, hg =>
-    obtain ⟨-, hnd, hw⟩ := hg
-    have ht : t < m := hw t (by simp)
-    have hc : c < m := hw c (by simp)
-    have hct : c ≠ t := by simp at hnd; omega
-    simp only [relabel, toPlacedGate?, List.map_cons, List.map_nil,
-      dite_eq_left (show c < m ∧ t < m ∧ c ≠ t from ⟨hc, ht, hct⟩),
-      dite_eq_left (show ρ c < N ∧ ρ t < N ∧ ρ c ≠ ρ t from ⟨hlt hc, hlt ht, hinj hc ht hct⟩),
-      Option.map_some, Option.some.injEq]
-    exact key _ _ _ fun i => by fin_cases i <;> rfl
-  | ⟨false, t, [c₁, c₂]⟩, hg =>
-    obtain ⟨-, hnd, hw⟩ := hg
-    have ht : t < m := hw t (by simp)
-    have hc₁ : c₁ < m := hw c₁ (by simp)
-    have hc₂ : c₂ < m := hw c₂ (by simp)
-    simp only [List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, List.nodup_nil,
-      not_false_eq_true, and_true] at hnd
-    simp only [relabel, toPlacedGate?, List.map_cons, List.map_nil,
-      dite_eq_left (show c₁ < m ∧ c₂ < m ∧ t < m ∧ c₁ ≠ c₂ ∧ c₁ ≠ t ∧ c₂ ≠ t by omega),
-      dite_eq_left (show ρ c₁ < N ∧ ρ c₂ < N ∧ ρ t < N ∧ ρ c₁ ≠ ρ c₂ ∧ ρ c₁ ≠ ρ t ∧
-        ρ c₂ ≠ ρ t from ⟨hlt hc₁, hlt hc₂, hlt ht, hinj hc₁ hc₂ (by omega),
-          hinj hc₁ ht (by omega), hinj hc₂ ht (by omega)⟩), Option.map_some, Option.some.injEq]
-    exact key _ _ _ fun i => by fin_cases i <;> rfl
-  | ⟨false, _, _ :: _ :: _ :: _⟩, hg => exact absurd hg.1 (by simp)
+  obtain ⟨p, hp⟩ := Option.isSome_iff_exists.mp (isSome_toPlacedGate?_iff.mpr hg)
+  rw [hp, Option.map_some]
+  exact toPlacedGate?_relabel_of_eq_some hp ρ (p.wires.trans e) fun i => hρ (p.wires i)
 
 /-- **A shifted well-formed gate code denotes the gate on the shifted block.** -/
 theorem GateCode.toPlacedGate?_shift {o : ℕ} (h : o + m ≤ N) {g : GateCode}
