@@ -7076,6 +7076,7 @@ public import CslibFrontier.DataStructure.PriorityQueue.BinaryHeap.Native.Repres
 public import CslibFrontier.Algorithms.Sorting.QuickSortExpectedComparisons
 public import CslibFrontier.Crypto.Protocols.PartiallyBlindSig
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.Size
+public import CslibFrontier.Foundations.RingTheory.LaurentSeries.CartierAdjunction
 public import CslibFrontier.DataStructure.SplayTree.Geometry.SnapshotShortRays
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.ZipFold
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.CountPlace
