@@ -35,9 +35,25 @@ example : Real.exp (1 / (Real.pi * Real.exp 1 ^ 2)) ≤ 2 := by
   have hB : ∑ j ∈ Finset.range 2, ‖c j‖ ≤ (2 : ℝ) := by
     simp [Finset.sum_range_succ, c]; norm_num
   have hdvd : (Polynomial.X + 1 : Polynomial ℂ) ^ 1 ∣ Polynomial.X + 1 := by simp
-  have h := exp_le_l1Coeff_of_X_add_one_pow_dvd (n := 1) (m := 1) le_rfl le_rfl le_rfl
+  have h := exp_le_l1Coeff_of_X_add_one_pow_dvd (n := 1) (m := 1) le_rfl
     (Polynomial.X + 1) hP h0 hB hdvd
   simpa using h
+
+/-- Boundary Jensen–Taylor witness at `m = 0` (`P(w) = 1`, `n = 1`, `B = 1`), invoking
+`exp_le_l1Coeff_of_X_add_one_pow_dvd` directly without `1 ≤ m` and checking sharpness (`1 ≤ 1`). -/
+example :
+    Real.exp (((0 : ℕ) : ℝ) ^ 2 / (Real.pi * Real.exp 1 ^ 2 * ((1 : ℕ) : ℝ))) ≤ 1 ∧
+      Real.exp (((0 : ℕ) : ℝ) ^ 2 / (Real.pi * Real.exp 1 ^ 2 * ((1 : ℕ) : ℝ))) = 1 := by
+  let c : ℕ → ℂ := fun j => if j = 0 then 1 else 0
+  have hP : (1 : Polynomial ℂ) =
+      ∑ j ∈ Finset.range 2, Polynomial.C (c j) * Polynomial.X ^ j := by
+    simp [c]
+  have h0 : 1 ≤ ‖(1 : Polynomial ℂ).eval 0‖ := by simp
+  have hB : ∑ j ∈ Finset.range 2, ‖c j‖ ≤ (1 : ℝ) := by
+    simp [Finset.sum_range_succ, c]
+  have hdvd : (Polynomial.X + 1 : Polynomial ℂ) ^ 0 ∣ 1 := by simp
+  exact ⟨exp_le_l1Coeff_of_X_add_one_pow_dvd (n := 1) (m := 0) le_rfl
+    (1 : Polynomial ℂ) hP h0 hB hdvd, by simp⟩
 
 /-- Non-vacuous real completion with arbitrary non-Boolean entries (`42.5`) inside the gap. -/
 example :

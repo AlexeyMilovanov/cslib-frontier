@@ -480,9 +480,9 @@ theorem exp_le_l1Coeff_of_X_add_one_pow_dvd_of_natDegree_le {n m : ℕ}
 
 /-- **Complex-analytic Jensen–Taylor coefficient-`ℓ₁` lower bound**: if a complex polynomial
 `P(w) = ∑_{j ≤ n} c_j w^j` of degree at most `n ≥ 1` satisfies `1 ≤ ‖P(0)‖`,
-`∑_{j ≤ n} ‖c_j‖ ≤ B`, and `(X + 1) ^ m ∣ P` (`1 ≤ m ≤ n`), then
+`∑_{j ≤ n} ‖c_j‖ ≤ B`, and `(X + 1) ^ m ∣ P` for any `m : ℕ`, then
 `exp (m ^ 2 / (π * e ^ 2 * n)) ≤ B`. -/
-theorem exp_le_l1Coeff_of_X_add_one_pow_dvd {n m : ℕ} (hn : 1 ≤ n) (_hm : 1 ≤ m) (_hmn : m ≤ n)
+theorem exp_le_l1Coeff_of_X_add_one_pow_dvd {n m : ℕ} (hn : 1 ≤ n)
     {c : ℕ → ℂ} {B : ℝ}
     (P : Polynomial ℂ)
     (hP_eq : P = ∑ j ∈ range (n + 1), Polynomial.C (c j) * Polynomial.X ^ j)
