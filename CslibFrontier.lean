@@ -7236,6 +7236,7 @@ public import CslibFrontier.Algorithms.WordRAM.DFS.Kosaraju
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.EasySearch
 public import CslibFrontier.Algorithms.Lean.Query.Select.SecondMin.Certificate
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.CountingHierarchyTime
+public import CslibFrontier.Crypto.Computational.RLWE.CKKS.Concrete
 public import CslibFrontier.Probability.HashFamily
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.CallableBox.Width
 public import CslibFrontier.DataStructure.DisjointSet.Spec
@@ -16843,6 +16844,7 @@ public import CslibFrontier.Foundations.Data.Nat.Choose.Two
 public import CslibFrontier.Crypto.Protocols.MPC.OTCombiner.Concrete
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.EqMin
 public import CslibFrontier.Computability.Circuit.Encoding.ArgumentBounds
+public import CslibFrontier.Crypto.Computational.LWE.Module.Concrete
 public import CslibFrontier.Probability.MarkovChain.SparseObstruction
 public import CslibFrontier.Computability.Probabilistic.Oracle.StatefulSubstitution
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Emit.Source

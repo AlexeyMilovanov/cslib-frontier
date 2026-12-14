@@ -7,7 +7,7 @@ Authors: Abdulrahman Diaa
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Computational.RLWE.CKKS
+import CslibFrontier.Crypto.Computational.RLWE.CKKS.Concrete
 
 set_option linter.privateModule false
 
@@ -154,5 +154,80 @@ example (z : Fin (2 ^ 1 / 2) → ℂ) (j : Fin (2 ^ 1 / 2)) :
     ‖decode (pow_ne_zero 1 two_ne_zero) 100 (encode (m := 1) le_rfl 100 z) j - z j‖ ≤
       1 / 100 :=
   (decode_encode_error_le (m := 1) le_rfl (by norm_num : (0 : ℝ) < 100) z j).trans (by norm_num)
+
+section ConcreteRegimesAndSharpness
+
+open scoped NNReal
+
+/-- Concrete `< 1` fresh CKKS decryption check at `m = 1`, `Δ = 100`, `q = 1009`, zero noise, and
+zero secret via `encrypt_decrypt_approx_error_lt`. -/
+example :
+    ‖decrypt (pow_ne_zero 1 two_ne_zero) 100 (0 : Negacyclic (ZMod 1009) (2 ^ 1))
+        (encrypt 0 0 (encode (m := 1) le_rfl 100 (fun _ => 1)) 0) ⟨0, by decide⟩ - 1‖ < 1 := by
+  have henc : encode (m := 1) le_rfl 100 (fun _ => (1 : ℂ)) = 100 := by
+    have hreal : (canonicalEmbedRealEquiv (m := 1) le_rfl).symm
+        (fun _ : Fin (2 ^ 1 / 2) => (1 : ℂ)) =
+        algebraMap ℝ (Negacyclic ℝ (2 ^ 1)) 1 := by
+      apply (canonicalEmbedRealEquiv (m := 1) le_rfl).injective
+      rw [LinearEquiv.apply_symm_apply]
+      ext j; fin_cases j
+      rw [canonicalEmbedRealEquiv_apply, canonicalEmbed_apply]
+      simp
+    ext k
+    rw [coeffs_encode, hreal, Negacyclic.coeffs_algebraMap, Negacyclic.coeffs_ofNat]
+    split_ifs <;> norm_num
+  have hbd : ∀ i : Fin (2 ^ 1),
+      |((encode (m := 1) le_rfl 100 (fun _ => (1 : ℂ)) + 0).coeffs i : ℝ)| <
+        ((1009 : ℕ) : ℝ) / 2 := fun i => by
+    rw [henc, add_zero]
+    fin_cases i <;> (simp only [Negacyclic.coeffs_ofNat]; norm_num)
+  exact encrypt_decrypt_approx_error_lt (m := 1) (q := 1009) le_rfl
+    (by norm_num) 0 0 (fun _ => 1) 0 hbd (errBound := 0) (fun _ => by norm_num)
+    (by norm_num) ⟨0, by decide⟩
+
+/-- Concrete rational `EvalMod` regime check at `q = 20`, `ε = 1 / 10`, `r = 2`, `δ₀ = 1 / 1000`,
+`ε_c2s = 1 / 100`, and `ε_eval = 1 / 100` (`bootstrapModUpperApprox < 1`). -/
+example : bootstrapModUpperApprox 20 (1 / 10) 2 (1 / 1000) (1 / 100) (1 / 100) < 1 := by
+  unfold bootstrapModUpperApprox
+  norm_num
+
+/-- Concrete `evalMod2` parity-at-one attack on `d = 2`, `q = 6` achieves exact two-message
+advantage `1 / 2` and refutes any `< 1 / 4` finite-control bound at zero noise. -/
+example :
+    ∃ B : Probability.ControlTime.ControlProfile,
+      PolynomiallyBounded B.profile ∧
+      (∀ κ, WithinDistinguisherControl κ B ModuleLWE.parityAtOneDistinguisher) ∧
+      ¬ Game.IndistinguishableWithin
+        (fun W κ => distinguishingGame
+          (encodedEnsemble (fun _ => 2) (fun _ => 6) (fun _ => PMF.pure 0)
+            (fun _ => PMF.pure 0) (fun _ => 0) κ) (W κ))
+        (fun W κ => distinguishingGame
+          (encodedEnsemble (fun _ => 2) (fun _ => 6) (fun _ => PMF.pure 0)
+            (fun _ => PMF.pure 0) (fun _ => 1) κ) (W κ))
+        WithinDistinguisherControl (fun _ _ => (1 / 4 : ℝ≥0)) := by
+  rcases ModuleLWE.exists_withinControlProfile_parityAtOne with ⟨B, hpoly, hB⟩
+  refine ⟨B, hpoly, hB, ?_⟩
+  exact not_ckksOneTime_controlWithin_of_evenMod_zeroNoise (fun _ => 2) (fun _ => 6)
+    (fun _ => PMF.pure 0) (fun _ => 0) (fun _ => 1) 0 (by decide) (by decide)
+    (by simp [ModuleLWE.evalMod2]) (by rw [map_one]; decide)
+    B (hB 0) (by norm_num)
+
+/-- Concrete client check: the parity-at-one attacker hits `1 / 4` against rank-1 `ModuleLWE` at
+`d = 2, q = 6` and `coeffZeroEqZeroDistinguisher` breaks odd modulus `q = 5` at zero secret and
+zero noise. -/
+example :
+    (ModuleLWE.advantage (PMF.pure (0 : Fin 1 → Fin 2 → ZMod 6)) (PMF.pure 0)
+      (parityAtOneModuleLWEDistinguisher (fun _ => 2) (fun _ => 6) 0) = 1 / 4) ∧
+    ¬ ComputationallyIndistinguishable
+      (encodedEnsemble (fun _ => 2) (fun _ => 5) (fun _ => PMF.pure 0)
+        (fun _ => PMF.pure 0) (fun _ => 0))
+      (encodedEnsemble (fun _ => 2) (fun _ => 5) (fun _ => PMF.pure 0)
+        (fun _ => PMF.pure 0) (fun _ => 1)) :=
+  ⟨moduleLWE_advantage_parityAtOne_eq_quarter (fun _ => 2) (fun _ => 6)
+     (fun _ => PMF.pure 0) 0 (by decide) (by decide),
+   not_ckksOneTime_indistinguishable_of_zeroSecret_zeroNoise
+     (fun _ => 2) (fun _ => 5) (fun _ => by decide) (fun _ => by decide)⟩
+
+end ConcreteRegimesAndSharpness
 
 end CslibFrontierTests.Crypto.CKKS
