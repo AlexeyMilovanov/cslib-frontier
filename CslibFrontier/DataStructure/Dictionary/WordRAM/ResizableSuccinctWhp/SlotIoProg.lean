@@ -41,7 +41,10 @@ append and pop-back).
 
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.SlotIoLayout.congr_of_outside`,
   `SlotIoLayout.partner_congr_of_outside`, `SlotIoLayout.partner_trans`,
-  `SlotIoLayout.StateInvWithSlack.len_le_nCap`.
+  `SlotIoLayout.partner_trans_add_one`, `SlotIoLayout.partner_trans_sub_one`,
+  `SlotIoLayout.slack_eq_of_unperm_eq`, `SlotIoLayout.AppendCap.of_unperm_eq`,
+  `SlotIoLayout.StateInvWithSlack.len_le_nCap`,
+  `SlotIoLayout.StateInvWithSlack.lt_nCap_of_appendCap`.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.realizesBounded_slotIoRead`,
   `rwConfined_slotIoReadProg`, `slotIoReadProg_framedTriple`.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.realizesBounded_slotIoWrite`,
@@ -348,6 +351,19 @@ theorem SlotIoLayout.StateInvWithSlack.len_le_nCap {L : SlotIoLayout} {mem : ℕ
     rw [← h.2.2.2.1]
     cases L.side <;> simp only [PagePairState.totalItems] <;> omega
 
+/-- Any active virtual prefix length `len` with `L.StateInvWithSlack mem len slack` and
+`L.AppendCap mem len` satisfies `len < L.pgL.nCap`. -/
+theorem SlotIoLayout.StateInvWithSlack.lt_nCap_of_appendCap {L : SlotIoLayout} {mem : ℕ → ℕ}
+    {len slack : ℕ} (h : L.StateInvWithSlack mem len slack) (hcap : L.AppendCap mem len) :
+    len < L.pgL.nCap := by
+  unfold SlotIoLayout.StateInvWithSlack at h
+  unfold SlotIoLayout.AppendCap at hcap
+  split_ifs at h hcap
+  · exact hcap
+  · refine lt_of_le_of_lt ?_ hcap
+    rw [← h.2.2.2.1]
+    cases L.side <;> simp only [PagePairState.totalItems, extractPageUnperm] <;> omega
+
 /-- When `L.usePaged ≠ 0`, preserving `L.ownedSet` leaves `extractPageUnperm L.pgL` and all live
 partner pairs `slotIoPairAt L.partner · idx` unchanged. -/
 theorem SlotIoLayout.partner_congr_of_outside {L : SlotIoLayout} {len slack : ℕ}
@@ -385,6 +401,98 @@ theorem SlotIoLayout.partner_trans {L : SlotIoLayout} {m₀ m₁ m₂ : ℕ → 
   ⟨h2.1.trans h1.1, fun idx hi =>
     (h2.2 idx ((congrArg (fun u => u.st.virtLen L.partner.side) h1.1).symm ▸ hi)).trans
       (h1.2 idx hi)⟩
+
+/-- Any memory transition preserving `extractPageUnperm L.pgL` when `L.usePaged ≠ 0` preserves
+the paged clean-phase slack choice (`0` vs `24`). -/
+theorem SlotIoLayout.slack_eq_of_unperm_eq {L : SlotIoLayout} {m₀ m₁ : ℕ → ℕ}
+    (h : L.usePaged ≠ 0 → extractPageUnperm L.pgL m₁ = extractPageUnperm L.pgL m₀) :
+    (if L.usePaged = 0 ∨ (extractPageUnperm L.pgL m₁).cleanPhase = 0 then 0 else 24) =
+      if L.usePaged = 0 ∨ (extractPageUnperm L.pgL m₀).cleanPhase = 0 then 0 else 24 := by
+  by_cases h0 : L.usePaged = 0
+  · simp only [h0, true_or, ↓reduceIte]
+  · simp only [h0, false_or, h h0]
+
+/-- Transfer `SlotIoLayout.AppendCap` across equal virtual lengths and equal page-unpermutation
+states. -/
+theorem SlotIoLayout.AppendCap.of_unperm_eq {L : SlotIoLayout} {m₀ m₁ : ℕ → ℕ} {len₀ len₁ : ℕ}
+    (hcap : L.AppendCap m₀ len₀) (hlen : len₁ = len₀)
+    (hpg : L.usePaged ≠ 0 → extractPageUnperm L.pgL m₁ = extractPageUnperm L.pgL m₀) :
+    L.AppendCap m₁ len₁ := by
+  by_cases h0 : L.usePaged = 0
+  · simpa only [SlotIoLayout.AppendCap, h0, ↓reduceIte, hlen] using hcap
+  · have hst : extractPagePair L.pgL m₁ = extractPagePair L.pgL m₀ :=
+      congrArg PageUnpermState.st (hpg h0)
+    simpa only [SlotIoLayout.AppendCap, h0, ↓reduceIte, hst] using hcap
+
+private theorem partner_trans_rel {L : SlotIoLayout} {P : ℕ → ℕ → Prop} {m₀ m₁ m₂ m₃ : ℕ → ℕ}
+    (h1 : extractPageUnperm L.pgL m₁ = extractPageUnperm L.pgL m₀ ∧
+      ∀ idx < (extractPagePair L.pgL m₀).virtLen L.partner.side,
+        slotIoPairAt L.partner m₁ idx = slotIoPairAt L.partner m₀ idx)
+    (h2 : (extractPagePair L.pgL m₂).virtLen L.partner.side =
+        (extractPagePair L.pgL m₁).virtLen L.partner.side ∧
+      P (extractPagePair L.pgL m₂).totalItems (extractPagePair L.pgL m₁).totalItems ∧
+      ∀ idx < (extractPagePair L.pgL m₁).virtLen L.partner.side,
+        slotIoPairAt L.partner m₂ idx = slotIoPairAt L.partner m₁ idx)
+    (h3 : extractPageUnperm L.pgL m₃ = extractPageUnperm L.pgL m₂ ∧
+      ∀ idx < (extractPagePair L.pgL m₂).virtLen L.partner.side,
+        slotIoPairAt L.partner m₃ idx = slotIoPairAt L.partner m₂ idx) :
+    (extractPagePair L.pgL m₃).virtLen L.partner.side =
+        (extractPagePair L.pgL m₀).virtLen L.partner.side ∧
+      P (extractPagePair L.pgL m₃).totalItems (extractPagePair L.pgL m₀).totalItems ∧
+      ∀ idx < (extractPagePair L.pgL m₀).virtLen L.partner.side,
+        slotIoPairAt L.partner m₃ idx = slotIoPairAt L.partner m₀ idx := by
+  have hst₁ : extractPagePair L.pgL m₁ = extractPagePair L.pgL m₀ :=
+    congrArg PageUnpermState.st h1.1
+  have hst₃ : extractPagePair L.pgL m₃ = extractPagePair L.pgL m₂ :=
+    congrArg PageUnpermState.st h3.1
+  refine ⟨?_, ?_, fun idx hidx => ?_⟩
+  · rw [hst₃, h2.1, hst₁]
+  · rw [hst₃, ← hst₁]
+    exact h2.2.1
+  exact (h3.2 idx (h2.1.symm ▸ hst₁.symm ▸ hidx)).trans
+    ((h2.2.2 idx (hst₁.symm ▸ hidx)).trans (h1.2 idx hidx))
+
+/-- Compose a no-op partner step `m₀ → m₁`, a `+1` append partner step `m₁ → m₂`, and a no-op
+partner step `m₂ → m₃` when `L.usePaged ≠ 0`. -/
+theorem SlotIoLayout.partner_trans_add_one {L : SlotIoLayout} {m₀ m₁ m₂ m₃ : ℕ → ℕ}
+    (h1 : extractPageUnperm L.pgL m₁ = extractPageUnperm L.pgL m₀ ∧
+      ∀ idx < (extractPagePair L.pgL m₀).virtLen L.partner.side,
+        slotIoPairAt L.partner m₁ idx = slotIoPairAt L.partner m₀ idx)
+    (h2 : (extractPagePair L.pgL m₂).virtLen L.partner.side =
+        (extractPagePair L.pgL m₁).virtLen L.partner.side ∧
+      (extractPagePair L.pgL m₂).totalItems = (extractPagePair L.pgL m₁).totalItems + 1 ∧
+      ∀ idx < (extractPagePair L.pgL m₁).virtLen L.partner.side,
+        slotIoPairAt L.partner m₂ idx = slotIoPairAt L.partner m₁ idx)
+    (h3 : extractPageUnperm L.pgL m₃ = extractPageUnperm L.pgL m₂ ∧
+      ∀ idx < (extractPagePair L.pgL m₂).virtLen L.partner.side,
+        slotIoPairAt L.partner m₃ idx = slotIoPairAt L.partner m₂ idx) :
+    (extractPagePair L.pgL m₃).virtLen L.partner.side =
+        (extractPagePair L.pgL m₀).virtLen L.partner.side ∧
+      (extractPagePair L.pgL m₃).totalItems = (extractPagePair L.pgL m₀).totalItems + 1 ∧
+      ∀ idx < (extractPagePair L.pgL m₀).virtLen L.partner.side,
+        slotIoPairAt L.partner m₃ idx = slotIoPairAt L.partner m₀ idx :=
+  partner_trans_rel (P := fun a b => a = b + 1) h1 h2 h3
+
+/-- Compose a no-op partner step `m₀ → m₁`, a `-1` pop partner step `m₁ → m₂`, and an
+outside-`L.ownedSet` step `m₂ → m₃` when `L.usePaged ≠ 0`. -/
+theorem SlotIoLayout.partner_trans_sub_one {L : SlotIoLayout} {len slack' : ℕ}
+    {m₀ m₁ m₂ m₃ : ℕ → ℕ} (hw : 0 < L.pgL.w) (hio₂ : L.StateInvWithSlack m₂ len slack')
+    (hioEq : ∀ a ∈ L.ownedSet, m₃ a = m₂ a) (hnz : L.usePaged ≠ 0)
+    (h1 : extractPageUnperm L.pgL m₁ = extractPageUnperm L.pgL m₀ ∧
+      ∀ idx < (extractPagePair L.pgL m₀).virtLen L.partner.side,
+        slotIoPairAt L.partner m₁ idx = slotIoPairAt L.partner m₀ idx)
+    (h2 : (extractPagePair L.pgL m₂).virtLen L.partner.side =
+        (extractPagePair L.pgL m₁).virtLen L.partner.side ∧
+      (extractPagePair L.pgL m₂).totalItems + 1 = (extractPagePair L.pgL m₁).totalItems ∧
+      ∀ idx < (extractPagePair L.pgL m₁).virtLen L.partner.side,
+        slotIoPairAt L.partner m₂ idx = slotIoPairAt L.partner m₁ idx) :
+    (extractPagePair L.pgL m₃).virtLen L.partner.side =
+        (extractPagePair L.pgL m₀).virtLen L.partner.side ∧
+      (extractPagePair L.pgL m₃).totalItems + 1 = (extractPagePair L.pgL m₀).totalItems ∧
+      ∀ idx < (extractPagePair L.pgL m₀).virtLen L.partner.side,
+        slotIoPairAt L.partner m₃ idx = slotIoPairAt L.partner m₀ idx :=
+  partner_trans_rel (P := fun a b => a + 1 = b) h1 h2
+    (L.partner_congr_of_outside hw hio₂ hioEq hnz)
 
 /-! ## Section 2: `slotIoReadProg` and `slotIoWriteProg` -/
 

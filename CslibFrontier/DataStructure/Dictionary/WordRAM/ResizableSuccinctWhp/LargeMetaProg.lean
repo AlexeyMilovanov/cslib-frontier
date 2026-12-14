@@ -11,9 +11,7 @@ public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.DataStructure.Dictionary.FeistelQuotient
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.BitPackedDoubleTabulation
 public import CslibFrontier.DataStructure.Memory.TripleFrame
-import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
-import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.Computability.WordRAM.Realization.Result
 import CslibFrontier.Computability.WordRAM.Realization.SubSatProg
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
@@ -61,10 +59,11 @@ This module defines the compact nine-word `FeistelHashLayout` record and frontie
 
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.memoryCost_evalSaltedBoundedProg`,
   `realizesBounded_evalSaltedBounded`, `evalSaltedBoundedProg_framedTriple`,
-  `realizesBounded_feistelSplit`, `feistelSplitBoundedProg_framedTriple`,
-  `realizesBounded_feistelRecon`, `feistelReconBoundedProg_framedTriple`: exact memory cost,
-  frontier-bounded `RealizesBounded .exact` certificates, and read-only `Memory.FramedTriple`
-  specifications.
+  `realizesBounded_feistelSplit`, `clientState_feistelSplitBoundedProg`,
+  `feistelSplitBoundedProg_framedTriple`, `realizesBounded_feistelRecon`,
+  `clientState_feistelReconBoundedProg`, `feistelReconBoundedProg_framedTriple`: exact memory cost,
+  frontier-bounded `RealizesBounded .exact` certificates, read-only state preservation, and
+  read-only `Memory.FramedTriple` specifications.
 
 ## References
 
@@ -361,6 +360,15 @@ def feistelSplitBoundedProg : FeistelHashLayout × ℕ → Memory.Prog (ℕ × �
   | (L, uVal), s =>
     L.bBits < w ∧ EvalSaltedBoundedPre w (L, (0, uVal >>> L.bBits)) s
 
+/-- `feistelSplitBoundedProg` is read-only and leaves any memory state `s` unchanged. -/
+theorem clientState_feistelSplitBoundedProg (x : FeistelHashLayout × ℕ) (s : Memory.State) :
+    (Memory.spec 0).clientState s (feistelSplitBoundedProg x) = s := by
+  unfold feistelSplitBoundedProg evalSaltedBoundedProg
+  simp only [pure_bind, bind_assoc]
+  rw [StateTransitionSpec.clientState_bind, clientState_mkHashParamsProg,
+    StateTransitionSpec.clientState_bind, BitPackedDoubleTabulation.clientState_evalGenProg,
+    StateTransitionSpec.clientState_pure]
+
 /-- Parameter-free frontier-bounded Word-RAM realization (`¬ReadsWidth`) for
 `feistelSplitBoundedProg`. -/
 theorem realizesBounded_feistelSplit :
@@ -429,6 +437,15 @@ def feistelReconBoundedProg : FeistelHashLayout × (ℕ × ℕ) → Memory.Prog 
 @[expose] def FeistelReconPre (w : ℕ) : FeistelHashLayout × (ℕ × ℕ) → Memory.State → Prop
   | (L, (_bkt, qVal)), s =>
     L.bBits < w ∧ qVal < 2 ^ (w - L.bBits) ∧ EvalSaltedBoundedPre w (L, (0, qVal)) s
+
+/-- `feistelReconBoundedProg` is read-only and leaves any memory state `s` unchanged. -/
+theorem clientState_feistelReconBoundedProg (x : FeistelHashLayout × (ℕ × ℕ)) (s : Memory.State) :
+    (Memory.spec 0).clientState s (feistelReconBoundedProg x) = s := by
+  unfold feistelReconBoundedProg evalSaltedBoundedProg
+  simp only [pure_bind, bind_assoc]
+  rw [StateTransitionSpec.clientState_bind, clientState_mkHashParamsProg,
+    StateTransitionSpec.clientState_bind, BitPackedDoubleTabulation.clientState_evalGenProg,
+    StateTransitionSpec.clientState_pure]
 
 /-- Parameter-free frontier-bounded Word-RAM realization (`¬ReadsWidth`) for
 `feistelReconBoundedProg`. -/

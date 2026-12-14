@@ -22,8 +22,8 @@ Word-RAM realization layer ([BenderFarachColtonKuszmaulKuszmaul2024], Sections 4
 ## Main definitions
 
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.FastEpochKeyArgs`,
-  `FastProbeResult`, `FastQueryResult`: word-encoded input/result records for `fastProbeProg` and
-  `fastQueryProg`.
+  `FastProbeResult` (plus shared `EpochQueryResult` from FallbackBaseProg): word-encoded
+  input/result records for `fastProbeProg` and `fastQueryProg`.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.fastProbeProg`,
   `fastQueryProg`: read-only 3-tier probe and dictionary query programs (`S = ∅`, `¬ReadsWidth`).
 
@@ -92,20 +92,6 @@ word_enc_structure encFastProbeResult : FastProbeResult where
   hitLoc : wordWords, hitVal : wordWords
 
 instance : WordEncoding FastProbeResult := ⟨5, encFastProbeResult⟩
-
-/-- Two-word dictionary lookup result `(found, val)` returned by `fastQueryProg`. -/
-structure FastQueryResult where
-  /-- Membership flag (`0` = `none`, `1` = `some val`). -/
-  found : ℕ
-  /-- Stored value word (`0` when `found = 0`). -/
-  val : ℕ
-  deriving DecidableEq
-
-/-- Faithful 2-word register encoding of `FastQueryResult`. -/
-word_enc_structure encFastQueryResult : FastQueryResult where
-  found : wordWords, val : wordWords
-
-instance : WordEncoding FastQueryResult := ⟨2, encFastQueryResult⟩
 
 private structure FastProbeBTreeTailArgs where
   pBase : ℕ
@@ -794,7 +780,7 @@ theorem clientState_fastProbeProg {w : ℕ} (args : FastEpochKeyArgs) {s : Memor
 
 /-- Read-only `FastEpoch` query `fastQueryProg args`, returning `⟨0, 0⟩` on `none` and
 `⟨1, v.val⟩` on `some v` (`S = ∅`, `¬ReadsWidth`). -/
-def fastQueryProg : FastEpochKeyArgs → Memory.Prog FastQueryResult
+def fastQueryProg : FastEpochKeyArgs → Memory.Prog EpochQueryResult
   | args => do
     let pr ← fastProbeProg args
     if pr.tierHit = 0 then
@@ -806,7 +792,7 @@ def fastQueryProg : FastEpochKeyArgs → Memory.Prog FastQueryResult
 theorem realizesBounded_fastQuery :
     RealizesBounded .exact fastQueryProg
       (WordEncoding.encode (α := FastEpochKeyArgs))
-      (WordEncoding.encode (α := FastQueryResult))
+      (WordEncoding.encode (α := EpochQueryResult))
       (fun w args s => FastEpochQueryPre w args.pBase s) (fun _ _ => 0) := by
   have hp := realizesBounded_fastProbe
   realize

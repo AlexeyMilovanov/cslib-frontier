@@ -2705,6 +2705,7 @@ public import CslibFrontier.Foundations.RingTheory.MvPolynomial.ImageProjection
 public import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.IncidenceSharpness
 public import CslibFrontier.Computability.PCP.TwoProverGame
 public import CslibFrontier.Foundations.Combinatorics.Incidence.SzemerediTrotter.Visibility
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.FallbackDictProg
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAuthChannel.Invariant
 public import CslibFrontier.Foundations.Control.Monad.StateT
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Boundary

@@ -607,12 +607,7 @@ private theorem recon_qLim_facts {fl : FastEpochLayout} {w fr : ℕ} (hv : fl.Va
   have hw0_eq : w0Whp fl.U = keyBits fl.U := max_eq_right hk_pos
   have hq_add : quotBitsWhp fl.U fl.N + bWhp fl.N = keyBits fl.U := quotBitsWhp_add_bWhp hv.N_le_U
   have hk_le : keyBits fl.U ≤ fl.w := hv.w_eq ▸ Nat.clog_le_of_le_pow hv.fits_U.le
-  have h1 : 1 ≤ bWhp fl.N := by
-    have hbm := (le_bMinWhp fl.c).trans (bMinWhp_le_log hv.thresh_le)
-    obtain ⟨_, _, hlog, _⟩ := largeEpoch_param_bounds hv.thresh_le (hv.fits_U.of_le hv.N_le_U)
-    have := log_ge_mul_ell hv.thresh_le
-    unfold bWhp
-    omega
+  have h1 : 1 ≤ bWhp fl.N := bWhp_pos_of_whpThreshold hv.thresh_le
   have hq_pow : 2 ^ quotBitsWhp fl.U fl.N < fl.U := by
     by_contra hle
     have hcl : keyBits fl.U ≤ quotBitsWhp fl.U fl.N := Nat.clog_le_of_le_pow (not_lt.mp hle)

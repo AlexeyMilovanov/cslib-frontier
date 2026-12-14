@@ -46,6 +46,7 @@ parameters parallel
 ## Main results
 
 * `pageSizeWhp_sq_le`: `pageSizeWhp N ^ 2 ≤ N` whenever `whpThreshold c ≤ N`.
+* `bWhp_pos_of_whpThreshold`: positivity of `bWhp N` under `whpThreshold c ≤ N`.
 * `largeEpoch_param_bounds`: bounds on the 13 table counts and seven layout widths
   and on `Nat.log 2 N` in the large regime.
 * `epochMetaWordsWhp_le_bits`: bit-packed ceiling bound on the `epochMetaWordsWhp c w N` budget
@@ -180,6 +181,11 @@ private theorem largeEpoch_bucket_bounds {c N : ℕ} (hth : whpThreshold c ≤ N
     rw [hslab]
     omega
 
+/-- In the large regime `whpThreshold c ≤ N`, the Feistel bucket width `bWhp N` is positive. -/
+theorem bWhp_pos_of_whpThreshold {c N : ℕ} (hth : whpThreshold c ≤ N) : 0 < bWhp N :=
+  Nat.sub_pos_of_lt ((Nat.mul_lt_mul_of_pos_right (by decide : 12 < 1280)
+    (Dynamic.one_le_logLogFactor N)).trans_le (log_ge_mul_ell hth))
+
 /-- Large-epoch bounds for the packed table counts, layout widths, and `Nat.log 2 N`
 when the capacity `N` meets the threshold and fits in one `w`-bit word. -/
 theorem largeEpoch_param_bounds {c w N : ℕ} (hth : whpThreshold c ≤ N)
@@ -227,9 +233,7 @@ theorem largeEpoch_param_bounds {c w N : ℕ} (hth : whpThreshold c ≤ N)
   have hbc_pos : 0 < bCharWhp N := by
     unfold bCharWhp
     omega
-  have hbw_pos : 0 < bWhp N := by
-    unfold bWhp
-    omega
+  have hbw_pos := bWhp_pos_of_whpThreshold hth
   refine ⟨hptr_w, hlog_w, ?_, ?_, ?_, ?_, by omega, by omega,
     (Nat.le_mul_of_pos_right _ hbc_pos).trans htb1,
     (Nat.le_mul_of_pos_right _ hbw_pos).trans htb2,

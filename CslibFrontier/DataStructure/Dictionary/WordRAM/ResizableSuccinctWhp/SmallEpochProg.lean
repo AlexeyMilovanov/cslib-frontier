@@ -976,21 +976,6 @@ theorem realizesBounded_smallEpochInsert :
     simp only [hfr_sc] at *
     first | exact hv.hio | exact hfr.2 | omega
 
-private theorem appendCap_lt_nCap {L : SmallEpochLayout} {U V slack : ℕ} {mem : ℕ → ℕ}
-    {s_abs : Fin U → Option (Fin V)} (hinv : L.StateInv U V slack mem s_abs)
-    (hcap : L.io.AppendCap mem (mem (L.metaBase + 1))) :
-    mem (L.metaBase + 1) < L.io.pgL.nCap := by
-  have hio := hinv.2.1
-  unfold SlotIoLayout.AppendCap at hcap
-  unfold SlotIoLayout.StateInvWithSlack at hio
-  split_ifs at hcap hio
-  · exact hcap
-  · have hvl := hio.2.2.2.1
-    have hle : (extractPageUnperm L.io.pgL mem).st.virtLen L.io.side ≤
-        (extractPageUnperm L.io.pgL mem).st.totalItems := by
-      cases L.io.side <;> simp only [PagePairState.totalItems] <;> omega
-    exact lt_of_le_of_lt (hvl ▸ hle) hcap
-
 /-- `Memory.FramedTriple` specification for `smallEpochInsertProg` (`cost ≤ 20 * nSide + 1403`,
 modifies at most `L.ownedSet`), preserving exact `extractPageUnperm`, `cleanPhase`, and
 hit-branch `slack = 0`. -/
@@ -1051,7 +1036,7 @@ theorem smallEpochInsertProg_framedTriple {L : SmallEpochLayout} {U V : ℕ} {s 
         (hpart' hnz).2⟩⟩
   | none =>
     simp only [hs_u] at hres
-    have hn_lt := appendCap_lt_nCap hinv (hcap hs_u)
+    have hn_lt := hinv.2.1.lt_nCap_of_appendCap (hcap hs_u)
     have hfr_m := hfr.1
     have hn_fit1 : Fits L.io.pgL.w _ := (Nat.succ_le_of_lt hn_lt).trans_lt hv.hnCap
     obtain ⟨_, t₁, _, _, hap_eq, _, ⟨_, hwft1, hft1, hio₁, harr₁, hpart₁⟩, hm0_1, _⟩ :=
@@ -1069,10 +1054,9 @@ theorem smallEpochInsertProg_framedTriple {L : SmallEpochLayout} {U V : ℕ} {s 
         else 24) = slack' := by simp [slack', hs_u]
     obtain ⟨hwf_f, hinv_f, hpart_f⟩ := write_nSide_stateInv hwft1 hv (hft1 ▸ hfr_m)
       (hm0_1.trans hinv.1) hn_lt (hsl_a ▸ hio₁) href'
-    exact ⟨rfl, hwf_f, hft1, hinv_f, fun hnz => ⟨(hpart_f hnz).1.trans (hpart₁ hnz).1,
-      (congrArg (fun p => p.st.virtLen L.io.partner.side) (hpart_f hnz).1).trans (hpart₁ hnz).2.1,
-      fun idx hidx => ((hpart_f hnz).2 idx ((hpart₁ hnz).2.1.symm ▸ hidx)).trans
-        ((hpart₁ hnz).2.2.2 idx hidx)⟩⟩
+    exact ⟨rfl, hwf_f, hft1, hinv_f, fun hnz =>
+      let hp := L.io.partner_trans_add_one ⟨rfl, fun _ _ => rfl⟩ (hpart₁ hnz).2 (hpart_f hnz)
+      ⟨(hpart_f hnz).1.trans (hpart₁ hnz).1, hp.1, hp.2.2⟩⟩
 
 /-! ## Section 7: `smallEpochDeleteProg` and `smallEpochPopAnyProg` -/
 

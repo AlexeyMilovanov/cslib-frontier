@@ -207,42 +207,6 @@ private theorem popTail_validWith {fb fb' : FallbackState} {maxT t₁ t₂ : ℕ
     simp only [FallbackState.tailLen, hns, hblk, hK] at ht ⊢
     omega
 
-private theorem popTail_partner {io : SlotIoLayout} {len slack' : ℕ} {m₀ m₁ m₂ m₃ : ℕ → ℕ}
-    (hw : 0 < io.pgL.w) (hio₂ : io.StateInvWithSlack m₂ (len - 1) slack')
-    (hioEq : ∀ a ∈ io.ownedSet, m₃ a = m₂ a) (hnz : io.usePaged ≠ 0)
-    (hpg₁ : extractPageUnperm io.pgL m₁ = extractPageUnperm io.pgL m₀ ∧
-      ∀ idx < (extractPagePair io.pgL m₀).virtLen io.partner.side,
-        slotIoPairAt io.partner m₁ idx = slotIoPairAt io.partner m₀ idx)
-    (hpg₂ : extractPageUnperm io.pgL m₂ = ((extractPageUnperm io.pgL m₁).popBackSlot io.side).1 ∧
-      (extractPagePair io.pgL m₂).virtLen io.partner.side =
-        (extractPagePair io.pgL m₁).virtLen io.partner.side ∧
-      (extractPagePair io.pgL m₂).totalItems + 1 = (extractPagePair io.pgL m₁).totalItems ∧
-      ∀ idx < (extractPagePair io.pgL m₁).virtLen io.partner.side,
-        slotIoPairAt io.partner m₂ idx = slotIoPairAt io.partner m₁ idx) :
-    (extractPagePair io.pgL m₃).virtLen io.partner.side =
-      (extractPagePair io.pgL m₀).virtLen io.partner.side ∧
-    (extractPagePair io.pgL m₃).totalItems + 1 = (extractPagePair io.pgL m₀).totalItems ∧
-    ∀ idx < (extractPagePair io.pgL m₀).virtLen io.partner.side,
-      slotIoPairAt io.partner m₃ idx = slotIoPairAt io.partner m₀ idx := by
-  obtain ⟨hu₁, hp₁⟩ := hpg₁
-  obtain ⟨_, hvl₂, htot₂, hp₂⟩ := hpg₂
-  obtain ⟨hu₃, hp₃⟩ := io.partner_congr_of_outside hw hio₂ hioEq hnz
-  have hst₁ : extractPagePair io.pgL m₁ = extractPagePair io.pgL m₀ :=
-    congrArg PageUnpermState.st hu₁
-  have hst₃ : extractPagePair io.pgL m₃ = extractPagePair io.pgL m₂ :=
-    congrArg PageUnpermState.st hu₃
-  refine ⟨by rw [hst₃, hvl₂, hst₁], by rw [hst₃, htot₂, hst₁], fun idx hidx => ?_⟩
-  exact (hp₃ idx (hvl₂.symm ▸ hst₁.symm ▸ hidx)).trans
-    ((hp₂ idx (hst₁.symm ▸ hidx)).trans (hp₁ idx hidx))
-
-private theorem popTail_slack_eq {io : SlotIoLayout} {m₀ m₁ : ℕ → ℕ}
-    (h : io.usePaged ≠ 0 → extractPageUnperm io.pgL m₁ = extractPageUnperm io.pgL m₀) :
-    (if io.usePaged = 0 ∨ (extractPageUnperm io.pgL m₁).cleanPhase = 0 then 0 else 24) =
-      if io.usePaged = 0 ∨ (extractPageUnperm io.pgL m₀).cleanPhase = 0 then 0 else 24 := by
-  by_cases h0 : io.usePaged = 0
-  · simp only [h0, true_or, ↓reduceIte]
-  · simp only [h0, false_or, h h0]
-
 private theorem popTail_refines {U V bBits : ℕ} {hBkt : ℕ → ℕ}
     {s_abs : Fin U → Option (Fin V)} {fb fb₁ fb₃ : FallbackState}
     {pr₀ pr₁ pr₃ : ℕ → ℕ × ℕ} {k p : ℕ} {u : Fin U}
@@ -328,7 +292,7 @@ private theorem fbPopTailAtProg_spec {U V bBits w maxT p : ℕ} {hBkt : ℕ → 
   have hpb := ft_slotIoPopBack hwf₁ hv.io_valid (hfr₁.symm ▸ hfr.2) hio₁ (by omega)
   refine hpb.call (c₂ := 1) Set.subset_union_right
     fun _ s₂ ⟨_, hwf₂, hfr₂, hio₂Raw, harr₂, hpg₂⟩ hm₁₂ => ?_
-  have hio₂ := popTail_slack_eq (fun hnz => (hpg₁ hnz).1) ▸ hio₂Raw
+  have hio₂ := L.io.slack_eq_of_unperm_eq (fun hnz => (hpg₁ hnz).1) ▸ hio₂Raw
   have hlastFit : Fits w last := Nat.lt_of_le_of_lt (Nat.sub_le _ 1) (hwf.mem_fits L.mp.hdrBase)
   refine ((Memory.FramedTriple.write (S := L.mp.hdrReg)
     (Q := fun r t => r = () ∧ t = ⟨Function.update s₂.mem L.mp.hdrBase last, s₂.frontier⟩)
@@ -357,7 +321,7 @@ private theorem fbPopTailAtProg_spec {U V bBits w maxT p : ℕ} {hBkt : ℕ → 
       hpGe hpLt
       (fun q hq => by rw [harr₁ q hq, Nat.add_sub_of_le hpGe, Nat.add_sub_of_le (by omega)])
       (fun q hq => (harr₃ q hq).trans (harr₂ q hq)) howP hprP,
-    fun hnz => popTail_partner hwIo hio₂ hioEq hnz (hpg₁ hnz) (hpg₂ hnz)⟩
+    fun hnz => L.io.partner_trans_sub_one hwIo hio₂ hioEq hnz (hpg₁ hnz) (hpg₂ hnz).2⟩
 
 private def fbDemotePopRunProg : (BlockPoolSysLayout × ℕ) × ℕ → Memory.Prog Unit
   | ((L, blk), off) => do
@@ -578,8 +542,8 @@ private theorem deleteSlot_full_branch {U V bBits w hitP : ℕ} {hBkt : ℕ → 
     ((hdmEq ▸ howLs).trans (howLo.trans howP))
     ((congrArg Prod.fst ((hdmEq ▸ hprLs).trans hprLo)).trans hprP)
   dsimp only at hpt
-  have hsl := (popTail_slack_eq (fun hnz => (hpg₂ hnz).1)).trans
-    (popTail_slack_eq (fun hnz => (hpg₁ hnz).1))
+  have hsl := (L.io.slack_eq_of_unperm_eq (fun hnz => (hpg₂ hnz).1)).trans
+    (L.io.slack_eq_of_unperm_eq (fun hnz => (hpg₁ hnz).1))
   refine hpt.mono le_rfl fun r t ⟨hr, hwf₃, hfr₃, hns₃, hval₃, hio₃, href₃, hpg₃⟩ => ?_
   rw [hns₂, hns₁] at hns₃ hio₃ href₃
   exact ⟨hr, hwf₃, hfr₃.trans (hfr₂.trans hfr₁), hns₃, hval₃, hsl ▸ hio₃, href₃,

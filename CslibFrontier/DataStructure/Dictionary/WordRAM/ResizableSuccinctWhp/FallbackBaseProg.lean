@@ -26,8 +26,9 @@ and `#5356`.
 
 1. **Pure `FallbackState` model and pigeonhole `K`-block promotion (`FallbackState`):**
    Models an `nSide`-slot prefix partitioned into `fullBlocks` single-bucket `K`-item blocks
-   (`ownerBlk`) and `tailLen ≤ maxT` individual tail slots (`ownerTail`), together with the
-   pigeonhole promotion lemma `FallbackState.exists_heavy_tail_bkt`.
+   (`ownerBlk`) and `tailLen ≤ maxT` individual tail slots (`ownerTail`), together with
+   `FallbackState.appendTail` and the pigeonhole promotion lemma
+   `FallbackState.exists_heavy_tail_bkt`.
 2. **In-place `BlockPoolSysLayout` coupling (`extractFallback`, `FallbackLayout`):**
    Couples `FallbackState` to the packed metadata regions of `BlockPoolLayout` (`hdrBase` for
    `nSide`, `hdrBase + 1` for `fullBlocks`, `blkReg` lane `1` for `ownerBlk`, `tailOwnerReg` even
@@ -38,33 +39,38 @@ and `#5356`.
    Certifies `¬ReadsWidth` `RealizesBounded .exact` and read-only `Memory.FramedTriple` specs for
    `O(1)` owner lookup (`fbOwnerOfProg`) and `[0, nSide)` bucket/quotient linear scan (`fbScanProg`,
    `cost ≤ 22 * nSide + 1`) returning a 3-word `FallbackScanResult` (`found`, `pos`, `val`) and
-   connecting to `PoolItemsRefines` via `fbScanProg_spec`.
+   connecting to `PoolItemsRefines` via `fbScanProg_spec`, alongside the shared 2-word
+   `EpochQueryResult` wire record used by large-epoch and fallback query programs.
 
 ## Main definitions
 
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.FallbackState`,
-  `FallbackState.tailLen`, `FallbackState.owner`, `FallbackState.ValidWith`, `FallbackState.Valid`.
+  `FallbackState.tailLen`, `FallbackState.owner`, `FallbackState.ValidWith`, `FallbackState.Valid`,
+  `FallbackState.appendTail`.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.extractFallback`, `FallbackLayout`,
   `encFallbackLayout`, `FallbackLayout.N`, `FallbackLayout.hdrReg`, `FallbackLayout.bktHashReg`,
   `FallbackLayout.OwnsAddr`, `FallbackLayout.inFrontier`, `FallbackLayout.Valid`,
   `FallbackLayout.feistelLayout`, `FallbackLayout.StateInv`.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.fbOwnerOfProg`, `FbOwnerOfPre`,
-  `FallbackScanResult`, `encFallbackScanResult`, `fbScanProg`.
+  `EpochQueryResult`, `encEpochQueryResult`, `FallbackScanResult`, `encFallbackScanResult`,
+  `fbScanProg`.
 
 ## Main results
 
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.FallbackState.exists_heavy_tail_bkt`:
   pigeonhole witness of a bucket with `≥ K` occurrences whenever `M * K ≤ tailLen`.
+* `FallbackState.Valid.appendTail`, `FallbackState.owner_appendTail_self`,
+  `FallbackState.owner_appendTail_lt`: pure tail-append preservation lemmas.
 * `extractFallback_congr`, `extractFallback_writeNSide`, `extractFallback_writeFullBlocks`,
-  `extractFallback_writeOwnerBlk`, `extractFallback_writeOwnerTail`: extraction congruence and
-  single-field update equations.
+  `extractFallback_writeOwnerBlk`, `extractFallback_writeOwnerTail`, `extractFallback_appendTail`,
+  `tail_two_mul_lt`: extraction congruence, update equations, and tail bounds.
 * `FallbackLayout.inFrontier.mem_owned_lt`, `FallbackLayout.Valid.not_owns_seeds`,
   `FallbackLayout.StateInv.mono_slack`, `FallbackLayout.congr_of_outside`: layout frontier and
   outside-footprint congruence lemmas.
-* `fbOwnerOfProg_framedTriple`, `realizesBounded_fbOwnerOf`, `fbScanProg_framedTriple`,
-  `realizesBounded_fbScan`, `fbScanProg_spec`: certified `Memory.FramedTriple` and
-  `RealizesBounded .exact` specifications for fallback owner lookup and `FallbackScanResult`
-  linear scan.
+* `clientState_fbOwnerOfProg`, `fbOwnerOfProg_framedTriple`, `realizesBounded_fbOwnerOf`,
+  `clientState_fbScanProg`, `fbScanProg_framedTriple`, `realizesBounded_fbScan`, `fbScanProg_spec`:
+  certified read-only state preservation, `Memory.FramedTriple`, and `RealizesBounded .exact`
+  specifications for fallback owner lookup and `FallbackScanResult` linear scan.
 
 ## References
 
@@ -159,6 +165,49 @@ theorem exists_heavy_tail_bkt {M K tailLen : ℕ} {ownerTail : ℕ → ℕ}
   have hlt_mk : M * (K - 1) < M * K := Nat.mul_lt_mul_of_pos_left (by omega) hM
   omega
 
+/-- Append a slot owned by bucket `bkt` at the end of the tail segment (`nSide ↦ nSide + 1`,
+`ownerTail[tailLen] ↦ bkt`). -/
+@[expose] def appendTail (fb : FallbackState) (bkt : ℕ) : FallbackState :=
+  ⟨fb.M, fb.K, fb.nSide + 1, fb.fullBlocks, fb.ownerBlk,
+    Function.update fb.ownerTail fb.tailLen bkt⟩
+
+/-- Appending one tail item preserves `FallbackState.Valid` whenever
+`fb.tailLen + 1 ≤ 6 * fb.M * fb.K` and `bkt < fb.M`. -/
+theorem Valid.appendTail {fb : FallbackState} {bkt : ℕ} (h : fb.Valid)
+    (htl : fb.tailLen + 1 ≤ 6 * fb.M * fb.K) (hbkt : bkt < fb.M) :
+    (fb.appendTail bkt).Valid where
+  blocks_le := Nat.le_add_right_of_le h.blocks_le
+  tail_le := by
+    change fb.nSide + 1 - fb.fullBlocks * fb.K ≤ 6 * fb.M * fb.K
+    change fb.nSide - fb.fullBlocks * fb.K + 1 ≤ 6 * fb.M * fb.K at htl
+    omega
+  blk_lt := h.blk_lt
+  tail_lt t ht := by
+    change t < fb.nSide + 1 - fb.fullBlocks * fb.K at ht
+    change Function.update fb.ownerTail fb.tailLen bkt t < fb.M
+    have hle : t ≤ fb.tailLen := by
+      change t ≤ fb.nSide - fb.fullBlocks * fb.K
+      omega
+    rcases Nat.lt_or_eq_of_le hle with ht' | rfl
+    · rw [Function.update_of_ne ht'.ne]
+      exact h.tail_lt t ht'
+    · rw [Function.update_self]
+      exact hbkt
+
+/-- Appending a tail item assigns bucket `bkt` to the newly added slot `fb.nSide`. -/
+theorem owner_appendTail_self {fb : FallbackState} (hbl : fb.fullBlocks * fb.K ≤ fb.nSide)
+    (bkt : ℕ) : (fb.appendTail bkt).owner fb.nSide = bkt := by
+  simp only [owner, FallbackState.appendTail, ite_eq_right (not_lt.mpr hbl), tailLen,
+    Function.update_self]
+
+/-- Appending a tail item preserves owners of all earlier slots `p < fb.nSide`. -/
+theorem owner_appendTail_lt {fb : FallbackState} {p bkt : ℕ} (hp : p < fb.nSide) :
+    (fb.appendTail bkt).owner p = fb.owner p := by
+  by_cases hplo : p < fb.fullBlocks * fb.K
+  · simp only [owner, FallbackState.appendTail, hplo, ↓reduceIte]
+  · simp only [owner, FallbackState.appendTail, tailLen, hplo, ↓reduceIte]
+    exact Function.update_of_ne (by omega) _ _
+
 end FallbackState
 
 /-! ## Section 2: `BlockPoolLayout` Memory Extraction and Field-Update Equations -/
@@ -196,7 +245,9 @@ private theorem extractFallback_eq_mk {mp : BlockPoolLayout} {mem : ℕ → ℕ}
     · exact htl t h
     · exact (htl0 t (Nat.le_of_not_lt h)).symm
 
-private theorem tail_two_mul_lt {mp : BlockPoolLayout} {t : ℕ} (ht : t < 8 * mp.M * mp.K) :
+/-- Double a tail-slot bound `t < 8 * mp.M * mp.K` into the packed lane bound
+`2 * t < 16 * mp.M * mp.K`. -/
+theorem tail_two_mul_lt {mp : BlockPoolLayout} {t : ℕ} (ht : t < 8 * mp.M * mp.K) :
     2 * t < 16 * mp.M * mp.K :=
   ((Nat.mul_lt_mul_left (by decide : 0 < 2)).mpr ht).trans_eq
     (by rw [← Nat.mul_assoc, ← Nat.mul_assoc])
@@ -330,6 +381,22 @@ theorem extractFallback_writeOwnerTail {mp : BlockPoolLayout} {w t val : ℕ} {m
     exact readPacked_writePacked_self _ _ _ _ _ hval_lt
   · rw [Function.update_of_ne hxt, ite_eq_left hx]
     exact readPacked_writePacked_of_ne hval.w_pos mem (by omega) val
+
+/-- Writing packed tail-owner lane `2 * (extractFallback mp mem).tailLen` with `bkt` followed by
+incrementing `nSide` at `mp.hdrBase` yields `(extractFallback mp mem).appendTail bkt`. -/
+theorem extractFallback_appendTail {mp : BlockPoolLayout} {w bkt : ℕ} {mem : ℕ → ℕ}
+    (hval : mp.Valid w) (ht : (extractFallback mp mem).tailLen < 8 * mp.M * mp.K)
+    (hbkt : bkt < mp.M) :
+    extractFallback mp
+      (Function.update (writePacked mp.tailOwnerBase mp.ptrBits mp.w mem
+        (2 * (extractFallback mp mem).tailLen) bkt)
+        mp.hdrBase ((extractFallback mp mem).nSide + 1)) =
+      (extractFallback mp mem).appendTail bkt := by
+  have hbkt_ptr : bkt < 2 ^ mp.ptrBits := hbkt.trans_le
+    ((Nat.le_mul_of_pos_left mp.M (by decide)).trans
+      ((Nat.le_mul_of_pos_right _ hval.K_pos).trans hval.htailCap))
+  rw [extractFallback_writeNSide hval, extractFallback_writeOwnerTail hval ht hbkt_ptr]
+  rfl
 
 /-! ## Section 3: `FallbackLayout`, `Valid`, `StateInv`, and Frame Congruence -/
 
@@ -516,7 +583,8 @@ def fbOwnerOfProg : BlockPoolLayout × ℕ → Memory.Prog ℕ
 @[expose] def FbOwnerOfPre (w : ℕ) : BlockPoolLayout × ℕ → Memory.State → Prop
   | (mp, _), s => mp.Valid w ∧ mp.inFrontier s.frontier
 
-private theorem clientState_fbOwnerOfProg (x : BlockPoolLayout × ℕ) (s : Memory.State) :
+/-- `fbOwnerOfProg` is read-only and leaves any memory state `s` unchanged. -/
+theorem clientState_fbOwnerOfProg (x : BlockPoolLayout × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s (fbOwnerOfProg x) = s := by
   rcases x with ⟨mp, p⟩
   unfold fbOwnerOfProg
@@ -598,6 +666,21 @@ theorem realizesBounded_fbOwnerOf :
         (Nat.le_div_iff_mul_le hv.K_pos).mp (Nat.le_of_not_lt ‹_›)
        omega)
 
+/-- Shared 2-word dictionary lookup result `(found, val)` returned by `fastQueryProg` and
+`fallbackQueryProg` (`⟨0, 0⟩` on miss, `⟨1, v⟩` on hit). -/
+structure EpochQueryResult where
+  /-- Membership flag (`0` = `none`, `1` = `some val`). -/
+  found : ℕ
+  /-- Stored value word (`0` when `found = 0`). -/
+  val : ℕ
+  deriving DecidableEq
+
+/-- Faithful 2-word register encoding of `EpochQueryResult`. -/
+word_enc_structure encEpochQueryResult : EpochQueryResult where
+  found : wordWords, val : wordWords
+
+instance : WordEncoding EpochQueryResult := ⟨2, encEpochQueryResult⟩
+
 /-- 3-word result returned by `fbScanProg` (`found = 0`, `pos = 0`, `val = 0` on miss;
 `found = 1` with matching slot index `pos < nSide` and stored payload `val` on hit). -/
 structure FallbackScanResult where
@@ -666,9 +749,9 @@ private def FbScanStepPre (w : ℕ) : FbScanCtx × FbScanAcc → Memory.State �
   | (ctx, acc), s =>
     ctx.sysL.Valid w ∧ ctx.sysL.inFrontier s.frontier ∧ acc.cur ≤ ctx.nSide ∧ Fits w ctx.nSide
 
-private theorem frontier_fbScanStepProg {ctx : FbScanCtx} {w : ℕ}
-    {acc : FbScanAcc} {s : Memory.State} (hv : ctx.sysL.Valid w) :
-    ((Memory.spec 0).clientState s (fbScanStepProg (ctx, acc))).frontier = s.frontier := by
+private theorem clientState_fbScanStepProg {ctx : FbScanCtx} {acc : FbScanAcc} {s : Memory.State}
+    (hw : 0 < ctx.sysL.io.pgL.w) :
+    (Memory.spec 0).clientState s (fbScanStepProg (ctx, acc)) = s := by
   rcases ctx with ⟨L, nSide, bkt, qU⟩
   rcases acc with ⟨cur, found, pos, val⟩
   unfold fbScanStepProg
@@ -677,9 +760,9 @@ private theorem frontier_fbScanStepProg {ctx : FbScanCtx} {w : ℕ}
   split_ifs
   · rw [StateTransitionSpec.clientState_bind, clientState_fbOwnerOfProg,
       StateTransitionSpec.clientState_bind]
-    have hfr := (rwConfined_slotIoReadProg (idx := cur) (R := L.io.ownedSet) (s := s)
-      (hv.io_valid.hwEq ▸ hv.io_valid.hw) Set.Subset.rfl).frontier_eq (w := 0)
-    split_ifs <;> exact hfr
+    have hcs := (rwConfined_slotIoReadProg (idx := cur) (R := L.io.ownedSet) (s := s)
+      hw Set.Subset.rfl).clientState_eq_of_empty (w := 0)
+    split_ifs <;> exact hcs
   · rfl
 
 private theorem clientResult_cur_fbScanStepProg (ctx : FbScanCtx) (acc : FbScanAcc)
@@ -784,6 +867,18 @@ def fbScanProg : BlockPoolSysLayout × (ℕ × ℕ) → Memory.Prog FallbackScan
     let res ← iterate fbScanStepProg ⟨L, nSide, bkt, qU⟩ nSide ⟨0, 0, 0, 0⟩
     pure ⟨res.found, res.pos, res.val⟩
 
+/-- `fbScanProg` is read-only and leaves any memory state `s` unchanged when `0 < io.pgL.w`. -/
+theorem clientState_fbScanProg (x : BlockPoolSysLayout × (ℕ × ℕ)) (s : Memory.State)
+    (hw : 0 < x.1.io.pgL.w) :
+    (Memory.spec 0).clientState s (fbScanProg x) = s := by
+  rcases x with ⟨L, bkt, qU⟩
+  unfold fbScanProg
+  rw [StateTransitionSpec.clientState_bind, clientState_read]
+  dsimp only
+  rw [StateTransitionSpec.clientState_bind, StateTransitionSpec.clientState_pure]
+  exact clientState_iterate_eq_of fbScanStepProg ⟨L, s.mem L.mp.hdrBase, bkt, qU⟩
+    (fun _ _ => clientState_fbScanStepProg hw) (s.mem L.mp.hdrBase) ⟨0, 0, 0, 0⟩ s
+
 /-- Parameter-free `RealizesBounded .exact` certificate for `fbScanProg` (`¬ReadsWidth`). -/
 theorem realizesBounded_fbScan :
     RealizesBounded .exact fbScanProg
@@ -807,7 +902,7 @@ theorem realizesBounded_fbScan :
           have hcur := clientResult_cur_fbScanStepProg ⟨L, nSide, bkt, qU⟩ acc' t
           refine ⟨⟨hv', hfr', Nat.le_of_add_right_le (Nat.le_of_succ_le hsum), hns'⟩,
             hv', ?_, by omega, hns'⟩
-          rw [frontier_fbScanStepProg hv']
+          rw [clientState_fbScanStepProg (hv'.io_valid.hwEq ▸ hv'.io_valid.hw)]
           exact hfr')
         ⟨hv, hfr, hle, hns⟩)
     (fun _ _ => le_rfl)
