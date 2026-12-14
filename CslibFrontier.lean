@@ -1400,6 +1400,7 @@ public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.ND
 public import CslibFrontier.GameTheory.Graphical.ExchangeEconomy
 public import CslibFrontier.Computability.Machines.Turing.SingleTape.BoundedCrossings
 public import CslibFrontier.Probability.KWiseIndependent
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkVertexPlacement
 public import CslibFrontier.Algorithms.LatticeReduction.NearestPlane
 public import CslibFrontier.Foundations.RelationAlgebra.AtomicNetwork
 public import CslibFrontier.Algorithms.WordRAM.Dijkstra.Fibonacci
