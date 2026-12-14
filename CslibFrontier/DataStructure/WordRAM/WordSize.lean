@@ -1430,8 +1430,9 @@ theorem initBidirData_multiRel {r d base S w₁ w₂ : ℕ} (hw₂ : 2 ≤ w₂)
     z₀.Bounded w₂ ∧ MultiRel r d base S w₁ w₂ x₀ (z₀.comap (Fin.castAdd r)) ∧
       ∀ a, a < base ∨ base + packedWords S w₁ w₂ ≤ a → z₀.mem a = bgMem a := by
   obtain ⟨hp, hmb, hout⟩ :=
-    packMemPrefix_spec (base := base) (S := S) (w₁ := w₁) (w₂ := w₂) (by omega) S le_rfl
-      fun i _ => hx₀.2 i
+    packMemPrefix_spec (base := base) (S := S) (w₁ := w₁) (w₂ := w₂) (srcMem := x₀.mem)
+      (bgMem := bgMem) (by omega) S le_rfl
+  have hp := hp fun i _ => hx₀.2 i
   have hmb' := hmb fun a _ => hbg a
   have hrb (q : Fin (multiRegs r d + r)) :
       Fits w₂ ((initBidirData r d base S w₁ w₂ x₀ bgMem).regs q) :=

@@ -270,20 +270,6 @@ private theorem demonicHaltsPeak_pc_lt {ι : Type*} [DecidableEq ι] {w bound : 
   | halt hpc | op hpc | grow hpc | jump hpc | branch hpc =>
     exact (List.getElem?_eq_some_iff.mp hpc).1
 
-private theorem demonicHaltsPeak_exists_post {ι : Type*} [DecidableEq ι] {w bound : ℕ}
-    {σ : AddressSpaceSig ι} {B : Basis} {r : ℕ} {p : Program σ B r} {s : State ι r}
-    {post : AddressSpaceStore ι → (ι → ℕ) → Prop} (h : DemonicHaltsPeak w p s post bound) :
-    ∃ fin peak, post fin peak := by
-  induction h with
-  | halt _ hp => exact ⟨_, _, hp⟩
-  | op _ _ _ ih =>
-    obtain ⟨fin, _, hp⟩ := ih
-    exact ⟨fin, _, hp⟩
-  | jump _ _ ih | branch _ _ ih => exact ih
-  | grow _ _ _ ih =>
-    obtain ⟨fin, _, hp⟩ := ih 0 _ (AddressSpace.push?_eq_some.mpr ⟨fits_zero _, rfl⟩)
-    exact ⟨fin, _, hp⟩
-
 private theorem eq_max_of_other {ι_p : Type*} {x y : AddressSpaceStore ι_p} {k : ι_p} {pk : ι_p → ℕ}
     (hother : ∀ t, t ≠ k → y t = x t) (hpk : ∀ t, pk t = (x t).frontier)
     (hle : (y k).frontier ≤ (x k).frontier) (t : ι_p) :
@@ -304,7 +290,7 @@ private theorem headroom_now [DecidableEq ι_c] {bound : ℕ}
     (h : DemonicHaltsPeak w callee s
       (fun fin peak => post fin peak ∧ ∀ i, (adapters i).headroom w regs (peak i)) bound)
     (i : ι_c) : (adapters i).headroom w regs (s.data.addressSpaces i).frontier := by
-  obtain ⟨_, peak, ⟨-, hh⟩, hle⟩ := demonicHaltsPeak_exists_post h.le_peak
+  obtain ⟨_, peak, ⟨-, hh⟩, hle⟩ := h.le_peak.exists_post
   exact (adapters i).headroom_mono (hle i).1 (hh i)
 
 private theorem callFrame_refl (adapters : ∀ i, AddressSpaceAdapter σ_p (σ_c i) B r_p)
@@ -749,7 +735,7 @@ private theorem headroom_grow_next [DecidableEq ι_c] {bound : ℕ}
     (adapters i).headroom w regs ((s.data.addressSpaces i).frontier + 1) := by
   obtain ⟨t0, hp0⟩ : ∃ t0, (s.data.addressSpaces i).push? 0 = some t0 :=
     ⟨_, AddressSpace.push?_eq_some.mpr ⟨fits_zero _, rfl⟩⟩
-  obtain ⟨_, pk, ⟨-, hpk⟩, hle⟩ := demonicHaltsPeak_exists_post (hnextFn 0 t0 hp0).le_peak
+  obtain ⟨_, pk, ⟨-, hpk⟩, hle⟩ := (hnextFn 0 t0 hp0).le_peak.exists_post
   have hi := (adapters i).headroom_mono (le_trans (hle i).1 (le_max_right _ _)) (hpk i)
   obtain ⟨-, rfl⟩ := AddressSpace.push?_eq_some.mp hp0
   simpa [Data.set, Data.setAddressSpace] using hi

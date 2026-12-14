@@ -8698,6 +8698,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.DamgardNielsenConcrete
 public import CslibFrontier.Probability.LocalitySensitiveHash.PStable
 public import CslibFrontier.Computability.Interactive.Debate
 public import CslibFrontier.Algorithms.Reachability.InductiveCounting.Bounds
+public import CslibFrontier.DataStructure.WordRAM.AddressSpace.WordSize
 public import CslibFrontier.Algorithms.Reachability.ReingoldEval
 public import CslibFrontier.Languages.SQL.Schema
 public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.MutualProximity
@@ -16903,6 +16904,7 @@ public import CslibFrontier.Computability.Distributed.OrientedCycle.Basic
 public import CslibFrontier.Crypto.Computational.GMW.Sequential.Simulator
 public import CslibFrontier.Crypto.Computational.DiscreteLog.VectorRelation
 public import CslibFrontier.Computability.Complexity.FineGrained.PPSZ.General
+public import CslibFrontier.Computability.WordRAM.WordSize.AddressSpace.Encode
 public import CslibFrontier.Tactic.Fits.Nonlinear
 public import CslibFrontier.Computability.Complexity.Problems.OneInThreeSAT
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeBinaryDivision

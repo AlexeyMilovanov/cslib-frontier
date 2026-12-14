@@ -24,13 +24,12 @@ together with re-exports of the limb conversion (`Compile.Limbs`), growing singl
 
 ## Main definitions
 
-* `Cslib.WordRAM.WordSize.bidirRegs`, `bidirSingleMap`, `multiEncodeRegs`, `unpackAllRegsCode`,
+* `Cslib.WordRAM.WordSize.bidirRegs`, `bidirSingleMap`, `unpackAllRegsCode`,
   `packAllRegsCode`, `compileCodeWithRand`, `compileCode`, `doubleWidthInit`.
 
 ## Main results
 
-* `bidirSingleMap_injective`, `multiLimb_div_mod`, `multiEncodeRegs_fits`,
-  `multiEncodeRegs_multiRel`, `unpackAllRegsCode_isRegOnlyCode`, `unpackAllRegsCode_exec`,
+* `bidirSingleMap_injective`, `unpackAllRegsCode_isRegOnlyCode`, `unpackAllRegsCode_exec`,
   `packAllRegsCode_isRegOnlyCode`, `packAllRegsCode_exec`, `compileCodeWithRand_def`,
   `compileCodeWithRand_execBounded`, `compileCode_execBounded`, `runWidthRule_execWithin`,
   `isRegOnlyCode_mapSimulates`, `runWidthRule_execBounded`, `doubleWidthInit_isRegOnlyCode`,
@@ -534,65 +533,5 @@ theorem doubleWidthInit_exec {w₂ : ℕ} (hw₂ : 3 ≤ w₂) (x : Data 2) :
       simp only [Basis.exact, StandardOp.evalExact, BinOp.evalExact, x1, Data.set_regs, Nat.two_mul]
       rfl) (Nat.two_mul_lt_two_pow hw₂)
   exact ⟨_, h1.seq h2, rfl, by simp⟩
-
-/-- Recover the logical register index and limb offset encoded by `multiLimb r d i k`. -/
-theorem multiLimb_div_mod (r d : ℕ) (i : Fin r) (k : Fin d) :
-    (multiLimb r d i k).val / d = i.val ∧ (multiLimb r d i k).val % d = k.val := by
-  have hd : 0 < d := Nat.zero_lt_of_lt k.isLt
-  dsimp only [multiLimb]
-  rw [Nat.mul_comm i.val d, Nat.mul_add_div hd, Nat.mul_add_mod,
-    Nat.div_eq_of_lt k.isLt, Nat.mod_eq_of_lt k.isLt, Nat.add_zero]
-  exact ⟨rfl, rfl⟩
-
-/-- Canonical multi-limb register value at index `q` encoding `srcRegs` (`d` radix-`w₂` digits per
-register), target base `base` at `r * d`, logical width `w₁` at `r * d + 1`, and `0` elsewhere. -/
-@[expose] def multiEncodeRegs (r d base w₁ w₂ : ℕ) (srcRegs : Fin r → ℕ) (q : ℕ) : ℕ :=
-  if h : q < r * d then
-    (srcRegs ⟨q / d, Nat.div_lt_of_lt_mul (Nat.mul_comm r d ▸ h)⟩ /
-      radix w₂ ^ (q % d)) % radix w₂
-  else if q = r * d then base
-  else if q = r * d + 1 then w₁
-  else 0
-
-/-- Every entry of `multiEncodeRegs` fits in `w₂` bits once `base` and `w₁` do. -/
-theorem multiEncodeRegs_fits {r d base w₁ w₂ : ℕ} (hbase : Fits w₂ base)
-    (hw₁ : Fits w₂ w₁) (srcRegs : Fin r → ℕ) (q : ℕ) :
-    Fits w₂ (multiEncodeRegs r d base w₁ w₂ srcRegs q) := by
-  have hrad : 0 < radix w₂ := Nat.two_pow_pos _
-  dsimp only [multiEncodeRegs]
-  split_ifs
-  · exact lt_of_lt_of_le (Nat.mod_lt _ hrad)
-      (Nat.pow_le_pow_right (by decide) (Nat.div_le_self w₂ 2))
-  · exact hbase
-  · exact hw₁
-  · exact fits_zero w₂
-
-/-- Any `w₂`-bounded `Data (multiRegs r d)` matching `multiEncodeRegs` below `r * d + 2` and
-carrying a valid `PackedMem` image satisfies `MultiRel`. -/
-theorem multiEncodeRegs_multiRel {r d base S w₁ w₂ : ℕ}
-    (hcap : 2 ^ w₁ ≤ radix w₂ ^ d) {src : Data r} {tgt : Data (multiRegs r d)}
-    (htb : tgt.Bounded w₂) (hsrc : ∀ i, Fits w₁ (src.regs i))
-    (hregs : ∀ j : Fin (multiRegs r d), j.val < r * d + 2 →
-      tgt.regs j = multiEncodeRegs r d base w₁ w₂ src.regs j.val)
-    (hpack : PackedMem base S w₁ w₂ src.mem tgt.mem) :
-    MultiRel r d base S w₁ w₂ src tgt := by
-  have hrad : 0 < radix w₂ := Nat.two_pow_pos _
-  have hdig (i : Fin r) (k : Fin d) :
-      tgt.regs (multiLimb r d i k) = (src.regs i / radix w₂ ^ k.val) % radix w₂ := by
-    have hlt := multiLimb_lt r d i k
-    have ⟨hdiv, hmod⟩ := multiLimb_div_mod r d i k
-    rw [hregs _ (Nat.lt_trans hlt (Nat.lt_add_of_pos_right (by decide)))]
-    simp [multiEncodeRegs, hlt, hdiv, hmod]
-  refine ⟨htb, hsrc,
-    by simpa [multiBaseReg, multiEncodeRegs] using hregs (multiBaseReg r d) (by simp),
-    by simpa [multiWidthReg, multiEncodeRegs] using hregs (multiWidthReg r d) (by simp),
-    fun i j hj => by
-      obtain ⟨k, rfl⟩ := List.mem_ofFn.mp hj
-      simpa only [hdig i k] using Nat.mod_lt _ hrad,
-    fun i => by
-      obtain ⟨cs, hcs, hval⟩ := Nat.exists_ofDigits_ofFn (lt_of_lt_of_le (hsrc i) hcap)
-      simp only [value, multiLimbList, List.map_ofFn, Function.comp_def, hdig]
-      simpa only [funext fun k => hval ▸ Nat.ofDigits_ofFn_div_mod cs hcs k] using hval,
-    hpack⟩
 
 end Cslib.WordRAM.WordSize

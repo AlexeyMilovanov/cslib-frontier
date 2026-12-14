@@ -735,12 +735,12 @@ theorem packedRMem_spec {r base w₁ w₂ : ℕ} (hw₂ : 0 < w₂) {bgMem : ℕ
       (∀ a < base, packedRMem base w₁ w₂ bgMem src a = bgMem a) ∧
       ∀ a, base + packedWords src.frontier w₁ w₂ ≤ a → packedRMem base w₁ w₂ bgMem src a = 0 := by
   let bg := fun k => if k < base then bgMem k else 0
-  obtain ⟨hp, hf, hout⟩ := packMemPrefix_spec (base := base) (bgMem := bg) hw₂ src.frontier le_rfl
-    hsrc
+  obtain ⟨hp, hf, hout⟩ := packMemPrefix_spec (base := base) (w₁ := w₁) (srcMem := src.mem)
+    (bgMem := bg) hw₂ src.frontier le_rfl
   have hp' : PackedMem base src.frontier w₁ w₂
       (fun i => if i < src.frontier then src.mem i else 0)
       (packedRMem base w₁ w₂ bgMem src) :=
-    hp.congr hw₂ fun a _ hhi => by simp [packedRMem, bg, hhi]
+    (hp hsrc).congr hw₂ fun a _ hhi => by simp [packedRMem, bg, hhi]
   refine ⟨packedMem_congr_src hp' fun i hi => by simp [hi],
     fun hbg a => by
       have hbg' : ∀ k, k < base ∨ base + packedWords src.frontier w₁ w₂ ≤ k → Fits w₂ (bg k) :=

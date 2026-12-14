@@ -71,9 +71,11 @@ This module is original infrastructure for tracking issue `#13293` and stays ind
   `Cslib.WordRAM.AddressSpace.contains_loop_back`,
   `Cslib.WordRAM.AddressSpace.contains_loopUntil_back`: assembled-block layout projection lemmas.
 * `Cslib.WordRAM.AddressSpace.CodeExecPeak.frontier_le`,
+  `Cslib.WordRAM.AddressSpace.CodeExecPeak.frontier_eq`,
   `Cslib.WordRAM.AddressSpace.CodeExecPeak.exists_post`,
-  `Cslib.WordRAM.AddressSpace.CodeExecPeak.post_bounded`: final-frontier dominance, non-vacuity of
-  postconditions, and boundedness preservation on `CodeExecPeak`.
+  `Cslib.WordRAM.AddressSpace.CodeExecPeak.post_bounded`: final-frontier dominance, frontier
+  invariance on non-growable non-shrinkable ports, non-vacuity of postconditions, and boundedness
+  preservation on `CodeExecPeak`.
 * `Cslib.WordRAM.AddressSpace.CodeExecPeak.assemble_sound`,
   `Cslib.WordRAM.AddressSpace.CodeExecPeak.program_halts`: sound embedding into any containing flat
   program with continuation composition and specialization to `Code.program`.
@@ -660,6 +662,18 @@ theorem CodeExecPeak.program_halts [DecidableEq ι] {w bound : ℕ} {c : Code σ
   refine hc.frontier_le.assemble_sound hp fun y peak ⟨hy, hle⟩ => .halt (by simp [Code.program]) ?_
   exact ⟨y, rfl, by rwa [show (fun t => max (peak t) (y.addressSpaces t).frontier) = peak from
     funext fun t => Nat.max_eq_left (hle t)]⟩
+
+/-- A `CodeExecPeak` derivation whose postcondition pins the final state to `y` leaves the frontier
+of any port `t` that can neither grow nor shrink unchanged. -/
+theorem CodeExecPeak.frontier_eq [DecidableEq ι] {w bound : ℕ} {c : Code σ B r}
+    {x y : Data ι r} {post : Data ι r → (ι → ℕ) → Prop}
+    (hc : CodeExecPeak w c x post bound) (hy : ∀ z pk, post z pk → z = y)
+    {t : ι} (hg : (σ t).canGrow = false) (hs : (σ t).canShrink = false) :
+    (y.addressSpaces t).frontier = (x.addressSpaces t).frontier := by
+  obtain ⟨_, _, ⟨⟨z, rfl, hz⟩, hle⟩, hge⟩ :=
+    hc.program_halts.frontier_le_of_not_canGrow.le_frontier_of_not_canShrink.exists_post
+  cases hy z _ hz
+  exact le_antisymm (hle t hg).1 (hge t hs)
 
 /-- Every `CodeExecPeak` derivation has at least one reachable post state and peak vector (using
 `0` as the fill word for any growth step). -/
