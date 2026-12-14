@@ -8,9 +8,8 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Crypto.Computational.Paillier
-import CslibFrontier.Crypto.Computational.Paillier.Finite
-import CslibFrontier.Crypto.Computational.Paillier.ModulusGeneration
+import CslibFrontier.Crypto.Computational.CompositeResiduosity.Concrete
+import CslibFrontier.Crypto.Computational.Paillier.Concrete
 import CslibFrontier.Crypto.Computational.Paillier.Statistical
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Uniform
@@ -22,19 +21,22 @@ set_option linter.privateModule false
 # Concrete and Boundary Tests for Paillier Encryption
 
 Consolidates concrete witnesses for `Paillier`, `Paillier.Finite`, `Paillier.ModulusGeneration`,
-and `Paillier.Statistical`:
+`Paillier.Statistical`, and `Paillier.Concrete`:
 1. [KatzLindell2020] Example 15.12 (`N = 187`), homomorphic addition modulo `143`, and message
    range boundaries (`validMessages` at `142` vs `143`).
 2. Balanced-modulus predicate boundaries (`isBalancedModulusPair`) and small-`n` fallback.
 3. Statistical homomorphism bound (`5 / 8` at `N = 143, n = 4`) and a concrete negative witness
    showing exact fixed-ciphertext rerandomization fails at `N = 35, n = 0` (`23 / 64` vs `1 / 32`).
+4. Concrete finite-control IND-CPA non-vacuous native regime (`n = 12`), exact `advantage = 1`
+   breaks on fixed `d143` and `nativeKeyGen` (`n = 0, 2`), and `factorToDCR` `WithinDCRControl`
+   break.
 -/
 
 namespace CslibFrontierTests.Crypto.Paillier
 
 open Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.Paillier BalancedModulus
-open Turing.MultiTapeTM
-open scoped ENNReal
+open Turing.MultiTapeTM Encryption
+open scoped ENNReal NNReal
 
 /-! ### 1. Concrete arithmetic, homomorphism, and message-range boundaries -/
 
@@ -144,5 +146,79 @@ private theorem exists_fixed_ciphertext_law_ne :
     have hm := congrArg (fun μ : PMF (List Bool) => (μ (encNat 1)).toReal) h
     rw [product_mass, fresh_mass] at hm
     norm_num at hm
+
+/-! ### 3. Concrete finite-control IND-CPA regime and sharpness breaks -/
+
+-- Non-vacuous regime for `indcpaControlWithin_nativePaillier`: at `n = 12`, the additive key-gen
+-- and dyadic-sampling error `(12 * n ^ 2 + 12 * n + 14) / 2 ^ n = 1886 / 4096 < 1`.
+example : ((12 * 12 ^ 2 + 12 * 12 + 14 : ℕ) : ℝ≥0) / 2 ^ 12 < 1 := by norm_num
+
+-- At `n = 0` and `n = 2`, `totientCPAAdv 5 7` breaks `nativeKeyGen` with exact advantage `1`,
+-- refuting any `< 1` finite-control IND-CPA bound on `WithinStageControl` via a single polynomial
+-- `StageControlProfile`.
+example :
+    ∃ B : StageControlProfile, PolynomiallyBounded B.choose.profile ∧
+      PolynomiallyBounded B.guess.profile ∧
+      (∀ m, WithinStageControl encNat m B (totientCPAAdv 5 7)) ∧
+      ∀ {ε : ℕ → StageControlProfile → ℝ≥0}, (ε 0 B < 1 ∨ ε 2 B < 1) →
+        ¬ Game.IndistinguishableWithin
+          (fun adv k => ProbComp.eval (gameOn validMessages nativeKeyGen encrypt adv false k))
+          (fun adv k => ProbComp.eval (gameOn validMessages nativeKeyGen encrypt adv true k))
+          (WithinStageControl encNat) ε := by
+  obtain ⟨B, h1, h2, hw⟩ := (isPPT_totientCPAAdv 5 7).exists_withinStageControl
+  refine ⟨B, h1, h2, hw, fun hε => ?_⟩
+  rcases hε with h0 | h2'
+  · refine Game.IndistinguishableWithin.not_of_lt 0 B (totientCPAAdv 5 7) (hw 0) ?_
+    simpa only [Encryption.advantage] using
+      h0.trans_eq (advantage_nativeGame_totientCPAAdv_lt_three (by decide : 0 < 3)).symm
+  · refine Game.IndistinguishableWithin.not_of_lt 2 B (totientCPAAdv 5 7) (hw 2) ?_
+    simpa only [Encryption.advantage] using
+      h2'.trans_eq (advantage_nativeGame_totientCPAAdv_lt_three (by decide : 2 < 3)).symm
+
+-- At fixed modulus `d143` (`N = 143`), `totientCPAAdv d143.p d143.q` (`(11, 13)`) breaks
+-- `(keyGen fun _ => pure d143)` with exact advantage `1` at every `n` via a single polynomial
+-- `StageControlProfile`, and constant factorer `(11, 13)` breaks `WithinDCRControl` below
+-- `1 - 143⁻¹` (in particular `1 / 2`).
+example :
+    ∃ B : StageControlProfile, PolynomiallyBounded B.choose.profile ∧
+      PolynomiallyBounded B.guess.profile ∧
+      (∀ m, WithinStageControl encNat m B (totientCPAAdv d143.p d143.q)) ∧
+      ∀ {ε : ℕ → StageControlProfile → ℝ≥0} (n : ℕ), ε n B < 1 →
+        ¬ Game.IndistinguishableWithin
+          (fun adv k =>
+            ProbComp.eval (gameOn validMessages (keyGen fun _ => pure d143) encrypt adv false k))
+          (fun adv k =>
+            ProbComp.eval (gameOn validMessages (keyGen fun _ => pure d143) encrypt adv true k))
+          (WithinStageControl encNat) ε := by
+  obtain ⟨B, h1, h2, hw⟩ := (isPPT_totientCPAAdv d143.p d143.q).exists_withinStageControl
+  refine ⟨B, h1, h2, hw, fun n hε =>
+    Game.IndistinguishableWithin.not_of_lt n B (totientCPAAdv d143.p d143.q) (hw n) ?_⟩
+  have hpk : (ProbComp.eval (keyGen (fun _ => pure d143) n)).map Prod.fst =
+      PMF.pure (encNat d143.modulus) := by
+    simp [keyGen, ProbComp.eval_pure]
+  simpa only [Encryption.advantage] using
+    hε.trans_eq (advantage_gameOn_totientCPAAdv_eq_one d143 hpk).symm
+
+example :
+    ∃ b : Probability.ControlTime.ControlProfile, PolynomiallyBounded b.profile ∧
+      (∀ m, WithinDCRControl m b (factorToDCR fun _ _ => pure (11, 13))) ∧
+      ¬ Game.IndistinguishableWithin (dcrRealGame fun _ => PMF.pure d143)
+        (dcrRandomGame fun _ => PMF.pure d143) WithinDCRControl
+        (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  obtain ⟨b, hb, hw⟩ := Probability.ControlTime.exists_withinControlProfile_of_isPPTOn
+    (isPPTOn_factorToDCR (F := fun _ _ => pure (11, 13))
+      (ComputableInPolyTime.const (11, 13)).isPPTOn)
+  refine ⟨b, hb, hw, Game.IndistinguishableWithin.not_of_lt 0 b
+    (factorToDCR fun _ _ => pure (11, 13)) (hw 0) (lt_of_lt_of_le ?_
+      (advantage_dcrGame_factorToDCR_ge (fun _ => PMF.pure d143) (fun _ _ => pure (11, 13))
+        0 143 (by decide)
+        (fun d hd => by simp only [PMF.support_pure, Set.mem_singleton_iff] at hd; subst hd; rfl)
+        (fun d hd ab hab => by
+          simp only [PMF.support_pure, Set.mem_singleton_iff, ProbComp.eval_pure] at hd hab
+          subst hd; subst hab
+          exact ⟨by decide, by decide, rfl⟩)))⟩
+  rw [← NNReal.coe_lt_coe, NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; push_cast; norm_num)]
+  push_cast
+  norm_num
 
 end CslibFrontierTests.Crypto.Paillier

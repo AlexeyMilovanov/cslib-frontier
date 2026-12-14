@@ -8,20 +8,25 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Encryption.StageControl
+public import CslibFrontier.Crypto.Computational.Paillier.ModulusGeneration
 public import CslibFrontier.Crypto.Computational.Paillier.Security
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
+import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
-# Finite-control concrete security for Paillier encryption
+# Finite-control concrete security and breaks for Paillier encryption
 
 This module gives finite-control concrete `(k, s, t, ε)` IND-CPA transfers for Paillier encryption
-(`Paillier.keyGen`, `Paillier.encrypt`) in the framework of `Game.IndistinguishableWithin`, from a
-concrete decisional composite residuosity (DCR) bound against `WithinDCRControl` distinguishers
-(after [KatzLindell2020], Definition 15.10 and Theorem 15.13, locators not verified).
+(`Paillier.keyGen`, `Paillier.nativeKeyGen`, `Paillier.encrypt`) in the framework of
+`Game.IndistinguishableWithin`, from a concrete decisional composite residuosity (DCR) bound
+against `WithinDCRControl` distinguishers (after [KatzLindell2020], Definition 15.10 and
+Theorem 15.13, locators not verified; closing the conditioned-setup gap for `nativeKeyGen` is
+tracked in `#5293`), together with explicit fixed-modulus and `n < 3` native-generator sharpness
+witnesses.
 
 Because `WithinDCRControl` and `Encryption.WithinStageControl` track finite-control bounds
 `(tapes, states)` independent of `n` and the adversary together with halting step profiles (`#5285`,
@@ -32,18 +37,29 @@ strict-PPT asymptotic security (`dcr_of_controlWithin`, `indcpaOn_paillier_of_co
 
 * `Cslib.Crypto.Paillier.WithinDCRControl`: concrete finite-control predicate on DCR
   distinguishers.
+* `Cslib.Crypto.Paillier.totientCPAAdv`: explicit computable two-stage IND-CPA distinguisher
+  exploiting known factors `(p, q)` via `dcrTotientTest`.
 
 ## Main results
 
 * `Cslib.Crypto.Paillier.exists_withinControlProfile_dcrDistinguisher`: explicit finite-control
   and step-count bound of the reduction in terms of the adversary's `StageControlProfile`.
-* `Cslib.Crypto.Paillier.indcpaControlWithin_paillier`,
-  `Cslib.Crypto.Paillier.indcpaControlWithin_upTo_paillier`: finite-control concrete IND-CPA
-  transfers from concrete DCR for `StageControlProfile` and scalar `StageControlBudgets`.
+* `Cslib.Crypto.Paillier.indcpaControlWithin_of_closeTo`,
+  `Cslib.Crypto.Paillier.indcpaControlWithin_upTo_of_closeTo`,
+  `Cslib.Crypto.Paillier.indcpaControlWithin_paillier`,
+  `Cslib.Crypto.Paillier.indcpaControlWithin_upTo_paillier`,
+  `Cslib.Crypto.Paillier.indcpaControlWithin_nativePaillier`: finite-control concrete IND-CPA
+  transfers from concrete DCR for arbitrary close-to-`Desc` key generators, `keyGen gen`, and
+  `nativeKeyGen` (step against conditioned `balancedModulusSetup`, `#5293`).
 * `Cslib.Crypto.Paillier.dcr_of_controlWithin`,
   `Cslib.Crypto.Paillier.indcpaOn_paillier_of_controlWithin`: asymptotic recovery of `DCR` and
   `Encryption.INDCPAOn` when the concrete DCR error surface is negligible on polynomial step
   profiles.
+* `Cslib.Crypto.Paillier.isPPT_totientCPAAdv`,
+  `Cslib.Crypto.Paillier.advantage_gameOn_totientCPAAdv_eq_one`,
+  `Cslib.Crypto.Paillier.advantage_nativeGame_totientCPAAdv_lt_three`: uniform strict-PPT
+  certificate and exact `advantage = 1` fixed-modulus and `n < 3` native IND-CPA sharpness
+  witnesses.
 
 ## References
 
@@ -152,29 +168,69 @@ theorem exists_withinControlProfile_dcrDistinguisher :
 
 /-! ### Finite conditional concrete IND-CPA transfers and asymptotic recovery -/
 
-private theorem advantage_gameOn_le_dcr {gen : ℕ → ProbComp Desc} {n : ℕ}
-    (hsize : ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
-    (adversary : AdversaryOf ℕ) :
-    Encryption.advantage (gameOn validMessages (keyGen gen) encrypt adversary) n ≤
-      Game.advantage
-        (dcrRealGame (fun k => ProbComp.eval (gen k)) (dcrDistinguisher adversary false) n)
-        (dcrRandomGame (fun k => ProbComp.eval (gen k)) (dcrDistinguisher adversary false) n) +
-      Game.advantage
-        (dcrRealGame (fun k => ProbComp.eval (gen k)) (dcrDistinguisher adversary true) n)
-        (dcrRandomGame (fun k => ProbComp.eval (gen k)) (dcrDistinguisher adversary true) n) +
-      10 / 2 ^ n := by
-  have hpk : (ProbComp.eval (keyGen gen n)).map Prod.fst =
+private theorem map_fst_eval_keyGen {gen : ℕ → ProbComp Desc} (n : ℕ) :
+    (ProbComp.eval (keyGen gen n)).map Prod.fst =
       (ProbComp.eval (gen n)).map fun d => encNat d.modulus := by
-    simp only [keyGen, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map]
-    exact PMF.bind_pure_comp _ _
-  have hclose : CloseTo ((ProbComp.eval (keyGen gen n)).map Prod.fst)
-      ((ProbComp.eval (gen n)).map fun d => encNat d.modulus) ((0 : ℝ≥0) : ℝ≥0∞) := by
-    rw [hpk]
-    exact CloseTo.refl _
-  refine (advantage_gameOn_le_dcr_of_closeTo (keyGen := keyGen gen)
-    (setup := fun k => ProbComp.eval (gen k)) (n := n) (ε := 0) hclose hsize
-    adversary).trans_eq ?_
-  simp only [mul_zero, zero_add]
+  simp only [keyGen, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map]
+  exact PMF.bind_pure_comp _ _
+
+/-- Step toward finite-control concrete `(k, s, t, ε)` IND-CPA security for Paillier via `CloseTo`
+(after [KatzLindell2020], Definition 15.10 and Theorem 15.13, locators not verified; tracked in
+`#5293`): lifts concrete `WithinDCRControl` security relative to `setup` to any key generator whose
+public-key marginal is within `εKey n` statistical distance of
+`(setup n).map (fun d => encNat d.modulus)`. -/
+theorem indcpaControlWithin_of_closeTo
+    {keyGen : ℕ → ProbComp (List Bool × List Bool)} {setup : ℕ → PMF Desc}
+    {εKey : ℕ → ℝ≥0} {εDCR : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0}
+    (hclose : ∀ n, CloseTo ((ProbComp.eval (keyGen n)).map Prod.fst)
+      ((setup n).map fun d => encNat d.modulus) (εKey n))
+    (hsize : ∀ n, ∀ d ∈ (setup n).support, n ≤ d.p.size ∧ n ≤ d.q.size)
+    (hDCR : Game.IndistinguishableWithin (dcrRealGame setup) (dcrRandomGame setup)
+      WithinDCRControl εDCR) :
+    ∃ kGlue sGlue c d : ℕ, Game.IndistinguishableWithin
+      (fun adversary n => ProbComp.eval (gameOn validMessages keyGen encrypt adversary false n))
+      (fun adversary n => ProbComp.eval (gameOn validMessages keyGen encrypt adversary true n))
+      (WithinStageControl encNat)
+      fun n B => 2 * εDCR n (twoStageWrapperControlProfile kGlue sGlue c d B) +
+        (2 * εKey n + 10 / 2 ^ n) := by
+  obtain ⟨kGlue, sGlue, c, d, -, -, htime⟩ := exists_withinControlProfile_dcrDistinguisher
+  refine ⟨kGlue, sGlue, c, d, fun n B adversary hA =>
+    (advantage_gameOn_le_dcr_of_closeTo (hclose n) (hsize n) adversary).trans ?_⟩
+  dsimp only
+  rw [two_mul (εDCR n _)]
+  exact add_le_add (add_le_add (hDCR n _ _ (htime n adversary B false hA))
+    (hDCR n _ _ (htime n adversary B true hA))) le_rfl
+
+/-- Step toward finite-control scalar `(k, s, t, ε)` IND-CPA security for Paillier via `CloseTo`
+(after [KatzLindell2020], Definition 15.10 and Theorem 15.13, locators not verified; tracked in
+`#5293`), with separate `(choose, guess)` finite-control `StageControlBudgets`. -/
+theorem indcpaControlWithin_upTo_of_closeTo
+    {keyGen : ℕ → ProbComp (List Bool × List Bool)} {setup : ℕ → PMF Desc}
+    {maxLen : ℕ → ℕ} {εKey : ℕ → ℝ≥0} {εDCR : ℕ → StageControlBudget → ℝ≥0}
+    (hclose : ∀ n, CloseTo ((ProbComp.eval (keyGen n)).map Prod.fst)
+      ((setup n).map fun d => encNat d.modulus) (εKey n))
+    (hsize : ∀ n, ∀ d ∈ (setup n).support, n ≤ d.p.size ∧ n ≤ d.q.size)
+    (hDCR : Game.IndistinguishableWithin (dcrRealGame setup) (dcrRandomGame setup)
+      (fun n b D => Probability.ControlTime.WithinControlProfileUpTo
+        encModulusChallengeInput encBool maxLen n b fun x => D x.1 x.2) εDCR) :
+    ∃ kGlue sGlue c d : ℕ, Game.IndistinguishableWithin
+      (fun adversary n => ProbComp.eval (gameOn validMessages keyGen encrypt adversary false n))
+      (fun adversary n => ProbComp.eval (gameOn validMessages keyGen encrypt adversary true n))
+      (WithinStageControlUpTo encNat
+        (fun n => Probability.ControlTime.gluePoly c d (maxLen n))
+        (fun n tChoose => stageGuessControlLen c d tChoose (maxLen n)))
+      fun n B => 2 * εDCR n (twoStageWrapperControlBudget kGlue sGlue c d B (maxLen n)) +
+        (2 * εKey n + 10 / 2 ^ n) := by
+  obtain ⟨kGlue, sGlue, c, d, -, -, htime⟩ := exists_withinControlProfile_dcrDistinguisher
+  refine ⟨kGlue, sGlue, c, d, fun n B adversary hA =>
+    (advantage_gameOn_le_dcr_of_closeTo (hclose n) (hsize n) adversary).trans ?_⟩
+  dsimp only
+  rw [two_mul (εDCR n _)]
+  exact add_le_add (add_le_add
+    (hDCR n _ _ (withinControlProfileUpTo_of_twoStageWrapperControl
+      (fun B' hB' => htime n adversary B' false hB') hA))
+    (hDCR n _ _ (withinControlProfileUpTo_of_twoStageWrapperControl
+      (fun B' hB' => htime n adversary B' true hB') hA))) le_rfl
 
 /-- **Finite-control concrete `(k, s, t, ε)` IND-CPA transfer for Paillier encryption**
 (formal adaptation of [KatzLindell2020], Definition 15.10 and Theorem 15.13, locators not
@@ -193,17 +249,13 @@ theorem indcpaControlWithin_paillier {gen : ℕ → ProbComp Desc}
         ProbComp.eval (gameOn validMessages (keyGen gen) encrypt adversary true n))
       (WithinStageControl encNat)
       fun n B => 2 * ε n (twoStageWrapperControlProfile kGlue sGlue c d B) + 10 / 2 ^ n := by
-  obtain ⟨kGlue, sGlue, c, d, -, -, htime⟩ := exists_withinControlProfile_dcrDistinguisher
-  refine ⟨kGlue, sGlue, c, d, fun n B adversary hA =>
-    (advantage_gameOn_le_dcr (hsize n) adversary).trans ?_⟩
-  dsimp only
-  rw [two_mul]
-  exact add_le_add (add_le_add (hDCR n _ _ (htime n adversary B false hA))
-    (hDCR n _ _ (htime n adversary B true hA))) le_rfl
+  simpa only [mul_zero, zero_add] using indcpaControlWithin_of_closeTo
+    (εKey := fun _ => 0)
+    (fun n => (map_fst_eval_keyGen (gen := gen) n).symm ▸ CloseTo.refl _) hsize hDCR
 
 /-- **Finite-control scalar `(k, s, t, ε)` IND-CPA transfer for Paillier encryption**
 (formal adaptation of [KatzLindell2020], Definition 15.10 and Theorem 15.13, locators not
-verified), with separate `(choose, guess)` finite-control `StageControlBudget`s. -/
+verified), with separate `(choose, guess)` finite-control `StageControlBudgets`. -/
 theorem indcpaControlWithin_upTo_paillier {gen : ℕ → ProbComp Desc} {maxLen : ℕ → ℕ}
     {ε : ℕ → StageControlBudget → ℝ≥0}
     (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
@@ -221,16 +273,36 @@ theorem indcpaControlWithin_upTo_paillier {gen : ℕ → ProbComp Desc} {maxLen 
         (fun n tChoose => stageGuessControlLen c d tChoose (maxLen n)))
       fun n B => 2 * ε n (twoStageWrapperControlBudget kGlue sGlue c d B (maxLen n)) +
         10 / 2 ^ n := by
-  obtain ⟨kGlue, sGlue, c, d, -, -, htime⟩ := exists_withinControlProfile_dcrDistinguisher
-  refine ⟨kGlue, sGlue, c, d, fun n B adversary hA =>
-    (advantage_gameOn_le_dcr (hsize n) adversary).trans ?_⟩
-  dsimp only
-  rw [two_mul]
-  exact add_le_add (add_le_add
-    (hDCR n _ _ (withinControlProfileUpTo_of_twoStageWrapperControl
-      (fun B' hB' => htime n adversary B' false hB') hA))
-    (hDCR n _ _ (withinControlProfileUpTo_of_twoStageWrapperControl
-      (fun B' hB' => htime n adversary B' true hB') hA))) le_rfl
+  simpa only [mul_zero, zero_add] using indcpaControlWithin_upTo_of_closeTo
+    (εKey := fun _ => 0)
+    (fun n => (map_fst_eval_keyGen (gen := gen) n).symm ▸ CloseTo.refl _) hsize hDCR
+
+/-- Step toward finite-control concrete `(k, s, t, ε)` IND-CPA security for native Paillier
+(`nativeKeyGen`, `encrypt`; after [KatzLindell2020], Definition 15.10 and Theorem 15.13, locators
+not verified; closing the setup gap is tracked in `#5293`): assumes concrete `WithinDCRControl`
+security relative to `balancedModulusSetup` (the output law of `genBalancedModulus n` conditioned
+on `GoodBalancedPair n`, whereas [KatzLindell2020] states DCR relative to `GenModulus` itself),
+yielding additive key-generation and dyadic-sampling error
+`((12 * n ^ 2 + 12 * n + 14 : ℕ) : ℝ≥0) / 2 ^ n`. -/
+theorem indcpaControlWithin_nativePaillier
+    {ε : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0}
+    (hDCR : Game.IndistinguishableWithin (dcrRealGame balancedModulusSetup)
+      (dcrRandomGame balancedModulusSetup) WithinDCRControl ε) :
+    ∃ kGlue sGlue c d : ℕ, Game.IndistinguishableWithin
+      (fun adversary n =>
+        ProbComp.eval (gameOn validMessages nativeKeyGen encrypt adversary false n))
+      (fun adversary n =>
+        ProbComp.eval (gameOn validMessages nativeKeyGen encrypt adversary true n))
+      (WithinStageControl encNat)
+      fun n B => 2 * ε n (twoStageWrapperControlProfile kGlue sGlue c d B) +
+        ((12 * n ^ 2 + 12 * n + 14 : ℕ) : ℝ≥0) / 2 ^ n := by
+  have h := indcpaControlWithin_of_closeTo closeTo_nativeKeyGen_idealKeyGen
+    mem_support_balancedModulusSetup_size hDCR
+  refine h.imp fun _ h => h.imp fun _ h => h.imp fun _ h => h.imp fun _ h => ?_
+  convert h using 4
+  dsimp only [nativeModulusErr]
+  push_cast
+  ring
 
 /-- Recover uniform strict-PPT `DCR` from finite-control concrete `WithinDCRControl` bounds
 that are negligible for every polynomially bounded step profile (`#11120`). -/
@@ -262,5 +334,80 @@ theorem indcpaOn_paillier_of_controlWithin {gen : ℕ → ProbComp Desc}
   have _ := hneg (twoStageWrapperControlProfile kGlue sGlue c d B)
     (polynomiallyBounded_twoStageWrapperSteps hB₁ hB₂)
   negligible using fun n => hconc n B adversary (hwB n)
+
+/-! ### Sharpness and concrete break witnesses -/
+
+/-- Explicit computable two-stage IND-CPA distinguisher using candidate factors `(p, q)` via
+`factorToDCR` (`dcrTotientTest`) to test whether the challenge ciphertext encrypts `0` (`true`) or
+`1` (`false`). -/
+@[expose] def totientCPAAdv (p q : ℕ) : AdversaryOf ℕ where
+  choose _ pk := pure { msg₀ := 0, msg₁ := 1, state := pk }
+  guess _ pk ct := factorToDCR (fun _ _ => pure (p, q)) 0 (ofBits pk, ofBits ct)
+
+/-- For any `(p, q)`, `totientCPAAdv p q` is uniform strict PPT. -/
+theorem isPPT_totientCPAAdv (p q : ℕ) : (totientCPAAdv p q).IsPPT encNat := by
+  have _ := isPPTOn_factorToDCR (F := fun _ _ => pure (p, q))
+    (ComputableInPolyTime.const (encIn := encProd encUnary encNat)
+      (encOut := encProd encNat encNat) (p, q)).isPPTOn
+  exact ⟨by realize_ppt [totientCPAAdv], by realize_ppt [totientCPAAdv]⟩
+
+/-- Whenever `keyGen n` produces public key `encNat d.modulus` almost surely,
+`totientCPAAdv d.p d.q` distinguishes `encrypt _ 0` from `encrypt _ 1` with exact IND-CPA
+advantage `1` at `n`. Callers obtain concrete `Game.IndistinguishableWithin` refutations directly
+via `(isPPT_totientCPAAdv d.p d.q).exists_withinStageControl` and
+`Game.IndistinguishableWithin.not_of_lt`. -/
+theorem advantage_gameOn_totientCPAAdv_eq_one
+    {keyGen : ℕ → ProbComp (List Bool × List Bool)} {n : ℕ} (d : Desc)
+    (hpk : (ProbComp.eval (keyGen n)).map Prod.fst = PMF.pure (encNat d.modulus)) :
+    Encryption.advantage (gameOn validMessages keyGen encrypt (totientCPAAdv d.p d.q)) n = 1 := by
+  have hvalid : validMessages n (encNat d.modulus) 0 1 = true := by
+    simp only [validMessages, ofBits_encNat, decide_eq_true_eq]
+    exact ⟨Nat.zero_lt_of_lt d.one_lt_modulus, d.one_lt_modulus⟩
+  have hpow (m r : ℕ) :
+      ciphertext d.modulus m (unitOrOne d.modulus r) ^ d.modulus.totient % d.modulus ^ 2 =
+        1 + m * d.modulus.totient % d.modulus * d.modulus := by
+    rw [← ZMod.val_one_add_natCast_mul d.one_lt_modulus,
+      ← one_add_pow_mul_pow_pow_totient m (coprime_unitOrOne d.modulus r),
+      ← natCast_ciphertext (NeZero.ne d.modulus), ← Nat.cast_pow, ZMod.val_natCast]
+  have heval (bit : Bool) :
+      ProbComp.eval (gameOn validMessages keyGen encrypt (totientCPAAdv d.p d.q) bit n) =
+        PMF.pure (decide (bit = false)) := by
+    rw [Encryption.eval_gameOn, hpk]
+    simp only [totientCPAAdv, factorToDCR, encrypt, ProbComp.eval_bind, ProbComp.eval_pure,
+      PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind, hvalid,
+      ↓reduceIte, ofBits_encNat]
+    refine PMF.bind_eq_pure_of_forall_mem_support fun r _ => congrArg PMF.pure ?_
+    have htot : (d.p - 1) * (d.q - 1) = d.modulus.totient := d.totient_eq
+    cases bit
+    · simp only [Bool.false_eq_true, ↓reduceIte, decide_true, dcrTotientTest, NeZero.ne d.modulus,
+        htot, hpow, zero_mul, Nat.zero_mod, add_zero, decide_eq_true_eq, and_true]
+      exact ⟨Nat.one_lt_two.trans d.property.two_lt_fst,
+        Nat.one_lt_two.trans d.property.two_lt_snd⟩
+    · have hpos : 0 < d.modulus := Nat.zero_lt_of_lt d.one_lt_modulus
+      have hmul : 0 < d.modulus.totient * d.modulus :=
+        Nat.mul_pos (Nat.totient_pos.mpr hpos) hpos
+      simp only [↓reduceIte, Bool.true_eq_false, decide_false, dcrTotientTest, NeZero.ne d.modulus,
+        htot, hpow, one_mul, Nat.mod_eq_of_lt (Nat.totient_lt d.modulus d.one_lt_modulus),
+        decide_eq_false_iff_not]
+      omega
+  rw [Encryption.advantage, heval false, heval true]
+  simp [Game.advantage, Game.succProbability]
+
+/-- For `n < 3`, `nativeKeyGen n` falls back deterministically to `balancedFallback = (5, 7)`
+(`N = 35`), so `totientCPAAdv 5 7` achieves exact IND-CPA advantage `1`, witnessing why the
+overall concrete IND-CPA error bound for `nativeKeyGen` cannot tighten below `1` on `n < 3` (even
+though `CloseTo` to `balancedModulusSetup` holds with error `0` there, since
+`balancedModulusSetup n` degenerates to fixed `N = 35`). Callers obtain concrete
+`Game.IndistinguishableWithin` refutations directly via
+`(isPPT_totientCPAAdv 5 7).exists_withinStageControl` and
+`Game.IndistinguishableWithin.not_of_lt`. -/
+theorem advantage_nativeGame_totientCPAAdv_lt_three {n : ℕ} (hn : n < 3) :
+    Encryption.advantage (gameOn validMessages nativeKeyGen encrypt (totientCPAAdv 5 7)) n = 1 := by
+  let d : Desc := ⟨balancedFallback, valid_balancedFallback⟩
+  have hpk : (ProbComp.eval (nativeKeyGen n)).map Prod.fst = PMF.pure (encNat d.modulus) := by
+    simp only [nativeKeyGen, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_map,
+      eval_genBalancedModulus_lt_three hn, PMF.pure_bind]
+    rfl
+  exact advantage_gameOn_totientCPAAdv_eq_one d hpk
 
 end Cslib.Crypto.Paillier
