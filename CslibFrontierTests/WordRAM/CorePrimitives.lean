@@ -13,6 +13,7 @@ meta import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.Padding
 import CslibFrontier.Computability.WordRAM.Admission
 import CslibFrontier.Computability.WordRAM.BoundedAllocation
 import CslibFrontier.Computability.WordRAM.BoundedWordScan
+import CslibFrontier.Computability.WordRAM.ClaimColumns
 import CslibFrontier.Computability.WordRAM.CountingLoop
 meta import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.Defs
@@ -25,6 +26,8 @@ import CslibFrontier.Computability.WordRAM.RecordTally
 import CslibFrontier.Computability.WordRAM.RegisterFrame
 meta import CslibFrontier.Computability.WordRAM.RegisterFrame
 import CslibFrontier.Computability.WordRAM.RegisterLoad
+import CslibFrontier.Computability.WordRAM.RepeatEach
+import CslibFrontier.Computability.WordRAM.ScratchInput.BitFrameLoop
 import CslibFrontier.Computability.WordRAM.Structured.FastEval
 meta import CslibFrontier.Computability.WordRAM.Structured.FastEval
 import CslibFrontier.Init
@@ -293,6 +296,30 @@ example :
 
 example : (initial 2 2 0 (fun _ => 0)).Bounded 2 ∧ ¬ Fits 2 (2 + 2) :=
   ⟨initial_bounded _ (by decide) (by decide) (by decide) (fun _ => fits_zero 2), by decide⟩
+
+example :
+    let x₀ : Data 8 := initial 0 2 3 (fun a => if a < 2 then 3 else 0)
+    (∃ y, ExecWithin 2 boundCode x₀ y 19 ∧ y.regs verdict = 1 ∧
+        Fits 2 (y.regs cap) ∧ ∀ j < 2, Fits 2 (y.mem (0 + j))) ∧
+    (∃ y, ExecWithin 2 sumCode x₀ y 21 ∧ y.regs verdict = 0 ∧
+        ∀ j < 2, Fits 2 (y.mem (0 + j))) := by
+  let x₀ : Data 8 := initial 0 2 3 (fun a => if a < 2 then 3 else 0)
+  have hmem : ∀ j < 2, Fits 2 (x₀.mem (0 + j)) := fun j hj => by
+    have : x₀.mem (0 + j) = 3 := by simp only [x₀, initial, Nat.zero_add, hj, ↓reduceIte]
+    rw [this]
+    decide
+  obtain ⟨y₁, hy₁, -, -, -, -, hv₁, hcap₁, hf₁⟩ :=
+    bound_exec (w := 2) x₀ rfl rfl rfl (by decide) (by decide) hmem (by decide)
+  obtain ⟨y₂, hy₂, -, -, -, -, hv₂, hf₂⟩ :=
+    sum_exec_remaining (w := 2) x₀ rfl rfl rfl (by decide) (by decide) hmem (by decide)
+  have h1 : y₁.regs verdict = 1 := by
+    rw [hv₁]
+    decide
+  have h2 : y₂.regs verdict = 0 := by
+    rw [hv₂]
+    simp only [x₀, initial, ArrayCopySum.wordSum]
+    decide
+  exact ⟨⟨y₁, hy₁, h1, hcap₁, hf₁⟩, ⟨y₂, hy₂, h2, hf₂⟩⟩
 
 end CslibFrontierTests.WordRAMBoundedWordScan
 
@@ -639,6 +666,38 @@ example :
         some (4, 0, 0, 6, 7, 26) := by
   decide
 
+example :
+    let mem (a : ℕ) := if a = 0 then 2 else if a = 4 ∨ a = 6 then 6 else 0
+    ∃ y, Exec 3 RecordTally.code (RecordTally.initial 2 3 mem) y 26 ∧
+      y.mem 0 = 4 ∧ y.mem 6 = 7 ∧ Fits 3 (y.regs 2) ∧
+      (∀ i < 3, Fits 3 (y.mem (2 + i))) ∧ (∀ a ∈ [0, 0, 6], Fits 3 (y.mem a)) := by
+  let mem (a : ℕ) := if a = 0 then 2 else if a = 4 ∨ a = 6 then 6 else 0
+  obtain ⟨y, hy, hm, h2, hstream, hcnt⟩ := RecordTally.address_counts_exec 3 [0, 0, 6]
+    (RecordTally.initial 2 3 mem) rfl rfl rfl (by decide)
+    (fun i hi => by
+      match i, hi with
+      | 0, _ | 1, _ | 2, _ => rfl
+      | _ + 3, hi =>
+        simp only [List.length_cons, List.length_nil] at hi
+        omega)
+    (fun a ha => by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at ha
+      rcases ha with rfl | rfl | rfl <;> decide)
+    (fun a ha => by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at ha
+      rcases ha with rfl | rfl | rfl <;> dsimp [mem, RecordTally.initial] <;> decide)
+    (fun a ha => by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at ha
+      rcases ha with rfl | rfl | rfl <;> decide)
+    (by decide)
+  have hm0 : y.mem 0 = 4 := by
+    rw [hm 0]
+    decide
+  have hm6 : y.mem 6 = 7 := by
+    rw [hm 6]
+    decide
+  exact ⟨y, hy, hm0, hm6, h2, hstream, hcnt⟩
+
 end CslibFrontierTests.WordRAMRecordTally
 
 /-! ## WordRAMRegisterFrames -/
@@ -745,3 +804,88 @@ private def copyAndSkip : Code .standard 2 := .seq copyUntilEqual .skip
 end CslibFrontierTests.WordRAMStructuredRename
 
 end WordRAMStructuredRenameSection
+
+/-! ## WordRAMFitsBoundaries -/
+
+namespace CslibFrontierTests.WordRAMFitsBoundaries
+
+open Cslib.WordRAM
+
+-- `ScratchInput.exec_fromAddresses` installs a fitting framed input and certifies window fits.
+example :
+    let x : Data 8 := Data.init [5]
+    ∃ y, ExecWithin 3 (ScratchInput.fromAddresses 0 2 2) x y 26 ∧
+      y.mem 2 = 1 ∧ y.mem 3 = 5 ∧ ∀ j < 2, Fits 3 (y.mem (2 + j)) := by
+  let x : Data 8 := Data.init [5]
+  obtain ⟨y, hy, hm, hfit⟩ := ScratchInput.exec_fromAddresses (w := 3) (start := 0) (dst := 2)
+    (span := 2) x [5] (by decide)
+    (fun v hv => by
+      simp only [List.mem_singleton] at hv
+      subst hv
+      decide)
+    (by decide) (by decide) (fun j _ => by simp [x])
+  have hm2 : y.mem 2 = 1 :=
+    (congrFun hm 2).trans (ScratchInput.installPrefix_read (j := 0) (by decide))
+  have hm3 : y.mem 3 = 5 :=
+    (congrFun hm 3).trans (ScratchInput.installPrefix_read (j := 1) (by decide))
+  exact ⟨y, hy, hm2, hm3, hfit⟩
+
+-- `BitFrame.Loop.exec` certifies descriptor-table and output-bit fits with fitting shift index.
+example :
+    let mem (a : ℕ) := if a = 0 then 1 else if a = 1 then 1 else 0
+    let x : Data 10 := ⟨![2, 0, 1, 0, 0, 0, 0, 0, 0, 0], mem⟩
+    ∃ y, ExecWithin 2 BitFrame.Loop.code x y 22 ∧
+      (∀ k < 2, Fits 2 (y.mem (0 + k))) ∧ ∀ j < 1, Fits 2 (y.mem (2 + j)) := by
+  let pins : List BitFrame.Source := [.bit 0 1]
+  let mem (a : ℕ) := if a = 0 then 1 else if a = 1 then 1 else 0
+  let x : Data 10 := ⟨![2, 0, 1, 0, 0, 0, 0, 0, 0, 0], mem⟩
+  obtain ⟨y, hy, -, htab, hout⟩ := BitFrame.Loop.exec (w := 2) pins x rfl (by decide) (by decide)
+    (by decide)
+    (fun i hi => by
+      match i, hi with
+      | 0, _ => exact ⟨rfl, rfl⟩
+      | _ + 1, hi =>
+        simp only [pins, List.length_cons, List.length_nil] at hi
+        omega)
+    (fun a i h => by
+      simp only [pins, List.mem_singleton, BitFrame.Source.bit.injEq] at h
+      rcases h with ⟨rfl, rfl⟩
+      dsimp [x, mem]
+      decide)
+    (fun a i h => by
+      simp only [pins, List.mem_singleton, BitFrame.Source.bit.injEq] at h
+      rcases h with ⟨rfl, rfl⟩
+      decide)
+  exact ⟨y, hy, htab, hout⟩
+
+-- `ClaimColumns.table_exec` bounds `count` at `n = 0` and remains valid at `w = 0`
+-- without `Fits 0 1`.
+example :
+    let x : Data 10 := ⟨fun _ => 0, fun _ => 0⟩
+    (∃ y, ExecWithin 0 (ClaimColumns.table 0) x y 1 ∧ Fits 0 (y.regs (ClaimColumns.bank 1))) ∧
+    ¬ Fits 0 1 := by
+  let x : Data 10 := ⟨fun _ => 0, fun _ => 0⟩
+  obtain ⟨y, hy, -, -, -, hlen, -⟩ := ClaimColumns.table_exec (w := 0) (source := 0) (count := 0)
+    (output := 0) (limit := 0) 0 x ⟨rfl, rfl, rfl, rfl, rfl⟩ (by decide) (by decide) (by decide)
+    (by decide) (fun _ hi => (Nat.not_lt_zero _ hi).elim)
+  exact ⟨⟨y, hy, hlen⟩, by decide⟩
+
+-- `RepeatEach.exec` certifies all 8 registers, source flags, and written halves fit in `w` bits.
+example :
+    let mem (a : ℕ) := if a = 0 then 3 else 0
+    ∃ y, ExecWithin 2 RepeatEach.code (RepeatEach.initial 0 1 1 2 mem) y 19 ∧
+      y.mem 1 = 3 ∧ y.mem 2 = 3 ∧ (∀ i, Fits 2 (y.regs i)) ∧
+      (∀ j < 1, Fits 2 (y.mem (0 + j))) ∧ ∀ k : Fin 2, Fits 2 (y.mem (1 + k.val)) := by
+  let mem (a : ℕ) := if a = 0 then 3 else 0
+  obtain ⟨y, hy, hvals, -, hregs, hsrc, hdst⟩ := RepeatEach.exec (w := 2) (src := 0) (dst := 1)
+    (sites := 1) (halves := 2) mem (Or.inl (by decide)) (by decide) (by decide)
+    (fun j hj => by
+      have : j = 0 := by omega
+      subst this
+      dsimp [mem]
+      decide)
+    (by decide) (by decide)
+  exact ⟨y, hy, by simpa [mem] using hvals ⟨0, by decide⟩,
+    by simpa [mem] using hvals ⟨1, by decide⟩, hregs, hsrc, hdst⟩
+
+end CslibFrontierTests.WordRAMFitsBoundaries

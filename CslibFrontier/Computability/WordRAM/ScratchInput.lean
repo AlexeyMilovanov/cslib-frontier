@@ -90,10 +90,12 @@ theorem installPrefix_succ (mem input : ℕ → ℕ) (base n : ℕ) :
     simp [Function.update_of_ne ha, installPrefix, hs]
 
 /-- A fitting scratch window can be initialized from a separate framed source in
-nine instructions per cell plus five. The source and all other caller memory are preserved. -/
+nine instructions per cell plus five. The source and all other caller memory are preserved,
+and every installed scratch-window cell holds a `w`-bit word. -/
 theorem exec {w : ℕ} (x : Data 8) (input : List ℕ)
     (hsrc : Fits w (x.regs source + input.length))
     (hdst : Fits w (x.regs dest + x.regs size))
+    (hinput : ∀ v ∈ input, Fits w v)
     (hlen : input.length < x.regs size)
     (hsep : x.regs source + input.length < x.regs dest ∨
       x.regs dest + x.regs size ≤ x.regs source)
@@ -101,7 +103,8 @@ theorem exec {w : ℕ} (x : Data 8) (input : List ℕ)
       x.mem (x.regs source + j) = (Data.init input : Data 8).mem j) :
     ∃ y, ExecWithin w program x y (9 * x.regs size + 5) ∧
       y.mem = installPrefix x.mem ((Data.init input : Data 8).mem) (x.regs dest) (x.regs size) ∧
-      y.regs dest = x.regs dest := by
+      y.regs dest = x.regs dest ∧
+      (∀ j < x.regs size, Fits w (y.mem (x.regs dest + j))) := by
   have h1 : Fits w 1 := hdst.of_le (by omega)
   have h0 : x.mem (x.regs source) = input.length := by
     simpa only [Nat.add_zero, Data.init_mem_zero] using hframe 0 (Nat.zero_le _)
@@ -135,19 +138,25 @@ theorem exec {w : ℕ} (x : Data 8) (input : List ℕ)
   · dsimp only [P]
     wram_simp [installPrefix_zero]
   · rintro y ⟨⟨_, hd, _, _, _, hm⟩, _⟩
-    exact ⟨by omega, hm, hd⟩
+    have hinit : (Data.init input : Data 8).Bounded w :=
+      Data.Bounded.init ⟨by fits, hinput⟩
+    refine ⟨by omega, hm, hd, fun j hj => ?_⟩
+    rw [hm, installPrefix_read hj]
+    exact hinit.2 j
 
 /-- Set the source, destination, and destination size before installing the caller frame. -/
 @[expose] def fromAddresses (start dst span : ℕ) : Code .exact 8 :=
   (ram_exact[ source ← #start; dest ← #dst; size ← #span ]).seq program
 
-/-- The fitting fixed addresses take three setup instructions before the native installer. -/
+/-- The fitting fixed addresses take three setup instructions before the native installer,
+and every word installed into the destination window fits in `w` bits. -/
 theorem exec_fromAddresses {w start dst span : ℕ} (x : Data 8) (input : List ℕ)
-    (hDst : Fits w (dst + span))
+    (hDst : Fits w (dst + span)) (hinput : ∀ v ∈ input, Fits w v)
     (hLen : input.length < span) (hSep : start + input.length < dst)
     (hin : ∀ j ≤ input.length, x.mem (start + j) = (Data.init input : Data 8).mem j) :
     ∃ y, ExecWithin w (fromAddresses start dst span) x y (9 * span + 8) ∧
-      y.mem = installPrefix x.mem ((Data.init input : Data 8).mem) dst span := by
+      y.mem = installPrefix x.mem ((Data.init input : Data 8).mem) dst span ∧
+      (∀ j < span, Fits w (y.mem (dst + j))) := by
   have hSrc : Fits w (start + input.length) := hDst.of_le (by omega)
   let a := ((x.set source start).set dest dst).set size span
   have hInit : ExecWithin (B := .exact) w
@@ -164,11 +173,12 @@ theorem exec_fromAddresses {w start dst span : ℕ} (x : Data 8) (input : List �
     simp only [a, Data.set_regs, Function.update_self,
       Function.update_of_ne (by decide : dest ≠ size)]
   have hn : a.regs size = span := by simp [a]
-  obtain ⟨y, hy, hm', -⟩ := exec a input
-    (by simpa only [hs] using hSrc) (by simpa only [hd, hn] using hDst)
+  obtain ⟨y, hy, hm', -, hfit⟩ := exec a input
+    (by simpa only [hs] using hSrc) (by simpa only [hd, hn] using hDst) hinput
     (by simpa only [hn] using hLen) (by simp only [hs, hd, hn]; exact Or.inl hSep)
     (by simpa only [hs, hm] using hin)
-  refine ⟨y, (hInit.seq hy).mono ?_, by simpa only [hm, hd, hn] using hm'⟩
+  refine ⟨y, (hInit.seq hy).mono ?_, by simpa only [hm, hd, hn] using hm',
+    by simpa only [hd, hn] using hfit⟩
   rw [hn]
   omega
 

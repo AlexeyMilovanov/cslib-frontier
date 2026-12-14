@@ -55,18 +55,34 @@ private theorem fields (x : Data 6) :
   wram_simp [step]
 
 /-- Tally the stream from an arbitrary state with the cursor, length, one and zero registers
-initialized. The targets lie outside the stream and the final targeted counts fit the words. -/
+initialized. The targets lie outside the stream, every streamed address and final targeted count
+fits in `w` bits, and the unit register, input stream, and updated counters remain word-bounded. -/
 theorem address_counts_exec (w : ℕ) (xs : List ℕ) (x : Data 6) (ho : x.regs 2 = 1)
     (hz : x.regs 3 = 0) (hlen : x.regs 1 = xs.length) (hcur : Fits w (x.regs 0 + xs.length))
     (hin : ∀ i (hi : i < xs.length), x.mem (x.regs 0 + i) = xs[i])
     (hsep : ∀ a ∈ xs, a < x.regs 0 ∨ x.regs 0 + xs.length ≤ a)
-    (hcap : ∀ a ∈ xs, Fits w (x.mem a + xs.count a)) :
-    ∃ y, Exec w code x y (8 * xs.length + 2) ∧ ∀ a, y.mem a = x.mem a + xs.count a := by
+    (hcap : ∀ a ∈ xs, Fits w (x.mem a + xs.count a))
+    (haddr : ∀ a ∈ xs, Fits w a) (h1 : Fits w 1) :
+    ∃ y, Exec w code x y (8 * xs.length + 2) ∧
+      (∀ a, y.mem a = x.mem a + xs.count a) ∧
+      Fits w (y.regs 2) ∧
+      (∀ i < xs.length, Fits w (y.mem (x.regs 0 + i))) ∧
+      (∀ a ∈ xs, Fits w (y.mem a)) := by
+  suffices ∃ y, Exec w code x y (8 * xs.length + 2) ∧ ∀ a, y.mem a = x.mem a + xs.count a by
+    obtain ⟨y, hy, hym⟩ := this
+    refine ⟨y, hy, hym, ?_, fun i hi => ?_, fun a ha => (hym a).symm ▸ hcap a ha⟩
+    · rw [hy.regs_eq (by decide), ho]
+      exact h1
+    · have hnot : x.regs 0 + i ∉ xs := fun hmem => by
+        rcases hsep _ hmem with h | h <;> omega
+      rw [hym, hin i hi, List.count_eq_zero.mpr hnot, Nat.add_zero]
+      exact haddr _ (List.getElem_mem hi)
+  clear haddr h1
   induction xs generalizing x with
   | nil =>
     exact ⟨x, .loop_exit (by simp [Cond.holds_lt, hz, hlen]), by simp⟩
   | cons a xs ih =>
-    obtain ⟨hc, hn, h1, h0, hm⟩ := fields x
+    obtain ⟨hc, hn, h2, h0, hm⟩ := fields x
     have head : x.mem (x.regs 0) = a := hin 0 (by simp)
     have hbound := hcap a (by simp)
     have hcur' : Fits w (x.regs 0 + 1) := hcur.of_le (by simp)
@@ -80,8 +96,7 @@ theorem address_counts_exec (w : ℕ) (xs : List ℕ) (x : Data 6) (ho : x.regs 
       have hne : x.regs 0 + 1 + i ≠ a := by
         simp only [List.length_cons] at hs
         omega
-      rw [hm, head, hc, Function.update_of_ne hne]
-      rw [Nat.add_assoc, Nat.add_comm 1 i]
+      rw [hm, head, hc, Function.update_of_ne hne, Nat.add_assoc, Nat.add_comm 1 i]
       exact hin (i + 1) (by simp [hi])
     have hs' (b : ℕ) (hb : b ∈ xs) :
         b < (step x).regs 0 ∨ (step x).regs 0 + xs.length ≤ b := by
@@ -96,7 +111,7 @@ theorem address_counts_exec (w : ℕ) (xs : List ℕ) (x : Data 6) (ho : x.regs 
         simpa [List.count_cons_self, add_assoc, add_left_comm, add_comm] using hs
       · rw [Function.update_of_ne h]
         simpa only [List.count_cons_of_ne (Ne.symm h)] using hs
-    obtain ⟨y, hy, hym⟩ := ih (step x) (h1.trans ho) (h0.trans hz) (by simp [hn, hlen])
+    obtain ⟨y, hy, hym⟩ := ih (step x) (h2.trans ho) (h0.trans hz) (by simp [hn, hlen])
       (by simpa [hc, Nat.add_right_comm, Nat.add_assoc] using hcur) hin' hs' hcap'
     refine ⟨y, ?_, fun j => ?_⟩
     · rw [show 8 * (a :: xs).length + 2 = 6 + (8 * xs.length + 2) + 2 by simp; omega]
@@ -108,7 +123,9 @@ theorem address_counts_exec (w : ℕ) (xs : List ℕ) (x : Data 6) (ho : x.regs 
       rfl
     · rw [hym, hm, head]
       by_cases hj : j = a
-      · subst j; simp; omega
+      · subst j
+        simp
+        omega
       · simp [Function.update_of_ne hj, List.count_cons_of_ne (Ne.symm hj)]
 
 /-- Initial registers for the six-register native tally pass. -/

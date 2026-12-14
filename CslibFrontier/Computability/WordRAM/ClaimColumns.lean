@@ -75,8 +75,11 @@ private theorem column_exec {w source count output limit : ℕ} (x : Data 10)
   obtain ⟨a, ha, ⟨hm, hsrc, hlen, hcap⟩, hf⟩ := ExecWithin.rename_post
     (x := x) (Q := fun z => z.mem = x.mem ∧ z.regs src = source ∧ z.regs len = count ∧
       z.regs cap = limit - total) (Fin.castAdd_injective 8 2) (by
-      obtain ⟨z, hz, hm, hs', hl', hc, _⟩ := BoundedWordScan.sum_exec_remaining
-        (x.comap bank) h.source_eq h.len_eq h.budget_eq hs hl h1
+      have hmem : ∀ j < count, Fits w ((x.comap bank).mem (source + j)) := fun j hj =>
+        hl.of_le ((Finset.single_le_sum (fun _ _ => Nat.zero_le _)
+          (Finset.mem_range.mpr hj)).trans ht)
+      obtain ⟨z, hz, hm, hs', hl', hc, _, _⟩ := BoundedWordScan.sum_exec_remaining
+        (x.comap bank) h.source_eq h.len_eq h.budget_eq hs hl hmem h1
       exact ⟨z, hz, hm, hs', hl', hc⟩)
   change a.mem = x.mem at hm
   change a.regs (bank src) = source at hsrc
@@ -102,20 +105,23 @@ def table : ℕ → Code .exact 10
   | n + 1 => .seq column (table n)
 
 /-- Every packed output word is the sum of its physical input column. The table
-can start with arbitrary scratch and destination contents. -/
+can start with arbitrary scratch and destination contents; `hCount` bounds the live
+row-count register even when `n = 0`, and every written output word fits in `w` bits. -/
 theorem table_exec {w source count output limit : ℕ} (n : ℕ) (x : Data 10)
     (h : Ready x source count output limit)
-    (hd : Fits w (output + n)) (hl : Fits w limit)
+    (hd : Fits w (output + n)) (hl : Fits w limit) (hCount : Fits w count)
     (sep : source + n * count ≤ output)
     (ht : ∀ i < n, wordSum x.mem (source + i * count) count ≤ limit) :
     ∃ y, ExecWithin w (table n) x y (n * (9 * count + 11) + 1) ∧
       Ready y (source + n * count) count (output + n) limit ∧
       (∀ i < n, y.mem (output + i) = wordSum x.mem (source + i * count) count) ∧
-      ∀ k, k < output ∨ output + n ≤ k → y.mem k = x.mem k := by
+      (∀ k, k < output ∨ output + n ≤ k → y.mem k = x.mem k) ∧
+      Fits w (y.regs (bank len)) ∧
+      (∀ i < n, Fits w (y.mem (output + i))) := by
   induction n generalizing source output x with
   | zero =>
     refine ⟨x, by simpa [table] using (ExecWithin.copy_self (x := x) (d := dst) (w := w)
-      (B := .exact)), by simpa using h, by simp, fun _ _ => rfl⟩
+      (B := .exact)), by simpa using h, by simp, fun _ _ => rfl, h.len_eq.symm ▸ hCount, by simp⟩
   | succ n ih =>
     rw [Nat.succ_mul] at sep
     have hpos : Fits w (source + count) := hd.of_le (by omega)
@@ -133,13 +139,11 @@ theorem table_exec {w source count output limit : ℕ} (n : ℕ) (x : Data 10)
       have bound := Nat.mul_le_mul_right count (Nat.succ_le_of_lt hi)
       rw [Nat.succ_mul] at bound ⊢
       rw [hma, Function.update_of_ne (by omega)]
-    obtain ⟨y, hy, hry, hread, hframe⟩ := ih a hra
+    obtain ⟨y, hy, hry, hread, hframe, hlenFit, _⟩ := ih a hra
       (hd.of_le (by omega)) (by omega)
       (fun i hi => (preserved i hi).trans_le (ht _ (by omega)))
-    refine ⟨y, (ha.seq hy).mono (by simp only [Nat.succ_mul]; omega), ?_, ?_, ?_⟩
-    · simpa only [Nat.succ_mul, Nat.add_assoc, Nat.add_comm count (n * count),
-        Nat.add_comm 1 n] using hry
-    · intro i hi
+    have hvals : ∀ i < n + 1, y.mem (output + i) = wordSum x.mem (source + i * count) count := by
+      intro i hi
       cases i with
       | zero => simpa [hma] using hframe output (Or.inl (by omega))
       | succ i =>
@@ -147,6 +151,10 @@ theorem table_exec {w source count output limit : ℕ} (n : ℕ) (x : Data 10)
         convert hval using 1
         congr 1
         omega
+    refine ⟨y, (ha.seq hy).mono (by simp only [Nat.succ_mul]; omega), ?_, hvals, ?_, hlenFit,
+      fun i hi => (hvals i hi).symm ▸ hl.of_le (ht i hi)⟩
+    · simpa only [Nat.succ_mul, Nat.add_assoc, Nat.add_comm count (n * count),
+        Nat.add_comm 1 n] using hry
     · intro k hk
       rw [hframe k (by omega), hma, Function.update_of_ne (by omega)]
 

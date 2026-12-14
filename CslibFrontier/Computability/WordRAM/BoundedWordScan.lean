@@ -91,13 +91,16 @@ theorem initial_bounded {w base count limit : ℕ} (mem : ℕ → ℕ)
   fin_cases j <;> first | exact hbase | exact hcount | exact hlimit | exact hZero
 
 /-- Starting with arbitrary scratch registers, the scan preserves the inputs and accepts
-exactly when each addressed word meets the individual bound. -/
+exactly when each addressed word meets the individual bound, with the limit register and every
+scanned word fitting in `w` bits. -/
 theorem bound_exec {w base count limit : ℕ} (x₀ : Data 8)
     (hs₀ : x₀.regs src = base) (hl₀ : x₀.regs len = count) (hc₀ : x₀.regs cap = limit)
-    (hspan : Fits w (base + count)) (h1 : Fits w 1) :
+    (hspan : Fits w (base + count)) (hlimit : Fits w limit)
+    (hmem : ∀ j < count, Fits w (x₀.mem (base + j))) (h1 : Fits w 1) :
     ∃ y, ExecWithin w boundCode x₀ y (7 * count + 5) ∧ y.mem = x₀.mem ∧
       y.regs src = base ∧ y.regs len = count ∧ y.regs cap = limit ∧
-      y.regs verdict = (decide (∀ j < count, x₀.mem (base + j) ≤ limit)).toNat := by
+      y.regs verdict = (decide (∀ j < count, x₀.mem (base + j) ≤ limit)).toNat ∧
+      Fits w (y.regs cap) ∧ (∀ j < count, Fits w (y.mem (base + j))) := by
   let mem := x₀.mem
   wram_exec * [boundCode]
   let P (j : ℕ) (y : Data 8) : Prop :=
@@ -115,18 +118,21 @@ theorem bound_exec {w base count limit : ℕ} (x₀ : Data 8)
     · wram_simp [P, hm, hv, hall, Nat.le_of_not_gt hbad]
   · intro v m _ ⟨hm, hv⟩
     wram_simp [hs₀, hl₀, hc₀]
-    exact ⟨by omega, hm, hv⟩
+    exact ⟨by omega, hm, hv, hlimit, fun j hj => hm ▸ hmem j hj⟩
 
 /-- Starting with arbitrary scratch registers, the scan preserves its input interval and
-returns the remaining budget as well as the acceptance bit. The scan resets `verdict` to `1`
-on entry, so callers scanning several intervals must conjoin the verdicts across calls. -/
+returns the remaining budget as well as the acceptance bit, with every scanned word fitting in
+`w` bits. The scan resets `verdict` to `1` on entry, so callers scanning several intervals must
+conjoin the verdicts across calls. -/
 theorem sum_exec_remaining {w base count limit : ℕ} (x₀ : Data 8)
     (hs₀ : x₀.regs src = base) (hl₀ : x₀.regs len = count) (hc₀ : x₀.regs cap = limit)
-    (hspan : Fits w (base + count)) (hLimit : Fits w limit) (h1 : Fits w 1) :
+    (hspan : Fits w (base + count)) (hLimit : Fits w limit)
+    (hmem : ∀ j < count, Fits w (x₀.mem (base + j))) (h1 : Fits w 1) :
     ∃ y, ExecWithin w sumCode x₀ y (8 * count + 5) ∧ y.mem = x₀.mem ∧
       y.regs src = base ∧ y.regs len = count ∧
       y.regs cap = limit - wordSum x₀.mem base count ∧
-      y.regs verdict = (decide (wordSum x₀.mem base count ≤ limit)).toNat := by
+      y.regs verdict = (decide (wordSum x₀.mem base count ≤ limit)).toNat ∧
+      (∀ j < count, Fits w (y.mem (base + j))) := by
   let mem := x₀.mem
   wram_exec * [sumCode]
   let P (j : ℕ) (y : Data 8) : Prop :=
@@ -154,7 +160,7 @@ theorem sum_exec_remaining {w base count limit : ℕ} (x₀ : Data 8)
       wram_simp [P, hm, hv, hSub, hAdd]
   · intro v m _ ⟨hm, hc, hv⟩
     wram_simp [hs₀, hl₀]
-    exact ⟨by omega, hm, hc, hv⟩
+    exact ⟨by omega, hm, hc, hv, fun j hj => hm ▸ hmem j hj⟩
 
 end Cslib.WordRAM.BoundedWordScan
 

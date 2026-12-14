@@ -152,7 +152,8 @@ private theorem exec_loop {w : ℕ} (pins : List Source) (x : Data 10)
 /-- **Fixed-program bit-frame execution.** Starting with `x.regs base = dst`,
 `x.regs ptr = table`, `x.regs remaining = pins.length`, and the two-word descriptor table stored
 at `table` below `dst`, the fixed 20-instruction program `BitFrame.Loop.code` installs the exact
-same prefix as `BitFrame.exec`. -/
+same prefix as `BitFrame.exec`, with every descriptor-table word and written bit fitting `w`
+bits. -/
 theorem exec {w : ℕ} (pins : List Source) (x : Data 10)
     (hrem : x.regs remaining = pins.length)
     (hfit2 : Fits w 2)
@@ -160,13 +161,38 @@ theorem exec {w : ℕ} (pins : List Source) (x : Data 10)
     (hsep : x.regs ptr + 2 * pins.length ≤ x.regs base)
     (htable : Table x.mem (x.regs ptr) pins)
     (hread : ∀ a i, Source.bit a i ∈ pins →
-      a < x.regs base ∧ Fits w (x.mem a)) :
+      a < x.regs base ∧ Fits w (x.mem a))
+    (hshift : ∀ a i, Source.bit a i ∈ pins → Fits w i) :
     ∃ y, ExecWithin w code x y (17 * pins.length + 5) ∧
       y.mem = ScratchInput.installPrefix x.mem
-        ((pins.map (Bool.toNat ∘ Source.value x.mem)).getD · 0) (x.regs base) pins.length := by
+        ((pins.map (Bool.toNat ∘ Source.value x.mem)).getD · 0) (x.regs base) pins.length ∧
+      (∀ k < 2 * pins.length, Fits w (y.mem (x.regs ptr + k))) ∧
+      (∀ j < pins.length, Fits w (y.mem (x.regs base + j))) := by
   wram_exec [code, hfit2]
   wram_call (exec_loop (w := w) pins) with y hy
-  · exact ⟨by omega, hy⟩
+  · wram_simp at hy
+    refine ⟨by omega, hy, fun k hk => ?_, fun j hj => ?_⟩
+    · rw [hy, ScratchInput.installPrefix_outside (Or.inl (by omega))]
+      rcases Nat.even_or_odd' k with ⟨q, rfl | rfl⟩
+      · obtain ⟨htag, -⟩ := htable q (by omega)
+        have hmem : pins[q]'(by omega) ∈ pins := List.getElem_mem _
+        rw [htag]
+        cases hp : pins[q] with
+        | literal _ => exact fits_zero w
+        | bit a i =>
+          have ha := (hread a i (hp ▸ hmem)).1
+          dsimp only [entryTag]
+          fits
+      · obtain ⟨-, harg⟩ := htable q (by omega)
+        have hmem : pins[q]'(by omega) ∈ pins := List.getElem_mem _
+        rw [show x.regs ptr + (2 * q + 1) = x.regs ptr + 2 * q + 1 by omega, harg]
+        cases hp : pins[q] with
+        | literal b => exact hfit2.of_le ((Bool.toNat_le b).trans (by decide))
+        | bit a i => exact hshift a i (hp ▸ hmem)
+    · rw [hy, ScratchInput.installPrefix_read hj, List.getD_eq_getElem?_getD,
+        List.getElem?_eq_getElem (by simpa using hj), Option.getD_some]
+      simp only [List.getElem_map, Function.comp_apply]
+      exact hfit2.of_le ((Bool.toNat_le _).trans (by decide))
   · exact hread
 
 end Loop
