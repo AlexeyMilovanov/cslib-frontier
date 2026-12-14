@@ -41,6 +41,11 @@ and preprocessing time.
   `Basis.standard` implementation under `wMin ≤ w` and `Fits w (base + 1 + extra w)`,
   with `O((max M 1) ^ δ)` space and build-time bounds whenever `w ≤ logWidth Cw M` (`Cw = 0` gives
   `logWidth 0 M = 0`).
+
+## Implementation notes
+
+Promotes `unifFin_pow_sub_one_map` and `filter_xor_fit` for reuse by sibling oblivious XOR-masked
+popcount constructions.
 -/
 
 open Cslib.WordRAM.FourRussians
@@ -54,7 +59,9 @@ open Cslib.DataStructure Cslib.Probability
 open Cslib.DataStructure.SeedCoupled (LatentState StepOutcome SeqOutcome)
 open scoped ENNReal
 
-private theorem unifFin_pow_sub_one_map {α : Type*} (w : ℕ) (f : ℕ → α) :
+/-- Convert a mapped `ProbComp.unifFin (2 ^ (w - 1) - 1)` sampling distribution into a mapped
+uniform distribution over `Fin (2 ^ (w - 1))`. -/
+theorem unifFin_pow_sub_one_map {α : Type*} (w : ℕ) (f : ℕ → α) :
     ((ProbComp.unifFin (2 ^ (w - 1) - 1)).eval.map fun k => f k.val) =
       (PMF.uniformOfFintype (Fin (2 ^ (w - 1)))).map fun m => f m.val := by
   rw [ProbComp.eval_unifFin, ← PMF.uniformOfFintype_map_equiv
@@ -168,7 +175,9 @@ private def filterDecode {w : ℕ} :
     (o : PopcountFilterOp) → (Fin 6 → ℕ) → Option ((popcountFilterSpec w).Result o)
   | .query _, regs => some (regs 0)
 
-private theorem filter_xor_fit {w x : ℕ} (hw : 1 ≤ w) (hx : x < 2 ^ w) (m : Fin (2 ^ (w - 1))) :
+/-- A `(w - 1)`-bit mask XORed with a `w`-bit value stays in `2 ^ w`, and its popcount fits in
+`w` bits whenever `1 ≤ w`. -/
+theorem filter_xor_fit {w x : ℕ} (hw : 1 ≤ w) (hx : x < 2 ^ w) (m : Fin (2 ^ (w - 1))) :
     x ^^^ m.val < 2 ^ w ∧ Fits w (x ^^^ m.val).bitIndices.length :=
   have hxm : x ^^^ m.val < 2 ^ w :=
     Nat.xor_lt_two_pow hx (m.isLt.trans (Nat.pow_lt_pow_right (by omega) (by omega)))

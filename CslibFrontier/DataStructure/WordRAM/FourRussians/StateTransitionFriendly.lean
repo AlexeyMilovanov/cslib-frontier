@@ -901,53 +901,6 @@ private theorem popcountStack_op_inr {base' w L_peak : ℕ} {x : RData 7} (d a b
     (popcountFamily_op_eval d a b le_rfl ha hb hv
       ((popcountBitOp_le w ⟨v, hv⟩).trans_lt Nat.lt_two_pow_self))) rfl
 
-private theorem popcountStack_bin_eq {base' w L_peak : ℕ} {x : RData 7} (f : BinOp)
-    (d a b : Fin 7) {res : ℕ} (hres : f.eval (x.regs a) (x.regs b) = res)
-    (hpk : x.frontier ≤ L_peak) (hfr : base' ≤ x.frontier) (hv : Fits w res) :
-    RDemonicExecAbove (B := popcountFamily.toBasis .standard (some 0) (some w)) base' w L_peak
-      (.op (.alu (.inl (.bin f)) d ![a, b])) x 1 (· = x.set d res) :=
-  .op hpk hfr trivial (by
-    change (some (f.eval (x.regs a) (x.regs b)) >>= RData.put w x d) = some (x.set d res)
-    rw [hres]
-    exact RData.put_of_fits hv) rfl
-
-private theorem popcountStack_width {base' w L_peak : ℕ} {x : RData 7} (d : Fin 7)
-    (hpk : x.frontier ≤ L_peak) (hfr : base' ≤ x.frontier) :
-    RDemonicExecAbove (B := popcountFamily.toBasis .standard (some 0) (some w)) base' w L_peak
-      (.op (.alu (.inl .width) d Fin.elim0)) x 1 (· = x.set d w) :=
-  .op hpk hfr trivial (RData.put_of_fits Nat.lt_two_pow_self) rfl
-
-private theorem popcountStack_grow_store {base' w len v T_rest : ℕ} {x₁ : RData 7}
-    {c_rest : RCode (popcountFamily.toBasis .standard (some 0) (some w)) 7} {P : RData 7 → Prop}
-    (hbd : ∀ a, x₁.frontier ≤ a → x₁.mem a = 0) (hfr : x₁.frontier = base' + len)
-    (h2 : x₁.regs 2 = v) (hfit : Fits w (base' + (len + 1)))
-    (h_rest : RDemonicExecAbove base' w (base' + (len + 1)) c_rest
-      ⟨Function.update x₁.regs 5 (base' + len), Function.update x₁.mem (base' + len) v,
-        base' + len + 1⟩ T_rest P) :
-    RDemonicExecAbove (B := popcountFamily.toBasis .standard (some 0) (some w))
-      base' w (base' + (len + 1)) (.seq (.grow 5) (.seq (.op (.store 5 2)) c_rest)) x₁
-      (2 + T_rest) P := by
-  rw [show 2 + T_rest = 1 + (1 + T_rest) by omega]
-  refine .seq (.grow (dst := 5) (by omega) (by omega) (by simpa only [hfr, Nat.add_assoc] using
-      hfit) (P := fun z => ∃ mem', DemonicGrow w x₁.frontier 1 x₁.mem mem' ∧ z =
-        ⟨Function.update x₁.regs 5 x₁.frontier, mem', x₁.frontier + 1⟩) fun mem' hg => ⟨mem', hg,
-      rfl⟩) fun _ ⟨mem', ⟨hg_lo, _, hg_hi⟩, hz⟩ => ?_
-  subst hz
-  have hm : Function.update mem' (base' + len) v = Function.update x₁.mem (base' + len) v := by
-    ext a
-    by_cases ha : a = base' + len
-    · simp only [ha, Function.update_self]
-    · simp only [Function.update_of_ne ha]
-      exact if hlt : a < base' + len then hg_lo a (hfr ▸ hlt)
-        else (hg_hi a (hfr ▸ by omega)).trans (hbd a (hfr ▸ by omega)).symm
-  refine RDemonicExecAbove.seq_eq ((RDemonicExecAbove.store 5 2 (x := ⟨Function.update x₁.regs 5
-      x₁.frontier, mem', x₁.frontier + 1⟩) (by simp only [hfr, Nat.add_assoc, le_rfl]) (by
-        simp only [Function.update_self, Nat.lt_succ_self]) (by
-        simp only [Function.update_self, hfr, Nat.le_add_right])).mono le_rfl fun z hz => ?_)
-      h_rest
-  simp only [hz, RData.write, Function.update_self,
-    Function.update_of_ne (by decide : (2 : Fin 7) ≠ 5), h2, hfr, hm]
-
 private theorem popcountStack_push {w base' : ℕ} {s : List ℕ} {x : RData 7} (hbd : x.Bounded w)
     (hfr : x.frontier = base' + s.length) (hb0 : x.regs 0 = base') (h4 : x.regs 4 =
       (s.map fun a => a.bitIndices.length).sum) (h6 : x.regs 6 = s.length)
@@ -970,15 +923,27 @@ private theorem popcountStack_push {w base' : ℕ} {s : List ℕ} {x : RData 7} 
     ((s.map fun a => a.bitIndices.length).sum + v.bitIndices.length)
   have hx₂_pk : x₂.frontier ≤ base' + (s.length + 1) := (Nat.add_assoc base' s.length 1).le
   have hx₂_lo : base' ≤ x₂.frontier := Nat.le_trans (Nat.le_add_right _ _) (Nat.le_succ _)
-  have e_grow := popcountStack_grow_store (w := w) (len := s.length) (v := v) (x₁ := x.set 5 0)
-    (fun a ha => hbd.zero_above ha) hfr h2 hpk ((RDemonicExecAbove.const (B :=
-      popcountFamily.toBasis .standard (some 0) (some w)) (x := x₂) 5 1 hx₂_pk hx₂_lo
-      (by fits)).seq_eq ((popcountStack_bin_eq (x := x₂.set 5 1) .add 6 6 5 (congrArg (· + 1) h6)
-      hx₂_pk hx₂_lo (by fits)).seq_eq ((popcountStack_width (x := (x₂.set 5 1).set 6 (s.length + 1))
-      5 hx₂_pk hx₂_lo).seq_eq ((popcountStack_op_inr (x := ((x₂.set 5 1).set 6 (s.length + 1)).set
-      5 w) 5 5 2 hx₂_pk hx₂_lo rfl h2 hv).seq_eq (popcountStack_bin_eq (x := (((x₂.set 5 1).set 6
-      (s.length + 1)).set 5 w).set 5 v.bitIndices.length) .add 4 4 5 (congrArg (· +
-      v.bitIndices.length) h4) hx₂_pk hx₂_lo hsum')))))
+  let c_tail : RCode (popcountFamily.toBasis .standard (some 0) (some w)) 7 :=
+    .seq (.op (.const 5 1)) (.seq (.op (.alu (.inl (.bin .add)) 6 ![6, 5]))
+      (.seq (.op (.alu (.inl .width) 5 Fin.elim0)) (.seq (.op (.alu (.inr ⟨0, Nat.zero_lt_one⟩) 5
+        ![5, 2])) (.op (.alu (.inl (.bin .add)) 4 ![4, 5])))))
+  have e_tail : RDemonicExecAbove (B := popcountFamily.toBasis .standard (some 0) (some w)) base'
+      w (base' + (s.length + 1)) c_tail x₂ 5 (· = y) := by
+    refine RDemonicExecAbove.seq_eq (RDemonicExecAbove.const (w := w) 5 1 hx₂_pk hx₂_lo
+        (by fits)) (RDemonicExecAbove.seq_eq (RDemonicExecAbove.mixed_bin_eq (x := x₂.set 5 1)
+        .add 6 6 5 (congrArg (· + 1) h6) hx₂_pk hx₂_lo (by fits)) (RDemonicExecAbove.seq_eq
+      (RDemonicExecAbove.mixed_width (x := (x₂.set 5 1).set 6 (s.length + 1)) 5 hx₂_pk hx₂_lo)
+      (RDemonicExecAbove.seq_eq (popcountStack_op_inr (x := ((x₂.set 5 1).set 6 (s.length +
+        1)).set 5 w) 5 5 2 hx₂_pk hx₂_lo rfl h2 hv) (RDemonicExecAbove.mixed_bin_eq (x := (((x₂.set
+        5 1).set 6 (s.length + 1)).set 5 w).set 5 v.bitIndices.length) .add 4 4 5 (congrArg (· +
+        v.bitIndices.length) h4) hx₂_pk hx₂_lo hsum'))))
+  have e_grow := RDemonicExecAbove.grow_store (B := popcountFamily.toBasis .standard (some 0)
+      (some w)) (w := w) (x₁ := x.set 5 0) (fr := base' + s.length) (T_rest := 5) (P := (· = y))
+    (c_rest := c_tail) 5 2 (by decide) (fun a ha => hbd.zero_above ha) hfr (Nat.le_add_right _ _)
+    hx₂_pk ((Nat.add_assoc base' s.length 1).symm ▸ hpk) (by
+      rw [show (x.set 5 0).regs 2 = v from
+        (Function.update_of_ne (by decide : (2 : Fin 7) ≠ 5) 0 x.regs).trans h2]
+      exact e_tail)
   have hx₂_bd : x₂.Bounded w := ⟨⟨((hbd.set (fits_zero w)).set (by fits [hpk])).1.1, fun a => by
       dsimp only [x₂, RData.toData]
       by_cases ha : a = base' + s.length
@@ -1024,12 +989,14 @@ private theorem popcountStack_load_shrink {w base' len v T_rest : ℕ} {x₁ : R
   intro x₂ h_rest
   have hle : x₁.frontier ≤ base' + (len + 1) := hfr.le
   have hge : base' ≤ x₁.frontier := hfr ▸ Nat.le_add_right _ _
-  have e1 := popcountStack_bin_eq (x := x₁) .add 5 0 6 (congrArg₂ (· + ·) hb0 h6) hle hge hpk
+  have e1 := RDemonicExecAbove.mixed_bin_eq (F := popcountFamily) (c := some 0) (f := some w)
+    (x := x₁) .add 5 0 6 (congrArg₂ (· + ·) hb0 h6) hle hge hpk
   have e2 := RDemonicExecAbove.const (B := popcountFamily.toBasis .standard (some 0) (some w))
     (base' := base') (L_peak := base' + (len + 1)) (x := x₁.set 5 (base' + (len + 1))) 3 1 hle
     hge h1f
-  have e3 := popcountStack_bin_eq (x := (x₁.set 5 (base' + (len + 1))).set 3 1) .sub 5 5 3
-    (res := base' + len) (Nat.add_assoc base' len 1 ▸ Nat.add_sub_cancel (base' + len) 1) hle hge
+  have e3 := RDemonicExecAbove.mixed_bin_eq (F := popcountFamily) (c := some 0) (f := some w)
+    (x := (x₁.set 5 (base' + (len + 1))).set 3 1) .sub 5 5 3 (res := base' + len)
+    (Nat.add_assoc base' len 1 ▸ Nat.add_sub_cancel (base' + len) 1) hle hge
     (Nat.lt_of_le_of_lt (Nat.add_le_add_left (Nat.le_succ _) _) hpk)
   have e4 : RDemonicExecAbove (B := popcountFamily.toBasis .standard (some 0) (some w))
       base' w (base' + (len + 1)) (.op (.load 5 5)) x₂ 1 (· = x₂.set 5 v) :=
@@ -1066,23 +1033,26 @@ private theorem popcountStack_pop {w base' : ℕ} {v : ℕ} {rest : List ℕ} {x
   let y := (((x₃.set 6 rest.length).set 3 w).set 5 v.bitIndices.length).set 4 (rest.map fun a =>
     a.bitIndices.length).sum
   have hx₃_pk : x₃.frontier ≤ base' + (v :: rest).length := Nat.add_le_add_left (Nat.le_succ _) _
-  have hpk' : Fits w (base' + (rest.length + 1)) := hpk
-  have h1f : Fits w 1 := by fits [hpk']
+  have h1f : Fits w 1 := by fits [show Fits w (base' + (rest.length + 1)) from hpk]
   have e_mid := popcountStack_load_shrink (w := w) (len := rest.length) (x₁ := (x.set 5 0).set 5 1)
-    hfr hb0 h6 hv_mem h1f hpk ((popcountStack_bin_eq (x := x₃) .sub 6 6 3 (h6 ▸
-      Nat.add_sub_cancel rest.length 1) hx₃_pk (Nat.le_add_right _ _) hlen_r).seq_eq
-      ((popcountStack_width (x := x₃.set 6 rest.length) 3 hx₃_pk (Nat.le_add_right _ _)).seq_eq
-      ((popcountStack_op_inr (x := (x₃.set 6 rest.length).set 3 w) 5 3 5 hx₃_pk
-      (Nat.le_add_right _ _) rfl rfl hv).seq_eq (popcountStack_bin_eq (x := ((x₃.set 6
-      rest.length).set 3 w).set 5 v.bitIndices.length) .sub 4 4 5 (by simp only [BinOp.eval, x₃,
-        RData.set_regs, Function.update_of_ne (by decide : (4 : Fin 7) ≠ 6), Function.update_of_ne
-        (by decide : (4 : Fin 7) ≠ 5), Function.update_of_ne (by decide : (4 : Fin 7) ≠ 3),
+    hfr hb0 h6 hv_mem h1f hpk (RDemonicExecAbove.seq_eq (RDemonicExecAbove.mixed_bin_eq
+      (F := popcountFamily) (c := some 0) (f := some w) (x := x₃) .sub 6 6 3 (h6 ▸
+      Nat.add_sub_cancel rest.length 1) hx₃_pk (Nat.le_add_right _ _) hlen_r)
+      (RDemonicExecAbove.seq_eq (RDemonicExecAbove.mixed_width (F := popcountFamily) (c := some 0)
+        (f := some w) (x := x₃.set 6 rest.length) 3 hx₃_pk (Nat.le_add_right _ _))
+      (RDemonicExecAbove.seq_eq (popcountStack_op_inr (x := (x₃.set 6 rest.length).set 3 w) 5 3 5
+        hx₃_pk (Nat.le_add_right _ _) rfl rfl hv) (RDemonicExecAbove.mixed_bin_eq
+        (F := popcountFamily) (c := some 0) (f := some w) (x := ((x₃.set 6 rest.length).set 3
+        w).set 5 v.bitIndices.length) .sub 4 4 5 (by simp only [BinOp.eval, x₃, RData.set_regs,
+        Function.update_of_ne (by decide : (4 : Fin 7) ≠ 6), Function.update_of_ne (by decide :
+        (4 : Fin 7) ≠ 5), Function.update_of_ne (by decide : (4 : Fin 7) ≠ 3),
         Function.update_self, h4, List.map_cons, List.sum_cons, Nat.add_sub_cancel_left]) hx₃_pk
-      (Nat.le_add_right _ _) hsum_r))))
+        (Nat.le_add_right _ _) hsum_r))))
   have hx₃_bd : x₃.Bounded w := ⟨⟨((((((hbd.set (fits_zero w)).set h1f).set hpk).set h1f).set
-      (by fits [hpk'])).set hv).1.1, fun a => by
+      (by fits [show Fits w (base' + (rest.length + 1)) from hpk])).set hv).1.1, fun a => by
       dsimp only [x₃, RData.toData, clear]
-      split_ifs <;> first | exact fits_zero w | exact hbd.mem_fits a⟩, by fits [hpk'],
+      split_ifs <;> first | exact fits_zero w | exact hbd.mem_fits a⟩,
+    by fits [show Fits w (base' + (rest.length + 1)) from hpk],
     fun a (ha : base' + rest.length ≤ a) => if h : base' + rest.length ≤ a ∧ a < base' +
         rest.length + 1 then ite_eq_left_iff.mpr fun hn => absurd h hn else
       (ite_eq_right_iff.mpr fun hc => absurd hc h).trans (hbd.zero_above

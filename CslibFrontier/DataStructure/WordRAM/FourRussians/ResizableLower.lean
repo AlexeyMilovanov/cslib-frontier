@@ -46,6 +46,12 @@ alongside their behavioral theorems.
 * `Cslib.DataStructure.WordRAM.FourRussians.compileMixedRCode_demonicExecAbove`,
   `Cslib.DataStructure.WordRAM.FourRussians.compileMixedRCode_execRCodeDistAbove`: deterministic
   and distributional lowering from confined execution to standard `RDemonicExec` / `ExecRCodeDist`.
+
+## Implementation notes
+
+* `RDemonicExecAbove.mixed_bin_eq`, `RDemonicExecAbove.mixed_width`, and
+  `RDemonicExecAbove.grow_store` expose shared confined standard-ALU and grow-plus-store stepping
+  helpers for downstream mixed-basis constructions.
 -/
 
 public section
@@ -246,6 +252,55 @@ theorem RDemonicExecAbove.store {base' w L_peak : ℕ} {x : RData r} (a s : Fin 
     RDemonicExecAbove (B := B) base' w L_peak (.op (.store a s)) x 1
       (· = x.write (x.regs a) (x.regs s)) :=
   .op hpk (hab.trans ha.le) hab (by simp only [evalResizable, ha, ↓reduceIte]) rfl
+
+/-- Single standard binary ALU step in `RDemonicExecAbove` over a mixed basis. -/
+theorem RDemonicExecAbove.mixed_bin_eq {c f : Option ℕ} {base' w L_peak : ℕ} {x : RData r}
+    (op : BinOp) (d a b : Fin r) {res : ℕ} (hres : op.eval (x.regs a) (x.regs b) = res)
+    (hpk : x.frontier ≤ L_peak) (hfr : base' ≤ x.frontier) (hv : Fits w res) :
+    RDemonicExecAbove (B := F.toBasis .standard c f) base' w L_peak
+      (.op (.alu (.inl (.bin op)) d ![a, b])) x 1 (· = x.set d res) :=
+  .op hpk hfr trivial (by
+    change (some (op.eval (x.regs a) (x.regs b)) >>= RData.put w x d) = some (x.set d res)
+    rw [hres]
+    exact RData.put_of_fits hv) rfl
+
+/-- Single `.width` ALU step in `RDemonicExecAbove` over a mixed basis. -/
+theorem RDemonicExecAbove.mixed_width {c f : Option ℕ} {base' w L_peak : ℕ} {x : RData r}
+    (d : Fin r) (hpk : x.frontier ≤ L_peak) (hfr : base' ≤ x.frontier) :
+    RDemonicExecAbove (B := F.toBasis .standard c f) base' w L_peak
+      (.op (.alu (.inl .width) d Fin.elim0)) x 1 (· = x.set d w) :=
+  .op hpk hfr trivial (RData.put_of_fits Nat.lt_two_pow_self) rfl
+
+/-- Grow frontier by 1 word (`fr → fr + 1`) storing `fr` in `dst` and `x₁.regs valReg` at
+memory slot `fr`, followed by `c_rest`. -/
+theorem RDemonicExecAbove.grow_store {base' w L_peak fr T_rest : ℕ} (dst valReg : Fin r)
+    (hne : valReg ≠ dst) {x₁ : RData r} {c_rest : RCode B r} {P : RData r → Prop}
+    (hz : ∀ a, x₁.frontier ≤ a → x₁.mem a = 0) (hfr : x₁.frontier = fr)
+    (hlo : base' ≤ fr) (hpk : fr + 1 ≤ L_peak) (hfit : Fits w (fr + 1))
+    (h_rest : RDemonicExecAbove base' w L_peak c_rest
+      ⟨Function.update x₁.regs dst fr, Function.update x₁.mem fr (x₁.regs valReg), fr + 1⟩
+      T_rest P) :
+    RDemonicExecAbove (B := B) base' w L_peak (.seq (.grow dst) (.seq (.op (.store dst valReg))
+      c_rest)) x₁ (2 + T_rest) P := by
+  rw [show 2 + T_rest = 1 + (1 + T_rest) by omega]
+  refine .seq (.grow (dst := dst) (hfr ▸ hpk) (hfr ▸ hlo) (hfr ▸ hfit)
+    (P := fun z => ∃ mem', DemonicGrow w fr 1 x₁.mem mem' ∧
+      z = ⟨Function.update x₁.regs dst fr, mem', fr + 1⟩) fun mem' hg =>
+      ⟨mem', hfr ▸ hg, by simp only [hfr]⟩) fun _ ⟨mem', ⟨hg_lo, _, hg_hi⟩, hz'⟩ => ?_
+  subst hz'
+  have hm : Function.update mem' fr (x₁.regs valReg) =
+      Function.update x₁.mem fr (x₁.regs valReg) := by
+    ext a
+    by_cases ha : a = fr
+    · simp only [ha, Function.update_self]
+    · rw [Function.update_of_ne ha, Function.update_of_ne ha]
+      exact if hlt : a < fr then hg_lo a hlt else (hg_hi a (by omega)).trans (hz a (hfr ▸ by
+        omega)).symm
+  refine RDemonicExecAbove.seq_eq ((RDemonicExecAbove.store dst valReg
+    (x := ⟨Function.update x₁.regs dst fr, mem', fr + 1⟩) hpk (by
+      simp only [Function.update_self, Nat.lt_succ_self]) (by
+      simp only [Function.update_self, hlo])).mono le_rfl fun z hz' => ?_) h_rest
+  simp only [hz', RData.write, Function.update_self, Function.update_of_ne hne, hm]
 
 /-- Compositional distributional execution confining `.store` writes and `.shrink` above `base'`. -/
 inductive ExecRCodeDistAbove (base' w : ℕ) :

@@ -11336,6 +11336,7 @@ public import CslibFrontier.Computability.Distributed.ABD.Liveness
 public import CslibFrontier.Computability.Interactive.GKR.Protocol
 public import CslibFrontier.Computability.Communication.Corruption
 public import CslibFrontier.Computability.Distributed.Transport.OrderedByteStream
+public import CslibFrontier.DataStructure.WordRAM.FourRussians.ObliviousPopcountLog
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.Credit
 public import CslibFrontier.Probability.LocalitySensitiveHash.BitSampling
 public import CslibFrontier.Computability.Circuit.Rational.Affine
