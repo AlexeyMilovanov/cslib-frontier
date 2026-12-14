@@ -11138,6 +11138,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.BlockEmbedding
 public import CslibFrontier.Foundations.LinearAlgebra.TracePower
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.GoldwasserMicali
 public import CslibFrontier.Foundations.Combinatorics.SetPartition.Basic
+public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.PackedEncoding
 public import CslibFrontier.Languages.Probabilistic.UntilBad
 public import CslibFrontier.Foundations.Quantum.StabilizerCode
 public import CslibFrontier.Algorithms.Reachability.MinIsolation.Generator.SeedWeight
