@@ -726,6 +726,24 @@ open Cslib.Algorithms.WordRAM
 example : run 3 RecursiveFibonacci.program 100 (.init [2]) = some (1, 93) := by decide +kernel
 example : run 2 RecursiveFibonacci.program 100 (.init [2]) = none := by decide +kernel
 
+-- `RecursiveFibonacci.eval` requires both `Fits w 2` and `Fits w n`: at `n = 4, w = 2`,
+-- `Nat.fib 4 = 3 < 4` fits while `n = 4` overflows; at `n = 0, w = 1`, `2` overflows.
+example : Fits 2 (Nat.fib 4) ∧ ¬ Fits 2 4 ∧ Fits 1 (Nat.fib 0) ∧ ¬ Fits 1 2 := by decide
+
+example :
+    let x₀ : Data 5 :=
+      (((⟨fun _ => 0, fun _ => 0⟩ : Data 5).set RecursiveFibonacci.arg 4).set
+        RecursiveFibonacci.one 1).set RecursiveFibonacci.two 2
+    ∃ y t, RecursiveFibonacci.body.Eval 3 0 RecursiveFibonacci.saved RecursiveFibonacci.body
+        x₀ y t 3 ∧
+      y.regs RecursiveFibonacci.result = 3 ∧
+      ∀ r ≠ RecursiveFibonacci.first, Fits 3 (y.regs r) := by
+  intro x₀
+  obtain ⟨y, t, he, -, hres, -, -, hfits, -⟩ :=
+    RecursiveFibonacci.eval (w := 3) (base := 0) 4 x₀ (by decide) (by decide) (by decide)
+      (by decide) (by decide) (by decide)
+  exact ⟨y, t, he, hres, hfits⟩
+
 -- An empty array returns its original header without entering the swap code.
 example : run 4 RecursiveReverse.program 21 (.init []) = some (0, 21) := by decide +kernel
 

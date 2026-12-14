@@ -12,7 +12,6 @@ public import CslibFrontier.Algorithms.Lean.BurrowsWheeler.Decode
 public import CslibFrontier.Computability.WordRAM.ListOutput
 public import CslibFrontier.Computability.WordRAM.Structured
 import CslibFrontier.Algorithms.WordRAM.Histogram
-import CslibFrontier.Computability.WordRAM.Copy
 import CslibFrontier.Computability.WordRAM.Record
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Foundations.Data.List.Counting
@@ -37,8 +36,8 @@ standard-basis Word-RAM (`Basis.standard`) for words over a bounded integer alph
 3. **`decodeCode` / `decodeProgram`** unpacks an encoded input `inp = ⟨L, I, σ⟩` (`[I, σ] ++ L`),
    places `C`, `P`, and the output buffer in disjoint regions after the input, and returns
    `inverseBwt (L, I)` in at most `25 * |L| + 11 * σ + 34` instructions at any word width `w` with
-   `Fits w (3 * |L| + σ + 4)` (and `InputFits w inp.encode` in `decodeProgram_computesListInTime`
-   to bound an arbitrary encoded starting row `I`). On `bwt u` (with `∀ c ∈ u, c < σ`),
+   `Fits w (3 * |L| + σ + 4)` and `Fits w I` (equivalently `InputFits w inp.encode` under
+   `inp.Valid`). On `bwt u` (with `∀ c ∈ u, c < σ`),
    `decodeProgram_bwt` discharges `InputFits` automatically from `bwtIndex u ≤ |u|` and recovers
    `u` in `O(|u| + σ)` instructions.
 
@@ -438,6 +437,7 @@ private theorem while_lfStepBody_spec {w : ℕ} (L : List ℕ) (σ : ℕ)
       Fits w (x.regs src + L.length) →
       Fits w (x.regs cBase + σ) →
       Fits w (x.regs pBase + L.length) →
+      Fits w (x.regs row) →
       x.regs src + L.length ≤ x.regs buf →
       x.regs cBase + σ ≤ x.regs buf →
       x.regs pBase + L.length ≤ x.regs buf →
@@ -456,15 +456,16 @@ private theorem while_lfStepBody_spec {w : ℕ} (L : List ℕ) (σ : ℕ)
         y.regs acc = (lfDecode L k (x.regs row) accList).length ∧
         x.regs buf ≤ y.regs idx ∧
         y.regs idx + (lfDecode L k (x.regs row) accList).length = x.regs buf + L.length ∧
-        Block.HoldsList (y.regs idx + 1) (lfDecode L k (x.regs row) accList) y.mem := by
+        Block.HoldsList (y.regs idx + 1) (lfDecode L k (x.regs row) accList) y.mem ∧
+        Fits w (y.regs row) := by
   induction k with
   | zero =>
-    intro x accList _ _ _ _ _ _ _ hz _ _ hrem hacc hsum hidx _ _ _ hhold
+    intro x accList _ _ _ _ hrow _ _ _ hz _ _ hrem hacc hsum hidx _ _ _ hhold
     have hstop : ¬(Cond.lt zero rem).Holds x := by simp only [Cond.holds_lt, hz, hrem]; omega
     simp only [lfDecode]
-    exact ⟨x, ExecWithin.loop_exit hstop, hacc, by omega, by omega, hidx ▸ hhold⟩
+    exact ⟨x, ExecWithin.loop_exit hstop, hacc, by omega, by omega, hidx ▸ hhold, hrow⟩
   | succ k' ih =>
-    intro x accList hf_buf hf_src hf_cb hf_pb hd_sb hd_cb hd_pb hz ho hlen hrem hacc hsum hidx
+    intro x accList hf_buf hf_src hf_cb hf_pb hrow hd_sb hd_cb hd_pb hz ho hlen hrem hacc hsum hidx
       hL hC hP hhold
     have hc : (Cond.lt zero rem).Holds x := by simp only [Cond.holds_lt, hz, hrem]; omega
     refine WP.exists_execWithin (WP.loop_iter hc ?_)
@@ -501,23 +502,23 @@ private theorem while_lfStepBody_spec {w : ℕ} (L : List ℕ) (σ : ℕ)
       wram_call (ih _ (L[x.regs row] :: accList) ..)
         [hf_buf, hf_src, hf_cb, hf_pb, hd_sb, hd_cb, hd_pb, hz, ho, hlen, hrem, hacc, hsum, hidx,
           hL₁, hC₁, hP₁, hhold₁, List.length_cons]
-        with y ⟨hy_acc, hy_le, hy_sum, hy_hold⟩
+        with y ⟨hy_acc, hy_le, hy_sum, hy_hold, hy_row⟩
       wram_simp at hy_acc hy_le hy_sum hy_hold
       have hdec : lfDecode L (k' + 1) (x.regs row) accList =
           lfDecode L k' (lfMap L (x.regs row)) (L[x.regs row] :: accList) := by
         rw [lfDecode, List.getElem?_eq_getElem hlt]
       rw [← hdec] at hy_acc hy_sum hy_hold
-      exact ⟨by omega, hy_acc, hy_le, hy_sum, hy_hold⟩
+      exact ⟨by omega, hy_acc, hy_le, hy_sum, hy_hold, hy_row⟩
     · wram_exec * [hlen, hlt]
       refine WP.loop_exit (by simp +decide [Cond.holds_lt, hz]) ?_
       have hdec : lfDecode L (k' + 1) (x.regs row) accList = accList := by
         rw [lfDecode, List.getElem?_eq_none (by omega)]
       simp only [hdec]
       exact ⟨by omega, by wram_simp [hacc], by wram_simp; omega, by wram_simp; omega,
-        by wram_simp [hidx, hhold]⟩
+        by wram_simp [hidx, hhold], by wram_simp [hrow]⟩
 
 /-- `lfDecodeCode` computes `inverseBwt (L, row)` as a length-prefixed array inside `[buf..buf+|L|]`
-within `14 * |L| + 9` instructions. -/
+within `14 * |L| + 9` instructions, preserving `Fits w (y.regs row)` when `Fits w (x.regs row)`. -/
 theorem lfDecodeCode_exec {w : ℕ} (x : Data 16) (L : List ℕ) (σ : ℕ)
     (h1 : Fits w 1)
     (hvalid : ∀ c ∈ L, c < σ)
@@ -526,6 +527,7 @@ theorem lfDecodeCode_exec {w : ℕ} (x : Data 16) (L : List ℕ) (σ : ℕ)
     (hf_src : Fits w (x.regs src + L.length))
     (hf_cb : Fits w (x.regs cBase + σ))
     (hf_pb : Fits w (x.regs pBase + L.length))
+    (hrow : Fits w (x.regs row))
     (hd_sb : x.regs src + L.length ≤ x.regs buf)
     (hd_cb : x.regs cBase + σ ≤ x.regs buf)
     (hd_pb : x.regs pBase + L.length ≤ x.regs buf)
@@ -535,16 +537,17 @@ theorem lfDecodeCode_exec {w : ℕ} (x : Data 16) (L : List ℕ) (σ : ℕ)
     ∃ y, ExecWithin w lfDecodeCode x y (14 * L.length + 9) ∧
       outputList y.mem (y.regs out) = inverseBwt (L, x.regs row) ∧
       x.regs buf ≤ y.regs out ∧
-      y.regs out + (inverseBwt (L, x.regs row)).length = x.regs buf + L.length := by
+      y.regs out + (inverseBwt (L, x.regs row)).length = x.regs buf + L.length ∧
+      Fits w (y.regs row) := by
   unfold lfDecodeCode
   wram_exec * [hlen_eq]
   wram_call (while_lfStepBody_spec L σ hvalid L.length _ [] ..)
-    [hf_buf, hf_src, hf_cb, hf_pb, hd_sb, hd_cb, hd_pb, hlen_eq, hL, hC, hP,
+    [hf_buf, hf_src, hf_cb, hf_pb, hrow, hd_sb, hd_cb, hd_pb, hlen_eq, hL, hC, hP,
       Block.holdsList_nil, List.length_nil, Nat.zero_add]
-    with y₁ ⟨hy₁_acc, hy₁_le, hy₁_sum, hy₁_hold⟩
+    with y₁ ⟨hy₁_acc, hy₁_le, hy₁_sum, hy₁_hold, hy₁_row⟩
   wram_simp at hy₁_acc hy₁_le hy₁_sum hy₁_hold
   wram_exec *
-  refine ⟨?_, by wram_simp [hy₁_le], by wram_simp [inverseBwt, hy₁_sum]⟩
+  refine ⟨?_, by wram_simp [hy₁_le], by wram_simp [inverseBwt, hy₁_sum], by wram_simp [hy₁_row]⟩
   wram_simp [inverseBwt, outputList_eq_iff]
   exact ⟨Function.update_self _ _ _,
     hy₁_hold.frame fun a ha _ => Function.update_of_ne (by omega) _ _⟩
@@ -552,14 +555,34 @@ theorem lfDecodeCode_exec {w : ℕ} (x : Data 16) (L : List ℕ) (σ : ℕ)
 /-! ## End-to-end Word-RAM BWT decoder -/
 
 /-- `decodeCode` inverts `inp = ⟨L, I, σ⟩` from `Data.init inp.encode` within
-`25 * |L| + 11 * σ + 33` instructions at any fitting width `Fits w (3 * |L| + σ + 4)`. -/
+`25 * |L| + 11 * σ + 33` instructions at any width with `Fits w (3 * |L| + σ + 4)` and
+`Fits w inp.index` (equivalently `InputFits w inp.encode` under `inp.Valid`), preserving
+`Data.Bounded w`. -/
 theorem decodeCode_exec (inp : Input) (w : ℕ)
     (hvalid : inp.Valid)
-    (hw : Fits w (3 * inp.last.length + inp.alphabetSize + 4)) :
+    (hw : Fits w (3 * inp.last.length + inp.alphabetSize + 4))
+    (hidx : Fits w inp.index) :
     ∃ y, ExecWithin w decodeCode (.init inp.encode) y
         (25 * inp.last.length + 11 * inp.alphabetSize + 33) ∧
+      y.Bounded w ∧
       outputList y.mem (y.regs out) = inverseBwt (inp.last, inp.index) ∧
       Fits w (y.regs out + (inverseBwt (inp.last, inp.index)).length) := by
+  suffices h : ∃ y, ExecWithin w decodeCode (.init inp.encode) y
+        (25 * inp.last.length + 11 * inp.alphabetSize + 33) ∧
+      outputList y.mem (y.regs out) = inverseBwt (inp.last, inp.index) ∧
+      Fits w (y.regs out + (inverseBwt (inp.last, inp.index)).length) by
+    obtain ⟨y, hexec, hout, hfits⟩ := h
+    have hif : InputFits w inp.encode := by
+      refine ⟨?_, fun c hc => ?_⟩
+      · rw [length_encode]
+        fits
+      · simp only [Input.encode, List.mem_cons] at hc
+        rcases hc with rfl | rfl | hc
+        · exact hidx
+        · fits
+        · have := hvalid c hc
+          fits
+    exact ⟨y, hexec, hexec.bounded (Data.Bounded.init hif), hout, hfits⟩
   have hm0 : (Data.init inp.encode : Data 16).mem 0 = inp.last.length + 2 := rfl
   have hm1 : (Data.init inp.encode : Data 16).mem 1 = inp.index := by simp [Input.encode]
   have hm2 : (Data.init inp.encode : Data 16).mem 2 = inp.alphabetSize := by simp [Input.encode]
@@ -582,8 +605,8 @@ theorem decodeCode_exec (inp : Input) (w : ℕ)
     rw [← getElem_rankTable inp.last hi]
     exact hP₂.get i (by rwa [length_rankTable])
   wram_call (lfDecodeCode_exec _ inp.last inp.alphabetSize ..)
-    [hvalid, hL₂, hC₂, hP₂', hw]
-    with y ⟨hout, _, hy_end⟩
+    [hvalid, hL₂, hC₂, hP₂', hw, hidx]
+    with y ⟨hout, _, hy_end, -⟩
   wram_simp at hout hy_end
   refine ⟨by omega, hout, ?_⟩
   rw [hy_end]
@@ -599,8 +622,10 @@ theorem decodeProgram_computesListInTime :
       (fun inp _ => 25 * inp.last.length + 11 * inp.alphabetSize + 34)
       (fun inp w => inp.Valid ∧ Fits w (3 * inp.last.length + inp.alphabetSize + 4))
       (fun inp => inverseBwt (inp.last, inp.index)) :=
-  decodeCode.computesListInTime_program out fun inp w ⟨hvalid, hw⟩ _ =>
-    decodeCode_exec inp w hvalid hw
+  decodeCode.computesListInTime_program out fun inp w ⟨hvalid, hw⟩ hif =>
+    let ⟨y, hexec, _, hout, hfits⟩ :=
+      decodeCode_exec inp w hvalid hw (hif.2 inp.index (by simp [Input.encode]))
+    ⟨y, hexec, hout, hfits⟩
 
 /-- On `bwt u` over an integer alphabet `< σ`, `decodeProgram` recovers `u` within
 `25 * |u| + 11 * σ + 34` instructions at any word width `w` with `Fits w (3 * |u| + σ + 4)`. -/

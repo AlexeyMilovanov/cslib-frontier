@@ -19,9 +19,6 @@ import CslibFrontier.Computability.WordRAM.Randomized.LoopSegment
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.UpdateSimp
-import Mathlib.Data.List.Sort
-import Mathlib.Data.Rat.BigOperators
-import Mathlib.Data.Rat.Cast.Order
 
 /-!
 # In-place randomized quicksort on the word RAM
@@ -730,6 +727,8 @@ theorem pushIfNonTrivial_spec {w n : ℕ} {a b : Fin 16} {x : Data 16}
 structure OuterInv (w : ℕ) (input : List ℕ) (x : Data 16) : Prop where
   /-- Word size meets `logWidth 3 input.length ≤ w`. -/
   hw : logWidth 3 input.length ≤ w
+  /-- Every register and memory cell fits in a `w`-bit word. -/
+  bounded : x.Bounded w
   /-- Register `zero` holds `0`. -/
   zero_eq : x.regs zero = 0
   /-- Register `one` holds `1`. -/
@@ -952,7 +951,8 @@ private theorem outerInv_mem_after_partition {input : List ℕ} {vlo vlt vgt vhi
       hmod₀ a (by simp only [Finset.mem_Ico]; omega)]
 
 /-- Deterministic execution of `partitionAndPush` after `popAndSample` has popped `(vlo, vhi)`
-leaving stack `S₀` and sampled offset `k < vhi - vlo` into `tmp`. -/
+leaving stack `S₀` and sampled offset `k < vhi - vlo` into `tmp`, preserving `Data.Bounded w` and
+re-establishing `OuterInv`. -/
 theorem partitionAndPush_spec {w : ℕ} {input : List ℕ} {vlo vhi : ℕ} {S₀ : List (ℕ × ℕ)}
     {x : Data 16} (k : Fin (vhi - vlo))
     (hktmp : x.regs tmp = k.val)
@@ -961,6 +961,7 @@ theorem partitionAndPush_spec {w : ℕ} {input : List ℕ} {vlo vhi : ℕ} {S₀
     (hsLo : x.regs stackLo = input.length + 1) (hsHi : x.regs stackHi = 2 * input.length + 1)
     (hlo : x.regs lo = vlo) (hhi : x.regs hi = vhi)
     (hw : logWidth 3 input.length ≤ w)
+    (hbnd : x.Bounded w)
     (hread : readStack input.length x = S₀)
     (hS : ValidStack input.length (S₀ ++ [(vlo, vhi)]))
     (hinv₀ : NoExternalInversions input.length x.mem (S₀ ++ [(vlo, vhi)]))
@@ -1013,8 +1014,8 @@ theorem partitionAndPush_spec {w : ℕ} {input : List ℕ} {vlo vhi : ℕ} {S₀
     hS₂_eq.symm
   obtain ⟨t, ht_le, he_all⟩ := (e_init.seq (e_loop.seq (e_push₁.seq e_push₂))).mono
     (show 5 + (11 * (vhi - vlo) + 2 + (8 + 8)) ≤ 11 * (vhi - vlo) + 23 by omega)
-  exact ⟨y, t, he_all, ht_le, ⟨hw, by regs_frame, by regs_frame, by regs_frame, by regs_frame,
-    by regs_frame, by regs_frame, hread_final ▸ hS₂_eq ▸ hVS₂, hread_final ▸ hno_y,
+  exact ⟨y, t, he_all, ht_le, ⟨hw, he_all.bounded hbnd, by regs_frame, by regs_frame, by regs_frame,
+    by regs_frame, by regs_frame, by regs_frame, hread_final ▸ hS₂_eq ▸ hVS₂, hread_final ▸ hno_y,
     hperm_y, hmod_y'⟩, hread_final⟩
 
 /-! ## Randomized `popAndSample`, `outerBody`, `setup`, and headline bounds -/
@@ -1028,14 +1029,14 @@ private theorem readStack_eq_snoc {n k : ℕ} {x : Data 16} (hsp : x.regs sp = k
 private theorem popAndSample_spec {w n k_sp : ℕ} {x : Data 16}
     (hsp : x.regs sp = k_sp + 1) (hone : x.regs one = 1)
     (hsLo : x.regs stackLo = n + 1) (hsHi : x.regs stackHi = 2 * n + 1)
-    (hfit_all : Fits w (3 * n + 3)) (hk : k_sp < n)
+    (hfit_all : Fits w (3 * n + 3)) (hbnd : x.Bounded w) (hk : k_sp < n)
     (hhi : x.mem (2 * n + 1 + k_sp) ≤ n + 1) :
     let vlo := x.mem (n + 1 + k_sp)
     let vhi := x.mem (2 * n + 1 + k_sp)
     ∃ p : Data 16, ExecRand w popAndSample x
       ((fun k : Fin (vhi - vlo - 1 + 1) => (p.set tmp k.val, 8)) <$>
         ProbComp.unifFin (vhi - vlo - 1)) ∧
-      p.mem = x.mem ∧ p.regs sp = k_sp ∧ p.regs lo = vlo ∧ p.regs hi = vhi ∧
+      p.Bounded w ∧ p.mem = x.mem ∧ p.regs sp = k_sp ∧ p.regs lo = vlo ∧ p.regs hi = vhi ∧
       (∀ r, r ≠ sp → r ≠ lo → r ≠ hi → r ≠ tmp → p.regs r = x.regs r) := by
   intro vlo vhi
   obtain ⟨p, e_pre, hpmem, hsp_p, hlo_p, hhi_p, htmp_p⟩ :
@@ -1055,7 +1056,7 @@ private theorem popAndSample_spec {w n k_sp : ℕ} {x : Data 16}
         ProbComp.unifFin (vhi - vlo - 1) := by
     simp only [← bind_pure_comp, bind_assoc, pure_bind]
   refine ⟨p, by simpa only [popAndSample, heq] using e_pre.seqRand hr,
-    hpmem, hsp_p, hlo_p, hhi_p, fun r h1 h2 h3 h4 => e_pre.regs_eq ?_⟩
+    e_pre.bounded hbnd, hpmem, hsp_p, hlo_p, hhi_p, fun r h1 h2 h3 h4 => e_pre.regs_eq ?_⟩
   simp [popPrefix, readAt, Code.Preserves, Op.bin, Op.dest, h1.symm, h2.symm, h3.symm, h4.symm]
 
 /-- One iteration `outerBody` from an active state (`0 < sp`) pops `(vlo, vhi)`, samples a uniform
@@ -1092,13 +1093,16 @@ theorem outerBody_spec {w : ℕ} {input : List ℕ} {x : Data 16}
     have h2 := hVS.two_mul_length_le
     simp only [List.length_append, List.length_singleton, S₀, List.length_map,
       List.length_range] at h2; omega
-  obtain ⟨p, e_pop, hpmem, hsp_p, hlo_p, hhi_p, hfr_p⟩ := popAndSample_spec hsp_succ
-    hI.one_eq hI.stackLo_eq hI.stackHi_eq (fits_three_mul_add_three hI.hw) hk_lt_n hp_hi.2.2
+  have hfit_all : Fits w (3 * n + 3) := fits_three_mul_add_three hI.hw
+  obtain ⟨p, e_pop, hp_bnd, hpmem, hsp_p, hlo_p, hhi_p, hfr_p⟩ := popAndSample_spec hsp_succ
+    hI.one_eq hI.stackLo_eq hI.stackHi_eq hfit_all hI.bounded hk_lt_n hp_hi.2.2
   choose y t hspec using fun k : Fin (vhi - vlo - 1 + 1) =>
+    have hk_le : k.val ≤ 3 * n + 3 := Nat.le_trans (Nat.le_of_lt k.isLt) (by omega)
     partitionAndPush_spec (x := p.set tmp k.val) ⟨k.val, by have := k.isLt; omega⟩
       (by simp) (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
       (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
-      hI.hw (by simp [readStack, hsp_p, hpmem, S₀, n]) hVS
+      hI.hw (hp_bnd.set (hfit_all.of_le hk_le))
+      (by simp [readStack, hsp_p, hpmem, S₀, n]) hVS
       (by rw [Data.set_mem, hpmem, ← hstack_eq]; exact hI.no_ext_inv)
       (by simpa only [Data.set_mem, hpmem] using hI.perm)
       (by simpa only [Data.set_mem, hpmem] using hI.modifies)
@@ -1267,7 +1271,7 @@ private theorem outerBody_drift_step {w : ℕ} {input : List ℕ} {x : Data 16}
       (by cast_linarith [show 8 + t k + 2 ≤ 28 * (vhi - vlo) by omega])
 
 private theorem outerInv_init_of_mem {w : ℕ} {input : List ℕ} {x : Data 16}
-    (hw : logWidth 3 input.length ≤ w)
+    (hw : logWidth 3 input.length ≤ w) (hbnd : x.Bounded w)
     (hzero : x.regs zero = 0) (hone : x.regs one = 1) (htwo : x.regs two = 2)
     (hlen : x.regs len = input.length)
     (hsLo : x.regs stackLo = input.length + 1) (hsHi : x.regs stackHi = 2 * input.length + 1)
@@ -1289,7 +1293,7 @@ private theorem outerInv_init_of_mem {w : ℕ} {input : List ℕ} {x : Data 16}
     intro i j hi1 hij hjn hno
     simp only [show 2 ≤ input.length by omega, ↓reduceIte] at hno
     exact absurd ⟨hi1, hjn⟩ (hno (1, input.length + 1) (List.mem_singleton_self _))
-  exact ⟨hw, hzero, hone, htwo, hlen, hsLo, hsHi, hVS, hno_inv, by rw [hslice],
+  exact ⟨hw, hbnd, hzero, hone, htwo, hlen, hsLo, hsHi, hVS, hno_inv, by rw [hslice],
     fun a ha => hmem_out a (by simp only [Finset.mem_Ico] at ha ⊢; omega)⟩
 
 private theorem alloc_stack_spec {w n base : ℕ} {dst : Fin 16} {x : Data 16}
@@ -1309,8 +1313,10 @@ private theorem alloc_stack_spec {w n base : ℕ} {dst : Fin 16} {x : Data 16}
   all_goals simp [Function.update_of_ne, hdz.symm, hdo.symm, hdc, hgd.symm, hgt, hlen]
 
 /-- `setup` executes deterministically from `Data.init input` within `8 * input.length + 29`
-instructions, establishing `OuterInv` with initial stack `[(1, n + 1)]` (if `2 ≤ n`) or `[]`. -/
-theorem setup_spec {w : ℕ} {input : List ℕ} (hw : logWidth 3 input.length ≤ w) :
+instructions whenever `logWidth 3 input.length ≤ w` and `InputFits w input`, establishing
+`OuterInv` (including `x_init.Bounded w`) with initial stack `[(1, n + 1)]` (if `2 ≤ n`) or `[]`. -/
+theorem setup_spec {w : ℕ} {input : List ℕ} (hw : logWidth 3 input.length ≤ w)
+    (hfit : InputFits w input) :
     ∃ x_init t_s, Exec w setup (Data.init input) x_init t_s ∧
       t_s ≤ 8 * input.length + 29 ∧
       OuterInv w input x_init ∧
@@ -1321,8 +1327,10 @@ theorem setup_spec {w : ℕ} {input : List ℕ} (hw : logWidth 3 input.length �
   have hx₀_zero : x₀.regs zero = 0 := rfl
   have hx₀_len : x₀.mem 0 = n := by simp [x₀, n]
   suffices h : ∃ x_init, ExecWithin w setup x₀ x_init (8 * n + 29) ∧
-      OuterInv w input x_init ∧ readStack n x_init = (if 2 ≤ n then [(1, n + 1)] else []) by
-    obtain ⟨x_init, ⟨t_s, hts_le, he⟩, hI, hs⟩ := h; exact ⟨x_init, t_s, he, hts_le, hI, hs⟩
+      (x_init.Bounded w → OuterInv w input x_init) ∧
+      readStack n x_init = (if 2 ≤ n then [(1, n + 1)] else []) by
+    obtain ⟨x_init, ⟨t_s, hts_le, he⟩, hI, hs⟩ := h
+    exact ⟨x_init, t_s, he, hts_le, hI (he.bounded (Data.Bounded.init hfit)), hs⟩
   refine WP.exists_execWithin ?_
   wram_exec * [setup, hx₀_zero, hx₀_len]
   wram_call (alloc_stack_spec (dst := stackLo) (base := n + 1) (n := n) (by decide)
@@ -1342,9 +1350,9 @@ theorem setup_spec {w : ℕ} {input : List ℕ} (hw : logWidth 3 input.length �
     rw [Finset.mem_Ico] at ha
     rw [hmod_push a (by simp only [Finset.mem_Ico]; omega), hs₅_mem, hs₄_mem,
       clear_of_not_owns (by wram_omega), clear_of_not_owns (by wram_omega)]
-  refine ⟨by omega, outerInv_init_of_mem hw (by wram_simp [hs₅_z]) (by wram_simp [hs₅_o])
-    (by wram_simp) (by wram_simp; rfl) (by wram_simp [hs₄_lo]; rfl) (by wram_simp [hs₅_hi]; omega)
-    hstack (by simpa only [Data.havoc_mem] using hmod_out), hstack⟩
+  refine ⟨by omega, fun hbnd => outerInv_init_of_mem hw hbnd (by wram_simp [hs₅_z])
+    (by wram_simp [hs₅_o]) (by wram_simp) (by wram_simp; rfl) (by wram_simp [hs₄_lo]; rfl)
+    (by wram_simp [hs₅_hi]; omega) hstack (by simpa only [Data.havoc_mem] using hmod_out), hstack⟩
 
 private theorem expPotential_init_le {n : ℕ} {x_init : Data 16}
     (hstack : readStack n x_init = if 2 ≤ n then [(1, n + 1)] else []) :
@@ -1409,7 +1417,7 @@ theorem quicksort_correct_and_bounds {w : ℕ} {input : List ℕ}
         Modifies (Finset.Ico 1 (3 * input.length + 1)) (Data.init (r := 16) input).mem y.mem) ∧
     expectedTime w program (.init input) ≤ (expectedTimeBound input.length : ℝ≥0∞) := by
   set n := input.length
-  obtain ⟨x_init, t_s, he_setup, hts_le, hI_init, hstack_init⟩ := setup_spec hw
+  obtain ⟨x_init, t_s, he_setup, hts_le, hI_init, hstack_init⟩ := setup_spec hw hfit
   have hstep_init : stepPotential n x_init ≤ 20 * n ^ 2 := by
     rw [stepPotential, hstack_init]; split_ifs <;> simp [n]
   have hcall_init : callPotential n x_init ≤ n - 1 := by
@@ -1431,8 +1439,7 @@ theorem quicksort_correct_and_bounds {w : ℕ} {input : List ℕ}
     rw [hIy.zero_eq] at hcfg_eq
     have hsp_zero : y.regs sp = 0 := by simp only [Cond.holds_lt, hIy.zero_eq] at hnc; omega
     obtain ⟨hsorted, hrealizes⟩ := halted_sorted_realizes hIy hsp_zero
-    have hb := runRand_bounded_init hfit hcfg
-    exact ⟨y, hcfg_eq, (hcfg_eq ▸ hb).2, hIy.perm, hsorted, hrealizes, hIy.modifies⟩
+    exact ⟨y, hcfg_eq, hIy.bounded, hIy.perm, hsorted, hrealizes, hIy.modifies⟩
   · have hexec_code : ExecRand w code (Data.init input)
         ((fun z => (z.1, t_s + z.2)) <$> m_loop) := he_setup.seqRand hm_loop
     rw [program, State.init, expectedCodeTime_program hexec_code zero, code,

@@ -65,33 +65,53 @@ private theorem read_arg (p c : Data 5) : (restore saved p c).regs arg = p.regs 
 private theorem read_first (p c : Data 5) : (restore saved p c).regs first = p.regs first :=
   restore_saved saved p c 1
 
+private theorem fits_regs {w : ℕ} {y : Data 5} (ha : Fits w (y.regs arg))
+    (hr : Fits w (y.regs result)) (h₁ : y.regs one = 1) (h₂ : y.regs two = 2) (h2 : Fits w 2) :
+    ∀ r ≠ first, Fits w (y.regs r) := by
+  rintro ⟨r, _⟩ hne
+  match r with
+  | 0 => exact ha
+  | 1 => exact absurd rfl hne
+  | 2 => exact hr
+  | 3 =>
+    change Fits w (y.regs one)
+    rw [h₁]
+    fits
+  | 4 => exact h₂ ▸ h2
+
 /-- The procedure returns `Nat.fib n` and preserves the client heap. Source work plus eight is
-`11 * Nat.fib (n + 1)`, while at most `n - 1` calls are suspended at once. -/
+`11 * Nat.fib (n + 1)`, while at most `n - 1` calls are suspended at once. When `2`, `n`, and
+`Nat.fib n` fit in `w` bits, every interface register (`arg`, `result`, `one`, `two`) holds a
+`w`-bit word on exit. -/
 theorem eval {w base : ℕ} (n : ℕ) (x : Data 5) (hx : x.regs arg = n)
-    (h₁ : x.regs one = 1) (h₂ : x.regs two = 2) (hf : Fits w (Nat.fib n)) :
+    (h₁ : x.regs one = 1) (h₂ : x.regs two = 2) (hf : Fits w (Nat.fib n))
+    (h2 : Fits w 2) (hn : Fits w n) :
     ∃ y t, body.Eval w base saved body x y t (n - 1) ∧ t + 8 = 11 * Nat.fib (n + 1) ∧
-      y.regs result = Nat.fib n ∧ y.regs one = 1 ∧ y.regs two = 2 ∧ y.mem = x.mem := by
+      y.regs result = Nat.fib n ∧ y.regs one = 1 ∧ y.regs two = 2 ∧
+      (∀ r ≠ first, Fits w (y.regs r)) ∧ y.mem = x.mem := by
   by_cases small : n < 2
   · have htest : (Cond.lt arg two).Holds x := by simpa [Cond.Holds, hx, h₂] using small
     have hn₀ : n - 1 = 0 := by lia
-    refine ⟨x.set result (x.regs arg), 3, ?_, ?_, ?_, ?_, ?_, rfl⟩
+    have hres : (x.set result (x.regs arg)).regs result = Nat.fib n := by
+      simp only [Data.set_regs, Function.update_self, hx]
+      rcases (show n = 0 ∨ n = 1 by lia) with rfl | rfl <;> decide
+    have ho : (x.set result (x.regs arg)).regs one = 1 := by simpa +decide [Data.set] using h₁
+    have ht : (x.set result (x.regs arg)).regs two = 2 := by simpa +decide [Data.set] using h₂
+    refine ⟨x.set result (x.regs arg), 3, ?_, ?_, hres, ho, ht,
+      fits_regs (by simpa +decide [Data.set, hx] using hn) (hres ▸ hf) ho ht h2, rfl⟩
     · rw [hn₀]
       exact .branch_pos htest (.exec (ExecBounded.copy (d := result) (s := arg)) .ret)
     · rcases (show n = 0 ∨ n = 1 by lia) with rfl | rfl <;> decide
-    · simp only [Data.set_regs, Function.update_self, hx]
-      rcases (show n = 0 ∨ n = 1 by lia) with rfl | rfl <;> decide
-    · simpa +decide [Data.set] using h₁
-    · simpa +decide [Data.set] using h₂
   · obtain ⟨m, rfl⟩ : ∃ m, n = m + 2 := ⟨n - 2, by lia⟩
-    have hm1 : Fits w (m + 1) := hf.of_le (Nat.le_of_succ_le_succ (Nat.le_fib_add_one (m + 2)))
+    have hm1 : Fits w (m + 1) := hn.of_le (by lia)
     have hm : Fits w m := hm1.of_le (Nat.le_succ m)
     let a := x.set arg (m + 1)
     have prep₁ : ExecBounded w base (ram[ arg ← arg - one ]) x a 1 := by
       wram_exec bounded [a, hx, h₁, hm1]
-    obtain ⟨b, t₁, run₁, cost₁, v₁, b₁, b₂, bm⟩ :=
+    obtain ⟨b, t₁, run₁, cost₁, v₁, b₁, b₂, -, bm⟩ :=
       eval (m + 1) a (by simp [a]) (by simpa +decide [a, Data.set] using h₁)
         (by simpa +decide [a, Data.set] using h₂)
-        (hf.of_le (Nat.fib_mono (by lia)))
+        (hf.of_le (Nat.fib_mono (by lia))) h2 hm1
     let p := (restore saved x b).set first (b.regs result)
     have saveFirst : ExecBounded (B := .standard) w base (ram[ first ← result ])
         (restore saved x b) p 1 := by
@@ -102,10 +122,10 @@ theorem eval {w base : ℕ} (n : ℕ) (x : Data 5) (hx : x.regs arg = n)
     let c := p.set arg m
     have prep₂ : ExecBounded w base (ram[ arg ← arg - two ]) p c 1 := by
       wram_exec bounded [c, pa, p₂, hm]
-    obtain ⟨d, t₂, run₂, cost₂, v₂, d₁, d₂, dm⟩ := eval m c
+    obtain ⟨d, t₂, run₂, cost₂, v₂, d₁, d₂, -, dm⟩ := eval m c
       (by simp [c]) (by simpa +decide [c, Data.set] using p₁)
       (by simpa +decide [c, Data.set] using p₂)
-      (hf.of_le (Nat.fib_mono (by lia)))
+      (hf.of_le (Nat.fib_mono (by lia))) h2 hm
     let q := restore saved p d
     have sum : q.regs first + q.regs result = Nat.fib (m + 2) := by
       simp +decide [q, read_first, restore_other, p, v₁, v₂, Nat.fib_add_two, Nat.add_comm]
@@ -115,13 +135,17 @@ theorem eval {w base : ℕ} (n : ℕ) (x : Data 5) (hx : x.regs arg = n)
     have htest : ¬(Cond.lt arg two).Holds x := by simp [Cond.Holds, hx, h₂]
     have run := Body.EvalWith.branch_neg (yes := Body.exec (ram[ result ← arg ]) .ret) htest
       (.call prep₁ run₁ (.exec saveFirst (.call prep₂ run₂ (.exec add .ret))))
-    refine ⟨q.set result (Nat.fib (m + 2)), t₁ + t₂ + 8, ?_, ?_, by simp, ?_, ?_, ?_⟩
+    have yo : (q.set result (Nat.fib (m + 2))).regs one = 1 := by
+      simpa +decide [Data.set, q, restore_other] using d₁
+    have yt : (q.set result (Nat.fib (m + 2))).regs two = 2 := by
+      simpa +decide [Data.set, q, restore_other] using d₂
+    refine ⟨q.set result (Nat.fib (m + 2)), t₁ + t₂ + 8, ?_, ?_, by simp, yo, yt,
+      fits_regs (by simpa +decide [Data.set, q, read_arg, pa] using hn) (by simpa using hf)
+        yo yt h2, ?_⟩
     · convert run using 1 <;> simp [body, ControlCosts.source]
       lia
     · rw [Nat.fib_add_two (n := m + 1)]
       lia
-    · simpa +decide [Data.set, q, restore_other] using d₁
-    · simpa +decide [Data.set, q, restore_other] using d₂
     · simp [q, dm, c, p, bm, a]
 termination_by n
 
@@ -154,7 +178,7 @@ theorem executes {w n : ℕ} (hf : Fits w (Nat.fib n))
   have hone : (u.comap userReg).regs one = 1 := by simp +decide [u, Data.comap]
   have htwo : (u.comap userReg).regs two = 2 := by simp +decide [u, Data.comap]
   obtain ⟨y, work, he, cost, val, -⟩ := eval (base := u.regs (userReg two)) n
-    (u.comap userReg) harg hone htwo hf
+    (u.comap userReg) harg hone htwo hf (hs.of_le (by lia)) (hs.of_le (by lia))
   obtain ⟨z, ⟨m, hm, run⟩, ready⟩ := he.execWithin two hw
     (show Fits w body.blocks.length from hw) (by simpa +decide [u] using hs)
   refine ⟨3 + m + 1, ?_, ?_⟩

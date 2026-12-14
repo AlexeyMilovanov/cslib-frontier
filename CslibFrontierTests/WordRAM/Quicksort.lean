@@ -8,9 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Algorithms.WordRAM.Quickselect
-import CslibFrontier.Algorithms.WordRAM.Quicksort
 import CslibFrontier.Algorithms.WordRAM.Quicksort.LocalSort
-import CslibFrontier.Algorithms.WordRAM.Quicksort.PointerPivot
 import CslibFrontier.Init
 
 set_option linter.privateModule false
@@ -201,22 +199,29 @@ theorem selectSlice_offset_base :
       (((⟨fun _ => 0, m₀⟩ : Data 16).set Quickselect.Reg.base 10).set Quickselect.Reg.len 4).set
         Quickselect.Reg.rk 2
     ExecRandWithin 4 Quickselect.selectSlice x₀
-      (fun y => y.regs Quickselect.Reg.ans = 5 ∧ y.mem 12 = 5 ∧ y.mem 0 = 9 ∧ y.mem 14 = 9)
+      (fun y => y.regs Quickselect.Reg.ans = 5 ∧ y.mem 12 = 5 ∧ y.mem 0 = 9 ∧ y.mem 14 = 9 ∧
+        ∀ i < 4, Fits 4 (y.mem (10 + i)))
       168 3 ∧
     expectedCodeTime 4 Quickselect.selectSlice x₀ ≤ 328 := by
   intro m₀ x₀
-  obtain ⟨hWC, hExp⟩ := Quickselect.selectSlice_spec (w := 4) (x := x₀) (by decide) (by decide)
+  have hslice_fit : ∀ i < x₀.regs Quickselect.Reg.len,
+      Fits 4 (x₀.mem (x₀.regs Quickselect.Reg.base + i)) := by
+    intro i hi
+    change i < 4 at hi
+    rcases (by omega : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3) with rfl | rfl | rfl | rfl <;> decide
+  obtain ⟨hWC, hExp⟩ :=
+    Quickselect.selectSlice_spec (w := 4) (x := x₀) (by decide) (by decide) hslice_fit
   have hslice_eq : Quicksort.memSlice 10 14 x₀.mem = [5, 1, 5, 3] := by decide
   have hsort : ([5, 1, 5, 3] : List ℕ).mergeSort = [1, 3, 5, 5] :=
     ((List.mergeSort_perm [5, 1, 5, 3] (· ≤ ·)).trans (by decide)).eq_of_pairwise'
       (List.pairwise_mergeSort' (· ≤ ·) [5, 1, 5, 3]) (by decide)
   refine ⟨hWC.mono (fun y hy => ?_) (by decide) (by decide), by simpa [x₀] using hExp⟩
-  obtain ⟨hans, -, hm12, -, -, hmod⟩ := hy
+  obtain ⟨hans, -, hm12, -, -, hmod, hy_fit⟩ := hy
   have hbase_r : x₀.regs Quickselect.Reg.base = 10 := rfl
   have hlen_r : x₀.regs Quickselect.Reg.len = 4 := rfl
   have hrk_r : x₀.regs Quickselect.Reg.rk = 2 := rfl
-  simp only [hbase_r, hlen_r, hrk_r, hslice_eq, hsort] at hans hm12 hmod
-  exact ⟨hans, hm12, hmod 0 (by simp), hmod 14 (by simp)⟩
+  simp only [hbase_r, hlen_r, hrk_r, hslice_eq, hsort] at hans hm12 hmod hy_fit
+  exact ⟨hans, hm12, hmod 0 (by simp), hmod 14 (by simp), hy_fit⟩
 
 end CslibFrontierTests.WordRAMQuickselect
 
@@ -348,6 +353,17 @@ theorem quicksort_singleton :
   have hslice : Quicksort.memSlice 1 2 y.mem = [5] := List.Perm.eq_singleton hperm
   have h1 : [y.mem 1] = [5] := by simpa [Quicksort.memSlice] using hslice
   exact ⟨y, hcfg_eq, List.head_eq_of_cons_eq h1⟩
+
+theorem quicksort_setup_bounded :
+    ∃ x_init t_s, Exec 6 Quicksort.setup (Data.init [3, 1, 2]) x_init t_s ∧
+      t_s ≤ 53 ∧ x_init.Bounded 6 ∧ Quicksort.readStack 3 x_init = [(1, 4)] := by
+  obtain ⟨x_init, t_s, he, ht, hI, hstack⟩ :=
+    Quicksort.setup_spec (w := 6) (input := [3, 1, 2]) (by decide) (by decide)
+  exact ⟨x_init, t_s, he, ht, hI.bounded, by simpa using hstack⟩
+
+-- Boundary check: `logWidth 3 1 ≤ 3` holds, while element `8` violates `InputFits 3 [8]`.
+example : logWidth 3 ([8] : List ℕ).length ≤ 3 ∧ ¬ InputFits 3 [8] := by
+  decide
 
 /-! ## 4. Exact `expectedTime` on a small randomized `Code.program` -/
 

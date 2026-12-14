@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.WordRAM.Quicksort
 import CslibFrontier.Computability.WordRAM.Randomized.LoopSegment
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
-import Mathlib.Data.List.Sort
 import CslibFrontier.Foundations.Data.List.OrderStatistic
 
 /-!
@@ -691,14 +690,16 @@ private theorem SelectInv.exit_post {w vbase n k : ℕ} {s₀ : List ℕ} {mem�
       rw [getElem_memSlice (by omega), getElem_memSlice hi_len]; exact hright i hki (by omega))
 
 /-- **Specification of `selectSlice` on an arbitrary slice `[vbase, vbase + n)`.**
-When `k = x.regs rk < x.regs len = n` and `Fits w (x.regs base + x.regs len)`:
+When `k = x.regs rk < x.regs len = n`, `Fits w (x.regs base + x.regs len)`, and every slice entry
+satisfies `Fits w (x.mem (x.regs base + i))`:
 1. `selectSlice` runs within `10 * n ^ 2 + 8` instructions and `n - 1` `rand` calls, permuting
    `[vbase, vbase + n)` in place, placing the `k`-th sorted element in both `y.mem (vbase + k)` and
-   `y.regs ans`, partitioning `[vbase, vbase + n)` around `vbase + k`, and modifying only
-   `Finset.Ico vbase (vbase + n)`;
+   `y.regs ans`, partitioning `[vbase, vbase + n)` around `vbase + k`, modifying only
+   `Finset.Ico vbase (vbase + n)`, and preserving `Fits w` across the slice;
 2. Its expected instruction count satisfies `expectedCodeTime w selectSlice x ≤ 80 * n + 8`. -/
 theorem selectSlice_spec {w : ℕ} {x : Data 16}
-    (hk : x.regs rk < x.regs len) (hfit : Fits w (x.regs base + x.regs len)) :
+    (hk : x.regs rk < x.regs len) (hfit : Fits w (x.regs base + x.regs len))
+    (hslice_fit : ∀ i < x.regs len, Fits w (x.mem (x.regs base + i))) :
     let vbase := x.regs base
     let n := x.regs len
     let k := x.regs rk
@@ -711,7 +712,8 @@ theorem selectSlice_spec {w : ℕ} {x : Data 16}
           s₀.mergeSort[k]'(by rw [List.length_mergeSort, length_memSlice]; omega) ∧
         (∀ i < k, y.mem (vbase + i) ≤ y.mem (vbase + k)) ∧
         (∀ i, k < i → i < n → y.mem (vbase + k) ≤ y.mem (vbase + i)) ∧
-        Modifies (Finset.Ico vbase (vbase + n)) x.mem y.mem)
+        Modifies (Finset.Ico vbase (vbase + n)) x.mem y.mem ∧
+        (∀ i < n, Fits w (y.mem (vbase + i))))
       (10 * n ^ 2 + 8) (n - 1) ∧
     expectedCodeTime w selectSlice x ≤ ((80 * n + 8 : ℕ) : ℝ≥0∞) := by
   dsimp only
@@ -729,9 +731,14 @@ theorem selectSlice_spec {w : ℕ} {x : Data 16}
       subst hy
       exact hloop_wc.seq fun y ⟨hIy, hnc⟩ => by
         obtain ⟨hval, hleft, hright⟩ := hIy.exit_post hnc (by simp [s₀]) hk
+        have hy_fit : ∀ i < n, Fits w (y.mem (vbase + i)) := fun i hi => by
+          obtain ⟨a, ha1, ha2, ha⟩ := mem_memSlice_iff.mp <|
+            hIy.perm.subset (mem_memSlice_iff.mpr ⟨vbase + i, by omega, by omega, rfl⟩)
+          have hfa := hslice_fit (a - vbase) (by omega)
+          rwa [Nat.add_sub_cancel' ha1, ha] at hfa
         exact (ExecWithin.load (w := w) (d := ans) (a := target) (x := y)).execRandWithin
           ⟨by wram_simp [hIy.target_eq, hval]; rfl,
-            hIy.perm, hval, hleft, hright, hIy.modifies⟩).mono
+            hIy.perm, hval, hleft, hright, hIy.modifies, hy_fit⟩).mono
     (fun _ h => h) (by dsimp [n]; omega) (by dsimp [n]; omega), ?_⟩
   obtain ⟨⟨m_loop, hm_loop⟩, hloop_exp⟩ := expectedCodeTime_loop_le_of_drift
     (SelectInv w vbase n k s₀ x.mem) callPotential expPotential hI_init
@@ -841,13 +848,23 @@ theorem code_spec {w k : ℕ} {input : List ℕ}
     List.ext_getElem (by simp [n]) fun i _ h2 => by
       rw [getElem_memSlice (by omega), show 2 + i = (i + 1) + 1 by omega]
       simp [Data.init_mem_succ, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h2]
+  have hslice_fit : ∀ i < x_base.regs len, Fits w (x_base.mem (x_base.regs base + i)) := by
+    intro i hi
+    rw [hlen_b] at hi
+    rw [hbase_b,
+      show x_base.mem = (Data.init (r := 16) (k :: input)).mem by rw [Data.set_mem, hmem_hdr],
+      show 2 + i = (i + 1) + 1 by omega, Data.init_mem_succ, List.getD_eq_getElem?_getD,
+      List.getElem?_cons_succ, List.getElem?_eq_getElem hi, Option.getD_some]
+    exact hfit.2 _ (List.mem_cons_of_mem _ (List.getElem_mem hi))
   obtain ⟨hslice_wc, hslice_exp⟩ := selectSlice_spec (w := w) (x := x_base)
-    (by rw [hrk_b, hlen_b]; exact hk) (by rw [hbase_b, hlen_b]; exact hfit_end)
+    (by rw [hrk_b, hlen_b]; exact hk) (by rw [hbase_b, hlen_b]; exact hfit_end) hslice_fit
   have hthen_wc := ((e_base.within.execRandWithin rfl).seq fun _ hy => by
       subst hy; exact hslice_wc).mono
     (fun y hy => by
-      simpa only [hbase_b, hlen_b, hrk_b, x_base, Data.set_mem, hmem_hdr, Nat.add_comm 2 n,
-        hslice_init] using hy)
+      simp only [hbase_b, hlen_b, hrk_b, x_base, Data.set_mem, hmem_hdr, Nat.add_comm 2 n,
+        hslice_init] at hy
+      exact And.intro hy.1 (And.intro hy.2.1 (And.intro hy.2.2.1
+        (And.intro hy.2.2.2.1 (And.intro hy.2.2.2.2.1 hy.2.2.2.2.2.1)))))
     (by rw [hlen_b]; omega : 1 + (10 * x_base.regs len ^ 2 + 8) ≤ 10 * n ^ 2 + 9)
     (by rw [hlen_b]; omega : 0 + (x_base.regs len - 1) ≤ n - 1)
   refine ⟨((e_hdr.within.execRandWithin rfl).seq fun _ hy => by

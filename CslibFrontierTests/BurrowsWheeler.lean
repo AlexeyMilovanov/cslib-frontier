@@ -138,4 +138,24 @@ example : ∃ t, ExecutesList 6 decodeProgram
     [3, 1, 4, 1, 5, 9, 2, 6] t ∧ t ≤ 25 * 8 + 11 * 10 + 34 :=
   decodeProgram_bwt [3, 1, 4, 1, 5, 9, 2, 6] 10 6 (by decide) (by decide)
 
+example : ∃ y, ExecWithin 3 decodeCode (.init (Input.mk [] 7 0).encode) y 33 ∧
+    y.Bounded 3 ∧ outputList y.mem (y.regs Reg.out) = [] := by
+  obtain ⟨y, hexec, hbnd, hout, -⟩ :=
+    decodeCode_exec ⟨[], 7, 0⟩ 3 (by simp [Input.Valid]) (by decide) (by decide)
+  exact ⟨y, hexec, hbnd, hout⟩
+
+-- Boundary check: `inp.Valid` and `Fits 3 (3 * 0 + 0 + 4)` hold, while `inp.index = 8` overflows.
+example : (Input.mk [] 8 0).Valid ∧ Fits 3 (3 * 0 + 0 + 4) ∧ ¬ Fits 3 (Input.mk [] 8 0).index := by
+  refine ⟨by simp [Input.Valid], by decide, by decide⟩
+
+example :
+    let x₀ : Data 16 := ((⟨fun _ => 0, fun _ => 0⟩ : Data 16).set Reg.row 7).set Reg.buf 3
+    ∃ y, ExecWithin 3 lfDecodeCode x₀ y 9 ∧
+      outputList y.mem (y.regs Reg.out) = [] ∧ Fits 3 (y.regs Reg.row) := by
+  intro x₀
+  obtain ⟨y, hexec, hout, -, -, hrow⟩ := lfDecodeCode_exec (w := 3) x₀ [] 0
+    (by decide) (by simp) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+    (by decide) (by decide) (by decide) (by simp) (by simp) (by simp)
+  exact ⟨y, hexec, hout, hrow⟩
+
 end Cslib.Algorithms.Lean.BurrowsWheeler.Tests
