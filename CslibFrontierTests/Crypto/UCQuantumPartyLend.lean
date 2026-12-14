@@ -7,8 +7,10 @@ Authors: Peter Rindal
 module
 -- upstream: local-only (test)
 
-import CslibFrontier.Crypto.Protocols.UC.Quantum.Execution
+import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Predicates
+import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.Circuit
+import CslibFrontierTests.Crypto.UCPPT
 
 /-!
 # A party port that lends a wire
@@ -23,6 +25,9 @@ In `partyLend_law` the environment, whose wire starts in `|0⟩`, applies a Hada
 calls the honest party lending the wire, and reads the wire. The functionality's Hadamard, two
 hops below the environment, cancels the environment's own, so the readout is `0` with probability
 one. Without the party call the readout would be uniform.
+
+The strict-QPT examples below check a one-wire adversary and ideal functionality that echo
+the request, and the zero-initialization requirement for an input-reading environment.
 -/
 
 set_option linter.privateModule false
@@ -159,3 +164,112 @@ theorem partyLend_law (κ : ℕ) (z : List Bool) :
   rfl
 
 end CslibFrontierTests.Crypto.UCQuantumPartyLend
+
+namespace Cslib.Crypto.Protocols.UC.Quantum
+
+open Cslib.Quantum Cslib.Probability Turing.MultiTapeTM
+
+/-! ### Strict QPT at a port that lends a wire
+
+The adversary and the ideal backdoor echo the full request, for every parameter
+and every word length. Their private classical states carry no data.
+-/
+
+open CslibFrontierTests.Crypto.UCPPT
+
+example :
+    let echo : QAdversary 1 (List Bool) (List Bool) OracleSpec.empty
+        (fun _ (_ : Empty) => Empty) (fun _ _ => Fin 1) :=
+      { Reg := fun _ => Fin 1
+        machine := fun _ _ =>
+          { State := PUnit
+            init := pure PUnit.unit
+            handle := fun q s => pure (q, s) } }
+    echo.IsQPT WordInterface.empty msgPort (cardI := fun _ _ => 0) (fun _ q => q.elim)
+      (cardA := fun _ _ => 1) (fun _ _ => Equiv.refl _) := by
+  intro echo
+  refine ⟨{
+    codec := fun _ _ => punitWordCodec
+    own := fun _ => Fin.valEmbedding
+    init := ?_
+    handle := ?_
+    normalize := ComputableInPolyTime.const []
+    lendCard := ComputableInPolyTime.const 1
+    growth := fun _ _ => 0
+    growth_poly := PolyBounded.const 0
+    preserve := ?_
+    elementary := fun _ _ _ _ => OracleComp.QueriesSatisfy.pure _ }⟩
+  · exact (ComputableInPolyTime.const (encIn := encPPTParam 1) (encOut := encBits) []).isPPTOn
+  · have h : ComputableInPolyTime
+        (fun x : PPTParam 1 × (Unit × List Bool) × List Bool => (x.2.1.2, ([] : List Bool)))
+        (encHandlerCall (encPPTParam 1) (encFinite Unit) encBits) (encProd encBits encBits) := by
+      unfold encHandlerCall
+      polytime
+    exact h.isOraclePPTOn
+  · intro p request s result hresult
+    rw [qWordHandleDep, qWordHandle, OracleComp.mem_supportWith_map_iff] at hresult
+    rcases hresult with ⟨_, _, rfl⟩
+    exact Nat.le_refl 0
+
+example :
+    let echo : QIdealFunctionality 1 (List Bool) (List Bool) (List Bool) (List Bool)
+        (fun _ _ => Fin 1) (fun _ _ => Fin 1) :=
+      { State := PUnit
+        init := fun _ _ => pure PUnit.unit
+        onInput := fun _ _ _ s => pure (none, s)
+        onBackdoor := fun _ q s => pure (q, s) }
+    echo.IsQPT (WordPort.party msgPort) msgPort
+      (cardP := fun _ _ => 1) (fun _ _ => Equiv.refl _)
+      (cardB := fun _ _ => 1) (fun _ _ => Equiv.refl _) := by
+  intro echo
+  refine ⟨{
+    stateCodec := punitWordCodec
+    init := ?_
+    onInput := ?_
+    onBackdoor := ?_
+    normalize := ComputableInPolyTime.const []
+    lendCard_onInput := ComputableInPolyTime.const 1
+    lendCard_onBackdoor := ComputableInPolyTime.const 1
+    growth := fun _ _ => 0
+    growth_poly := PolyBounded.const 0
+    preserve_onInput := fun _ _ _ _ _ => Nat.le_refl 0
+    preserve_onBackdoor := fun _ _ _ _ _ => Nat.le_refl 0
+    elementary_onInput := fun _ _ _ _ => OracleComp.QueriesSatisfy.pure _
+    elementary_onBackdoor := fun _ _ _ => OracleComp.QueriesSatisfy.pure _ }⟩
+  · exact (ComputableInPolyTime.const (encIn := encProd encUnary (encFinite (Finset (Fin 1))))
+      (encOut := encBits) []).isPPTOn
+  · have h := ComputableInPolyTime.const (encIn := encProd encUnary (encProd encBits encBits))
+      (encOut := encProd encBits encBits) ((WordPort.party (n := 1) msgPort).reply none, [])
+    exact h.isOraclePPTOn
+  · have h : ComputableInPolyTime
+        (fun x : ℕ × List Bool × List Bool => (x.2.1, ([] : List Bool)))
+        (encProd encUnary (encProd encBits encBits)) (encProd encBits encBits) := by polytime
+    exact h.isOraclePPTOn
+
+/-! The same program reads its first input bit with either initial state.
+Only the zero-initialized version meets the uniform certificate. -/
+
+example (b : Bool) :
+    let reader : QEnvironmentOn (fun _ (_ : Empty) => Empty) OracleSpec.empty :=
+      { Reg := fun _ => Fin 1
+        init := fun _ _ => basis fun _ => b
+        prog := fun _ z => pure (z.headD false) }
+    reader.IsQPT WordInterface.empty (cardS := fun _ _ => 0) (fun _ q => q.elim) ↔ b = false := by
+  intro reader
+  constructor
+  · rintro ⟨_, _, _, h⟩
+    cases b with
+    | false => rfl
+    | true =>
+      have he : basis (fun _ : Fin 1 => true) = basis (fun _ => false) := h 0 []
+      let z : (Fin 1 → Bool) × Unit := (fun _ => false, ())
+      have hz := congrArg (fun s => s.density z z) he
+      simp [basis, pureState_apply, ket_apply, z, funext_iff] at hz
+  · rintro rfl
+    refine ⟨fun _ => Fin.valEmbedding, ?_, fun _ _ => OracleComp.QueriesSatisfy.pure _,
+      fun _ _ => rfl⟩
+    have h : ComputableInPolyTime (fun e : EnvParam => e.aux.headD false) encEnvParam encBool := by
+      polytime
+    exact h.isOraclePPTOn
+
+end Cslib.Crypto.Protocols.UC.Quantum
