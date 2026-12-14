@@ -122,6 +122,11 @@ theorem rippleUpdate_ripplePre_eq {K : ℕ} (t : ℕ) (st : RippleState K) (arr 
   by_cases hR : (st.ripplePre ∪ arr).Nonempty <;>
     by_cases hU : (Finset.univ \ st.processed).Nonempty <;> simp [hR, hU]
 
+/-- Absorbing `st.ripplePre` into `arr` does not change `rippleUpdate t st arr`. -/
+theorem rippleUpdate_union_self {K : ℕ} (t : ℕ) (st : RippleState K) (arr : Finset (Fin K)) :
+    rippleUpdate t st (st.ripplePre ∪ arr) = rippleUpdate t st arr := by
+  simp only [rippleUpdate, ← Finset.union_assoc, Finset.union_self]
+
 /-- Helper: erasing `x` from `R' ⊆ univ \ P` keeps `R'.erase x ⊆ univ \ insert x P`. -/
 private theorem erase_subset_sdiff_insert {K : ℕ} {P R' : Finset (Fin K)} {x : Fin K}
     (hR' : R' ⊆ Finset.univ \ P) : R'.erase x ⊆ Finset.univ \ insert x P := fun z hz => by

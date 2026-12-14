@@ -19,7 +19,8 @@ import Mathlib.Tactic.FieldSimp
 
 A uniform draw of a `c`-element subset of `U` can be generated in two stages: first flip a coin
 of bias `c / |U|` deciding whether a fixed `x ∈ U` belongs to the subset, then draw the rest
-uniformly from `U.erase x`.
+uniformly from `U.erase x`. Likewise a uniform element of `U` is a coin choosing between uniform
+elements of `U \ S` and of `S`.
 
 ## Main definitions
 
@@ -32,6 +33,8 @@ uniformly from `U.erase x`.
   `c`-subset draw through a coin on a fixed element.
 * `Cslib.Probability.PMF.uniformPowersetCard_one_eq_map_singleton`: a uniform `1`-subset draw is
   the singleton of a uniform element draw.
+* `Cslib.Probability.PMF.uniformOfFinset_split_subset`: a uniform draw from `U` as a coin choosing
+  between uniform draws from `U \ S` and from `S`.
 -/
 
 public section
@@ -144,6 +147,29 @@ theorem uniformPowersetCard_split (U : Finset α) {x : α} (hx : x ∈ U) {c : �
           (Finset.mem_powersetCard.mp hm).2⟩), mul_zero]
     · rw [show U.card - c = 0 by omega]
       simp
+
+/-- **Uniform splitting along a subset.** A uniform draw from `U` is a coin of bias
+`|U \ S| / |U|` choosing between uniform draws from `U \ S` and from `S` (both nonempty). -/
+theorem uniformOfFinset_split_subset {U S : Finset α} (hSU : S ⊆ U) (hS : S.Nonempty)
+    (hUS : (U \ S).Nonempty) :
+    uniformOfFinset U (hS.mono hSU) =
+      (coin (natRatioI (U.card - S.card) U.card (Nat.sub_le _ _))).bind
+        fun g => if g then uniformOfFinset (U \ S) hUS else uniformOfFinset S hS := by
+  have hU : 0 < U.card := (hS.mono hSU).card_pos
+  have hUS' : (U \ S).card = U.card - S.card := Finset.card_sdiff_of_subset hSU
+  ext y
+  rw [PMF.bind_apply, tsum_bool]
+  simp only [coin_apply, Bool.false_eq_true, ↓reduceIte, uniformOfFinset_apply, hUS']
+  rw [one_sub_natRatioI (Nat.sub_le _ _) hU, Nat.sub_sub_self (Finset.card_le_card hSU)]
+  change _ = _ + ENNReal.ofReal (((U.card - S.card : ℕ) : ℝ) / U.card) * _
+  by_cases hyS : y ∈ S
+  · rw [ite_eq_left (hSU hyS), ite_eq_left hyS,
+      ite_eq_right fun hm => (Finset.mem_sdiff.mp hm).2 hyS, mul_zero, add_zero,
+      ofReal_div_mul_inv_eq hU hS.card_pos hU rfl]
+  · by_cases hyU : y ∈ U
+    · rw [ite_eq_left hyU, ite_eq_right hyS, ite_eq_left (Finset.mem_sdiff.mpr ⟨hyU, hyS⟩),
+        mul_zero, zero_add, ofReal_div_mul_inv_eq hU (hUS' ▸ hUS.card_pos) hU rfl]
+    · simp [hyU, hyS]
 
 omit [DecidableEq α] in
 /-- A uniform `1`-subset `{y}` of `U` is the singleton of a uniform element `y ∈ U`. -/

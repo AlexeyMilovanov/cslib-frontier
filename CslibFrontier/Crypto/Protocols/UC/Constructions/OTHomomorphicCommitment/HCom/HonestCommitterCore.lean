@@ -52,18 +52,6 @@ open scoped ENNReal
 
 /-! ### Simulator loop evaluations via `Probability.PMF.pi` -/
 
-private theorem pi_pure_const {m : ℕ} {α : Type} [Finite α] (base : Fin m → α) :
-    Probability.PMF.pi (fun j : Fin m => PMF.pure (base j)) = PMF.pure base := by
-  ext g
-  rw [Probability.PMF.pi_apply, PMF.pure_apply]
-  by_cases h : g = base
-  · subst h
-    simp
-  · rw [ite_eq_right h]
-    obtain ⟨j, hj⟩ : ∃ j, g j ≠ base j := by
-      simpa only [funext_iff, not_forall] using h
-    exact Finset.prod_eq_zero (Finset.mem_univ j) (by simp [PMF.pure_apply, hj])
-
 private theorem pi_bind_prefix_step {m : ℕ} {α : Type} [Finite α]
     (p : Fin m → PMF α) (i : Fin m) (q : PMF α) :
     (Probability.PMF.pi p).bind (fun acc => q.map fun x => Function.update acc i x) =
@@ -101,7 +89,7 @@ private theorem eval_simSetupTagsLoop_prefix {c κ : ℕ} (es : List (List Bool)
           else PMF.pure (0 : BitString κ))
   | 0, _ => by
     simp only [simSetupTagsLoop, ProbComp.eval_pure, Nat.not_lt_zero, ↓reduceIte]
-    exact (pi_pure_const (fun _ : Fin (4 * κ) => (0 : BitString κ))).symm
+    exact (Probability.PMF.pi_pure (fun _ : Fin (4 * κ) => (0 : BitString κ))).symm
   | k + 1, hk => by
     dsimp only [simSetupTagsLoop]
     rw [ProbComp.eval_bind, eval_simSetupTagsLoop_prefix es ys delQ k (by omega),
@@ -166,7 +154,7 @@ private theorem eval_simOpenTagLoop_prefix {c κ : ℕ} (ids : List ℕ) (v : Bo
             else openEqs j)
   | 0, _ => by
     simp only [simOpenTagLoop, ProbComp.eval_pure, Nat.not_lt_zero, ↓reduceIte]
-    rw [pi_pure_const (fun _ : Fin (4 * κ) => false), PMF.pure_map]
+    rw [Probability.PMF.pi_pure (fun _ : Fin (4 * κ) => false), PMF.pure_map]
     rfl
   | k + 1, hk => by
     dsimp only [simOpenTagLoop]

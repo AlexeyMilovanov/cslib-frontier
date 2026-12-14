@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.LWE.NormalForm
+import CslibFrontier.Probability.Product.Resample
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.UniformRelabel
 
@@ -257,21 +258,11 @@ noncomputable def rowLaw (n q : ℕ) [Fact (Nat.Prime q)] (noise : PMF (ZMod q))
   (PMF.uniformOfFintype (Fin n → ZMod q)).bind fun a =>
     noise.bind fun x => PMF.pure (Fin.cons (a ⬝ᵥ s + x) a)
 
-private theorem pi_pure {ι γ : Type} [Fintype ι] [Finite γ] (c : ι → γ) :
-    (PMF.pi fun i => PMF.pure (c i)) = PMF.pure c := by
-  classical
-  ext x
-  simp only [PMF.pi_apply, PMF.pure_apply]
-  by_cases h : x = c
-  · simp [h]
-  · obtain ⟨i, hi⟩ : ∃ i, x i ≠ c i := by simpa [funext_iff] using h
-    simpa [h] using Finset.prod_eq_zero (Finset.mem_univ i) (by simp [hi])
-
 /-- The rows of an LWE sample with a fixed secret are independent. -/
 theorem sampleLaw_eq_pi (n m q : ℕ) [Fact (Nat.Prime q)] (noise : PMF (ZMod q))
     (s : Fin n → ZMod q) :
     sampleLaw n m q noise s = PMF.pi fun _ : Fin m => rowLaw n q noise s := by
-  simp only [rowLaw, PMF.pi_bind, pi_pure, PMF.pi_uniformOfFintype]
+  simp only [rowLaw, PMF.pi_bind, PMF.pi_pure, PMF.pi_uniformOfFintype]
   rfl
 
 /-- Number of search-to-decision samples: `N` blocks of `m` samples for each of the `n * q + 1`
