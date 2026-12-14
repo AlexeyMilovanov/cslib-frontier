@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.BoundedExec
 public import CslibFrontier.Computability.WordRAM.Multiword.Digits
+public import CslibFrontier.Computability.WordRAM.StoreFree
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArray
 import CslibFrontier.Computability.WordRAM.BoundedExecRename
 import CslibFrontier.Computability.WordRAM.SymbolicExec
@@ -65,6 +66,7 @@ and transfer to `Basis.standard` via `Basis.Simulates.exactStandard` (`ExecBound
 * `readWordSingleCode_execBounded`, `writeWordSingleCode_execBounded`,
   `readWordLimbsCode_execBounded`, `writeWordLimbsCode_execBounded`: frontier-bounded `ExecBounded`
   specifications under the tight limit `base + packedWords S w₁ w₂`.
+* `readWordSingleCode_storeFree`: `readWordSingleCode` contains no `store` instruction.
 * `clearTailMem_spec`, `readWord_clearTailMem_eq`, `packedEndCode_execBounded`,
   `maskTailCode_execBounded`: tail-clearing invariants and `ExecBounded` boundary specifications.
 -/
@@ -1037,6 +1039,9 @@ private theorem sliceBounds_of_interval {base S w₁ w₂ pos k : ℕ} (hw₂ : 
 `reg 0 = base`, `reg 1 = idx`, `reg 9 = w₁`. Output: `reg 2 = readWord base w₁ w₂ mem idx`. -/
 def readWordSingleCode : Code .exact 10 :=
   .seq wideOffsetCode readSliceCode
+
+/-- `readWordSingleCode` contains no `store` instruction and thus lifts onto read-only ports. -/
+theorem readWordSingleCode_storeFree : readWordSingleCode.StoreFree := by decide
 
 /-- Runtime-width single-register `w₁`-bit word store (`w₁ ≤ w₂`) on `Data 10`. Inputs:
 `reg 0 = base`, `reg 1 = idx`, `reg 2 = val`, `reg 9 = w₁`. -/
