@@ -9303,6 +9303,7 @@ public import CslibFrontier.DataStructure.Memory.RecordLink
 public import CslibFrontier.Foundations.Data.BitString.Sign.Xor
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.ListPrograms
 public import CslibFrontier.Crypto.Game.HiddenBit
+public import CslibFrontier.Languages.Digital.Lanes
 public import CslibFrontier.Computability.PointerMachine.Notation
 public import CslibFrontier.Computability.Complexity.Classes.SBP.Amplification
 public import CslibFrontier.Foundations.BooleanAnalysis.CoordinateOperators
