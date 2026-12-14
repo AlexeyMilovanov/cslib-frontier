@@ -2683,6 +2683,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Word.P
 public import CslibFrontier.Algorithms.WordRAM.StochasticGame.LPFreeOrder.Theory.PermAttractor
 public import CslibFrontier.Foundations.Combinatorics.Expander.Cubic
 public import CslibFrontier.Tactic.Realize
+public import CslibFrontier.Computability.Languages.StarHeight
 public import CslibFrontier.Crypto.Protocols.DistanceAwareOT.DIF
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativePreparedRecord
 public import CslibFrontier.Foundations.Probability.Gaussian.Real
