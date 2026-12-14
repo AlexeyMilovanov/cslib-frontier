@@ -1,0 +1,458 @@
+/-
+Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Samuel Schlesinger
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Combinatorics.DepthReduction
+import CslibFrontier.Foundations.Data.Fin.CardFilter
+import CslibFrontier.Foundations.Data.Nat.BigOperators
+import Mathlib.Algebra.BigOperators.Fin
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
+
+/-!
+# Depth reduction for Valiant series-parallel DAGs
+
+This module is an unregistered combinatorial step toward `#15901` (lifting the `¬NSETH` linear-size
+circuit lower bound to Valiant series-parallel circuits, after
+[CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016] Theorem 1(2)) under `policy/statements.md`
+rule 2; it is not a registered formalization of the cited circuit lower bound or of [Valiant1977]
+(whose proceedings paper is paywalled and uninspected locally, so no internal theorem locator in
+[Valiant1977] is claimed).
+
+A directed edge set `E` admits a *Valiant series-parallel labeling* (`IsValiantSPLabeling`) when
+there is a (not necessarily injective) vertex labeling `ℓ : V → ℕ` that strictly increases along
+every edge and has no crossing pair of edges `ℓ e₁.1 < ℓ e₂.1 < ℓ e₁.2 < ℓ e₂.2`. This class is
+incomparable with undirected Duffin two-terminal series-parallel graphs (treewidth at most `2`):
+non-injective level labelings capture arbitrarily large synchronous layers such as `K_{m, m}`,
+whereas the 4-vertex path with two crossing chords (whose underlying undirected graph is the
+diamond graph `K_4 - {0, 3}`) admits no `IsValiantSPLabeling`.
+
+`IsValiantSPLabeling.exists_sdiff_grading` proves the depth-reduction step for such graphs: for
+every `k ≥ 1`, removing at most `1 / k` of the edges leaves a grading
+`Cslib.IsGrading (E \ F) (2 ^ k - 1) g` into `2 ^ k - 1` levels. Because `g` takes values in
+`{0, …, 2 ^ k - 2}` and strictly increases along every edge of `E \ F`, every directed path in
+`E \ F` visits at most `2 ^ k - 1` vertices and traverses at most `2 ^ k - 2` edges, bounding the
+residual DAG depth independently of the initial height of `ℓ`.
+
+The proof here is self-contained and works purely over `ℕ` via modulo-`(2 ^ k - 1)` doubling:
+1. Project `E` onto a weighted non-crossing interval table on `[0, M]`.
+2. Split any interval `[a, b]` with `a + 1 < b` at an endpoint `m` of a longest strictly interior
+   supported interval so no remaining supported interval straddles `m`.
+3. By strong induction on `b - a`, build a family of assignments indexed by
+   `(j, x) : Fin k × Fin (2 ^ k - 1)` mapping `a ↦ x` and `b ↦ (x + 2 ^ j) mod (2 ^ k - 1)`
+   whose total edge violation cost across all `k * (2 ^ k - 1)` choices is at most
+   `(2 ^ k - 1) * #E`, then apply pigeonhole.
+
+## Main definitions
+
+* `Cslib.IsValiantSPLabeling`: a strictly edge-increasing, non-crossing `ℕ`-labeling of a directed
+  edge set.
+
+## Main results
+
+* `Cslib.IsValiantSPLabeling.exists_sdiff_grading`: unregistered depth-reduction step toward
+  `#15901`; removing at most `1 / k` of the edges of a Valiant series-parallel DAG leaves a
+  `(2 ^ k - 1)`-level grading (`Cslib.IsGrading`), bounding every remaining directed path to at
+  most `2 ^ k - 1` vertices (`2 ^ k - 2` edges).
+
+## References
+
+* [L. G. Valiant, *Graph-Theoretic Arguments in Low-Level Complexity*][Valiant1977] (paywalled;
+  uninspected locally, historical credit only)
+* [M. L. Carmosino, J. Gao, R. Impagliazzo, I. Mihajlin, R. Paturi, and S. Schneider,
+  *Nondeterministic Extensions of the Strong Exponential Time Hypothesis and Consequences for
+  Non-reducibility*][CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016] (downstream target in
+  `#15901`)
+-/
+
+public section
+
+namespace Cslib
+
+open Finset
+
+/-- A vertex labeling `ℓ : V → ℕ` is a *Valiant series-parallel labeling* of a directed edge set
+`E` if `ℓ` strictly increases along every edge and no two edges cross in the `ℓ`-order. -/
+@[expose] def IsValiantSPLabeling {V : Type*} (E : Finset (V × V)) (ℓ : V → ℕ) : Prop :=
+  (∀ e ∈ E, ℓ e.1 < ℓ e.2) ∧
+  ∀ e₁ ∈ E, ∀ e₂ ∈ E, ¬ (ℓ e₁.1 < ℓ e₂.1 ∧ ℓ e₂.1 < ℓ e₁.2 ∧ ℓ e₁.2 < ℓ e₂.2)
+
+namespace IsValiantSPLabeling
+
+/-- A Valiant series-parallel labeling restricts to any subset of edges. -/
+theorem mono {V : Type*} {E₁ E₂ : Finset (V × V)} {ℓ : V → ℕ}
+    (h : IsValiantSPLabeling E₂ ℓ) (hsub : E₁ ⊆ E₂) : IsValiantSPLabeling E₁ ℓ :=
+  ⟨fun e he => h.1 e (hsub he), fun e₁ he₁ e₂ he₂ => h.2 e₁ (hsub he₁) e₂ (hsub he₂)⟩
+
+/-! ### Non-crossing interval weights and splitting -/
+
+private def NonCrossing (w : ℕ → ℕ → ℕ) : Prop :=
+  ∀ u₁ v₁ u₂ v₂, 0 < w u₁ v₁ → 0 < w u₂ v₂ → ¬ (u₁ < u₂ ∧ u₂ < v₁ ∧ v₁ < v₂)
+
+private def intervalPairs (a b : ℕ) : Finset (ℕ × ℕ) :=
+  (Icc a b ×ˢ Icc a b).filter fun p => p.1 < p.2
+
+private theorem mem_intervalPairs {a b : ℕ} {p : ℕ × ℕ} :
+    p ∈ intervalPairs a b ↔ a ≤ p.1 ∧ p.1 < p.2 ∧ p.2 ≤ b := by
+  simp only [intervalPairs, mem_filter, mem_product, mem_Icc]
+  omega
+
+private theorem intervalPairs_succ (a : ℕ) :
+    intervalPairs a (a + 1) = {(a, a + 1)} := by
+  ext ⟨u, v⟩
+  simp only [mem_intervalPairs, mem_singleton, Prod.mk.injEq]
+  omega
+
+private theorem sum_intervalPairs_split {f : ℕ × ℕ → ℕ} {a m b : ℕ}
+    (ham : a < m) (hmb : m < b)
+    (hzero : ∀ p ∈ intervalPairs a b, p ≠ (a, b) → p.1 < m → m < p.2 → f p = 0) :
+    ∑ p ∈ intervalPairs a b, f p =
+      f (a, b) + ∑ p ∈ intervalPairs a m, f p + ∑ p ∈ intervalPairs m b, f p := by
+  let U : Finset (ℕ × ℕ) := insert (a, b) (intervalPairs a m ∪ intervalPairs m b)
+  have hsub : U ⊆ intervalPairs a b := by
+    intro p hp
+    simp only [U, mem_insert, mem_union, mem_intervalPairs] at hp ⊢
+    rcases hp with rfl | ⟨h1, h2, h3⟩ | ⟨h1, h2, h3⟩ <;> omega
+  have hU : ∑ p ∈ U, f p = ∑ p ∈ intervalPairs a b, f p := by
+    refine sum_subset hsub fun p hp hpU => ?_
+    simp only [U, mem_insert, mem_union, mem_intervalPairs, not_or] at hpU
+    have hpb := mem_intervalPairs.1 hp
+    exact hzero p hp hpU.1 (by omega) (by omega)
+  have hnotmem : (a, b) ∉ intervalPairs a m ∪ intervalPairs m b := by
+    simp only [mem_union, mem_intervalPairs]
+    omega
+  have hdisj : Disjoint (intervalPairs a m) (intervalPairs m b) := by
+    rw [disjoint_left]
+    intro p hp1 hp2
+    have h1 := mem_intervalPairs.1 hp1
+    have h2 := mem_intervalPairs.1 hp2
+    omega
+  rw [← hU, sum_insert hnotmem, sum_union hdisj, add_assoc]
+
+private theorem exists_nonCrossing_split {w : ℕ → ℕ → ℕ} (hw : NonCrossing w)
+    {a b : ℕ} (hab : a + 1 < b) :
+    ∃ m, a < m ∧ m < b ∧
+      ∀ p ∈ intervalPairs a b, p ≠ (a, b) → p.1 < m → m < p.2 → w p.1 p.2 = 0 := by
+  let S : Finset (ℕ × ℕ) := (intervalPairs a b).filter fun p => p ≠ (a, b) ∧ 0 < w p.1 p.2
+  by_cases hS : S.Nonempty
+  · obtain ⟨⟨u, v⟩, huvS, hmax⟩ := exists_max_image S (fun p => p.2 - p.1) hS
+    have huv_mem : (u, v) ∈ intervalPairs a b ∧ (u, v) ≠ (a, b) ∧ 0 < w u v := by
+      simpa only [S, mem_filter] using huvS
+    have huv := mem_intervalPairs.1 huv_mem.1
+    refine ⟨if a < u then u else v, ?_, ?_, fun p hp hpne hpm hmp => ?_⟩
+    · split_ifs <;> omega
+    · split_ifs with hau
+      · omega
+      · have hu : u = a := by omega
+        have hv : v ≠ b := fun h => huv_mem.2.1 (Prod.ext hu h)
+        omega
+    · by_contra hw0
+      have hpS : p ∈ S := mem_filter.2 ⟨hp, hpne, Nat.pos_of_ne_zero hw0⟩
+      have hp_le : p.2 - p.1 ≤ v - u := hmax p hpS
+      have hpb := mem_intervalPairs.1 hp
+      split_ifs at hpm hmp with hau
+      · rcases lt_or_ge p.2 v with hlt | hge
+        · exact hw p.1 p.2 u v (Nat.pos_of_ne_zero hw0) huv_mem.2.2 ⟨hpm, hmp, hlt⟩
+        · omega
+      · rcases lt_or_ge u p.1 with hlt | hge
+        · exact hw u v p.1 p.2 huv_mem.2.2 (Nat.pos_of_ne_zero hw0) ⟨hlt, hpm, hmp⟩
+        · omega
+  · refine ⟨a + 1, by omega, hab, fun p hp hpne _ _ => ?_⟩
+    by_contra hw0
+    exact hS ⟨p, mem_filter.2 ⟨hp, hpne, Nat.pos_of_ne_zero hw0⟩⟩
+
+/-! ### Modulo-`(2 ^ k - 1)` doubling arithmetic -/
+
+private theorem two_pow_pred_pos {k : ℕ} (hk : 1 ≤ k) : 0 < 2 ^ k - 1 := by
+  have : 2 ≤ 2 ^ k := by
+    calc 2 = 2 ^ 1 := rfl
+      _ ≤ 2 ^ k := Nat.pow_le_pow_right (by omega) hk
+  omega
+
+private theorem two_pow_le_two_pow_sub_one {k : ℕ} {j : Fin k} :
+    2 ^ j.val ≤ 2 ^ k - 1 := by
+  have h1 : 2 ^ j.val * 2 ≤ 2 ^ k := by
+    rw [← pow_succ]
+    exact Nat.pow_le_pow_right (by omega) j.isLt
+  have h2 : 0 < 2 ^ j.val := Nat.pow_pos (by omega)
+  omega
+
+private def prevJ {k : ℕ} (hk : 1 ≤ k) : Fin k ≃ Fin k where
+  toFun j := ⟨(j.val + k - 1) % k, Nat.mod_lt _ hk⟩
+  invFun j := ⟨(j.val + 1) % k, Nat.mod_lt _ hk⟩
+  left_inv j := by
+    ext
+    dsimp only
+    by_cases hj : j.val = 0
+    · simp only [hj, zero_add]
+      rw [Nat.mod_eq_of_lt (show k - 1 < k by omega), Nat.sub_add_cancel hk, Nat.mod_self]
+    · have h1 : (j.val + k - 1) % k = j.val - 1 := by
+        rw [show j.val + k - 1 = (j.val - 1) + k by omega, Nat.add_mod_right,
+          Nat.mod_eq_of_lt (by omega)]
+      rw [h1, Nat.sub_add_cancel (by omega), Nat.mod_eq_of_lt j.isLt]
+  right_inv j := by
+    ext
+    dsimp only
+    by_cases hj : j.val + 1 < k
+    · rw [Nat.mod_eq_of_lt hj, show j.val + 1 + k - 1 = j.val + k by omega,
+        Nat.add_mod_right, Nat.mod_eq_of_lt j.isLt]
+    · have hj' : j.val + 1 = k := by omega
+      rw [hj', Nat.mod_self, zero_add, Nat.mod_eq_of_lt (show k - 1 < k by omega)]
+      omega
+
+private def step {k : ℕ} (hk : 1 ≤ k) (j : Fin k) : Fin (2 ^ k - 1) ≃ Fin (2 ^ k - 1) where
+  toFun x := ⟨(x.val + 2 ^ j.val) % (2 ^ k - 1), Nat.mod_lt _ (two_pow_pred_pos hk)⟩
+  invFun y := ⟨(y.val + (2 ^ k - 1 - 2 ^ j.val)) % (2 ^ k - 1),
+    Nat.mod_lt _ (two_pow_pred_pos hk)⟩
+  left_inv x := by
+    ext
+    dsimp only
+    have hle : 2 ^ j.val ≤ 2 ^ k - 1 := two_pow_le_two_pow_sub_one
+    rw [Nat.mod_add_mod, add_assoc, Nat.add_sub_cancel' hle, Nat.add_mod_right,
+      Nat.mod_eq_of_lt x.isLt]
+  right_inv y := by
+    ext
+    dsimp only
+    have hle : 2 ^ j.val ≤ 2 ^ k - 1 := two_pow_le_two_pow_sub_one
+    rw [Nat.mod_add_mod, add_assoc, Nat.sub_add_cancel hle, Nat.add_mod_right,
+      Nat.mod_eq_of_lt y.isLt]
+
+private theorem step_prevJ_step_prevJ {k : ℕ} (hk : 1 ≤ k) (j : Fin k) (x : Fin (2 ^ k - 1)) :
+    step hk (prevJ hk j) (step hk (prevJ hk j) x) = step hk j x := by
+  ext
+  simp only [step, Equiv.coe_fn_mk, Nat.mod_add_mod, add_assoc]
+  by_cases hj : j.val = 0
+  · have hp : (prevJ hk j).val = k - 1 := by
+      simp only [prevJ, Equiv.coe_fn_mk, hj, zero_add]
+      exact Nat.mod_eq_of_lt (by omega)
+    have hpow : 2 ^ (k - 1) + 2 ^ (k - 1) = (2 ^ k - 1) + 1 := by
+      have h1 : 2 ^ (k - 1) * 2 = 2 ^ k := by
+        rw [← pow_succ, Nat.sub_add_cancel hk]
+      have h2 : 1 ≤ 2 ^ k := Nat.one_le_pow k 2 (by omega)
+      omega
+    rw [hp, hpow, hj, pow_zero, ← add_assoc, add_right_comm x.val _ 1, Nat.add_mod_right]
+  · have hp : (prevJ hk j).val = j.val - 1 := by
+      simp only [prevJ, Equiv.coe_fn_mk]
+      rw [show j.val + k - 1 = (j.val - 1) + k by omega, Nat.add_mod_right,
+        Nat.mod_eq_of_lt (by omega)]
+    have hpow : 2 ^ (j.val - 1) + 2 ^ (j.val - 1) = 2 ^ j.val := by
+      have h1 : 2 ^ (j.val - 1) * 2 = 2 ^ j.val := by
+        rw [← pow_succ, Nat.sub_add_cancel (by omega)]
+      omega
+    rw [hp, hpow]
+
+private theorem step_le_iff {k : ℕ} (hk : 1 ≤ k) (j : Fin k) (x : Fin (2 ^ k - 1)) :
+    step hk j x ≤ x ↔ 2 ^ k - 1 - 2 ^ j.val ≤ x.val := by
+  have hle : 2 ^ j.val ≤ 2 ^ k - 1 := two_pow_le_two_pow_sub_one
+  have hpos : 0 < 2 ^ j.val := Nat.pow_pos (by omega)
+  simp only [step, Equiv.coe_fn_mk, Fin.le_def]
+  by_cases hlt : x.val + 2 ^ j.val < 2 ^ k - 1
+  · rw [Nat.mod_eq_of_lt hlt]
+    omega
+  · have hmod : (x.val + 2 ^ j.val) % (2 ^ k - 1) = x.val + 2 ^ j.val - (2 ^ k - 1) := by
+      have hx := x.isLt
+      rw [Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt (by omega)]
+    rw [hmod]
+    omega
+
+private theorem card_filter_step_le {k : ℕ} (hk : 1 ≤ k) (j : Fin k) :
+    #{x : Fin (2 ^ k - 1) | step hk j x ≤ x} = 2 ^ j.val := by
+  simp only [step_le_iff, ForMathlib.Fin.card_filter_le_val]
+  exact Nat.sub_sub_self two_pow_le_two_pow_sub_one
+
+private theorem sum_step_le_const {k : ℕ} (hk : 1 ≤ k) (c : ℕ) :
+    ∑ j : Fin k, ∑ x : Fin (2 ^ k - 1), (if step hk j x ≤ x then c else 0) = (2 ^ k - 1) * c := by
+  simp only [sum_ite, sum_const_zero, add_zero, sum_const, smul_eq_mul, card_filter_step_le hk]
+  rw [← sum_mul, Nat.sum_fin_two_pow]
+
+/-! ### Strong induction over intervals -/
+
+private def intervalWeight (w : ℕ → ℕ → ℕ) (a b : ℕ) : ℕ :=
+  ∑ p ∈ intervalPairs a b, w p.1 p.2
+
+private def intervalCost (w : ℕ → ℕ → ℕ) {D : ℕ} (a b : ℕ) (f : ℕ → Fin D) : ℕ :=
+  ∑ p ∈ intervalPairs a b, if f p.2 ≤ f p.1 then w p.1 p.2 else 0
+
+private theorem intervalCost_glue {w : ℕ → ℕ → ℕ} {D a m b : ℕ}
+    (ham : a < m) (hmb : m < b)
+    (hzero : ∀ p ∈ intervalPairs a b, p ≠ (a, b) → p.1 < m → m < p.2 → w p.1 p.2 = 0)
+    (f₁ f₂ : ℕ → Fin D) (hm : f₁ m = f₂ m) :
+    intervalCost w a b (fun t => if t ≤ m then f₁ t else f₂ t) =
+      (if f₂ b ≤ f₁ a then w a b else 0) +
+        intervalCost w a m f₁ + intervalCost w m b f₂ := by
+  let g : ℕ → Fin D := fun t => if t ≤ m then f₁ t else f₂ t
+  have hsplit := sum_intervalPairs_split ham hmb (f := fun p =>
+    if g p.2 ≤ g p.1 then w p.1 p.2 else 0) fun p hp hpne h1 h2 => by
+      simp only [hzero p hp hpne h1 h2, ite_self]
+  rw [intervalCost, hsplit]
+  simp only [g, ham.le, Nat.not_le.2 hmb, ↓reduceIte]
+  congr 1
+  · congr 1
+    refine sum_congr rfl fun p hp => ?_
+    have hpm := mem_intervalPairs.1 hp
+    simp only [show p.1 ≤ m by omega, hpm.2.2, ↓reduceIte]
+  · refine sum_congr rfl fun p hp => ?_
+    have hpm := mem_intervalPairs.1 hp
+    rcases eq_or_lt_of_le hpm.1 with h1 | h1
+    · simp only [← h1, le_refl, show ¬ p.2 ≤ m by omega, ↓reduceIte, hm]
+    · simp only [Nat.not_le.2 h1, show ¬ p.2 ≤ m by omega, ↓reduceIte]
+
+private theorem exists_interval_grading_family {w : ℕ → ℕ → ℕ} (hw : NonCrossing w)
+    {k : ℕ} (hk : 1 ≤ k) :
+    ∀ n a b, b - a = n → a < b →
+      ∃ g : Fin k → Fin (2 ^ k - 1) → ℕ → Fin (2 ^ k - 1),
+        (∀ j x, g j x a = x) ∧
+        (∀ j x, g j x b = step hk j x) ∧
+        ∑ j : Fin k, ∑ x : Fin (2 ^ k - 1), intervalCost w a b (g j x) ≤
+          (2 ^ k - 1) * intervalWeight w a b := by
+  intro n
+  induction n using Nat.strong_induction_on with
+  | ind n ih =>
+    intro a b hlen hab
+    by_cases hsplit : a + 1 < b
+    · obtain ⟨m, ham, hmb, hzero⟩ := exists_nonCrossing_split hw hsplit
+      obtain ⟨g₁, hg₁a, hg₁m, hcost₁⟩ := ih (m - a) (by omega) a m rfl ham
+      obtain ⟨g₂, hg₂m, hg₂b, hcost₂⟩ := ih (b - m) (by omega) m b rfl hmb
+      let g : Fin k → Fin (2 ^ k - 1) → ℕ → Fin (2 ^ k - 1) := fun j x t =>
+        if t ≤ m then g₁ (prevJ hk j) x t else g₂ (prevJ hk j) (step hk (prevJ hk j) x) t
+      refine ⟨g, fun j x => by simp only [g, ham.le, ↓reduceIte, hg₁a],
+        fun j x => by simp only [g, Nat.not_le.2 hmb, ↓reduceIte, hg₂b, step_prevJ_step_prevJ], ?_⟩
+      have hgcost : ∀ j x, intervalCost w a b (g j x) =
+          (if step hk j x ≤ x then w a b else 0) +
+            intervalCost w a m (g₁ (prevJ hk j) x) +
+            intervalCost w m b (g₂ (prevJ hk j) (step hk (prevJ hk j) x)) := fun j x => by
+        have h := intervalCost_glue ham hmb hzero
+          (g₁ (prevJ hk j) x) (g₂ (prevJ hk j) (step hk (prevJ hk j) x))
+          (by rw [hg₁m, hg₂m])
+        simpa only [g, hg₁a, hg₂b, step_prevJ_step_prevJ] using h
+      have hsum₁ : ∑ j : Fin k, ∑ x : Fin (2 ^ k - 1), intervalCost w a m (g₁ (prevJ hk j) x) =
+          ∑ j : Fin k, ∑ x : Fin (2 ^ k - 1), intervalCost w a m (g₁ j x) :=
+        Fintype.sum_equiv (prevJ hk) _ _ fun _ => rfl
+      have hsum₂ : ∑ j : Fin k, ∑ x : Fin (2 ^ k - 1),
+            intervalCost w m b (g₂ (prevJ hk j) (step hk (prevJ hk j) x)) =
+          ∑ j : Fin k, ∑ z : Fin (2 ^ k - 1), intervalCost w m b (g₂ j z) := by
+        rw [Fintype.sum_equiv (prevJ hk) _ (fun j =>
+          ∑ x : Fin (2 ^ k - 1), intervalCost w m b (g₂ j (step hk j x))) fun _ => rfl]
+        exact sum_congr rfl fun j _ => Fintype.sum_equiv (step hk j) _ _ fun _ => rfl
+      calc
+        ∑ j : Fin k, ∑ x : Fin (2 ^ k - 1), intervalCost w a b (g j x)
+            = (∑ j : Fin k, ∑ x : Fin (2 ^ k - 1), if step hk j x ≤ x then w a b else 0) +
+              (∑ j : Fin k, ∑ x : Fin (2 ^ k - 1), intervalCost w a m (g₁ (prevJ hk j) x)) +
+              (∑ j : Fin k, ∑ x : Fin (2 ^ k - 1),
+                intervalCost w m b (g₂ (prevJ hk j) (step hk (prevJ hk j) x))) := by
+              simp only [hgcost, sum_add_distrib]
+        _ ≤ (2 ^ k - 1) * w a b + (2 ^ k - 1) * intervalWeight w a m +
+              (2 ^ k - 1) * intervalWeight w m b := by
+              rw [sum_step_le_const hk, hsum₁, hsum₂]
+              exact Nat.add_le_add (Nat.add_le_add_left hcost₁ _) hcost₂
+        _ = (2 ^ k - 1) * intervalWeight w a b := by
+              have hwt : intervalWeight w a b =
+                  w a b + intervalWeight w a m + intervalWeight w m b :=
+                sum_intervalPairs_split ham hmb hzero
+              rw [hwt, mul_add, mul_add]
+    · have hb : b = a + 1 := by omega
+      subst hb
+      refine ⟨fun j x t => if t ≤ a then x else step hk j x,
+        fun _ _ => by simp only [le_refl, ↓reduceIte],
+        fun _ _ => by simp only [show ¬ a + 1 ≤ a by omega, ↓reduceIte], ?_⟩
+      simp only [intervalCost, intervalWeight, intervalPairs_succ, sum_singleton, le_refl,
+        show ¬ a + 1 ≤ a by omega, ↓reduceIte, sum_step_le_const hk, le_refl]
+
+/-! ### Depth-reduction step -/
+
+/-- Unregistered combinatorial depth-reduction step toward `#15901` (after [Valiant1977],
+uninspected locally, and the downstream [CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016]
+Theorem 1(2) target tracked in `#15901`; not a registered formalization of either cited endpoint):
+if `E` admits a Valiant series-parallel labeling, then for every `k ≥ 1`, removing a subset
+`F ⊆ E` with `k * #F ≤ #E` (at most `1 / k` of the edges) leaves a `(2 ^ k - 1)`-level grading
+`Cslib.IsGrading (E \ F) (2 ^ k - 1) g`. Since `g` takes values `< 2 ^ k - 1` and strictly
+increases along every edge of `E \ F`, every directed path in `E \ F` visits at most `2 ^ k - 1`
+vertices (at most `2 ^ k - 2` edges). -/
+theorem exists_sdiff_grading {V : Type*} [DecidableEq V] {E : Finset (V × V)} {ℓ : V → ℕ}
+    (h : IsValiantSPLabeling E ℓ) {k : ℕ} (hk : 1 ≤ k) :
+    ∃ F ⊆ E, k * #F ≤ #E ∧ ∃ g : V → ℕ, IsGrading (E \ F) (2 ^ k - 1) g := by
+  let M : ℕ := E.sup (fun e => ℓ e.2) + 1
+  let w : ℕ → ℕ → ℕ := fun u v => #{e ∈ E | (ℓ e.1, ℓ e.2) = (u, v)}
+  have hmaps : ∀ e ∈ E, (ℓ e.1, ℓ e.2) ∈ intervalPairs 0 M := fun e he => by
+    have hle : ℓ e.2 ≤ E.sup (fun e => ℓ e.2) := le_sup (f := fun e => ℓ e.2) he
+    exact mem_intervalPairs.2 ⟨Nat.zero_le _, h.1 e he, by omega⟩
+  have hweight : intervalWeight w 0 M = #E := by
+    rw [intervalWeight, Finset.card_eq_sum_card_fiberwise hmaps]
+  have hw : NonCrossing w := by
+    intro u₁ v₁ u₂ v₂ h1 h2
+    obtain ⟨e₁, he₁⟩ := card_pos.1 h1
+    obtain ⟨e₂, he₂⟩ := card_pos.1 h2
+    rw [mem_filter, Prod.mk.injEq] at he₁ he₂
+    rw [← he₁.2.1, ← he₁.2.2, ← he₂.2.1, ← he₂.2.2]
+    exact h.2 e₁ he₁.1 e₂ he₂.1
+  obtain ⟨g, _, _, hsum⟩ := exists_interval_grading_family hw hk M 0 M rfl (Nat.succ_pos _)
+  have hD : 0 < 2 ^ k - 1 := two_pow_pred_pos hk
+  let cost : Fin k × Fin (2 ^ k - 1) → ℕ := fun p => intervalCost w 0 M (g p.1 p.2)
+  have hne : (univ : Finset (Fin k × Fin (2 ^ k - 1))).Nonempty :=
+    ⟨(⟨0, hk⟩, ⟨0, hD⟩), mem_univ _⟩
+  obtain ⟨⟨j₀, x₀⟩, _, hmin⟩ := exists_min_image univ cost hne
+  have hcard_mul : (k * (2 ^ k - 1)) * cost (j₀, x₀) ≤ (2 ^ k - 1) * #E := by
+    calc (k * (2 ^ k - 1)) * cost (j₀, x₀)
+        = #(univ : Finset (Fin k × Fin (2 ^ k - 1))) * cost (j₀, x₀) := by
+          simp only [card_univ, Fintype.card_prod, Fintype.card_fin]
+      _ ≤ ∑ p : Fin k × Fin (2 ^ k - 1), cost p := by
+          simpa only [smul_eq_mul] using card_nsmul_le_sum univ cost _ hmin
+      _ = ∑ j : Fin k, ∑ x : Fin (2 ^ k - 1), intervalCost w 0 M (g j x) :=
+          Fintype.sum_prod_type cost
+      _ ≤ (2 ^ k - 1) * #E := by rwa [← hweight]
+  let F : Finset (V × V) := E.filter fun e => g j₀ x₀ (ℓ e.2) ≤ g j₀ x₀ (ℓ e.1)
+  have hF_card : #F = cost (j₀, x₀) := by
+    rw [Finset.card_filter, ← Finset.sum_fiberwise_of_maps_to hmaps]
+    refine sum_congr rfl fun p _ => ?_
+    rw [sum_congr rfl (g := fun _ => if g j₀ x₀ p.2 ≤ g j₀ x₀ p.1 then 1 else 0) fun e he => ?_,
+      sum_const, smul_eq_mul, mul_ite, mul_one, mul_zero]
+    rcases Prod.mk.inj (mem_filter.1 he).2 with ⟨h1, h2⟩
+    rw [h1, h2]
+  refine ⟨F, filter_subset _ _, ?_, fun v => (g j₀ x₀ (ℓ v)).val,
+    fun v => (g j₀ x₀ (ℓ v)).isLt, fun e he => ?_⟩
+  · refine Nat.le_of_mul_le_mul_left ?_ hD
+    rw [hF_card, ← mul_assoc, mul_comm (2 ^ k - 1) k]
+    exact hcard_mul
+  · rw [mem_sdiff, mem_filter] at he
+    exact Fin.lt_def.1 (lt_of_not_ge fun hle => he.2 ⟨he.1, hle⟩)
+
+end IsValiantSPLabeling
+
+/-! ### Non-vacuity and concrete quantitative witnesses -/
+
+/-- Positive non-injective witness: `K_{2,2}` admits a 2-level Valiant series-parallel labeling. -/
+private example :
+    IsValiantSPLabeling ({(0, 2), (0, 3), (1, 2), (1, 3)} : Finset (Fin 4 × Fin 4))
+      (fun v => if v.val < 2 then 0 else 1) := by
+  unfold IsValiantSPLabeling
+  decide
+
+/-- Negative witness: a 4-vertex path with two crossing chords (whose underlying undirected graph is
+the diamond graph `K_4 - {0, 3}`) admits no Valiant series-parallel labeling at all. -/
+private example (ℓ : Fin 4 → ℕ) :
+    ¬ IsValiantSPLabeling ({(0, 1), (1, 2), (2, 3), (0, 2), (1, 3)} : Finset (Fin 4 × Fin 4))
+      ℓ := by
+  intro h
+  have h01 : ℓ 0 < ℓ 1 := h.1 (0, 1) (by simp)
+  have h12 : ℓ 1 < ℓ 2 := h.1 (1, 2) (by simp)
+  have h23 : ℓ 2 < ℓ 3 := h.1 (2, 3) (by simp)
+  exact h.2 (0, 2) (by simp) (1, 3) (by simp) ⟨h01, h12, h23⟩
+
+/-- Concrete `k = 2` instantiation on a 4-edge directed path: removing at most `2` edges leaves a
+`3`-level grading. -/
+private example :
+    let E : Finset (Fin 5 × Fin 5) := {(0, 1), (1, 2), (2, 3), (3, 4)}
+    ∃ F ⊆ E, 2 * #F ≤ 4 ∧ ∃ g : Fin 5 → ℕ, IsGrading (E \ F) 3 g := by
+  intro E
+  have hsp : IsValiantSPLabeling E Fin.val := by
+    unfold IsValiantSPLabeling
+    decide
+  simpa only [show 2 ^ 2 - 1 = 3 by decide, show #E = 4 by decide] using
+    hsp.exists_sdiff_grading (k := 2) (by decide)
+
+end Cslib
