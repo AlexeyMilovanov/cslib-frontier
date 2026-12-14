@@ -20,13 +20,13 @@ Exercises:
    (`nine_lemma_three_by_three`), and the full 6-term Snake Lemma with a nontrivial connecting
    homomorphism (`×2` on `0 → ℤ → ℤ → ZMod 2 → 0` sends `1 ∈ ker(×2 on ZMod 2)` to `[1] ≠ 0` in
    `ℤ ⧸ 2ℤ`).
-2. Chain complexes, `homologyMap` functoriality and nontrivial chain homotopy (`2 • id ~ 0` on
+2. Chain complexes, `homologyMap` functoriality and nontrivial chain homotopy (`3 • id ~ id` on
    `twoStepIntComplex`), nontrivial Bockstein `connectingHom` (`δ_0(1) ≠ 0`), full
    `long_exact_homology_sequence`, Euler–Poincaré characteristic over `ZMod 2`, and short and
    length-`2` Schanuel lemmas over `ℤ`.
-3. Koszul differential square-zero, rank/degree-`0` homology/annihilator on `(2, 3)` over `ℤ`,
-   regular-sequence acyclicity via `RingTheory.Sequence.IsWeaklyRegular`, Hilbert's Syzygy Theorem,
-   and Hilbert syzygy sharpness over `ZMod 2` and `ℚ` (`n = 2, 3`).
+3. Koszul differential square-zero, rank/degree-`0` homology/nontrivial annihilator on `(2, 4)`
+   over `ℤ`, regular-sequence acyclicity on `(2, 3)` via `RingTheory.Sequence.IsWeaklyRegular`,
+   Hilbert's Syzygy Theorem, and Hilbert syzygy sharpness over `ZMod 2` and `ℚ` (`n = 2, 3`).
 4. Standard-axiom `#guard_msgs` verification for all 38 public declarations in
    `Cslib.Algebra.Homological`, plus top-level `assert_not_exists Real` and
    `assert_not_exists Complex`.
@@ -102,27 +102,71 @@ example : Function.Injective mulThreeInt := by
     Function.surjective_id (fun a b h => by change (3 : ℤ) * a = 3 * b at h; omega)
     Function.injective_id
 
-/-- Sharp Four Lemma (surjectivity half): non-injective `modTwoInt` on the left yields
-surjectivity of `modTwoInt` in degree 2. -/
-example : Function.Surjective modTwoInt := by
-  have hex_top : Function.Exact (LinearMap.id : ℤ →ₗ[ℤ] ℤ) (0 : ℤ →ₗ[ℤ] Unit) := by
-    rw [LinearMap.exact_iff, LinearMap.range_id, LinearMap.ker_zero]
-  have hex_bot1 : Function.Exact (LinearMap.id : ZMod 2 →ₗ[ℤ] ZMod 2)
-      (0 : ZMod 2 →ₗ[ℤ] Unit) := by
-    rw [LinearMap.exact_iff, LinearMap.range_id, LinearMap.ker_zero]
-  have hex_bot2 : Function.Exact (0 : ZMod 2 →ₗ[ℤ] Unit) (0 : Unit →ₗ[ℤ] Unit) := by
-    rw [LinearMap.exact_iff, LinearMap.range_zero, LinearMap.ker_zero]
-    ext; simp
+/-- Reduction modulo `4` from `ℤ` to `ZMod 4` as a `ℤ`-linear map. -/
+private def modFourInt : ℤ →ₗ[ℤ] ZMod 4 where
+  toFun n := (n : ZMod 4)
+  map_add' _ _ := Int.cast_add _ _
+  map_smul' c x := by simp [zsmul_eq_mul]
+
+/-- Inclusion `ZMod 2 → ZMod 4` sending `x ↦ 2 x` as a `ℤ`-linear map. -/
+private def mulTwoZModTwoToFour : ZMod 2 →ₗ[ℤ] ZMod 4 where
+  toFun x := (2 * x.val : ZMod 4)
+  map_add' x y := by fin_cases x <;> fin_cases y <;> decide
+  map_smul' c x := by
+    have hdiv := Int.emod_add_mul_ediv c 2
+    rcases Int.emod_two_eq_zero_or_one c with hc | hc
+    · have hcq : c = 2 * (c / 2) := by omega
+      have h2 : (c : ZMod 2) = 0 := by
+        rw [hcq, Int.cast_mul, show ((2 : ℤ) : ZMod 2) = 0 by decide, zero_mul]
+      simp only [zsmul_eq_mul, h2, zero_mul, ZMod.val_zero, Nat.cast_zero, mul_zero,
+        RingHom.id_apply]
+      rw [hcq, Int.cast_mul, mul_assoc, mul_comm ((c / 2 : ℤ) : ZMod 4), ← mul_assoc]
+      have h4 : ((2 : ℤ) : ZMod 4) * (2 * (x.val : ZMod 4)) = 0 := by fin_cases x <;> decide
+      rw [h4, zero_mul]
+    · have hcq : c = 1 + 2 * (c / 2) := by omega
+      have h2 : (c : ZMod 2) = 1 := by
+        rw [hcq, Int.cast_add, Int.cast_mul, show ((2 : ℤ) : ZMod 2) = 0 by decide, zero_mul,
+          add_zero, Int.cast_one]
+      simp only [zsmul_eq_mul, h2, one_mul, RingHom.id_apply]
+      rw [hcq, Int.cast_add, Int.cast_one, Int.cast_mul, add_mul, one_mul,
+        mul_assoc, mul_comm ((c / 2 : ℤ) : ZMod 4), ← mul_assoc]
+      have h4 : ((2 : ℤ) : ZMod 4) * (2 * (x.val : ZMod 4)) = 0 := by fin_cases x <;> decide
+      rw [h4, zero_mul, add_zero]
+
+/-- Reduction `ZMod 4 → ZMod 2` as a `ℤ`-linear map. -/
+private def modTwoZModFour : ZMod 4 →ₗ[ℤ] ZMod 2 where
+  toFun x := ZMod.castHom (by decide : 2 ∣ 4) (ZMod 2) x
+  map_add' _ _ := map_add _ _ _
+  map_smul' c x := by simp [zsmul_eq_mul]
+
+/-- Sharp Four Lemma (surjectivity half): top row `ℤ --(×2)--> ℤ --(mod 2)--> ZMod 2 --0--> Unit`
+and bottom row `ZMod 2 --(×2)--> ZMod 4 --(mod 2)--> ZMod 2 --0--> Unit`, with vertical maps
+`h₁ = modTwoInt`, `h₂ = modFourInt`, `h₃ = id`, `h₄ = id`, yielding surjectivity of `modFourInt`
+without assuming it. -/
+example : Function.Surjective modFourInt := by
+  have ha₂₃ : Function.Exact modTwoInt (0 : ZMod 2 →ₗ[ℤ] Unit) := by
+    rw [LinearMap.exact_iff, LinearMap.ker_zero,
+      LinearMap.range_eq_top.mpr ses_int_mod_two.right.right]
+  have hb₁₂ : Function.Exact mulTwoZModTwoToFour modTwoZModFour := fun y =>
+    (by decide : ∀ z : ZMod 4,
+      ZMod.castHom (by decide : 2 ∣ 4) (ZMod 2) z = 0 ↔
+        ∃ x : ZMod 2, (2 * x.val : ZMod 4) = z) y
+  have hb₂₃ : Function.Exact modTwoZModFour (0 : ZMod 2 →ₗ[ℤ] Unit) := fun z =>
+    ⟨fun _ => (by decide : ∀ w : ZMod 2,
+      ∃ y : ZMod 4, ZMod.castHom (by decide : 2 ∣ 4) (ZMod 2) y = w) z, fun _ => rfl⟩
+  have hc₁ : modFourInt.comp mulTwoInt = mulTwoZModTwoToFour.comp modTwoInt :=
+    LinearMap.ext_ring (by decide : ((2 * 1 : ℤ) : ZMod 4) = (2 * (1 : ZMod 2).val : ZMod 4))
+  have hc₂ : (LinearMap.id : ZMod 2 →ₗ[ℤ] ZMod 2).comp modTwoInt =
+      modTwoZModFour.comp modFourInt :=
+    LinearMap.ext_ring
+      (by decide : ((1 : ℤ) : ZMod 2) = ZMod.castHom (by decide : 2 ∣ 4) (ZMod 2) (1 : ZMod 4))
   exact four_lemma_surjective
-    (a₁ := (LinearMap.id : ℤ →ₗ[ℤ] ℤ)) (a₂ := (LinearMap.id : ℤ →ₗ[ℤ] ℤ))
-    (a₃ := (0 : ℤ →ₗ[ℤ] Unit))
-    (b₁ := (LinearMap.id : ZMod 2 →ₗ[ℤ] ZMod 2)) (b₂ := (0 : ZMod 2 →ₗ[ℤ] Unit))
-    (b₃ := (0 : Unit →ₗ[ℤ] Unit))
-    (h₁ := modTwoInt) (h₂ := modTwoInt)
-    (h₃ := (0 : ℤ →ₗ[ℤ] Unit)) (h₄ := (LinearMap.id : Unit →ₗ[ℤ] Unit))
-    hex_top hex_bot1 hex_bot2
-    rfl (by apply LinearMap.ext; intro _; rfl) (by apply LinearMap.ext; intro _; rfl)
-    ses_int_mod_two.right.right (fun _ => ⟨0, rfl⟩) Function.injective_id
+    (a₁ := mulTwoInt) (a₂ := modTwoInt) (a₃ := (0 : ZMod 2 →ₗ[ℤ] Unit))
+    (b₁ := mulTwoZModTwoToFour) (b₂ := modTwoZModFour) (b₃ := (0 : ZMod 2 →ₗ[ℤ] Unit))
+    (h₁ := modTwoInt) (h₂ := modFourInt)
+    (h₃ := (LinearMap.id : ZMod 2 →ₗ[ℤ] ZMod 2)) (h₄ := (LinearMap.id : Unit →ₗ[ℤ] Unit))
+    ha₂₃ hb₁₂ hb₂₃ hc₁ hc₂ rfl
+    ses_int_mod_two.right.right Function.surjective_id Function.injective_id
 
 /-- Non-identity Five Lemma witness over `ℤ`: negation `-id` in the middle of
 `0 → ℤ --(×2)--> ℤ --(mod 2)--> ZMod 2 → 0`. -/
@@ -263,34 +307,97 @@ private def degOneComplex : ModChainComplex (ZMod 2) where
     | 1 => LinearMap.zero_comp _
     | _ + 2 => LinearMap.zero_comp _
 
-/-- Chain homotopy witness: `id ~ 0` on `contractibleComplex` via `s_0 = id`, exercising
-`IsChainHomotopic` and all 4 conjuncts of `homologyMap_functorial_and_homotopic`. -/
+/-- Two-step `ℤ`-chain complex `ℤ --(×2)--> ℤ` in degrees `1 → 0`, with nonzero homology
+`H_0 ≃ ZMod 2`. -/
+private def twoStepIntComplex : ModChainComplex ℤ where
+  obj k := match k with | 0 => ℤ | 1 => ℤ | _ + 2 => PUnit
+  instAddCommGroup k := match k with
+    | 0 => inferInstance
+    | 1 => inferInstance
+    | _ + 2 => inferInstance
+  instModule _ := inferInstance
+  diff k := match k with | 0 => mulTwoInt | 1 => 0 | _ + 2 => 0
+  diff_comp_diff k := match k with
+    | 0 => LinearMap.comp_zero _
+    | 1 => LinearMap.zero_comp _
+    | _ + 2 => LinearMap.zero_comp _
+
+/-- Nontrivial chain homotopy and functoriality witness on `twoStepIntComplex` (`ℤ --(×2)--> ℤ`,
+whose `H_0 ≃ ZMod 2` is nonzero): `φ = 3 • id` is homotopic to `ψ = id` via `s_0 = id`, with
+`θ = -id`, exercising all 4 conjuncts of `homologyMap_functorial_and_homotopic` on nonzero
+homology. -/
 example :
-    let φ : ChainComplexHom contractibleComplex contractibleComplex :=
+    let φ : ChainComplexHom twoStepIntComplex twoStepIntComplex :=
+      ⟨fun k => match k with | 0 => mulThreeInt | 1 => mulThreeInt | _ + 2 => 0,
+       fun k => by
+         rcases k with _ | _ | m
+         · apply LinearMap.ext
+           intro (x : ℤ)
+           change (2 : ℤ) * (3 * x) = 3 * (2 * x)
+           omega
+         · exact LinearMap.ext fun _ => rfl
+         · exact LinearMap.ext fun _ => rfl⟩
+    let ψ : ChainComplexHom twoStepIntComplex twoStepIntComplex :=
       ⟨fun _ => LinearMap.id, fun _ => rfl⟩
-    let ψ : ChainComplexHom contractibleComplex contractibleComplex :=
-      ⟨fun _ => 0, fun _ => by simp⟩
+    let θ : ChainComplexHom twoStepIntComplex twoStepIntComplex :=
+      ⟨fun k => match k with | 0 => negInt | 1 => negInt | _ + 2 => 0,
+       fun k => by
+         rcases k with _ | _ | m
+         · apply LinearMap.ext
+           intro (x : ℤ)
+           change (2 : ℤ) * ((-1 : ℤ) * x) = (-1 : ℤ) * (2 * x)
+           omega
+         · exact LinearMap.ext fun _ => rfl
+         · exact LinearMap.ext fun _ => rfl⟩
+    (∃ q : homologyMod twoStepIntComplex 0, q ≠ 0) ∧
     IsChainHomotopic φ ψ ∧
-    homologyMap φ 0 = 0 ∧
-    homologyMap φ 0 = LinearMap.id ∧
-    homologyMap ⟨fun k => (φ.f k).comp (φ.f k), fun _ => rfl⟩ 0 =
-      (homologyMap φ 0).comp (homologyMap φ 0) := by
-  intro φ ψ
+    homologyMap φ 0 (Submodule.mkQ _ ⟨(1 : ℤ), trivial⟩) =
+      Submodule.mkQ _ ⟨(3 : ℤ), trivial⟩ ∧
+    homologyMap φ 0 = homologyMap ψ 0 ∧
+    homologyMap ψ 0 = LinearMap.id ∧
+    homologyMap φ 0 ≠ 0 ∧
+    homologyMap ⟨fun k => (θ.f k).comp (φ.f k), fun k => by
+      rw [← LinearMap.comp_assoc, θ.comm k, LinearMap.comp_assoc, φ.comm k,
+        ← LinearMap.comp_assoc]⟩ 0 =
+      (homologyMap θ 0).comp (homologyMap φ 0) := by
+  intro φ ψ θ
+  let q₁ : homologyMod twoStepIntComplex 0 := Submodule.mkQ _ ⟨(1 : ℤ), trivial⟩
+  have hq₁ : q₁ ≠ 0 := by
+    intro h0
+    obtain ⟨k, hk⟩ :=
+      LinearMap.mem_range.mp (Submodule.mem_comap.mp ((Submodule.Quotient.mk_eq_zero _).mp h0))
+    dsimp only [twoStepIntComplex] at k hk
+    change (2 : ℤ) * k = 1 at hk
+    omega
   have hht : IsChainHomotopic φ ψ := by
     refine ⟨fun k => match k with
-      | 0 => (LinearMap.id : ZMod 2 →ₗ[ZMod 2] ZMod 2)
+      | 0 => (LinearMap.id : ℤ →ₗ[ℤ] ℤ)
       | _ + 1 => 0, ?_, fun n => ?_⟩
-    · ext; rfl
+    · apply LinearMap.ext
+      intro x
+      dsimp only [twoStepIntComplex] at x
+      change (3 : ℤ) * x - x = 2 * x
+      omega
     · cases n with
-      | zero => apply LinearMap.ext; intro x; change (x : ZMod 2) - 0 = 0 + x; simp
-      | succ m => apply LinearMap.ext; intro _; rfl
-  have hfunc := homologyMap_functorial_and_homotopic φ ψ φ
-  have hfunc0 := homologyMap_functorial_and_homotopic ψ φ φ
-  have hzero : homologyMap ψ 0 = 0 := by
-    apply LinearMap.ext; intro q
-    obtain ⟨z, rfl⟩ := Submodule.Quotient.mk_surjective _ q
-    exact (hfunc0.left 0 z).trans (map_zero _)
-  exact ⟨hht, (hfunc.right.right.right hht 0).trans hzero, hfunc.right.left 0,
+      | zero =>
+        apply LinearMap.ext
+        intro x
+        dsimp only [twoStepIntComplex] at x
+        change (3 : ℤ) * x - x = 0 + 2 * x
+        omega
+      | succ m =>
+        apply LinearMap.ext
+        intro _
+        rfl
+  have hfunc := homologyMap_functorial_and_homotopic φ ψ θ
+  have hφψ : homologyMap φ 0 = homologyMap ψ 0 := hfunc.right.right.right hht 0
+  have hψid : homologyMap ψ 0 = LinearMap.id := hfunc.right.left 0
+  have hφne : homologyMap φ 0 ≠ 0 := by
+    intro h0
+    apply hq₁
+    have h1 := LinearMap.congr_fun (h0.symm.trans (hφψ.trans hψid)) q₁
+    simpa using h1.symm
+  exact ⟨⟨q₁, hq₁⟩, hht, hfunc.left 0 ⟨(1 : ℤ), trivial⟩, hφψ, hψid, hφne,
     hfunc.right.right.left 0⟩
 
 /-- Concrete Long Exact Homology witness on `0 → degZeroComplex → contractibleComplex →
@@ -475,14 +582,46 @@ example : koszulInsertSign ({0, 1} : Finset (Fin 3)) 2 = 1 := by decide
 example : (koszulDiff ℤ ![(2 : ℤ), 3] 0).comp (koszulDiff ℤ ![(2 : ℤ), 3] 1) = 0 :=
   koszulDiff_comp_koszulDiff ℤ ![(2 : ℤ), 3] 0
 
-/-- Koszul complex rank, degree-`0` homology, and `Module.annihilator` on `![2, 3]` over `ℤ`. -/
+/-- Koszul complex rank, degree-`0` homology, and nontrivial `Module.annihilator` on `![2, 4]`
+over `ℤ`, where `H_1(K(2, 4)) ≃ ZMod 2` is nonzero so `2 ∈ annihilator` and `1 ∉ annihilator`. -/
 example :
     Fintype.card (KoszulSimplex 2 1) = 2 ∧
-    Nonempty (homologyMod (koszulComplex ℤ ![(2 : ℤ), 3]) 0 ≃ₗ[ℤ]
-      (ℤ ⧸ Ideal.span (Set.range ![(2 : ℤ), 3]))) ∧
-    (2 : ℤ) ∈ Module.annihilator ℤ (homologyMod (koszulComplex ℤ ![(2 : ℤ), 3]) 1) := by
-  have hk := koszulComplex_rank_and_homology_zero ℤ ![(2 : ℤ), 3] 1
-  exact ⟨hk.left, hk.right.left, hk.right.right (Ideal.subset_span ⟨0, rfl⟩)⟩
+    Nonempty (homologyMod (koszulComplex ℤ ![(2 : ℤ), 4]) 0 ≃ₗ[ℤ]
+      (ℤ ⧸ Ideal.span (Set.range ![(2 : ℤ), 4]))) ∧
+    (∃ q : homologyMod (koszulComplex ℤ ![(2 : ℤ), 4]) 1, q ≠ 0) ∧
+    (2 : ℤ) ∈ Module.annihilator ℤ (homologyMod (koszulComplex ℤ ![(2 : ℤ), 4]) 1) ∧
+    (1 : ℤ) ∉ Module.annihilator ℤ (homologyMod (koszulComplex ℤ ![(2 : ℤ), 4]) 1) := by
+  let x : Fin 2 → ℤ := ![(2 : ℤ), 4]
+  let z : KoszulSimplex 2 1 → ℤ := fun S => if (0 : Fin 2) ∈ S.val then 2 else -1
+  have hz : z ∈ cyclesSubmod (koszulComplex ℤ x) 1 := by
+    change koszulDiff ℤ x 0 z = 0
+    funext T
+    have hT : T.val = ∅ := Finset.card_eq_zero.mp T.property
+    simp only [koszulDiff, LinearMap.coe_mk, AddHom.coe_mk, Fin.sum_univ_two, hT,
+      Finset.notMem_empty, not_false_eq_true, ↓reduceDIte, koszulInsertSign, Finset.filter_empty,
+      Finset.card_empty, pow_zero, x, z, Matrix.cons_val_zero, Matrix.cons_val_one,
+      Matrix.cons_val_fin_one, Finset.mem_insert_self, Pi.zero_apply]
+    have h01 : (0 : Fin 2) ∉ insert (1 : Fin 2) (∅ : Finset (Fin 2)) := by decide
+    simp only [h01, ↓reduceIte]
+    norm_num
+  let q : homologyMod (koszulComplex ℤ x) 1 := Submodule.mkQ _ ⟨z, hz⟩
+  have hq : q ≠ 0 := by
+    intro h0
+    obtain ⟨g, hg⟩ :=
+      LinearMap.mem_range.mp (Submodule.mem_comap.mp ((Submodule.Quotient.mk_eq_zero _).mp h0))
+    have hval := congrFun hg ⟨{1}, by decide⟩
+    change koszulDiff ℤ x 1 g ⟨{1}, by decide⟩ = z ⟨{1}, by decide⟩ at hval
+    simp only [koszulDiff, LinearMap.coe_mk, AddHom.coe_mk, Fin.sum_univ_two,
+      Finset.mem_singleton, zero_ne_one, not_false_eq_true, ↓reduceDIte, not_true_eq_false,
+      add_zero, x, z, Matrix.cons_val_zero, ↓reduceIte] at hval
+    have hsign : koszulInsertSign ({1} : Finset (Fin 2)) 0 = 1 := by decide
+    rw [hsign, Int.cast_one, one_mul] at hval
+    omega
+  have hnot1 : (1 : ℤ) ∉ Module.annihilator ℤ (homologyMod (koszulComplex ℤ x) 1) := by
+    intro h1
+    exact hq (by simpa using Module.mem_annihilator.mp h1 q)
+  have hk := koszulComplex_rank_and_homology_zero ℤ x 1
+  exact ⟨hk.left, hk.right.left, ⟨q, hq⟩, hk.right.right (Ideal.subset_span ⟨0, rfl⟩), hnot1⟩
 
 /-- Direct `koszul_acyclic_of_isWeaklyRegular` witness on the weakly regular sequence `[2, 3]`
 over `ℤ`: `H_0 ≃ ℤ ⧸ (2, 3)` and `H_1 = 0`. -/

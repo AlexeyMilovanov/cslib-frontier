@@ -23,9 +23,9 @@ Concrete instantiations of `CslibFrontier.Foundations.BooleanAnalysis.MinskyPape
 * exact PTF degree witnesses for `parity`, `tribes`, and the Minsky–Papert family
   `tribes (4 * m ^ 2) m`;
 * depth-2 `AC⁰` separation witnesses for `minskyPapertLang` and the strict PTF-degree hierarchy;
-* concrete DNF and CNF PTF degree bounds via `isPTF_of_update`, `isPTF_dnf_of_width_le`,
-  `isPTF_cnf_of_width_le`, `isPTF_dnf_of_card_le_cube`, `isPTF_cnf_of_card_le_cube`, and
-  `exists_isPTF_dnf_rpow`;
+* concrete strictly sub-dimensional DNF and CNF PTF degree bounds via `isPTF_of_update`,
+  `isPTF_dnf_of_width_le`, `isPTF_cnf_of_width_le`, `isPTF_dnf_of_card_le_cube`,
+  `isPTF_cnf_of_card_le_cube`, `exists_isPTF_dnf_rpow`, and `exists_isPTF_cnf_rpow`;
 * plain-`import` client tests of `Cslib.BooleanAnalysis.thresholdDegree`,
   `Cslib.BooleanAnalysis.HasPureHighDegree`, `Cslib.BooleanAnalysis.HasSignDual`,
   `Cslib.BooleanAnalysis.HasApproxDual`, `Cslib.BooleanAnalysis.orbitAverage`, and
@@ -89,17 +89,26 @@ example :
       false := by
   decide
 
-example : IsPTF 6 fun x : Fin 2 → Bool =>
-    DNF.eval x ([[(0, true), (1, false)], [(0, false), (1, true)]] : DNF (Fin 2)) := by
-  let φ : DNF (Fin 2) := [[(0, true), (1, false)], [(0, false), (1, true)]]
-  have h := isPTF_dnf_of_width_le (k := 2) (φ := φ) (by decide)
-  have hsq : Nat.sqrt 2 = 1 :=
+/-- Strictly sub-dimensional width-3 DNF and CNF PTF witnesses on `Fin 9` (three disjoint 3-literal
+terms/clauses covering all 9 variables): `(Nat.sqrt 3 + 1) * (Nat.log 2 6 + 1) = 6 < 9`. -/
+example :
+    let φ : List (List (Literal (Fin 9))) :=
+      [ [(0, true), (1, true), (2, false)],
+        [(3, true), (4, false), (5, true)],
+        [(6, false), (7, true), (8, true)] ]
+    IsPTF 6 (fun x : Fin 9 → Bool => DNF.eval x φ) ∧
+    IsPTF 6 (fun x : Fin 9 → Bool => CNF.eval x φ) ∧
+    6 < Fintype.card (Fin 9) := by
+  intro φ
+  have hd := isPTF_dnf_of_width_le (k := 3) (φ := φ) (by decide)
+  have hc := isPTF_cnf_of_width_le (k := 3) (φ := φ) (by decide)
+  have hsq : Nat.sqrt 3 = 1 :=
     le_antisymm (Nat.lt_succ_iff.1 (Nat.sqrt_lt'.2 (by decide))) (Nat.le_sqrt.2 (by decide))
   have hlog : Nat.log 2 (2 * φ.length) = 2 := by
     rw [Nat.log_eq_iff (by decide)]
     decide
-  rw [hsq, hlog] at h
-  exact h
+  rw [hsq, hlog] at hd hc
+  exact ⟨hd, hc, by decide⟩
 
 /-- Asymmetric literal branching directly yields the optimal degree `2` for 2-variable XOR. -/
 example : IsPTF 2 (parity 2) ∧ ¬ IsPTF 1 (parity 2) := by
@@ -123,59 +132,66 @@ example : IsPTF 2 (parity 2) ∧ ¬ IsPTF 1 (parity 2) := by
   have hbranch := isPTF_of_update (i := (0 : Fin 2)) (b := true) h0 h1
   simpa using hbranch
 
-example : IsPTF 6 fun x : Fin 2 → Bool =>
-    CNF.eval x ([[(0, true), (1, true)], [(0, false), (1, false)]] : CNF (Fin 2)) := by
-  let φ : CNF (Fin 2) := [[(0, true), (1, true)], [(0, false), (1, false)]]
-  have h := isPTF_cnf_of_width_le (k := 2) (φ := φ) (by decide)
-  have hsq : Nat.sqrt 2 = 1 :=
-    le_antisymm (Nat.lt_succ_iff.1 (Nat.sqrt_lt'.2 (by decide))) (Nat.le_sqrt.2 (by decide))
+/-- Strictly sub-dimensional parametric Klivans–Servedio DNF and CNF witnesses on `Fin 64`
+(`b = 4`, `64 ≤ 4 ^ 3`, `s = 2` disjoint 32-literal terms/clauses covering all 64 variables):
+`(3 * 4 + 1) * (Nat.log 2 4 + 1) = 39 < 64`. -/
+example :
+    let φ : List (List (Literal (Fin 64))) :=
+      [ (List.finRange 32).map fun i => (⟨i.val, by omega⟩, true),
+        (List.finRange 32).map fun i => (⟨i.val + 32, by omega⟩, false) ]
+    IsPTF 39 (fun x : Fin 64 → Bool => DNF.eval x φ) ∧
+    IsPTF 39 (fun x : Fin 64 → Bool => CNF.eval x φ) ∧
+    39 < Fintype.card (Fin 64) := by
+  intro φ
+  have hd := isPTF_dnf_of_card_le_cube (b := 4) (by decide) (by decide) φ
+  have hc := isPTF_cnf_of_card_le_cube (b := 4) (by decide) (by decide) φ
   have hlog : Nat.log 2 (2 * φ.length) = 2 := by
     rw [Nat.log_eq_iff (by decide)]
     decide
-  rw [hsq, hlog] at h
-  exact h
+  rw [hlog] at hd hc
+  exact ⟨hd, hc, by decide⟩
 
-example : IsPTF 21 fun x : Fin 2 → Bool =>
-    CNF.eval x ([[(0, true), (1, true)], [(0, false), (1, false)]] : CNF (Fin 2)) := by
-  let φ : CNF (Fin 2) := [[(0, true), (1, true)], [(0, false), (1, false)]]
-  have h := isPTF_cnf_of_card_le_cube (b := 2) (by decide) (by decide) φ
+/-- Strictly sub-dimensional `O(n^{1/3} log s)` Klivans–Servedio DNF and CNF witnesses on `Fin 64`
+(`s = 2` disjoint 32-literal terms/clauses covering all 64 variables):
+`d ≤ (3 * 64^(1/3) + 4) * 3 = 48 < 64`. -/
+example :
+    let φ : List (List (Literal (Fin 64))) :=
+      [ (List.finRange 32).map fun i => (⟨i.val, by omega⟩, true),
+        (List.finRange 32).map fun i => (⟨i.val + 32, by omega⟩, false) ]
+    (∃ d : ℕ,
+      (d : ℝ) ≤ (3 * (64 : ℝ) ^ ((3 : ℝ)⁻¹) + 4) * (3 : ℕ) ∧
+      d < Fintype.card (Fin 64) ∧
+      IsPTF d fun x : Fin 64 → Bool => DNF.eval x φ) ∧
+    (∃ d : ℕ,
+      (d : ℝ) ≤ (3 * (64 : ℝ) ^ ((3 : ℝ)⁻¹) + 4) * (3 : ℕ) ∧
+      d < Fintype.card (Fin 64) ∧
+      IsPTF d fun x : Fin 64 → Bool => CNF.eval x φ) := by
+  intro φ
+  obtain ⟨d₁, hd₁, hptf₁⟩ := exists_isPTF_dnf_rpow φ
+  obtain ⟨d₂, hd₂, hptf₂⟩ := exists_isPTF_cnf_rpow φ
   have hlog : Nat.log 2 (2 * φ.length) = 2 := by
     rw [Nat.log_eq_iff (by decide)]
     decide
-  rw [hlog] at h
-  exact h
-
-example : IsPTF 21 fun x : Fin 8 → Bool =>
-    DNF.eval x ([ [(0, true), (1, true), (2, false)],
-                  [(3, true), (4, false), (5, true)],
-                  [(5, false), (6, true), (7, true)] ] : DNF (Fin 8)) := by
-  let φ : DNF (Fin 8) :=
-    [ [(0, true), (1, true), (2, false)],
-      [(3, true), (4, false), (5, true)],
-      [(5, false), (6, true), (7, true)] ]
-  have h := isPTF_dnf_of_card_le_cube (b := 2) (by decide) (by decide) φ
-  have hlog : Nat.log 2 (2 * φ.length) = 2 := by
-    rw [Nat.log_eq_iff (by decide)]
-    decide
-  rw [hlog] at h
-  exact h
-
-example : ∃ d : ℕ,
-    (d : ℝ) ≤ (3 * (8 : ℝ) ^ ((3 : ℝ)⁻¹) + 4) * (3 : ℕ) ∧
-    IsPTF d fun x : Fin 8 → Bool =>
-      DNF.eval x ([ [(0, true), (1, true), (2, false)],
-                    [(3, true), (4, false), (5, true)],
-                    [(5, false), (6, true), (7, true)] ] : DNF (Fin 8)) := by
-  let φ : DNF (Fin 8) :=
-    [ [(0, true), (1, true), (2, false)],
-      [(3, true), (4, false), (5, true)],
-      [(5, false), (6, true), (7, true)] ]
-  obtain ⟨d, hd, hptf⟩ := exists_isPTF_dnf_rpow φ
-  have hlog : Nat.log 2 (2 * φ.length) = 2 := by
-    rw [Nat.log_eq_iff (by decide)]
-    decide
-  rw [Fintype.card_fin, hlog] at hd
-  exact ⟨d, hd, hptf⟩
+  rw [Fintype.card_fin, hlog] at hd₁ hd₂
+  have h64 : (64 : ℝ) ^ ((3 : ℝ)⁻¹) = 4 := by
+    rw [show (64 : ℝ) = (4 : ℝ) ^ (3 : ℕ) by norm_num, ← Real.rpow_natCast,
+      ← Real.rpow_mul (by norm_num)]
+    norm_num
+  have hlt₁ : d₁ < Fintype.card (Fin 64) := by
+    rw [Fintype.card_fin]
+    have hreal : (d₁ : ℝ) < (64 : ℕ) := by
+      rw [Nat.cast_ofNat, h64] at hd₁
+      norm_num at hd₁ ⊢
+      linarith
+    exact_mod_cast hreal
+  have hlt₂ : d₂ < Fintype.card (Fin 64) := by
+    rw [Fintype.card_fin]
+    have hreal : (d₂ : ℝ) < (64 : ℕ) := by
+      rw [Nat.cast_ofNat, h64] at hd₂
+      norm_num at hd₂ ⊢
+      linarith
+    exact_mod_cast hreal
+  exact ⟨⟨d₁, hd₁, hlt₁, hptf₁⟩, ⟨d₂, hd₂, hlt₂, hptf₂⟩⟩
 
 /-- Edge cases: empty DNF and tautological empty-term DNF. -/
 example : IsPTF 1 fun x : Fin 3 → Bool => DNF.eval x ([] : DNF (Fin 3)) := by

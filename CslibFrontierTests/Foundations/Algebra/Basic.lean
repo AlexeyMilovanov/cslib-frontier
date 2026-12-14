@@ -9,22 +9,14 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Foundations.Algebra.Group.StraightLineProgram
-import Mathlib.Data.Fintype.Perm
+import Mathlib.Data.Fintype.Perm -- shake: keep
 import CslibFrontier.Foundations.Algebra.Group.ZPowCoprime
-import Mathlib.Data.ZMod.Units
-import Mathlib.GroupTheory.Perm.Basic
-import Mathlib.RingTheory.Coprime.Lemmas
+import Mathlib.Data.ZMod.Units -- shake: keep
 import Mathlib.RingTheory.Int.Basic
-import Mathlib.RingTheory.PrincipalIdealDomain
 import Mathlib.Tactic.NormNum
 import CslibFrontier.Foundations.Algebra.Negacyclic
-import Mathlib.Data.Fin.VecNotation
-import Mathlib.Data.ZMod.Defs
 import Mathlib.Tactic.FinCases
 import CslibFrontier.Foundations.Algebra.BigOperators.WriteSteps
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Algebra.Ring.Int.Defs
-import Mathlib.Data.Fintype.Basic
 import CslibFrontier.Foundations.Algebra.Polynomial.LagrangeInversion
 import Mathlib.RingTheory.Polynomial.Basic
 import CslibFrontier.Foundations.Algebra.Quaternion.BpInfinity
@@ -299,14 +291,71 @@ namespace CslibFrontierTests.LagrangeInversion
 
 open Polynomial
 
-/-- The fixed point `t` of the constant polynomial `G = t` agrees with the Lagrange sum modulo
-every power of `(t)`. -/
-example (e : ℕ) :
-    (X : ℚ[X]) -
-      ∑ m ∈ Finset.range (2 * e), ((m : ℚ) + 1)⁻¹ • ((C X : ℚ[X][X]) ^ (m + 1)).coeff m ∈
-      Ideal.span {(X : ℚ[X])} ^ e :=
-  sub_sum_coeff_pow_mem_of_eval_eq (F := ℚ) (G := C X)
-    (by simp) (by simp) (Ideal.subset_span rfl) (by simp) le_rfl
+/-- The fixed point `t` of the nonlinear polynomial `G(y) = (t - 2 t²) + t y + y²` agrees with the
+degree-`4` Lagrange sum modulo `(t)²` while leaving a strictly nonzero remainder `∉ (t)⁴`. -/
+example :
+    let t : ℚ[X] := X
+    let J : Ideal ℚ[X] := Ideal.span {t}
+    let G : ℚ[X][X] := C (t - 2 * t ^ 2) + C t * X + X ^ 2
+    let rem : ℚ[X] := t - ∑ m ∈ Finset.range 4, ((m : ℚ) + 1)⁻¹ • (G ^ (m + 1)).coeff m
+    G.coeff 0 ≠ 0 ∧ G.coeff 1 ≠ 0 ∧ derivative G ≠ 0 ∧
+      rem ∈ J ^ 2 ∧ rem ≠ 0 ∧ rem ∉ J ^ 4 := by
+  intro t J G rem
+  set a : ℚ[X] := t - 2 * t ^ 2
+  have hG_c : G.coeff 0 = a ∧ G.coeff 1 = t ∧ G.coeff 2 = 1 := by
+    simp only [G, a, coeff_add, coeff_C_mul, coeff_X, coeff_X_pow, coeff_C]
+    refine ⟨?_, ?_, ?_⟩ <;> simp
+  have h0_mem : G.coeff 0 ∈ J := by
+    rw [hG_c.1]
+    change t - 2 * t ^ 2 ∈ J
+    rw [sq, ← mul_assoc]
+    exact Ideal.sub_mem _ (Ideal.subset_span rfl) (Ideal.mul_mem_left _ _ (Ideal.subset_span rfl))
+  have hfix : G.eval t = t := by
+    simp only [G, eval_add, eval_mul, eval_pow, eval_C, eval_X]
+    ring
+  have hG2 : G ^ 2 = C (a ^ 2) + C (2 * t ^ 2 - 4 * t ^ 3) * X + C (2 * a + t ^ 2) * X ^ 2 +
+      C (2 * t) * X ^ 3 + X ^ 4 := by
+    simp only [G, a, map_add, map_sub, map_mul, map_pow, map_ofNat]
+    ring
+  have hG2_c : (G ^ 2).coeff 0 = a ^ 2 ∧ (G ^ 2).coeff 1 = 2 * t ^ 2 - 4 * t ^ 3 ∧
+      (G ^ 2).coeff 2 = 2 * a + t ^ 2 ∧ (G ^ 2).coeff 3 = 2 * t := by
+    simp only [hG2, coeff_add, coeff_C_mul, coeff_X, coeff_X_pow, coeff_C]
+    refine ⟨?_, ?_, ?_, ?_⟩ <;> simp
+  have hG3_2 : (G ^ 3).coeff 2 = 3 * t ^ 2 - 9 * t ^ 3 + 6 * t ^ 4 := by
+    rw [show G ^ 3 = G ^ 2 * G by ring, coeff_mul, Finset.Nat.sum_antidiagonal_succ,
+      Finset.Nat.sum_antidiagonal_succ, Finset.Nat.antidiagonal_zero, Finset.sum_singleton,
+      hG2_c.1, hG2_c.2.1, hG2_c.2.2.1, hG_c.1, hG_c.2.1, hG_c.2.2]
+    simp only [a]
+    ring
+  have hG4_3 : (G ^ 4).coeff 3 = 12 * t ^ 3 - 44 * t ^ 4 + 40 * t ^ 5 := by
+    rw [show G ^ 4 = G ^ 2 * G ^ 2 by ring, coeff_mul, Finset.Nat.sum_antidiagonal_succ,
+      Finset.Nat.sum_antidiagonal_succ, Finset.Nat.sum_antidiagonal_succ,
+      Finset.Nat.antidiagonal_zero, Finset.sum_singleton,
+      hG2_c.1, hG2_c.2.1, hG2_c.2.2.1, hG2_c.2.2.2]
+    simp only [a]
+    ring
+  have hcoeff3 : rem.coeff 3 = 2 := by
+    simp only [rem, Finset.sum_range_succ, Finset.range_zero, Finset.sum_empty, zero_add,
+      pow_one, hG_c.1, hG2_c.2.1, hG3_2, hG4_3, Algebra.smul_def, Polynomial.algebraMap_eq,
+      coeff_sub, coeff_add, coeff_C_mul, a, t, coeff_X, coeff_X_pow, coeff_ofNat_mul]
+    norm_num
+  have hnot_mem : rem ∉ J ^ 4 := by
+    intro hmem4
+    rw [show J ^ 4 = Ideal.span {t ^ 4} from Ideal.span_singleton_pow t 4,
+      Ideal.mem_span_singleton] at hmem4
+    obtain ⟨q, hq⟩ := hmem4
+    have hc : rem.coeff 3 = 0 := by
+      rw [hq]
+      simp [t, coeff_X_pow_mul']
+    linarith
+  refine ⟨fun h => ?_, hG_c.2.1 ▸ X_ne_zero, fun h => ?_,
+    sub_sum_coeff_pow_mem_of_eval_eq (F := ℚ) h0_mem (hG_c.2.1 ▸ Ideal.subset_span rfl)
+      (Ideal.subset_span rfl) hfix (e := 2) (N := 4) (by norm_num),
+    fun h => hnot_mem (h ▸ Ideal.zero_mem _), hnot_mem⟩
+  · have hc := congrArg (fun p : ℚ[X] => p.coeff 1) (hG_c.1.symm.trans h)
+    simp [a, t, coeff_X_pow] at hc
+  · have hc := congrArg (fun p : ℚ[X][X] => p.coeff 1) h
+    simp [G, derivative_C, derivative_X, derivative_pow] at hc
 
 /-- `t + y ^ 2` has weight at least two for the ideal `(t)`. -/
 example : HasWeight (Ideal.span {(X : ℚ[X])}) 2 (C X + X ^ 2 : ℚ[X][X]) :=
