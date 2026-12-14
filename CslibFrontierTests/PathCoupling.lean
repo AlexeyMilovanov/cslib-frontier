@@ -6,6 +6,7 @@ Authors: Samuel Schlesinger
 
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.GreedyColoring
 import CslibFrontier.Probability.MarkovChain.Coloring.Ratio
+import CslibFrontier.Probability.MarkovChain.PathCoupling
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 
 /-!

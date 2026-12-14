@@ -15586,6 +15586,7 @@ public import CslibFrontier.Crypto.Computational.ProgrammablePRF.Pseudorandom
 public import CslibFrontier.Foundations.Analysis.MvPolynomial.RelativeCandidateCoverage
 public import CslibFrontier.Foundations.RingTheory.Polynomial.BivariateDegreeSplitting
 public import CslibFrontier.Foundations.Combinatorics.Expander.PairShearTranslation
+public import CslibFrontier.Probability.MarkovChain.Ising
 public import CslibFrontier.Computability.Circuit.Encoding.Basic
 public import CslibFrontier.Computability.Interactive.Unambiguous
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.SimplifyRoutes

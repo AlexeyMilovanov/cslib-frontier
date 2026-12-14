@@ -349,15 +349,14 @@ theorem distToStationary_metropolisColoring_le [Nonempty V] [NeZero q]
     (hne : (G.properColorings q).Nonempty) (t : ℕ) :
     (metropolisColoring G q).distToStationary (uniformOfFinset (G.properColorings q) hne) t ≤
       (1 - ((q : ℝ) - 3 * G.maxDegree) / (Fintype.card V * q)) ^ t * Fintype.card V := by
-  have hn : (1 : ℝ) ≤ Fintype.card V := mod_cast Fintype.card_pos
-  have hq0 : (0 : ℝ) < q := Nat.cast_pos.2 (NeZero.pos q)
-  have hκ : 0 ≤ 1 - ((q : ℝ) - 3 * G.maxDegree) / (Fintype.card V * q) := by
-    rw [sub_nonneg, div_le_one (by positivity)]
-    nlinarith [Nat.cast_nonneg (α := ℝ) G.maxDegree]
-  exact (isStationary_metropolisColoring G hne).distToStationary_le_of_pathCoupling
-    (isPathMetric_hammingDist (β := fun _ : V => Fin q)) hκ
-    (fun _ _ hxy => exists_coupling_metropolisColoring G hxy)
-    (fun _ _ => mod_cast hammingDist_le_card_fintype) t
+  have hdiv : ((q : ℝ) - 3 * G.maxDegree) / q / Fintype.card V =
+      ((q : ℝ) - 3 * G.maxDegree) / (Fintype.card V * q) := by
+    rw [div_div, mul_comm (q : ℝ)]
+  rw [← hdiv]
+  refine (isStationary_metropolisColoring G hne).distToStationary_le_of_hammingCoupling
+    (((div_le_one (Nat.cast_pos.2 (NeZero.pos q))).2
+      (by linarith [Nat.cast_nonneg (α := ℝ) G.maxDegree])).trans (mod_cast Fintype.card_pos))
+    (fun _ _ hxy => hdiv ▸ exists_coupling_metropolisColoring G hxy) t
 
 /-- **Rapid mixing of the Metropolis `q`-coloring chain** ([LevinPeres2017], Theorem 5.8,
 Theorem 14.6, and Corollary 14.8): for a graph with `n` vertices and maximum degree `Δ`, if
@@ -367,26 +366,14 @@ theorem mixingTime_metropolisColoring_le [Nonempty V] [NeZero q] (hq : 3 * G.max
     (metropolisColoring G q).mixingTime (uniformOfFinset (G.properColorings q) hne) ε ≤
       (⌈((q : ℝ) / ((q : ℝ) - 3 * (G.maxDegree : ℝ))) * (Fintype.card V : ℝ) *
         (Real.log (Fintype.card V) - Real.log ε)⌉₊ : ℕ) := by
-  have hn : (1 : ℝ) ≤ Fintype.card V := mod_cast Fintype.card_pos
-  have hq0 : (0 : ℝ) < q := Nat.cast_pos.2 (NeZero.pos q)
-  have hgap : (0 : ℝ) < (q : ℝ) - 3 * G.maxDegree := by cast_linarith
-  set α : ℝ := ((q : ℝ) - 3 * G.maxDegree) / (Fintype.card V * q) with hα_def
-  have hα : 0 < α := by positivity
-  have hκ : 0 ≤ 1 - α := by
-    rw [sub_nonneg, hα_def, div_le_one (by positivity)]
-    nlinarith [Nat.cast_nonneg (α := ℝ) G.maxDegree]
-  have heq : ((q : ℝ) / ((q : ℝ) - 3 * (G.maxDegree : ℝ))) * (Fintype.card V : ℝ) *
-      (Real.log (Fintype.card V) - Real.log ε) =
-      (Real.log (Fintype.card V) - Real.log ε) / α := by
-    rw [hα_def]
-    field_simp
-  rw [heq]
-  exact (isStationary_metropolisColoring G hne).mixingTime_le_of_pathCoupling
-    (isPathMetric_hammingDist (β := fun _ : V => Fin q)) (κ := 1 - α)
-    (D := (Fintype.card V : ℝ)) hκ hα
-    (by linarith [Real.add_one_le_exp (-α)])
-    (fun _ _ hxy => exists_coupling_metropolisColoring G hxy)
-    (by linarith) (fun _ _ => mod_cast hammingDist_le_card_fintype) hε
+  have hdiv : ((q : ℝ) - 3 * G.maxDegree) / q / Fintype.card V =
+      ((q : ℝ) - 3 * G.maxDegree) / (Fintype.card V * q) := by
+    rw [div_div, mul_comm (q : ℝ)]
+  have h := (isStationary_metropolisColoring G hne).mixingTime_le_of_hammingCoupling
+    (r := ((q : ℝ) - 3 * G.maxDegree) / q)
+    (div_pos (by cast_linarith) (Nat.cast_pos.2 (NeZero.pos q)))
+    (fun _ _ hxy => hdiv ▸ exists_coupling_metropolisColoring G hxy) hε
+  rwa [one_div_div] at h
 
 /-! ### Concrete checks on `K₂` -/
 

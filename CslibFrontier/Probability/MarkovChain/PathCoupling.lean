@@ -10,9 +10,12 @@ module
 public import CslibFrontier.Probability.MarkovChain.Mixing
 public import Mathlib.InformationTheory.Hamming
 import CslibFrontier.Foundations.Data.Hamming
+import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.SupportTsum
-import CslibFrontier.Probability.StatisticalDistance
+import CslibFrontier.Probability.PMF.UniformEval
+import CslibFrontier.Probability.StatisticalDistance.OptimalCoupling
+import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SumRing
 
 /-!
@@ -47,8 +50,16 @@ a chain that does not mix on all of `S`, such as Glauber dynamics with a frozen 
 
 Hamming distance is the path metric of the relation "at Hamming distance one"
 (`Cslib.Probability.MarkovChain.isPathMetric_hammingDist`), and also relative to any set closed
-under copying one coordinate (`Cslib.Probability.MarkovChain.isPathMetricOn_hammingDist`). This
-is the setting of the coloring application in `CslibFrontier.Probability.MarkovChain.Coloring`.
+under copying one coordinate (`Cslib.Probability.MarkovChain.isPathMetricOn_hammingDist`). For
+single-site Glauber dynamics on product spaces `∀ i : V, β i`, coupling the site updates optimally
+gives a one-step Hamming contraction from the sum of sitewise statistical distances
+(`Cslib.Probability.MarkovChain.exists_coupling_singleSiteUpdate`), and any linear Hamming
+contraction `1 - r / |V|` yields explicit distance-to-stationarity and mixing-time bounds
+(`Cslib.Probability.MarkovChain.IsStationary.distToStationary_le_of_hammingCoupling`,
+`Cslib.Probability.MarkovChain.IsStationary.mixingTime_le_of_hammingCoupling`). This is the
+setting of the coloring and Ising applications in
+`CslibFrontier.Probability.MarkovChain.Coloring` and
+`CslibFrontier.Probability.MarkovChain.Ising`.
 
 Expectations are written as finite sums `∑ a, (μ a).toReal * f a`.
 
@@ -71,6 +82,10 @@ Expectations are written as finite sums `∑ a, (μ a).toReal * f a`.
   `Cslib.Probability.MarkovChain.IsStationary.mixingTime_le_of_pathCoupling`,
   `Cslib.Probability.MarkovChain.IsStationary.dist_le_of_pathCoupling_on`:
   [LevinPeres2017], Corollary 14.8.
+* `Cslib.Probability.MarkovChain.exists_coupling_singleSiteUpdate`,
+  `Cslib.Probability.MarkovChain.IsStationary.distToStationary_le_of_hammingCoupling`,
+  `Cslib.Probability.MarkovChain.IsStationary.mixingTime_le_of_hammingCoupling`:
+  single-site optimal Hamming coupling and linear-contraction Hamming mixing bounds.
 
 ## References
 
@@ -362,5 +377,133 @@ theorem IsStationary.mixingTime_le_of_pathCoupling {π : PMF S} (hπ : P.IsStati
     _ = Real.exp (-(α * t) + Real.log D) := by
         rw [← Real.exp_natCast_mul, Real.exp_add, Real.exp_log hD0]; ring_nf
     _ ≤ ε := Real.exp_log hε ▸ Real.exp_le_exp.mpr (by linarith)
+
+/-! ### Single-site Glauber dynamics on Hamming distance -/
+
+/-- **Single-site optimal Hamming coupling**: let `U` be a nonempty set of coordinates, and let two
+configurations `x, y` at Hamming distance one agree off `U`. Updating a uniformly random coordinate
+`w ∈ U` with site laws `μ w` and `ν w` admits a one-step coupling under which the expected Hamming
+distance is at most `(1 - (1 - B) / |U|) * hammingDist x y`, where `B` bounds the total statistical
+distance `∑ w ∈ U, dist (μ w) (ν w)`. -/
+theorem exists_coupling_singleSiteUpdate {V : Type*} [Fintype V] [DecidableEq V]
+    {β : V → Type*} [∀ i, Fintype (β i)] [∀ i, DecidableEq (β i)]
+    {U : Finset V} (hU : U.Nonempty) (μ ν : ∀ w : V, PMF (β w)) {x y : ∀ i, β i}
+    (hxy : hammingDist x y = 1) (hU' : ∀ u ∉ U, x u = y u) {B : ℝ}
+    (hB : ∑ w ∈ U, dist (μ w) (ν w) ≤ B) :
+    ∃ ω : PMF ((∀ i, β i) × (∀ i, β i)),
+      ω.map Prod.fst =
+        (uniformOfFinset U hU).bind (fun w => (μ w).map (Function.update x w)) ∧
+      ω.map Prod.snd =
+        (uniformOfFinset U hU).bind (fun w => (ν w).map (Function.update y w)) ∧
+      ∑ p, (ω p).toReal * (hammingDist p.1 p.2 : ℝ) ≤
+        (1 - (1 - B) / U.card) * (hammingDist x y : ℝ) := by
+  classical
+  obtain ⟨v, hvne, hv⟩ := hammingDist_eq_one_iff.1 hxy
+  have hvU : v ∈ U := by_contra fun h => hvne (hU' v h)
+  choose γ hγ1 hγ2 hγ3 using fun w : V => exists_coupling_toReal_eq_dist (μ w) (ν w)
+  refine ⟨(uniformOfFinset U hU).bind fun w =>
+    (γ w).map fun c => (Function.update x w c.1, Function.update y w c.2), ?_, ?_, ?_⟩
+  · rw [PMF.map_bind]
+    congr 1 with w : 1
+    rw [PMF.map_comp, ← hγ1 w, PMF.map_comp]
+    rfl
+  · rw [PMF.map_bind]
+    congr 1 with w : 1
+    rw [PMF.map_comp, ← hγ2 w, PMF.map_comp]
+    rfl
+  have hn : (0 : ℝ) < U.card := Nat.cast_pos.2 hU.card_pos
+  have hw (w : V) : ∑ c, ((γ w) c).toReal *
+      (hammingDist (Function.update x w c.1) (Function.update y w c.2) : ℝ) =
+      (1 - if x w ≠ y w then 1 else 0) + dist (μ w) (ν w) := by
+    calc ∑ c, ((γ w) c).toReal *
+          (hammingDist (Function.update x w c.1) (Function.update y w c.2) : ℝ)
+        = ∑ c, ((γ w) c).toReal *
+            ((1 - if x w ≠ y w then 1 else 0) + 1 * if c.1 ≠ c.2 then 1 else 0) :=
+          Finset.sum_congr rfl fun c _ => congrArg _ (by
+            cast_linarith only [hxy ▸ hammingDist_update_update x y w c.1 c.2])
+      _ = (1 - if x w ≠ y w then 1 else 0) + dist (μ w) (ν w) := by
+          rw [sum_affine, one_mul, ← hγ3 w, toOuterMeasure_toReal_eq_sum_ite]
+          simp only [Set.mem_ofPred_eq]
+  have h1 : ∑ w ∈ U, (if x w ≠ y w then (1 : ℝ) else 0) = 1 := by
+    rw [Finset.sum_eq_single v (fun w _ hwv => ite_eq_right (not_not.2 (hv w hwv)))
+      (fun h => absurd hvU h), ite_eq_left hvne]
+  rw [hxy, Nat.cast_one, mul_one, sum_bind_mul]
+  simp only [sum_map_mul, hw, uniformOfFinset_apply_toReal, ite_mul, zero_mul]
+  rw [← Finset.sum_filter, Finset.filter_mem_eq_inter, Finset.univ_inter, ← Finset.mul_sum,
+    Finset.sum_add_distrib, Finset.sum_sub_distrib, h1, Finset.sum_const, nsmul_eq_mul, mul_one]
+  calc (U.card : ℝ)⁻¹ * (U.card - 1 + ∑ w ∈ U, dist (μ w) (ν w))
+      ≤ (U.card : ℝ)⁻¹ * (U.card - 1 + B) :=
+        mul_le_mul_of_nonneg_left (add_le_add le_rfl hB) (inv_nonneg.2 hn.le)
+    _ = 1 - (1 - B) / U.card := by
+        field_simp
+        ring
+
+/-- **Linear-contraction Hamming path-coupling bound on mixing**: if a Markov chain on product
+configurations `∀ i : V, β i` contracts Hamming distance in expectation by `1 - r / |V|` along
+Hamming-distance-one pairs with `r ≤ |V|`, then `d(t) ≤ (1 - r / |V|) ^ t * |V|`. -/
+theorem IsStationary.distToStationary_le_of_hammingCoupling
+    {V : Type*} [Fintype V] [DecidableEq V] {β : V → Type*} [∀ i, Fintype (β i)]
+    [∀ i, DecidableEq (β i)] {P : MarkovChain (∀ i, β i)} {π : PMF (∀ i, β i)}
+    (hπ : P.IsStationary π) {r : ℝ} (hr : r ≤ Fintype.card V)
+    (hc : ∀ x y : ∀ i, β i, hammingDist x y = 1 →
+      ∃ ω : PMF ((∀ i, β i) × (∀ i, β i)), ω.map Prod.fst = P x ∧ ω.map Prod.snd = P y ∧
+        ∑ p, (ω p).toReal * (hammingDist p.1 p.2 : ℝ) ≤
+          (1 - r / Fintype.card V) * (hammingDist x y : ℝ)) (t : ℕ) :
+    P.distToStationary π t ≤ (1 - r / Fintype.card V) ^ t * Fintype.card V := by
+  have hκ : 0 ≤ 1 - r / Fintype.card V := by
+    by_cases hV : Fintype.card V = 0
+    · simp [hV]
+    · exact sub_nonneg.2 ((div_le_one (Nat.cast_pos.2 (Nat.pos_of_ne_zero hV))).2 hr)
+  exact hπ.distToStationary_le_of_pathCoupling isPathMetric_hammingDist hκ hc
+    (fun _ _ => mod_cast hammingDist_le_card_fintype) t
+
+/-- **Linear-contraction Hamming path-coupling bound on mixing time**: if a Markov chain on product
+configurations `∀ i : V, β i` contracts Hamming distance in expectation by `1 - r / |V|` along
+Hamming-distance-one pairs with `0 < r`, then
+`t_mix(ε) ≤ ⌈(1 / r) * |V| * (log |V| - log ε)⌉` for every `0 < ε`. -/
+theorem IsStationary.mixingTime_le_of_hammingCoupling
+    {V : Type*} [Fintype V] [DecidableEq V] {β : V → Type*} [∀ i, Fintype (β i)]
+    [∀ i, DecidableEq (β i)] {P : MarkovChain (∀ i, β i)} {π : PMF (∀ i, β i)}
+    (hπ : P.IsStationary π) {r : ℝ} (hr : 0 < r)
+    (hc : ∀ x y : ∀ i, β i, hammingDist x y = 1 →
+      ∃ ω : PMF ((∀ i, β i) × (∀ i, β i)), ω.map Prod.fst = P x ∧ ω.map Prod.snd = P y ∧
+        ∑ p, (ω p).toReal * (hammingDist p.1 p.2 : ℝ) ≤
+          (1 - r / Fintype.card V) * (hammingDist x y : ℝ)) {ε : ℝ} (hε : 0 < ε) :
+    P.mixingTime π ε ≤
+      (⌈(1 / r) * Fintype.card V * (Real.log (Fintype.card V) - Real.log ε)⌉₊ : ℕ) := by
+  by_cases hnt : Nontrivial (∀ i, β i)
+  · obtain ⟨x, y, hxy⟩ := hnt.exists_pair_ne
+    obtain ⟨z, hxz, _, _⟩ := isPathMetric_hammingDist.exists_step x y hxy
+    have hV : (0 : ℝ) < Fintype.card V := by
+      obtain ⟨i, _⟩ := Function.ne_iff.1 hxy
+      exact Nat.cast_pos.2 (Fintype.card_pos_iff.2 ⟨i⟩)
+    obtain ⟨ω, _, _, hω⟩ := hc x z hxz
+    have hκ : 0 ≤ 1 - r / Fintype.card V := by
+      have hnn : 0 ≤ ∑ p, (ω p).toReal * (hammingDist p.1 p.2 : ℝ) :=
+        Finset.sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg (Nat.cast_nonneg _)
+      rw [hxz, Nat.cast_one, mul_one] at hω
+      linarith
+    set α := r / Fintype.card V with hα_def
+    have hα : 0 < α := div_pos hr hV
+    have heq : (1 / r) * Fintype.card V * (Real.log (Fintype.card V) - Real.log ε) =
+        (Real.log (Fintype.card V) - Real.log ε) / α := by
+      rw [hα_def]
+      field_simp
+    rw [heq]
+    exact hπ.mixingTime_le_of_pathCoupling isPathMetric_hammingDist hκ hα
+      (by linarith [Real.add_one_le_exp (-α)]) hc hV
+      (fun _ _ => mod_cast hammingDist_le_card_fintype) hε
+  · have : Subsingleton (∀ i, β i) := not_nontrivial_iff_subsingleton.1 hnt
+    have h0 : P.distToStationary π 0 ≤ ε :=
+      P.distToStationary_le π (fun x => by
+        have hpmf : (P ^ 0) x = π := PMF.ext fun y => by
+          have h1 : ∑ z, ((P ^ 0) x) z = 1 := by
+            simpa only [tsum_fintype] using ((P ^ 0) x).tsum_coe
+          have h2 : ∑ z, π z = 1 := by simpa only [tsum_fintype] using π.tsum_coe
+          rw [Fintype.sum_eq_single y fun z hz => absurd (Subsingleton.elim z y) hz] at h1 h2
+          exact h1.trans h2.symm
+        rw [hpmf, dist_self]
+        exact hε.le) hε.le
+    exact (P.mixingTime_le_of_distToStationary_le h0).trans (Nat.cast_le.2 (Nat.zero_le _))
 
 end Cslib.Probability.MarkovChain
