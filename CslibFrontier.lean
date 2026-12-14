@@ -15881,6 +15881,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpTickHeal
 public import CslibFrontier.GameTheory.Mechanism.FacilityLocation.Dictatorship
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.RelativeEntropyDataProcessing
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Pruned
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorMapAdmission
 public import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredTranscript
 public import CslibFrontier.Tactic.StrideOmega.Atoms
 public import CslibFrontier.Computability.Circuit.Frontier.Ledger.Sweep
