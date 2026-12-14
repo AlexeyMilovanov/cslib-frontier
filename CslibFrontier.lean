@@ -12008,6 +12008,7 @@ public import CslibFrontier.Algorithms.Lean.Query.Select.MinMax.LowerBound
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.SourceTransfer
 public import CslibFrontier.Crypto.Protocols.MPC.DDHOT
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.RiceManyOne
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierCopyLimit
 public import CslibFrontier.Logics.FirstOrder.ZeroOneLaw.Relational
 public import CslibFrontier.Tactic.FirstOrder
 public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Hybrid
