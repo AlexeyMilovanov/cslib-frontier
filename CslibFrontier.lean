@@ -13600,6 +13600,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle.Algebrizatio
 public import CslibFrontier.Algorithms.WordRAM.StochasticGame.LPFreeOrder.Theory.Exactness
 public import CslibFrontier.DataStructure.Paging.Basic
 public import CslibFrontier.Computability.PolyTime.CSP.CNFTemplate
+public import CslibFrontier.Foundations.RingTheory.LaurentSeries.BoundaryPin
 public import CslibFrontier.Computability.Circuit.Frontier.IncidenceComponents
 public import CslibFrontier.Computability.Complexity.Problems.CircleOneTwoDomination.Gadget
 public import CslibFrontier.Foundations.Quantum.Algebra.Tsirelson
