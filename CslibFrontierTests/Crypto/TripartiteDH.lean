@@ -12,7 +12,6 @@ import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Computational.DiffieHellman.Static
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
 import CslibFrontier.Crypto.Computational.Pairing.SOK
-import CslibFrontier.Crypto.Computational.SakaiKasaharaIBE
 import CslibFrontier.Crypto.Computational.SakaiKasaharaIBE.Security
 import CslibFrontier.Crypto.Computational.Signcryption.Security
 import CslibFrontier.Crypto.Protocols.Signcryption.Security
@@ -24,7 +23,6 @@ import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontierTests.Crypto.BLSSignature
 import CslibFrontierTests.Crypto.Pairing
-import CslibFrontierTests.Crypto.PrimeFieldGroups
 import Mathlib.Tactic.NormNum.Prime
 
 /-!
@@ -692,8 +690,9 @@ Exercises `CslibFrontier.Crypto.Computational.Signcryption.Scheme` and
 
 1. **Concrete `d23` word-level `SDSS1`/`SDSS2` completeness and rejection boundaries:** positive
    round-trip via `run_unsigncryptOracle_eq` and negative rejection checks via
-   `run_unsigncryptOracle_reject` (`c.s = 0`, `SDSS2` `c.r = 0`, out-of-subgroup `yAWord`, and
-   mismatched ciphertext length).
+   `run_unsigncryptOracle_reject` (`c.s = 0`, `SDSS2` `c.r = 0`, out-of-subgroup `yAWord`,
+   mismatched ciphertext length, and non-canonical malleated scalars `r + 11` / `s + 11` congruent
+   modulo `q = 11`).
 2. **Certified one-time ROM adversary (`toySigncryptAdversary`):** bounded `.kdf`/`.hash` queries
    with uniform strict-PPT certificate `isPPT_toySigncryptAdversary`.
 3. **Unconditional nonvacuity witness (`not_signcryptROMOneTimeINDCPA_d23`):** explicit strict-PPT
@@ -734,6 +733,8 @@ private theorem d23_word_boundaries (m4 : BitString 4) :
       ((4 : ℕ) : ZMod (schnorrDecodableGroups.order d23)) m4
     let ct1 : SigncryptCiphertext := { ct := List.ofFn raw1.ct, r := raw1.r.val, s := raw1.s.val }
     let ct2 : SigncryptCiphertext := { ct := List.ofFn raw2.ct, r := raw2.r.val, s := raw2.s.val }
+    let ct1BadR : SigncryptCiphertext := { ct1 with r := ct1.r + 11 }
+    let ct1BadS : SigncryptCiphertext := { ct1 with s := ct1.s + 11 }
     (unsigncryptOracle schnorrDecodableGroups .sdss1 (fun _ => 4) 8 d23
         (schnorrDecodableGroups.encode d23 yA) 5 ct1).run oracle = pure (some (List.ofFn m4)) ∧
       (unsigncryptOracle schnorrDecodableGroups .sdss1 (fun _ => 4) 8 d23
@@ -744,17 +745,27 @@ private theorem d23_word_boundaries (m4 : BitString 4) :
         (5 : ℕ).bits 5 ct1).run oracle = pure none ∧
       (unsigncryptOracle schnorrDecodableGroups .sdss1 (fun _ => 4) 8 d23
         (schnorrDecodableGroups.encode d23 yA) 5 { ct1 with ct := [true] }).run oracle =
-        pure none := by
-  intro g yA yB oracle H raw1 raw2 ct1 ct2
+        pure none ∧
+      (ct1BadR ≠ ct1 ∧
+        ct1BadR.r % schnorrDecodableGroups.order d23 = ct1.r % schnorrDecodableGroups.order d23 ∧
+        (unsigncryptOracle schnorrDecodableGroups .sdss1 (fun _ => 4) 8 d23
+          (schnorrDecodableGroups.encode d23 yA) 5 ct1BadR).run oracle = pure none) ∧
+      (ct1BadS ≠ ct1 ∧
+        ct1BadS.s % schnorrDecodableGroups.order d23 = ct1.s % schnorrDecodableGroups.order d23 ∧
+        (unsigncryptOracle schnorrDecodableGroups .sdss1 (fun _ => 4) 8 d23
+          (schnorrDecodableGroups.encode d23 yA) 5 ct1BadS).run oracle = pure none) := by
+  intro g yA yB oracle H raw1 raw2 ct1 ct2 ct1BadR ct1BadS
   have hord : schnorrDecodableGroups.order d23 = 11 := rfl
   have h4ne : ((4 : ℕ) : ZMod (schnorrDecodableGroups.order d23)) ≠ 0 := by
     intro hz
     have hv := congrArg ZMod.val hz
     rw [ZMod.val_natCast_of_lt (by rw [hord]; omega), ZMod.val_zero] at hv
     omega
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  · rw [run_unsigncryptOracle_eq schnorrDecodableGroups .sdss1 (fun _ => 4) 8 d23 toyKDF4 toyH1
-      yA 5 ct1 (by simp [ct1])]
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · have : NeZero (schnorrDecodableGroups.order d23) :=
+      ⟨(schnorrDecodableGroups.prime_order d23).ne_zero⟩
+    rw [run_unsigncryptOracle_eq schnorrDecodableGroups .sdss1 (fun _ => 4) 8 d23 toyKDF4 toyH1
+      yA 5 ct1 (by simp [ct1]) (ZMod.val_lt raw1.r) (ZMod.val_lt raw1.s)]
     have hprotEq :
         (⟨BitString.ofList 4 ct1.ct,
           ((ct1.r : ℕ) : ZMod (schnorrDecodableGroups.order d23)),
@@ -782,15 +793,27 @@ private theorem d23_word_boundaries (m4 : BitString 4) :
     rw [hcomp]
     rfl
   · exact run_unsigncryptOracle_reject schnorrDecodableGroups .sdss1 (fun _ => 4) 8 d23 oracle _
-      5 { ct1 with s := 0 } (Or.inr (Or.inl (by simp)))
+      5 { ct1 with s := 0 } (by simp)
   · exact run_unsigncryptOracle_reject schnorrDecodableGroups .sdss2 (fun _ => 4) 8 d23 oracle _
-      5 { ct2 with r := 0 } (Or.inr (Or.inr (Or.inl ⟨rfl, by simp⟩)))
+      5 { ct2 with r := 0 } (by simp)
   · have his : schnorrDecodableGroups.isElem (d23, (5 : ℕ).bits) = false :=
       (schnorrDecodableGroups_isElem _).trans (by decide)
     exact run_unsigncryptOracle_reject schnorrDecodableGroups .sdss1 (fun _ => 4) 8 d23 oracle _
       5 ct1 (Or.inl his)
   · exact run_unsigncryptOracle_reject schnorrDecodableGroups .sdss1 (fun _ => 4) 8 d23 oracle _
-      5 { ct1 with ct := [true] } (Or.inr (Or.inr (Or.inr (by simp))))
+      5 { ct1 with ct := [true] } (by simp)
+  · refine ⟨fun h => ?_, by simp [ct1BadR, hord], ?_⟩
+    · have hr := congrArg SigncryptCiphertext.r h
+      dsimp only [ct1BadR] at hr
+      omega
+    · exact run_unsigncryptOracle_reject schnorrDecodableGroups .sdss1 (fun _ => 4) 8 d23 oracle _
+        5 ct1BadR (by simp [ct1BadR, hord])
+  · refine ⟨fun h => ?_, by simp [ct1BadS, hord], ?_⟩
+    · have hs := congrArg SigncryptCiphertext.s h
+      dsimp only [ct1BadS] at hs
+      omega
+    · exact run_unsigncryptOracle_reject schnorrDecodableGroups .sdss1 (fun _ => 4) 8 d23 oracle _
+        5 ct1BadS (by simp [ct1BadS, hord])
 
 /-- Toy word-level outsider one-time ROM IND-CPA adversary making bounded `.kdf`/`.hash` queries
 in `choose` and one bounded `.kdf` query in `guess`. -/
