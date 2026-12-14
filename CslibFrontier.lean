@@ -2171,6 +2171,7 @@ public import CslibFrontier.Computability.GenericRAM.Native.ExpTimePolySpace.Ite
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.PPSTSegregator
 public import CslibFrontier.Foundations.Combinatorics.Partition.RestrictedCount
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Certificate
+public import CslibFrontier.Computability.Circuit.Boolean.DenseCore
 public import CslibFrontier.DataStructure.WordRAM.Resizable.RegisterReduce.Simulation
 public import CslibFrontier.Computability.Complexity.Classes.PH.OracleNP
 public import CslibFrontier.Foundations.Data.Nat.DescFactorial

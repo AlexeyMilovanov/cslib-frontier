@@ -11,7 +11,9 @@ public import CslibFrontier.Computability.Circuit.Boolean.Formula
 public import CslibFrontier.Computability.Communication.DenseRestriction
 public import CslibFrontier.Probability.Product
 import CslibFrontier.Computability.Circuit.Boolean.AuxiliaryFormula
+import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.Product.Resample
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -49,6 +51,9 @@ to the input literals and constants" requires.
 
 ## Main results
 
+* `Cslib.Circuits.Boolean.density_uniformOfFinset`,
+  `Cslib.Circuits.Boolean.accuracy_uniformOfFinset`: density and accuracy under the uniform
+  distribution on a set.
 * `Cslib.Circuits.Boolean.density_le_of_forall_accuracy_le`: the iterated recursion.
 * `Cslib.Circuits.Boolean.exists_accuracy_ge`: Lemma 6.2.
 
@@ -81,6 +86,33 @@ private theorem ind_le_one (b : Bool) : ind b ≤ 1 := by cases b <;> simp [ind]
 /-- The density `Pr_{Z ∼ νᵐ}[Z ∈ X]` of a set of matrices under the product of `ν` over rows. -/
 @[expose] noncomputable def density (ν : PMF (BitString n)) (X : Set (Fin m → BitString n)) : ℝ :=
   open Classical in ∑ Z, ((pi fun _ : Fin m => ν) Z).toReal * if Z ∈ X then 1 else 0
+
+/-- Under the uniform distribution on `S`, a set `X ⊆ Sᵐ` of matrices has density
+`|X| / |S|ᵐ`, its relative density in the core `Sᵐ`. -/
+theorem density_uniformOfFinset {S : Finset (BitString n)} (hS : S.Nonempty)
+    {X : Finset (Fin m → BitString n)} (hXS : ∀ Z ∈ X, ∀ i, Z i ∈ S) :
+    density (uniformOfFinset S hS) (X : Set (Fin m → BitString n)) =
+      X.card / (S.card : ℝ) ^ m := by
+  classical
+  rw [density]
+  calc _ = ∑ Z ∈ X, ((pi fun _ : Fin m => uniformOfFinset S hS) Z).toReal := by
+        simp [mul_ite, Finset.sum_ite_mem]
+    _ = ∑ _Z ∈ X, ((S.card : ℝ)⁻¹) ^ m :=
+      Finset.sum_congr rfl fun Z hZ => by
+        rw [pi_apply, ENNReal.toReal_prod]
+        simp [hXS Z hZ]
+    _ = X.card / (S.card : ℝ) ^ m := by
+        rw [Finset.sum_const, nsmul_eq_mul, inv_pow, div_eq_mul_inv]
+
+/-- Under the uniform distribution on `S`, the accuracy of a formula is the fraction of `S` where
+it agrees with `g`. -/
+theorem accuracy_uniformOfFinset {S : Finset (BitString n)} (hS : S.Nonempty)
+    (g : BitString n → Bool) (F : Formula signature n) :
+    accuracy (uniformOfFinset S hS) g F =
+      (S.filter fun x => F.eval interpretation x = g x).card / (S.card : ℝ) :=
+  (toOuterMeasure_toReal_eq_sum_ite (uniformOfFinset S hS)
+    {x | F.eval interpretation x = g x}).symm.trans
+    (toOuterMeasure_uniformOfFinset_toReal S hS {x | F.eval interpretation x = g x})
 
 /-- The source's `Φ_U(Z) = φ(Z, 1_U) ∧ ¬φ(Z, 1_{Uᶜ})`, for `U` given by its indicator `q`. -/
 private def Phi (φ : Formula signature (m * n + 2 ^ m)) (q : BitString m → Bool)
