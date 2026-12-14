@@ -199,11 +199,12 @@ private noncomputable def trivialNonceMAC : NonceMACScheme where
 example : trivialNonceMAC.verify [] [false] [false] [true] = false := rfl
 
 private def constNonceForger : NonceMACForger :=
-  fun _ _ => ProbOracleComp.sample (pure (([false], [false]), [false]))
+  fun _ _ => ProbOracleComp.sample (pure ⟨⟨[false], [false]⟩, [false]⟩)
 
 private theorem constNonceForger_isOraclePPT :
     IsOraclePPT encNonceTaggedMessage constNonceForger :=
-  (ComputableInPolyTime.const (([false], [false]), [false])).isPPTOn.isOraclePPTOn.isOraclePPT
+  (ComputableInPolyTime.const (⟨⟨[false], [false]⟩, [false]⟩ : NonceTaggedMessage)).isPPTOn
+    |>.isOraclePPTOn.isOraclePPT
 
 /-- `trivialNonceMAC` fails `NonceMACScheme.EUFCMA`. -/
 theorem not_nonceEufCma_trivialNonceMAC : ¬ trivialNonceMAC.EUFCMA := by

@@ -20,6 +20,7 @@ import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.StatefulSubstitution
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
@@ -110,14 +111,16 @@ $$\Pr[\text{Forge}] \le \mathrm{Adv}_{\mathrm{PRF}}(B(\mathcal{A}), n) + 2^{-n}.
 * `Cslib.Crypto.macLogHandlerOn`,
   `Cslib.Crypto.macToPrfOnDistinguisher`, `Cslib.Crypto.macToPrfDistinguisher`:
   domain-parameterized and fixed-length query logging and MAC-to-PRF reductions.
-* `Cslib.Crypto.encNonceTaggedMessage`: the encoding of a nonce-tagged message
-  `((msg, nonce), tag)`.
+* `Cslib.Crypto.NonceMessage`, `Cslib.Crypto.encNonceMessage`,
+  `Cslib.Crypto.NonceTaggedMessage`, `Cslib.Crypto.encNonceTaggedMessage`: documented records for
+  nonce-bearing messages `(msg, nonce)` and nonce-tagged messages `((msg, nonce), tag)` with their
+  `enc_structure` encodings.
 * `Cslib.Crypto.NonceMACForger`, `Cslib.Crypto.NonceMACScheme`: uniform nonce-based message
   authentication code (`sign : Key → Msg → Nonce → ProbComp Tag`) and adaptive forger
   ([Boneh and Shoup, Section 7.5, Attack Game 7.4][BonehShoup2023]).
 * `Cslib.Crypto.NonceMACScheme.signingPairOracle`, `sufCmaGame`, `eufCmaGame`, `SUFCMA`,
   `EUFCMA`: nonce-respecting adaptive chosen-message security experiments and predicates requiring
-  distinct queried nonces (`(tr.map (fun e => e.1.2)).Nodup`).
+  distinct queried nonces (`(tr.map (·.nonce)).Nodup`).
 
 ## Main results
 
@@ -1989,18 +1992,37 @@ theorem PseudorandomFunction.oneTimeSUFCMA_prfMAC
 
 /-! ### Nonce-based message authentication codes (`NonceMACScheme`, Boneh–Shoup Section 7.5) -/
 
-/-- Nonce-tagged message `((msg, nonce), tag)`, the output of a nonce-based MAC forger and an
-entry of the signing oracle's log: the message, the nonce and the tag as bit words. The pair
-`(msg, nonce)` is framed, and within it the message. -/
-abbrev encNonceTaggedMessage : (List Bool × List Bool) × List Bool ↪ List Bool :=
-  encProd (encProd encBits encBits) encBits
+/-- A message paired with a nonce, the authenticated input of a nonce-based MAC. -/
+@[ext] structure NonceMessage where
+  /-- Authenticated message bit word. -/
+  msg : List Bool
+  /-- Nonce bit word paired with `msg`. -/
+  nonce : List Bool
+  deriving DecidableEq
+
+/-- Multi-tape encoding of `NonceMessage` as the framed pair `(msg, nonce)`: the message word is
+framed and the nonce word is not. -/
+enc_structure encNonceMessage : NonceMessage where
+  msg : encBits, nonce : encBits
+
+/-- A nonce-tagged message `((msg, nonce), tag)`: the output of a nonce-based MAC forger and an
+entry of the signing oracle's log. -/
+@[ext] structure NonceTaggedMessage extends NonceMessage where
+  /-- Authentication tag bit word for `(msg, nonce)`. -/
+  tag : List Bool
+  deriving DecidableEq
+
+/-- Multi-tape encoding of `NonceTaggedMessage` as `((msg, nonce), tag)`: `toNonceMessage`
+(`(msg, nonce)`, with `msg` framed inside it) is framed, followed by the tag word. -/
+enc_structure encNonceTaggedMessage : NonceTaggedMessage where
+  toNonceMessage : encNonceMessage, tag : encBits
 
 /-- An adaptive nonce-based MAC forger receives a unary security parameter and an auxiliary word,
 queries a nonce-respecting tagging oracle on encoded `(message, nonce)` pairs
-(`encProd encBits encBits (msg, nonce)`), and outputs a candidate `((message, nonce), tag)` triple
+(`encProd encBits encBits (msg, nonce)`), and outputs a candidate `NonceTaggedMessage`
 ([Boneh and Shoup, Section 7.5, Attack Game 7.4][BonehShoup2023]). -/
 abbrev NonceMACForger :=
-  ℕ → List Bool → FunctionOracleComp Unit ((List Bool × List Bool) × List Bool)
+  ℕ → List Bool → FunctionOracleComp Unit NonceTaggedMessage
 
 /-- A uniform symmetric nonce-based message authentication code (`NonceMACScheme`) on `msgLen n`-bit
 messages and `nonceLen n`-bit nonces at security parameter `n` (both defaulting to `n`), with plain
@@ -2114,19 +2136,19 @@ theorem exists_sign_length_bound (M : NonceMACScheme) :
 
 /-- Stateful nonce-based MAC tagging oracle at parameter `n` that decodes `(msg, nonce)` from the
 framed query word `request.2`, tags `(msg, nonce)` under `sk` when `msg` has `M.msgLen n` bits and
-`nonce` has `M.nonceLen n` bits, and prepends the returned `((msg, nonce), tag)` triple to the
+`nonce` has `M.nonceLen n` bits, and prepends the returned `NonceTaggedMessage` entry to the
 transcript ([Boneh and Shoup, Section 7.5, Attack Game 7.4][BonehShoup2023]). It answers any other
 request with the empty word, without tagging or recording it, so queries lie in the message and
 nonce spaces. -/
 noncomputable def signingPairOracle (M : NonceMACScheme) (n : ℕ) (sk : List Bool)
     (request : Unit × List Bool) :
-    StateT (List ((List Bool × List Bool) × List Bool)) ProbComp (List Bool) :=
+    StateT (List NonceTaggedMessage) ProbComp (List Bool) :=
   fun queriedTriples =>
     let msg := undelimit request.2
     let nonce := dropDelimited request.2
     if (msg.length == M.msgLen n) && (nonce.length == M.nonceLen n) then do
       let tag ← M.sign sk msg nonce
-      return (tag, ((msg, nonce), tag) :: queriedTriples)
+      return (tag, ⟨⟨msg, nonce⟩, tag⟩ :: queriedTriples)
     else
       return ([], queriedTriples)
 
@@ -2135,35 +2157,35 @@ noncomputable def signingPairOracle (M : NonceMACScheme) (n : ℕ) (sk : List Bo
 the adaptive forger on `(n, [])` with oracle access to `M.signingPairOracle n sk`, and accept when:
 1. the candidate message has length `M.msgLen n` and the candidate nonce has length `M.nonceLen n`,
 2. all nonces queried during the signing phase are pairwise distinct
-   (`decide (out.2.map (fun ⟨⟨_, qnonce⟩, _⟩ => qnonce)).Nodup`),
-3. the candidate `((msg, nonce), tag)` triple was never returned by the tagging oracle
+   (`decide (out.2.map (·.nonce)).Nodup`),
+3. the candidate `NonceTaggedMessage` was never returned by the tagging oracle
    (`!out.2.contains out.1`), and
-4. `M.verify sk msg nonce tag = true`. -/
+4. `M.verify sk cand.msg cand.nonce cand.tag = true`. -/
 noncomputable def sufCmaGame (M : NonceMACScheme) (adversary : NonceMACForger) (n : ℕ) :
     ProbComp Bool := do
   let sk ← M.keyGen n
   let out ← (OracleComp.interpret
     (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
       (M.signingPairOracle n sk)) (adversary n [])).run []
-  let ((msg, nonce), tag) := out.1
-  return (msg.length == M.msgLen n) && (nonce.length == M.nonceLen n) &&
-    decide (out.2.map (fun ⟨⟨_, qnonce⟩, _⟩ => qnonce)).Nodup && !out.2.contains out.1 &&
-    M.verify sk msg nonce tag
+  let cand := out.1
+  return (cand.msg.length == M.msgLen n) && (cand.nonce.length == M.nonceLen n) &&
+    decide (out.2.map (·.nonce)).Nodup && !out.2.contains cand &&
+    M.verify sk cand.msg cand.nonce cand.tag
 
 /-- The fresh-message nonce-based MAC EUF-CMA experiment: identical to `sufCmaGame` except that the
-candidate message `msg` must never have been queried during the signing phase
-(`!(out.2.map (fun ⟨⟨qmsg, _⟩, _⟩ => qmsg)).contains msg`). -/
+candidate message `cand.msg` must never have been queried during the signing phase
+(`!(out.2.map (·.msg)).contains cand.msg`). -/
 noncomputable def eufCmaGame (M : NonceMACScheme) (adversary : NonceMACForger) (n : ℕ) :
     ProbComp Bool := do
   let sk ← M.keyGen n
   let out ← (OracleComp.interpret
     (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
       (M.signingPairOracle n sk)) (adversary n [])).run []
-  let ((msg, nonce), tag) := out.1
-  return (msg.length == M.msgLen n) && (nonce.length == M.nonceLen n) &&
-    decide (out.2.map (fun ⟨⟨_, qnonce⟩, _⟩ => qnonce)).Nodup &&
-    !(out.2.map (fun ⟨⟨qmsg, _⟩, _⟩ => qmsg)).contains msg &&
-    M.verify sk msg nonce tag
+  let cand := out.1
+  return (cand.msg.length == M.msgLen n) && (cand.nonce.length == M.nonceLen n) &&
+    decide (out.2.map (·.nonce)).Nodup &&
+    !(out.2.map (·.msg)).contains cand.msg &&
+    M.verify sk cand.msg cand.nonce cand.tag
 
 /-- Running an oracle-PPT nonce-MAC forger against `signingPairOracle` is uniformly strict PPT in
 the unary security parameter and secret key. -/
@@ -2179,7 +2201,7 @@ theorem isPPTOn_run_signingPairOracle (M : NonceMACScheme) {adversary : NonceMAC
   obtain ⟨c, d, hlen⟩ := M.sign_ppt.length_le
   apply hadversary.on.run_interpret_preprocess_of_cons_le (operationEncoding := encFinEnum Unit)
     (prepare := fun caller : ℕ × List Bool => (caller.1, ([] : List Bool)))
-    (initial := fun _ => ([] : List ((List Bool × List Bool) × List Bool)))
+    (initial := fun _ => ([] : List NonceTaggedMessage))
     (entryBound := fun caller query =>
       4 * query.length + c * (2 * caller.2.length + query.length + 3) ^ d + 3)
     (by realize_ppt) (by realize_ppt [signingPairOracle]) (by realize_ppt) (by growth_poly)
@@ -2194,7 +2216,7 @@ theorem isPPTOn_run_signingPairOracle (M : NonceMACScheme) {adversary : NonceMAC
     have hframe := length_undelimit_add_dropDelimited_le request.2
     have htag_le : tag.length ≤ c * (2 * caller.2.length + request.2.length + 3) ^ d :=
       htagLen.trans (Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by omega) d))
-    exact Or.inr ⟨_, rfl, by enc_len⟩
+    exact Or.inr ⟨_, rfl, by enc_len [encNonceTaggedMessage_apply, encNonceMessage_apply]⟩
   · exact Or.inl (congrArg Prod.snd ((PMF.mem_support_pure_iff _ _).mp hresult))
 
 /-- Run the complete nonce-based MAC SUF-CMA experiment on its unary security parameter for any
@@ -2298,10 +2320,10 @@ theorem succProbability_eufCmaGame_le_sufCmaGame (M : NonceMACScheme)
       Game.succProbability (ProbComp.eval (M.sufCmaGame adversary n)) := by
   simp only [eufCmaGame, sufCmaGame, ProbComp.eval_bind, ProbComp.eval_pure]
   refine Game.succProbability_bind_mono_on_support _ fun sk _ =>
-    Game.succProbability_bind_mono_on_support _ fun ⟨⟨⟨msg, nonce⟩, tag⟩, tr⟩ _ => ?_
-  cases h : tr.contains ((msg, nonce), tag)
-  · cases (tr.map (fun ⟨⟨qmsg, _⟩, _⟩ => qmsg)).contains msg <;> simp [Game.succProbability]
-  · have hmsg : (tr.map (fun ⟨⟨qmsg, _⟩, _⟩ => qmsg)).contains msg = true :=
+    Game.succProbability_bind_mono_on_support _ fun ⟨cand, tr⟩ _ => ?_
+  cases h : tr.contains cand
+  · cases (tr.map (·.msg)).contains cand.msg <;> simp [Game.succProbability]
+  · have hmsg : (tr.map (·.msg)).contains cand.msg = true :=
       List.contains_iff_mem.mpr (List.mem_map_of_mem (List.contains_iff_mem.mp h))
     rw [hmsg]
 
@@ -2311,35 +2333,35 @@ theorem SUFCMA.eufCma {M : NonceMACScheme} (h : M.SUFCMA) : M.EUFCMA :=
   h.of_succProbability_le fun adversary _ => M.succProbability_eufCmaGame_le_sufCmaGame adversary
 
 private theorem mem_support_signingPairOracle (M : NonceMACScheme) (n : ℕ) (sk : List Bool)
-    (prog : FunctionOracleComp Unit ((List Bool × List Bool) × List Bool))
-    (result : (List Bool × List Bool) × List Bool)
-    (queriedTriples : List ((List Bool × List Bool) × List Bool))
+    (prog : FunctionOracleComp Unit NonceTaggedMessage)
+    (result : NonceTaggedMessage)
+    (queriedTriples : List NonceTaggedMessage)
     (hmem : (result, queriedTriples) ∈ (ProbComp.eval ((OracleComp.interpret
       (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
         (M.signingPairOracle n sk)) prog).run [])).support) :
-    ∀ triple ∈ queriedTriples,
-      triple.2 ∈ (ProbComp.eval (M.sign sk triple.1.1 triple.1.2)).support := by
+    ∀ entry ∈ queriedTriples,
+      entry.tag ∈ (ProbComp.eval (M.sign sk entry.msg entry.nonce)).support := by
   rw [ProbOracleComp.eval_run_interpret_eq_runWith] at hmem
   refine ProbOracleComp.runWith_invariant
     (fun q s => ProbComp.eval (M.signingPairOracle n sk q s))
-    (fun s => ∀ triple ∈ s,
-      triple.2 ∈ (ProbComp.eval (M.sign sk triple.1.1 triple.1.2)).support)
+    (fun s => ∀ entry ∈ s,
+      entry.tag ∈ (ProbComp.eval (M.sign sk entry.msg entry.nonce)).support)
     ?_ prog [] (by simp) result queriedTriples hmem
-  intro ⟨⟨⟩, raw⟩ s hs a s' hstep triple htriple
+  intro ⟨⟨⟩, raw⟩ s hs a s' hstep entry hentry
   dsimp only [signingPairOracle] at hstep
   split_ifs at hstep
   swap
   · simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hstep
-    exact hs triple (hstep.2 ▸ htriple)
+    exact hs entry (hstep.2 ▸ hentry)
   simp only [ProbComp.eval_bind, ProbComp.eval_pure,
     PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hstep
   obtain ⟨tag, htag, ⟨⟩⟩ := hstep
-  exact (List.mem_cons.mp htriple).elim (· ▸ htag) (hs triple)
+  exact (List.mem_cons.mp hentry).elim (· ▸ htag) (hs entry)
 
 /-- For any `NonceMACScheme` whose valid tags on `M.msgLen n`-bit messages and `M.nonceLen n`-bit
 nonces under supported secret keys agree with every tag in the support of `M.sign`, strong
-triple-freshness (`!out.2.contains out.1`) in `sufCmaGame` is identical to `(msg, nonce)`-pair
-freshness (`!(out.2.map Prod.fst).contains pair`). -/
+triple-freshness (`!out.2.contains out.1`) in `sufCmaGame` is identical to `NonceMessage`
+freshness (`!(out.2.map (·.toNonceMessage)).contains out.1.toNonceMessage`). -/
 theorem eval_sufCmaGame_eq_freshPair_of_unique_tag (M : NonceMACScheme)
     (huniq : ∀ n sk, sk ∈ (ProbComp.eval (M.keyGen n)).support →
       ∀ msg, msg.length = M.msgLen n →
@@ -2353,30 +2375,29 @@ theorem eval_sufCmaGame_eq_freshPair_of_unique_tag (M : NonceMACScheme)
         let out ← (OracleComp.interpret
           (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
             (M.signingPairOracle n sk)) (adversary n [])).run []
-        let (pair, tag) := out.1
-        let (msg, nonce) := pair
-        return (msg.length == M.msgLen n) && (nonce.length == M.nonceLen n) &&
-          decide (out.2.map (fun ⟨⟨_, qnonce⟩, _⟩ => qnonce)).Nodup &&
-          !(out.2.map Prod.fst).contains pair &&
-          M.verify sk msg nonce tag) := by
+        let cand := out.1
+        return (cand.msg.length == M.msgLen n) && (cand.nonce.length == M.nonceLen n) &&
+          decide (out.2.map (·.nonce)).Nodup &&
+          !(out.2.map (·.toNonceMessage)).contains cand.toNonceMessage &&
+          M.verify sk cand.msg cand.nonce cand.tag) := by
   simp only [sufCmaGame, ProbComp.eval_bind, ProbComp.eval_pure]
   refine PMF.bind_congr_on_support _ _ _ fun sk hsk => ?_
   refine PMF.bind_congr_on_support _ _ _ fun ⟨⟨⟨msg, nonce⟩, tag⟩, queriedTriples⟩ hout => ?_
   have hinv := M.mem_support_signingPairOracle n sk (adversary n [])
-    ((msg, nonce), tag) queriedTriples hout
+    ⟨⟨msg, nonce⟩, tag⟩ queriedTriples hout
   congr 1
   cases hpre : ((msg.length == M.msgLen n) && (nonce.length == M.nonceLen n) &&
-      decide (queriedTriples.map (fun ⟨⟨_, qnonce⟩, _⟩ => qnonce)).Nodup)
+      decide (queriedTriples.map (·.nonce)).Nodup)
   · simp
   · cases hver : M.verify sk msg nonce tag
     · simp
     · simp only [Bool.and_eq_true, beq_iff_eq] at hpre
-      have hmem_iff : ((msg, nonce), tag) ∈ queriedTriples ↔
-          (msg, nonce) ∈ queriedTriples.map Prod.fst :=
+      have hmem_iff : (⟨⟨msg, nonce⟩, tag⟩ : NonceTaggedMessage) ∈ queriedTriples ↔
+          ⟨msg, nonce⟩ ∈ queriedTriples.map (·.toNonceMessage) :=
         ⟨fun h => List.mem_map_of_mem h, fun h => by
-          obtain ⟨⟨⟨_, _⟩, qtag⟩, hmemTriple, ⟨⟩⟩ := List.mem_map.mp h
+          obtain ⟨⟨_, qtag⟩, hmemEntry, ⟨⟩⟩ := List.mem_map.mp h
           exact huniq n sk hsk msg hpre.1.1 nonce hpre.1.2 tag qtag hver
-            (hinv _ hmemTriple) ▸ hmemTriple⟩
+            (hinv _ hmemEntry) ▸ hmemEntry⟩
       simp [List.contains_eq_mem, decide_eq_decide.mpr hmem_iff]
 
 end NonceMACScheme

@@ -629,12 +629,32 @@ example :
 
 -- The word predictor takes the first response at the candidate nonce and abstains at a fresh one.
 example :
-    let log : List ((List Bool × List Bool) × List Bool) :=
-      [(([true], [false]), [false]), (([false], [false]), [true])]
-    noncePredictWord 1 1 (([true], [false]), [true]) log = ⟨⟨[false], [true]⟩, [false]⟩ ∧
-      noncePredictWord 1 1 (([], [true]), [true]) log = ⟨⟨[false], [false]⟩, []⟩ := ⟨rfl, rfl⟩
+    let log : List NonceTaggedMessage :=
+      [⟨⟨[true], [false]⟩, [false]⟩, ⟨⟨[false], [false]⟩, [true]⟩]
+    noncePredictWord 1 1 ⟨⟨[true], [false]⟩, [true]⟩ log = ⟨⟨[false], [true]⟩, [false]⟩ ∧
+      noncePredictWord 1 1 ⟨⟨[], [true]⟩, [true]⟩ log = ⟨⟨[false], [false]⟩, []⟩ := ⟨rfl, rfl⟩
 
 /-! ### Computational `NonceMACScheme` and `MACScheme` Carter–Wegman tests -/
+
+-- Exact wire-layout preservation for `encNonceMessage` and `encNonceTaggedMessage`.
+example (m : NonceMessage) :
+    encNonceMessage m = encProd encBits encBits (m.msg, m.nonce) := rfl
+
+example (x : NonceTaggedMessage) :
+    encNonceTaggedMessage x =
+      encProd (encProd encBits encBits) encBits ((x.msg, x.nonce), x.tag) := rfl
+
+-- `DecidableEq NonceTaggedMessage` and `encNonceTaggedMessage` distinguish changes in each field.
+example :
+    let base : NonceTaggedMessage := ⟨⟨[false], [true]⟩, [false, true]⟩
+    let diffMsg : NonceTaggedMessage := ⟨⟨[true], [true]⟩, [false, true]⟩
+    let diffNonce : NonceTaggedMessage := ⟨⟨[false], [false]⟩, [false, true]⟩
+    let diffTag : NonceTaggedMessage := ⟨⟨[false], [true]⟩, [true, false]⟩
+    base ≠ diffMsg ∧ base ≠ diffNonce ∧ base ≠ diffTag ∧
+      encNonceTaggedMessage base ≠ encNonceTaggedMessage diffMsg ∧
+      encNonceTaggedMessage base ≠ encNonceTaggedMessage diffNonce ∧
+      encNonceTaggedMessage base ≠ encNonceTaggedMessage diffTag := by
+  decide
 
 /-- Identity schedule `id : ℕ → ℕ` is computable in plain polynomial time in unary. -/
 theorem computableInPolyTime_id : ComputableInPolyTime (id : ℕ → ℕ) encUnary encUnary := by
@@ -642,7 +662,7 @@ theorem computableInPolyTime_id : ComputableInPolyTime (id : ℕ → ℕ) encUna
 
 /-- Two-query adaptive `NonceMACForger` that queries `0^n` at nonce `0^n` (receiving `t₀`),
 then queries `1^n` at nonce `true :: 0^(n-1)` (receiving `t₁`), and outputs a candidate forgery
-`((0^n, true :: 0^(n-1)), BitString.listXor n [t₀, t₁])`. -/
+`⟨⟨0^n, true :: 0^(n-1)⟩, BitString.listXor n [t₀, t₁]⟩`. -/
 def twoQueryNonceMACForger : NonceMACForger :=
   fun n _ => do
     let t₀ ← List.take n <$>
@@ -652,8 +672,8 @@ def twoQueryNonceMACForger : NonceMACForger :=
       ProbOracleComp.query
         ((), encProd encBits encBits
           (List.replicate n true, true :: List.replicate (n - 1) false))
-    return ((List.replicate n false, true :: List.replicate (n - 1) false),
-      BitString.listXor n [t₀, t₁])
+    return ⟨⟨List.replicate n false, true :: List.replicate (n - 1) false⟩,
+      BitString.listXor n [t₀, t₁]⟩
 
 /-- `twoQueryNonceMACForger` is uniformly strict oracle-PPT. -/
 theorem isOraclePPT_twoQueryNonceMACForger :
@@ -672,10 +692,10 @@ theorem isOraclePPT_twoQueryNonceMACForger :
               (List.replicate q.1.1 true, true :: List.replicate (q.1.1 - 1) false))) :=
     IsOraclePPTOn.query_take () (by polytime) (by polytime)
   have hstep1 := hq1.map_with
-    (output := encProd (encProd encBits encBits) encBits)
+    (output := encNonceTaggedMessage)
     (f := fun (q : (ℕ × List Bool) × List Bool) t₁ =>
-      ((List.replicate q.1.1 false, true :: List.replicate (q.1.1 - 1) false),
-        BitString.listXor q.1.1 [q.2, t₁]))
+      (⟨⟨List.replicate q.1.1 false, true :: List.replicate (q.1.1 - 1) false⟩,
+        BitString.listXor q.1.1 [q.2, t₁]⟩ : NonceTaggedMessage))
     (by polytime)
   unfold twoQueryNonceMACForger
   exact (hq0.bind_with hstep1).isOraclePPT
@@ -729,7 +749,7 @@ example : BitString.lowBits 3 0 = List.replicate 3 false ∧
 -- The counter signing oracle unfolds in a client: once `2 ^ L` tags are issued, every request
 -- receives the empty word and leaves the state unchanged.
 example (M : NonceMACScheme) (n : ℕ) (sk : List Bool) (request : Unit × List Bool)
-    (issued : List ((List Bool × List Bool) × List Bool)) :
+    (issued : List NonceTaggedMessage) :
     M.counterSigningOracle n sk request (2 ^ M.nonceLen n, issued) =
       pure ([], 2 ^ M.nonceLen n, issued) := by
   simp [NonceMACScheme.counterSigningOracle]
@@ -737,14 +757,14 @@ example (M : NonceMACScheme) (n : ℕ) (sk : List Bool) (request : Unit × List 
 -- A request of the wrong length is refused without using a counter value: the reply is the empty
 -- word and the state, counter included, is unchanged.
 example (M : NonceMACScheme) (n j : ℕ) (sk msg : List Bool) (hmsg : msg.length ≠ M.msgLen n)
-    (issued : List ((List Bool × List Bool) × List Bool)) :
+    (issued : List NonceTaggedMessage) :
     M.counterSigningOracle n sk ((), msg) (j, issued) = pure ([], j, issued) := by
   simp [NonceMACScheme.counterSigningOracle, hmsg]
 
 -- The counter game unfolds in a client: a forger that outputs a message of the wrong length
 -- without querying never wins.
 example (M : NonceMACScheme) (n : ℕ) (msg nonce tag : List Bool) (hmsg : msg.length ≠ M.msgLen n) :
-    ProbComp.eval (M.counterSufCmaGame (fun _ _ => pure ((msg, nonce), tag)) n) =
+    ProbComp.eval (M.counterSufCmaGame (fun _ _ => pure ⟨⟨msg, nonce⟩, tag⟩) n) =
       PMF.pure false := by
   have hbeq : (msg.length == M.msgLen n) = false := beq_false_of_ne hmsg
   simp only [NonceMACScheme.counterSufCmaGame, OracleComp.interpret_pure, StateT.run_pure,
@@ -764,8 +784,8 @@ private def twoQueryCounterNonceMACForger : NonceMACForger :=
   fun n _ => do
     let reply₀ ← List.take (3 * n + 1) <$> ProbOracleComp.query ((), List.replicate n false)
     let reply₁ ← List.take (3 * n + 1) <$> ProbOracleComp.query ((), List.replicate n true)
-    return ((List.replicate n false, undelimit reply₁),
-      BitString.listXor n [dropDelimited reply₀, dropDelimited reply₁])
+    return ⟨⟨List.replicate n false, undelimit reply₁⟩,
+      BitString.listXor n [dropDelimited reply₀, dropDelimited reply₁]⟩
 
 /-- `twoQueryCounterNonceMACForger` is uniformly strict oracle-PPT. -/
 private theorem isOraclePPT_twoQueryCounterNonceMACForger :
@@ -814,9 +834,9 @@ example :
       (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
         (counterTagMAC.counterSigningOracle 2 []))
       (twoQueryCounterNonceMACForger 2 [])).run (0, [])) =
-      PMF.pure ((([false, false], [true, false]), [true, true]),
-        (2, [(([true, true], [true, false]), [true, true]),
-             (([false, false], [false, false]), [false, false])])) := by
+      PMF.pure (⟨⟨[false, false], [true, false]⟩, [true, true]⟩,
+        (2, [⟨⟨[true, true], [true, false]⟩, [true, true]⟩,
+             ⟨⟨[false, false], [false, false]⟩, [false, false]⟩])) := by
   intro counterTagMAC
   dsimp only [counterTagMAC, twoQueryCounterNonceMACForger, NonceMACScheme.counterSigningOracle,
     StateT.run]

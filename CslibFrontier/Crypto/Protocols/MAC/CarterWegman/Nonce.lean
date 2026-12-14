@@ -749,14 +749,14 @@ given a polynomial-time message-length schedule `msgLen : ℕ → ℕ`, a strict
 
 private def cwNonceLogHandler (msgLen : ℕ → ℕ) (hash : ℕ → List Bool → List Bool → List Bool)
     (n : ℕ) (k : List Bool) (request : Unit × List Bool) :
-    StateT (List ((List Bool × List Bool) × List Bool)) (FunctionOracleComp Unit) (List Bool) :=
+    StateT (List NonceTaggedMessage) (FunctionOracleComp Unit) (List Bool) :=
   fun queriedTriples =>
     let msg := undelimit request.2
     let nonce := dropDelimited request.2
     if (msg.length == msgLen n) && (nonce.length == n) then
       (fun pad =>
         let tag := BitString.listXor n [hash n k msg, pad]
-        (tag, ((msg, nonce), tag) :: queriedTriples)) <$>
+        (tag, ⟨⟨msg, nonce⟩, tag⟩ :: queriedTriples)) <$>
         (List.take n <$> ProbOracleComp.query ((), nonce))
     else
       pure ([], queriedTriples)
@@ -768,11 +768,11 @@ def prfNonceToPrfDistinguisher (msgLen : ℕ → ℕ) (seed : ℕ → ProbComp (
     (hash : ℕ → List Bool → List Bool → List Bool) (adversary : NonceMACForger) :
     OracleDistinguisher :=
   prfLogDistinguisher seed (cwNonceLogHandler msgLen hash) adversary
-    (fun (((_, nonce), _), _) => nonce)
-    (fun n k (((msg, nonce), tag), tr) pad =>
-      (msg.length == msgLen n) && (nonce.length == n) &&
-        decide (tr.map (fun ((_, x), _) => x)).Nodup && !tr.contains ((msg, nonce), tag) &&
-        (BitString.listXor n [hash n k msg, pad] == tag))
+    (fun (cand, _) => cand.nonce)
+    (fun n k (cand, tr) pad =>
+      (cand.msg.length == msgLen n) && (cand.nonce.length == n) &&
+        decide (tr.map (·.nonce)).Nodup && !tr.contains cand &&
+        (BitString.listXor n [hash n k cand.msg, pad] == cand.tag))
 
 /-- `prfNonceToPrfDistinguisher` is uniformly strict oracle-PPT (`IsOraclePPT encBool`) whenever
 `msgLen`, `seed`, `hash`, and `adversary` are uniformly polynomial-time / strict PPT. -/
@@ -784,12 +784,11 @@ theorem isOraclePPT_prfNonceToPrfDistinguisher
     (hhash : ComputableInPolyTime
       (fun ((n, k, m) : ℕ × List Bool × List Bool) => hash n k m)
       (encKeyedInput encBits) encBits)
-    (hadversary : IsOraclePPT (encProd (encProd encBits encBits) encBits) adversary) :
+    (hadversary : IsOraclePPT encNonceTaggedMessage adversary) :
     IsOraclePPT encBool (prfNonceToPrfDistinguisher msgLen seed hash adversary) := by
   have hhandler : IsOraclePPTOn
-      (encHandlerCall encLogCaller (encFinite Unit)
-        (encList (encProd (encProd encBits encBits) encBits)))
-      (encProd encBits (encList (encProd (encProd encBits encBits) encBits)))
+      (encHandlerCall encLogCaller (encFinite Unit) (encList encNonceTaggedMessage))
+      (encProd encBits (encList encNonceTaggedMessage))
       (fun ⟨((n, _), k), request, log⟩ => cwNonceLogHandler msgLen hash n k request log) := by
     realize_ppt [cwNonceLogHandler]
   refine isOraclePPT_prfLogDistinguisher hseed hadversary hhandler
@@ -802,7 +801,7 @@ theorem isOraclePPT_prfNonceToPrfDistinguisher
   split at hresult
   · supp_cases hresult with ⟨pad, -, rfl⟩
     exact ⟨by dsimp only; rw [BitString.length_listXor]; omega,
-      by enc_len [BitString.length_listXor]⟩
+      by enc_len [BitString.length_listXor, encNonceTaggedMessage_apply, encNonceMessage_apply]⟩
   · supp_cases hresult
     exact ⟨by simp, by enc_len⟩
 
@@ -832,42 +831,39 @@ theorem eval_prfRealGame_prfNonceToPrfDistinguisher
   refine eval_prfRealGame_prfLogDistinguisher family seed (cwNonceLogHandler msgLen hash)
     adversary _ _ (M.signingPairOracle n)
     (fun sk out =>
-      let ((msg, nonce), tag) := out.1
-      (msg.length == M.msgLen n) && (nonce.length == M.nonceLen n) &&
-        decide (out.2.map (fun ⟨⟨_, qnonce⟩, _⟩ => qnonce)).Nodup && !out.2.contains out.1 &&
-        M.verify sk msg nonce tag) n ?_ ?_
+      let cand := out.1
+      (cand.msg.length == M.msgLen n) && (cand.nonce.length == M.nonceLen n) &&
+        decide (out.2.map (·.nonce)).Nodup && !out.2.contains cand &&
+        M.verify sk cand.msg cand.nonce cand.tag) n ?_ ?_
   · intro k prfKey hprfLen request state
     simp only [cwNonceLogHandler, NonceMACScheme.signingPairOracle, M, carterWegmanNonceMAC,
       encProd_apply, encBits_apply, undelimit_delimit_append, dropDelimited_delimit_append, hprfLen]
     split <;>
       simp [OracleComp.interpret_map, ProbOracleComp.interpret_query, pmf_norm, Functor.map_map]
-  · intro k prfKey hprfLen ⟨⟨⟨msg, nonce⟩, tag⟩, tr⟩
+  · intro k prfKey hprfLen ⟨cand, tr⟩
     simp only [M, carterWegmanNonceMAC, encProd_apply, encBits_apply, undelimit_delimit_append,
       dropDelimited_delimit_append, hprfLen]
-    cases msg.length == msgLen n <;> cases nonce.length == n <;> simp
+    cases cand.msg.length == msgLen n <;> cases cand.nonce.length == n <;> simp
 
 open scoped List
 
-private def toBitTriple (m n : ℕ)
-    (e : (List Bool × List Bool) × List Bool) :
+private def toBitTriple (m n : ℕ) (e : NonceTaggedMessage) :
     (BitString m × BitString n) × BitString n :=
-  ((BitString.ofList m e.1.1, BitString.ofList n e.1.2), BitString.ofList n e.2)
+  ((BitString.ofList m e.msg, BitString.ofList n e.nonce), BitString.ofList n e.tag)
 
-private def ofBitTriple {m n : ℕ}
-    (e : (BitString m × BitString n) × BitString n) :
-    (List Bool × List Bool) × List Bool :=
-  ((List.ofFn e.1.1, List.ofFn e.1.2), List.ofFn e.2)
+private def ofBitTriple {m n : ℕ} :
+    (BitString m × BitString n) × BitString n → NonceTaggedMessage
+  | ((msg, nonce), tag) => ⟨⟨List.ofFn msg, List.ofFn nonce⟩, List.ofFn tag⟩
 
-private theorem ofBitTriple_toBitTriple {m n : ℕ}
-    {e : (List Bool × List Bool) × List Bool}
-    (hmsg : e.1.1.length = m) (hnonce : e.1.2.length = n) (htag : e.2.length = n) :
+private theorem ofBitTriple_toBitTriple {m n : ℕ} {e : NonceTaggedMessage}
+    (hmsg : e.msg.length = m) (hnonce : e.nonce.length = n) (htag : e.tag.length = n) :
     ofBitTriple (toBitTriple m n e) = e := by
   rcases e with ⟨⟨msg, nonce⟩, tag⟩
   dsimp only [ofBitTriple, toBitTriple]
   rw [BitString.ofFn_ofList hmsg, BitString.ofFn_ofList hnonce, BitString.ofFn_ofList htag]
 
 private def adaptNonceStep (msgLen : ℕ → ℕ) (n : ℕ) (request : Unit × List Bool) :
-    StateT (List ((List Bool × List Bool) × List Bool))
+    StateT (List NonceTaggedMessage)
       (ProbOracleComp (fun _ : BitString (msgLen n) × BitString n => BitString n)) (List Bool) :=
   fun queriedTriples =>
     let msg := undelimit request.2
@@ -875,7 +871,7 @@ private def adaptNonceStep (msgLen : ℕ → ℕ) (n : ℕ) (request : Unit × L
     if (msg.length == msgLen n) && (nonce.length == n) then
       (fun t =>
         let tag := List.ofFn t
-        (tag, ((msg, nonce), tag) :: queriedTriples)) <$>
+        (tag, ⟨⟨msg, nonce⟩, tag⟩ :: queriedTriples)) <$>
         ProbOracleComp.query (BitString.ofList (msgLen n) msg, BitString.ofList n nonce)
     else
       pure ([], queriedTriples)
@@ -884,15 +880,13 @@ private def adaptNonceStep (msgLen : ℕ → ℕ) (n : ℕ) (request : Unit × L
 The first signing response at the candidate nonce determines the XOR difference. If the nonce
 does not appear, submit the normalized candidate message twice. -/
 @[expose]
-def noncePredictWord (width n : ℕ) (out : (List Bool × List Bool) × List Bool)
-    (log : List ((List Bool × List Bool) × List Bool)) :
+def noncePredictWord (width n : ℕ) (out : NonceTaggedMessage) (log : List NonceTaggedMessage) :
     UHF.DifferenceGuess (List Bool) (List Bool) :=
-  let ((message, candidateNonce), tag) := out
-  let x := BitString.listRow n 0 candidateNonce
-  let msg := BitString.listRow width 0 message
-  (log.reverse.find? (fun ((_, nonce), _) => nonce == x)).elim
-    ⟨⟨msg, msg⟩, []⟩ fun ((priorMsg, _), priorTag) =>
-      ⟨⟨priorMsg, msg⟩, BitString.listXor n [tag, priorTag]⟩
+  let x := BitString.listRow n 0 out.nonce
+  let msg := BitString.listRow width 0 out.msg
+  (log.reverse.find? (fun entry => entry.nonce == x)).elim
+    ⟨⟨msg, msg⟩, []⟩ fun prior =>
+      ⟨⟨prior.msg, msg⟩, BitString.listXor n [out.tag, prior.tag]⟩
 
 attribute [local fun_prop] UHF.encDifferenceGuess_mk_polyTime UHF.encCollisionGuess_mk_polyTime
 
@@ -908,25 +902,25 @@ theorem polyTime_noncePredictWord {msgLen : ℕ → ℕ}
 
 /-- The word predictor agrees with the typed transcript prediction after converting messages,
 nonces and tags to their fixed widths. Equal messages represent the absence of a prediction. -/
-theorem noncePredictWord_eq_typed (width n : ℕ) (out : (List Bool × List Bool) × List Bool)
+theorem noncePredictWord_eq_typed (width n : ℕ) (out : NonceTaggedMessage)
     (tr : List ((BitString width × BitString n) × BitString n)) :
-    let ((msg, nonce), tag) := out
-    let wordLog := (tr.map (Prod.map (Prod.map List.ofFn List.ofFn) List.ofFn)).reverse
+    let wordLog := (tr.map fun ((m, x), t) =>
+      (⟨⟨List.ofFn m, List.ofFn x⟩, List.ofFn t⟩ : NonceTaggedMessage)).reverse
     noncePredictWord width n out wordLog =
       match nonceDifferenceGuess tr
-          ((BitString.ofList width msg, BitString.ofList n nonce), BitString.ofList n tag) with
+          ((BitString.ofList width out.msg, BitString.ofList n out.nonce),
+            BitString.ofList n out.tag) with
       | none =>
-        let m := List.ofFn (BitString.ofList width msg)
+        let m := List.ofFn (BitString.ofList width out.msg)
         ⟨⟨m, m⟩, []⟩
       | some g => ⟨⟨List.ofFn g.first, List.ofFn g.second⟩, List.ofFn g.difference⟩ := by
-  obtain ⟨⟨msg, nonce⟩, tag⟩ := out
-  let x := BitString.ofList n nonce
-  have hp : (fun ((_, priorNonce), _) => priorNonce == List.ofFn x) ∘ ofBitTriple =
+  let x := BitString.ofList n out.nonce
+  have hp : (fun entry : NonceTaggedMessage => entry.nonce == List.ofFn x) ∘ ofBitTriple =
       fun (entry : (BitString width × BitString n) × BitString n) => entry.1.2 == x := by
     funext entry
     obtain ⟨⟨m, x'⟩, t⟩ := entry
     simp only [Function.comp_def, ofBitTriple, Bool.beq_eq_decide_eq, List.ofFn_inj]
-  change noncePredictWord width n ((msg, nonce), tag) (tr.map ofBitTriple).reverse = _
+  change noncePredictWord width n out (tr.map ofBitTriple).reverse = _
   simp only [noncePredictWord, BitString.listRow_zero, List.reverse_reverse, List.find?_map]
   rw [hp]
   simp only [nonceDifferenceGuess]
@@ -937,18 +931,17 @@ theorem noncePredictWord_eq_typed (width n : ℕ) (out : (List Bool × List Bool
       BitString.ofList_ofFn, BitString.sub_eq_add]
 
 private noncomputable def cwNonceSimWordStep (msgLen : ℕ → ℕ) (n : ℕ)
-    (request : Unit × List Bool) (log : List ((List Bool × List Bool) × List Bool)) :
-    ProbComp (List Bool × List ((List Bool × List Bool) × List Bool)) :=
+    (request : Unit × List Bool) (log : List NonceTaggedMessage) :
+    ProbComp (List Bool × List NonceTaggedMessage) :=
   let msg := undelimit request.2
   let nonce := dropDelimited request.2
   if (msg.length == msgLen n) && (nonce.length == n) then
-    (fun tag => (tag, ((msg, nonce), tag) :: log)) <$> BitString.sampleList n
+    (fun tag => (tag, ⟨⟨msg, nonce⟩, tag⟩ :: log)) <$> BitString.sampleList n
   else
     pure ([], log)
 
 private noncomputable def nonceSimulateForger (msgLen : ℕ → ℕ) (adversary : NonceMACForger)
-    (n : ℕ) : ProbComp (((List Bool × List Bool) × List Bool) ×
-      List ((List Bool × List Bool) × List Bool)) :=
+    (n : ℕ) : ProbComp (NonceTaggedMessage × List NonceTaggedMessage) :=
   ((adversary n []).runState (cwNonceSimWordStep msgLen n)).run []
 
 private theorem isPPTOn_nonceSimulateForger {msgLen : ℕ → ℕ} {adversary : NonceMACForger}
@@ -968,7 +961,7 @@ private theorem isPPTOn_nonceSimulateForger {msgLen : ℕ → ℕ} {adversary : 
   · simp only [ProbComp.eval_map, BitString.eval_sampleList] at hresult
     obtain ⟨tag, htag, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hresult
     have ht := BitString.length_of_mem_support_uniformList htag
-    exact Or.inr ⟨_, rfl, by enc_len [ht]⟩
+    exact Or.inr ⟨_, rfl, by enc_len [ht, encNonceTaggedMessage_apply, encNonceMessage_apply]⟩
   · exact Or.inl (congrArg Prod.snd (by simpa using hresult))
 
 private noncomputable def adaptNonceForger (msgLen : ℕ → ℕ) (adversary : NonceMACForger) (n : ℕ) :=
@@ -1057,14 +1050,15 @@ theorem differenceGame_eq_bind_checkNonceDifference
 private theorem cwNonceAccept_imp_checkNonceSUF (msgLen : ℕ → ℕ)
     (hash : ℕ → List Bool → List Bool → List Bool)
     (n : ℕ) (k : List Bool) (table : BitString n → BitString n)
-    (cand : (List Bool × List Bool) × List Bool)
-    (init : List ((List Bool × List Bool) × List Bool))
+    (cand : NonceTaggedMessage)
+    (init : List NonceTaggedMessage)
     (tr : List ((BitString (msgLen n) × BitString n) × BitString n))
     (hsub : tr.map ofBitTriple <+ init.reverse)
-    (hcheck : ((cand.1.1.length == msgLen n) && (cand.1.2.length == n) &&
-      decide (init.map (fun ((_, x), _) => x)).Nodup && !init.contains cand &&
+    (hcheck : ((cand.msg.length == msgLen n) && (cand.nonce.length == n) &&
+      decide (init.map (·.nonce)).Nodup && !init.contains cand &&
       (BitString.listXor n
-        [hash n k cand.1.1, (randomFunctionOracle n table cand.1.2).take n] == cand.2)) = true) :
+        [hash n k cand.msg, (randomFunctionOracle n table cand.nonce).take n] == cand.tag)) =
+        true) :
     checkNonceSUF
       (fun k (m : BitString (msgLen n)) => BitString.ofList n (hash n k (List.ofFn m)))
       k table tr (toBitTriple (msgLen n) n cand) = true := by
@@ -1076,7 +1070,7 @@ private theorem cwNonceAccept_imp_checkNonceSUF (msgLen : ℕ → ℕ)
   have htr_nodup : (tr.map (fun e => e.1.2)).Nodup :=
     .of_map List.ofFn ((List.nodup_reverse.mpr hnodup).sublist
       (by simpa only [List.map_map, Function.comp_def, ofBitTriple, List.map_reverse] using
-        hsub.map (fun e => e.1.2)))
+        hsub.map (·.nonce)))
   have htr_notmem : toBitTriple (msgLen n) n cand ∉ tr := fun hmem =>
     hnotmem (List.mem_reverse.mp (hsub.subset (hround ▸ List.mem_map_of_mem hmem)))
   simp only [checkNonceSUF, Bool.and_eq_true, Bool.not_eq_true', List.contains_eq_mem,
@@ -1090,7 +1084,7 @@ private theorem step_cwNonceLogHandler_randomFunctionOracle
     (msgLen : ℕ → ℕ) (hash : ℕ → List Bool → List Bool → List Bool)
     (n : ℕ) (k : List Bool) (table : BitString n → BitString n)
     (request : Unit × List Bool)
-    (init : List ((List Bool × List Bool) × List Bool))
+    (init : List NonceTaggedMessage)
     (tr : List ((BitString (msgLen n) × BitString n) × BitString n))
     (hsub : tr.map ofBitTriple <+ init.reverse) :
     let hashBit := fun k (m : BitString (msgLen n)) => BitString.ofList n (hash n k (List.ofFn m))
@@ -1197,8 +1191,8 @@ private theorem eval_prfIdealGame_prfNonceToPrfDistinguisher_le_duf
     (fun tr => (tr.map ofBitTriple).reverse) (toBitTriple (msgLen n) n)
     (by rw [nonceToDUF, ProbComp.eval_map, hsim]) hrepr
     (fun out tr => by
-      rw [show @ofBitTriple (msgLen n) n =
-          Prod.map (Prod.map List.ofFn List.ofFn) List.ofFn from rfl,
+      rw [show @ofBitTriple (msgLen n) n = fun ((m, x), t) =>
+          (⟨⟨List.ofFn m, List.ofFn x⟩, List.ofFn t⟩ : NonceTaggedMessage) from rfl,
         noncePredictWord_eq_typed]
       dsimp only [toBitTriple]
       cases nonceDifferenceGuess tr _ <;> rfl)

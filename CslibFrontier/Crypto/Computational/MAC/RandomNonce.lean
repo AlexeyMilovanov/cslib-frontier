@@ -117,11 +117,11 @@ private noncomputable def randomNonceHandler (msgLen nonceLen : ℕ → ℕ) (bo
 /-- Stateless reduction turning a `MACScheme` `Forger` into a `NonceMACForger`, parameterized only
 by `msgLen`, `nonceLen`, and a reply-truncation bound `bound`. Each in-domain query samples a
 uniform `nonceLen n`-bit nonce, queries the nonce-based signing oracle, and truncates the reply to
-`bound n msg.length` bits; the output `(msg, fullTag)` is unpacked to
-`((msg, undelimit fullTag), dropDelimited fullTag)`. -/
+`bound n msg.length` bits; the output `(msg, fullTag)` is unpacked to the `NonceTaggedMessage`
+`⟨⟨msg, undelimit fullTag⟩, dropDelimited fullTag⟩`. -/
 noncomputable def randomNonceForger (msgLen nonceLen : ℕ → ℕ) (bound : ℕ → ℕ → ℕ)
     (adversary : Forger) : NonceMACForger := fun n aux =>
-  (fun (msg, fullTag) => ((msg, undelimit fullTag), dropDelimited fullTag)) <$>
+  (fun (msg, fullTag) => ⟨⟨msg, undelimit fullTag⟩, dropDelimited fullTag⟩) <$>
     ProbOracleComp.simulate (randomNonceHandler msgLen nonceLen bound n) (adversary n aux)
 
 /-- `randomNonceForger` preserves every external query budget `Q`: each signing request samples
@@ -155,24 +155,24 @@ theorem isOraclePPT_randomNonceForger {msgLen nonceLen : ℕ → ℕ} {bound : �
       (handler := fun (n, _) request => randomNonceHandler msgLen nonceLen bound n request)
       ComputableInPolyTime.id' hhandler).map (by fun_prop)).isOraclePPT
 
-private def packTriple : (List Bool × List Bool) × List Bool → List Bool × List Bool
-  | ((msg, nonce), tag) => (msg, encProd encBits encBits (nonce, tag))
+private def packTriple (e : NonceTaggedMessage) : List Bool × List Bool :=
+  (e.msg, encProd encBits encBits (e.nonce, e.tag))
 
-private def issuedNonces (issued : List ((List Bool × List Bool) × List Bool)) : List (List Bool) :=
-  issued.map fun ((_, nonce), _) => nonce
+private def issuedNonces (issued : List NonceTaggedMessage) : List (List Bool) :=
+  issued.map (·.nonce)
 
 private noncomputable def randomTripleOracle (M : NonceMACScheme) (n : ℕ) (sk : List Bool)
     (request : Unit × List Bool) :
-    StateT (List ((List Bool × List Bool) × List Bool)) PMF (List Bool) := fun issued =>
+    StateT (List NonceTaggedMessage) PMF (List Bool) := fun issued =>
   if request.2.length == M.msgLen n then
     (BitString.uniformList (M.nonceLen n)).bind fun nonce =>
       (ProbComp.eval (M.sign sk request.2 nonce)).bind fun tag =>
-        PMF.pure (encProd encBits encBits (nonce, tag), ((request.2, nonce), tag) :: issued)
+        PMF.pure (encProd encBits encBits (nonce, tag), ⟨⟨request.2, nonce⟩, tag⟩ :: issued)
   else
     PMF.pure ([], issued)
 
 private def randomWin (M : NonceMACScheme) (n : ℕ) (sk : List Bool) :
-    (List Bool × List Bool) × List ((List Bool × List Bool) × List Bool) → Bool
+    (List Bool × List Bool) × List NonceTaggedMessage → Bool
   | ((msg, fullTag), issued) =>
     (msg.length == M.msgLen n) && !(issued.map packTriple).contains (msg, fullTag) &&
       (((undelimit fullTag).length == M.nonceLen n) &&
@@ -180,11 +180,11 @@ private def randomWin (M : NonceMACScheme) (n : ℕ) (sk : List Bool) :
         M.verify sk msg (undelimit fullTag) (dropDelimited fullTag))
 
 private def nonceWin (M : NonceMACScheme) (n : ℕ) (sk : List Bool) :
-    (List Bool × List Bool) × List ((List Bool × List Bool) × List Bool) → Bool
+    (List Bool × List Bool) × List NonceTaggedMessage → Bool
   | ((msg, fullTag), issued) =>
     (msg.length == M.msgLen n) && ((undelimit fullTag).length == M.nonceLen n) &&
       decide (issuedNonces issued).Nodup &&
-      !issued.contains ((msg, undelimit fullTag), dropDelimited fullTag) &&
+      !issued.contains ⟨⟨msg, undelimit fullTag⟩, dropDelimited fullTag⟩ &&
       M.verify sk msg (undelimit fullTag) (dropDelimited fullTag)
 
 private theorem eval_sufCmaGame_randomMAC {M : NonceMACScheme} {nonceLenOfKey : List Bool → ℕ}
@@ -261,7 +261,7 @@ private theorem randomTripleOracle_not_nodup_le (M : NonceMACScheme) (n : ℕ) (
       rw [← PMF.bind_pure_decide_apply_true]
       by_cases hm : (msg.length == M.msgLen n) = true
       · have hbad (nonce tag : List Bool) :
-            ¬ (issuedNonces (((msg, nonce), tag) :: s)).Nodup ↔ nonce ∈ issuedNonces s := by
+            ¬ (issuedNonces (⟨⟨msg, nonce⟩, tag⟩ :: s)).Nodup ↔ nonce ∈ issuedNonces s := by
           change ¬ (nonce :: issuedNonces s).Nodup ↔ nonce ∈ issuedNonces s
           simp [hs']
         simp only [hm, ↓reduceIte, PMF.bind_bind, PMF.pure_bind, hbad, PMF.bind_const, one_mul,

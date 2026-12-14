@@ -40,10 +40,10 @@ the signing oracle of a dedicated game, as for `IndexedSignatureScheme.counterEu
 The counter signing oracle (`counterSigningOracle`) at security parameter `n` holds the counter
 and the issued triples. While `j < 2 ^ L`, it tags a requested `M.msgLen n`-bit message under the
 `j`-th nonce, answers with the word `encProd encBits encBits (nonce, tag)`, records
-`((msg, nonce), tag)` and advances. It answers a request of any other length, and every request
-once the counter is spent, with the empty word, recording nothing; a refused request uses no
-counter value. In `counterSufCmaGame`, the forger outputs a nonce-tagged message
-`((msg, nonce), tag)` and wins when the lengths are right, the triple was never issued, and the
+`⟨⟨msg, nonce⟩, tag⟩ : NonceTaggedMessage` and advances. It answers a request of any other length,
+and every request once the counter is spent, with the empty word, recording nothing; a refused
+request uses no counter value. In `counterSufCmaGame`, the forger outputs a `NonceTaggedMessage`
+and wins when the lengths are right, the entry was never issued, and the
 nonce-based verifier accepts it. This is strong
 unforgeability, as in Attack Game 7.4; a nonce word of length `L` stands for the counter it
 encodes.
@@ -92,23 +92,23 @@ variable (M : NonceMACScheme)
 /-! ### The counter signing oracle and its game -/
 
 /-- The counter signing oracle at security parameter `n`. Its state is the number `j` of tags
-issued so far and the issued triples `((msg, nonce), tag)`, most recent first. While
+issued so far and the issued `NonceTaggedMessage` entries, most recent first. While
 `j < 2 ^ M.nonceLen n`, a requested `M.msgLen n`-bit message is tagged under the nonce
 `BitString.lowBits (M.nonceLen n) j`, the reply is the word `encProd encBits encBits (nonce, tag)`,
 and the state advances. A request of any other length, and every request once the counter is
 spent, receives the empty word and changes nothing. -/
 @[expose] def counterSigningOracle (n : ℕ) (sk : List Bool) (request : Unit × List Bool) :
-    StateT (ℕ × List ((List Bool × List Bool) × List Bool)) ProbComp (List Bool) := fun state =>
+    StateT (ℕ × List NonceTaggedMessage) ProbComp (List Bool) := fun state =>
   if state.1 < 2 ^ M.nonceLen n && request.2.length == M.msgLen n then do
     let nonce := BitString.lowBits (M.nonceLen n) state.1
     let tag ← M.sign sk request.2 nonce
     return (encProd encBits encBits (nonce, tag),
-      (state.1 + 1, ((request.2, nonce), tag) :: state.2))
+      (state.1 + 1, ⟨⟨request.2, nonce⟩, tag⟩ :: state.2))
   else
     return ([], state)
 
 /-- The counter SUF-CMA experiment: sample `sk ← keyGen n`, run the forger on `(n, [])` with the
-counter signing oracle started at `(0, [])`, and accept a candidate `((msg, nonce), tag)` with a
+counter signing oracle started at `(0, [])`, and accept a candidate `NonceTaggedMessage` with a
 `M.msgLen n`-bit message and a `M.nonceLen n`-bit nonce that was never issued and that the
 nonce-based verifier accepts. -/
 @[expose] def counterSufCmaGame (adversary : NonceMACForger) (n : ℕ) : ProbComp Bool := do
@@ -116,9 +116,9 @@ nonce-based verifier accepts. -/
   let out ← (OracleComp.interpret
     (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
       (M.counterSigningOracle n sk)) (adversary n [])).run (0, [])
-  let (((msg, nonce), tag), _, issued) := out
-  return (msg.length == M.msgLen n) && (nonce.length == M.nonceLen n) &&
-    !issued.contains ((msg, nonce), tag) && M.verify sk msg nonce tag
+  let (cand, _, issued) := out
+  return (cand.msg.length == M.msgLen n) && (cand.nonce.length == M.nonceLen n) &&
+    !issued.contains cand && M.verify sk cand.msg cand.nonce cand.tag
 
 /-- Strong existential unforgeability of the counter-stateful use of a nonce-based MAC under
 adaptive chosen-message attack, against uniform strict oracle-PPT forgers. It is
@@ -187,8 +187,8 @@ variable (M) in
 /-- The joint handler of `counterForger`'s run: the counter handler on the counter, followed by
 the nonce-based signing oracle on its log. -/
 private noncomputable def jointOracle (n : ℕ) (sk : List Bool) (bound : ℕ → ℕ → ℕ)
-    (q : Unit × List Bool) (state : ℕ × List ((List Bool × List Bool) × List Bool)) :
-    PMF (List Bool × ℕ × List ((List Bool × List Bool) × List Bool)) :=
+    (q : Unit × List Bool) (state : ℕ × List NonceTaggedMessage) :
+    PMF (List Bool × ℕ × List NonceTaggedMessage) :=
   ((OracleComp.interpret
     (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifOracle k))
       (fun q s => ProbComp.eval (M.signingPairOracle n sk q s)))
@@ -221,21 +221,19 @@ private theorem jointOracle_eq {n : ℕ} {sk : List Bool} {bound : ℕ → ℕ �
 variable (M) in
 /-- The counter forger's win on a final run of the counter signing oracle. -/
 private def counterWin (n : ℕ) (sk : List Bool) :
-    ((List Bool × List Bool) × List Bool) × ℕ × List ((List Bool × List Bool) × List Bool) →
-      Bool
-  | (((msg, nonce), tag), _, issued) =>
-    (msg.length == M.msgLen n) && (nonce.length == M.nonceLen n) &&
-      !issued.contains ((msg, nonce), tag) && M.verify sk msg nonce tag
+    NonceTaggedMessage × ℕ × List NonceTaggedMessage → Bool
+  | (cand, _, issued) =>
+    (cand.msg.length == M.msgLen n) && (cand.nonce.length == M.nonceLen n) &&
+      !issued.contains cand && M.verify sk cand.msg cand.nonce cand.tag
 
 variable (M) in
 /-- The nonce forger's win on the same run: it also needs pairwise distinct issued nonces. -/
 private def nonceWin (n : ℕ) (sk : List Bool) :
-    ((List Bool × List Bool) × List Bool) × ℕ × List ((List Bool × List Bool) × List Bool) →
-      Bool
-  | (((msg, nonce), tag), _, issued) =>
-    (msg.length == M.msgLen n) && (nonce.length == M.nonceLen n) &&
-      decide (issued.map (fun ((_, issuedNonce), _) => issuedNonce)).Nodup &&
-      !issued.contains ((msg, nonce), tag) && M.verify sk msg nonce tag
+    NonceTaggedMessage × ℕ × List NonceTaggedMessage → Bool
+  | (cand, _, issued) =>
+    (cand.msg.length == M.msgLen n) && (cand.nonce.length == M.nonceLen n) &&
+      decide (issued.map (·.nonce)).Nodup &&
+      !issued.contains cand && M.verify sk cand.msg cand.nonce cand.tag
 
 /-- The counter game is the run of the counter signing oracle, judged by `counterWin`. -/
 private theorem eval_counterSufCmaGame (adversary : NonceMACForger) (n : ℕ) :
@@ -275,18 +273,18 @@ private theorem eval_sufCmaGame_counterForger {bound : ℕ → ℕ → ℕ} {n :
 /-- The issued nonces of every run of the counter signing oracle are the nonces of the counters
 issued so far, and the counter never passes `2 ^ M.nonceLen n`; so they are pairwise distinct. -/
 private theorem nodup_of_mem_support_run_counterSigningOracle {n : ℕ} {sk : List Bool}
-    (adversary : NonceMACForger) {result : (List Bool × List Bool) × List Bool} {counter : ℕ}
-    {issued : List ((List Bool × List Bool) × List Bool)}
+    (adversary : NonceMACForger) {result : NonceTaggedMessage} {counter : ℕ}
+    {issued : List NonceTaggedMessage}
     (hr : (result, counter, issued) ∈ ((OracleComp.interpret
       (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifOracle k))
         (fun q state => ProbComp.eval (M.counterSigningOracle n sk q state)))
           (adversary n [])).run (0, [])).support) :
-    (issued.map (fun ((_, issuedNonce), _) => issuedNonce)).Nodup := by
+    (issued.map (·.nonce)).Nodup := by
   rw [← ProbOracleComp.runWith_eq_run_interpret] at hr
   have hinv := ProbOracleComp.runWith_invariant
     (fun q state => ProbComp.eval (M.counterSigningOracle n sk q state))
     (fun (counter, issued) => counter ≤ 2 ^ M.nonceLen n ∧
-      issued.map (fun ((_, issuedNonce), _) => issuedNonce) =
+      issued.map (·.nonce) =
         ((List.range counter).map (BitString.lowBits (M.nonceLen n))).reverse)
     (fun ⟨⟨⟩, w⟩ ⟨j, issued⟩ ⟨hjle, hissued⟩ _ ⟨_, _⟩ hmem => by
       by_cases hj : (decide (j < 2 ^ M.nonceLen n) && w.length == M.msgLen n) = true
@@ -321,7 +319,7 @@ theorem succProbability_counterSufCmaGame_le {bound : ℕ → ℕ → ℕ} {n : 
     PMF.bind_apply]
   refine tsum_le_tsum fun sk => mul_le_mul_right ?_ _
   refine PMF.map_true_mono _ fun r hr hwin => ?_
-  obtain ⟨⟨⟨msg, nonce⟩, tag⟩, counter, issued⟩ := r
+  obtain ⟨cand, counter, issued⟩ := r
   have hnodup := nodup_of_mem_support_run_counterSigningOracle adversary hr
   simp only [counterWin, nonceWin, Bool.and_eq_true, decide_eq_true_eq] at hwin ⊢
   exact ⟨⟨⟨hwin.1.1, hnodup⟩, hwin.1.2⟩, hwin.2⟩
