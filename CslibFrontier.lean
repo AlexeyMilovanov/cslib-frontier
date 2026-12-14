@@ -4347,6 +4347,7 @@ public import CslibFrontier.Probability.PMF.Bind
 public import CslibFrontier.Computability.Circuit.Quantum.Basic
 public import CslibFrontier.Algorithms.Online.PrimalDualCoveringAndSetCover.TreeCubeLowerBound
 public import CslibFrontier.GameTheory.Congestion.WeightedAffine
+public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.GridVertices
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkTranscript.ReplayTraversal
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.JaegerFlowsVeblenTaitAndPetersenTwoFactors
 public import CslibFrontier.Logics.FirstOrder.MultiStructural.Basic
