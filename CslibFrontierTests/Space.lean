@@ -116,6 +116,83 @@ example : (∅ : Set (List Bool)) ∈ NPSPACE encBits ∧ stuck.savitchDecide 0 
   · exact (MultiTapeNTM.savitchDecide_eq_true_iff (MultiTapeNTM.runsInSpace_zero_tapes _ _ 0)
       (Nat.zero_le _)).mpr (accepts_loopOrAccept [])
 
+/-- Words whose first bit is `true`. -/
+private def firstBitLang : Set (List Bool) := {w | w.headD false = true}
+
+private def checkFirstAction (b : Bool) (inp : Option Bool) : Action 0 Bool Bool :=
+  { inputTape := 0, workTapes := Fin.elim0, output := some (b && inp.getD false), state := none }
+
+/-- A 0-work-tape nondeterministic machine that guesses a bit `b : Bool`, reads the first input
+symbol, emits `b && inp.getD false`, and halts in one step. -/
+private def guessFirstBit : MultiTapeNTM 0 Bool Bool where
+  q₀ := false
+  Tr q inp _ action := q = false ∧ ∃ b : Bool, action = checkFirstAction b inp
+
+private theorem runsInTime_guessFirstBit (input : List Bool) :
+    guessFirstBit.RunsInTime input 1 :=
+  MultiTapeNTM.runsInTime_one_of_forall_step_initCfg fun _ hc => by
+    simp only [MultiTapeNTM.Step, MultiTapeNTM.initCfg, Cfg.init, guessFirstBit] at hc
+    obtain ⟨_, ⟨-, _, rfl⟩, rfl⟩ := hc
+    rfl
+
+private theorem accepts_guessFirstBit_iff (input : List Bool) :
+    guessFirstBit.Accepts input ↔ input ∈ firstBitLang := by
+  rw [MultiTapeNTM.accepts_iff_exists_time_eq (runsInTime_guessFirstBit input)]
+  constructor
+  · rintro ⟨p, hp_time, hp_out⟩
+    have hlen : p.toRunPath.length = 1 := hp_time
+    have hstep : guessFirstBit.Step (p.toRunPath ⟨0, by omega⟩) (p.toRunPath ⟨1, by omega⟩) :=
+      p.toRunPath.step ⟨0, by omega⟩
+    have hhead : p.toRunPath ⟨0, by omega⟩ = guessFirstBit.initCfg input := p.head_eq
+    have hlast_eq : p.toRunPath ⟨1, by omega⟩ = p.last := by
+      change p.toRunPath ⟨1, _⟩ = p.toRunPath (Fin.last _)
+      congr 1
+      ext
+      simpa using hlen.symm
+    rw [hhead, hlast_eq] at hstep
+    simp only [MultiTapeNTM.Step, MultiTapeNTM.initCfg, Cfg.init] at hstep
+    obtain ⟨_, ⟨-, b, rfl⟩, hlast⟩ := hstep
+    rw [hlast] at hp_out
+    cases input with
+    | nil =>
+      change [b && false] = [true] at hp_out
+      simp at hp_out
+    | cons x xs =>
+      change [b && x] = [true] at hp_out
+      exact (Bool.and_eq_true _ _ |>.mp (List.head_eq_of_cons_eq hp_out)).2
+  · intro hin
+    let act := checkFirstAction true (guessFirstBit.initCfg input).inputSymbol
+    have hstep : guessFirstBit.Step (guessFirstBit.initCfg input)
+        (act.apply (guessFirstBit.initCfg input)) := ⟨act, ⟨rfl, true, rfl⟩, rfl⟩
+    refine ⟨⟨(RelSeries.singleton _ _).cons (guessFirstBit.initCfg input) hstep, rfl⟩, rfl, ?_⟩
+    cases input <;> simp_all [firstBitLang, act, checkFirstAction]
+
+/-- Concrete input-reading `NPSPACE` witness separating YES input `[true]` from NO inputs `[false]`
+and `[]`, together with Savitch's deterministic decider on both YES and NO inputs. -/
+example :
+    [true] ∈ firstBitLang ∧ [false] ∉ firstBitLang ∧ ([] : List Bool) ∉ firstBitLang ∧
+    guessFirstBit.Accepts [true] ∧ ¬guessFirstBit.Accepts [false] ∧
+    firstBitLang ∈ NPSPACE encBits ∧
+    guessFirstBit.savitchDecide 0 0 [true] = true ∧
+    guessFirstBit.savitchDecide 0 0 [false] = false ∧
+    guessFirstBit.savitchDecide 0 0 [] = false := by
+  have hNPSPACE : firstBitLang ∈ NPSPACE encBits :=
+    ⟨0, Bool, inferInstance, guessFirstBit, fun _ => 0, .const 0,
+      ⟨fun a => ⟨MultiTapeNTM.runsInSpace_zero_tapes _ _ _, (accepts_guessFirstBit_iff a).symm⟩,
+        fun a => ⟨1, runsInTime_guessFirstBit a⟩⟩⟩
+  have hsav (w : List Bool) :
+      guessFirstBit.savitchDecide 0 0 w = true ↔ w ∈ firstBitLang :=
+    (MultiTapeNTM.savitchDecide_eq_true_iff (MultiTapeNTM.runsInSpace_zero_tapes _ _ 0)
+      (Nat.zero_le _)).trans (accepts_guessFirstBit_iff w)
+  refine ⟨rfl, by simp [firstBitLang], by simp [firstBitLang],
+    (accepts_guessFirstBit_iff [true]).mpr rfl,
+    fun h => by have := (accepts_guessFirstBit_iff [false]).mp h; simp [firstBitLang] at this,
+    hNPSPACE, (hsav [true]).mpr rfl, ?_, ?_⟩
+  · rw [Bool.eq_false_iff, Ne, hsav]
+    simp [firstBitLang]
+  · rw [Bool.eq_false_iff, Ne, hsav]
+    simp [firstBitLang]
+
 /-- Malformed words, trailing-blank stack tapes, and the accepting code boundary. -/
 example : (decodeFiniteCfg (k := 0) (State := Bool) []).input = [] ∧
     (decodeStackTape (encList (encSilentOption encBool) [some true, none, none])).toList =

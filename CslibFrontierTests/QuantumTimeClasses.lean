@@ -127,6 +127,17 @@ theorem firstBit_mem_EQTIME (t : ℕ → ℕ) : FirstBit ∈ EQTIME encBits t :=
 example : FirstBit ∈ NQTIME encBits fun _ => 0 :=
   EQTIME_subset_NQTIME _ (firstBit_mem_EQTIME _)
 
+-- Non-constant witness in `NQP`: `FirstBit` separates YES `[true]` from NO `[false]` and `[]`.
+example :
+    [true] ∈ FirstBit ∧ [false] ∉ FirstBit ∧ ([] : List Bool) ∉ FirstBit ∧
+    readFirst.acceptProb [true] = 1 ∧ readFirst.acceptProb [false] = 0 ∧
+    FirstBit ∈ NQP encBits ∧ FirstBit ∈ coCeqP encBits := by
+  have hNQP : FirstBit ∈ NQP encBits :=
+    NQP_eq_iUnion_NQTIME ▸ Set.mem_iUnion.mpr ⟨0, EQTIME_subset_NQTIME _ (firstBit_mem_EQTIME _)⟩
+  exact ⟨rfl, by simp [FirstBit], by simp [FirstBit],
+    by simp [acceptProb_readFirst], by simp [acceptProb_readFirst],
+    hNQP, NQP_eq_coCeqP ▸ hNQP⟩
+
 example : FirstBit ∈ ⋃ C, DTIME encBits fun n =>
     2 ^ (C * (n + 2) / Nat.sqrt (Nat.log 2 (n + 2))) :=
   EQTIME_subset_iUnion_DTIME_two_pow_div_sqrt_log_two (T := fun n => n + 2)
@@ -210,5 +221,103 @@ example : (constFamily 1 (by decide) [] (by simp)).randomTag.postselectedAcceptP
 
 example : (Set.univ : Set Unit) ∈ PP encUnit :=
   PostBQP_subset_PP (Set.mem_iUnion.mpr ⟨0, univ_mem_PostBQTIME _⟩)
+
+/-- Gate codes on `n + 3` qubits: a fair coin on wire `1`, a copy of input wire `0` onto ancilla
+wire `2`, clearing wire `0`, and writing the conjunction of wires `1` and `2` back to wire `0`.
+On a 1-bit input `[b]`, wire `0` becomes `b ∧ c` while postselection wire `1` holds `c`. -/
+private def postselectBitCodes : List GateCode :=
+  [⟨true, 1, []⟩, ⟨false, 2, [0]⟩, ⟨false, 0, [2]⟩, ⟨false, 0, [1, 2]⟩]
+
+/-- Concrete 1-input-bit postselecting circuit deciding `{true} : Set Bool` under `encBool`:
+without postselection `[true]` accepts with probability `1 / 2` (below `2 / 3`), while conditioned
+on postselection wire `1` reading `1` (probability `1 / 2` on both inputs), `[true]` accepts with
+probability `1` and `[false]` with probability `0`. -/
+private def postselectBit : UniformCircuitFamily :=
+  constFamily 3 (by norm_num) postselectBitCodes fun g hg n => by
+    simp only [postselectBitCodes, List.mem_cons, List.not_mem_nil, or_false] at hg
+    rcases hg with rfl | rfl | rfl | rfl <;> simp [GateCode.WellFormed]
+
+private theorem onesProb_postselectBit (S : List ℕ) (b : Bool) :
+    postselectBit.onesProb S [b] =
+      (onesGap S postselectBitCodes [b, false, false, false] : ℝ) / 2 := by
+  change onesProb 4 postselectBitCodes S [b] = _
+  rw [onesProb_eq_onesGap _ (by decide),
+    show List.ofFn (inputState 4 [b]) = [b, false, false, false] by cases b <;> decide,
+    show hadamardCount postselectBitCodes = 1 by decide]
+  norm_num
+
+private theorem acceptProb_postselectBit_true : postselectBit.acceptProb [true] = 1 / 2 := by
+  rw [UniformCircuitFamily.acceptProb_eq_onesProb, onesProb_postselectBit,
+    show onesGap [0] postselectBitCodes [true, false, false, false] = 1 by decide]
+  norm_num
+
+private theorem acceptProb_postselectBit_false : postselectBit.acceptProb [false] = 0 := by
+  rw [UniformCircuitFamily.acceptProb_eq_onesProb, onesProb_postselectBit,
+    show onesGap [0] postselectBitCodes [false, false, false, false] = 0 by decide]
+  norm_num
+
+private theorem onesProb_postselectBit_one (b : Bool) :
+    postselectBit.onesProb [1] [b] = 1 / 2 := by
+  rw [onesProb_postselectBit]
+  cases b
+  · rw [show onesGap [1] postselectBitCodes [false, false, false, false] = 1 by decide]
+    norm_num
+  · rw [show onesGap [1] postselectBitCodes [true, false, false, false] = 1 by decide]
+    norm_num
+
+private theorem postselectedAcceptProb_postselectBit_true :
+    postselectBit.postselectedAcceptProb [true] = 1 := by
+  rw [UniformCircuitFamily.postselectedAcceptProb, onesProb_postselectBit_one,
+    onesProb_postselectBit,
+    show onesGap [0, 1] postselectBitCodes [true, false, false, false] = 1 by decide]
+  norm_num
+
+private theorem postselectedAcceptProb_postselectBit_false :
+    postselectBit.postselectedAcceptProb [false] = 0 := by
+  rw [UniformCircuitFamily.postselectedAcceptProb, onesProb_postselectBit_one,
+    onesProb_postselectBit,
+    show onesGap [0, 1] postselectBitCodes [false, false, false, false] = 0 by decide]
+  norm_num
+
+/-- `postselectBit` witnesses `{true} ∈ PostBQTIME encBool t` non-vacuously on both YES (`true`)
+and NO (`false`) inputs. -/
+private theorem singletonTrue_mem_PostBQTIME (t : ℕ → ℕ) :
+    ({true} : Set Bool) ∈ PostBQTIME encBool t := by
+  refine ⟨postselectBit, 0, 4, fun _ => by simp [postselectBit, constFamily, postselectBitCodes],
+    fun b => ?_⟩
+  cases b with
+  | false =>
+    refine ⟨?_, fun h => by simp at h, fun _ => ?_⟩
+    · rw [encBool_apply, onesProb_postselectBit_one]; norm_num
+    · rw [encBool_apply, postselectedAcceptProb_postselectBit_false]; norm_num
+  | true =>
+    refine ⟨?_, fun _ => ?_, fun h => by simp at h⟩
+    · rw [encBool_apply, onesProb_postselectBit_one]; norm_num
+    · rw [encBool_apply, postselectedAcceptProb_postselectBit_true]; norm_num
+
+-- Non-constant 1-input-bit witnesses for `PostBQTIME`, `PostBQP`, `PP`, `NQP`, and the DTIME
+-- simulation, exercising both YES (`true`) and NO (`false`) inputs.
+example :
+    true ∈ ({true} : Set Bool) ∧ false ∉ ({true} : Set Bool) ∧
+    postselectBit.acceptProb [true] = 1 / 2 ∧ postselectBit.acceptProb [false] = 0 ∧
+    postselectBit.postselectedAcceptProb [true] = 1 ∧
+    postselectBit.postselectedAcceptProb [false] = 0 ∧
+    ({true} : Set Bool) ∈ PostBQTIME encBool (fun _ => 1) ∧
+    ({true} : Set Bool) ∈ PostBQP encBool ∧
+    ({true} : Set Bool) ∈ PP encBool ∧
+    ({true} : Set Bool) ∈ NQP encBool ∧
+    ({true} : Set Bool) ∈ ⋃ C, DTIME encBool fun n =>
+      2 ^ (C * (n + 2) / Nat.sqrt (Nat.log 2 (n + 2))) := by
+  have hPostBQP : ({true} : Set Bool) ∈ PostBQP encBool :=
+    Set.mem_iUnion.mpr ⟨0, singletonTrue_mem_PostBQTIME _⟩
+  have hNQP : ({true} : Set Bool) ∈ NQP encBool := ⟨postselectBit, fun b => by
+    cases b
+    · rw [encBool_apply, acceptProb_postselectBit_false]; simp
+    · rw [encBool_apply, acceptProb_postselectBit_true]; norm_num⟩
+  exact ⟨rfl, by simp, acceptProb_postselectBit_true, acceptProb_postselectBit_false,
+    postselectedAcceptProb_postselectBit_true, postselectedAcceptProb_postselectBit_false,
+    singletonTrue_mem_PostBQTIME _, hPostBQP, PostBQP_subset_PP hPostBQP, hNQP,
+    PostBQTIME_subset_iUnion_DTIME_two_pow_div_sqrt_log_two (T := fun n => n + 2)
+      (fun n => max_le (by omega) (by omega)) (singletonTrue_mem_PostBQTIME _)⟩
 
 end CslibFrontierTests.QuantumTimeClasses

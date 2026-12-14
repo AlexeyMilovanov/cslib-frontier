@@ -96,6 +96,74 @@ example : (Set.univ : Set (List Bool)) ∈ UAP encBits := by
     rw [(next_emitMove false (encBits input)).2] at out
     cases out
 
+/-- Words whose first bit is `true`. -/
+private def firstBitLang : Set (List Bool) := {w | w.headD false = true}
+
+/-- One-state existential machine that reads the first input symbol and halts in one step,
+emitting `[false]` on move `false` and `[sym.getD false]` on move `true`. -/
+private def readFirstUAP : MultiTapeATM 0 Bool Unit where
+  toPTM :=
+    { initial := ()
+      tr := fun _ sym _ _ b =>
+        .step ⟨0, Fin.elim0, some (b && sym.getD false), none⟩ Empty.elim Empty.elim }
+  universal _ := false
+
+private theorem next_readFirstUAP (b : Bool) (input : List Bool) :
+    (readFirstUAP.next b (readFirstUAP.toPTM.toNTM.initCfg input)).state = none ∧
+      (readFirstUAP.next b (readFirstUAP.toPTM.toNTM.initCfg input)).output =
+        [b && input.headD false] := by
+  rw [MultiTapeATM.next_of_state _ (q := ()) rfl]
+  cases input <;> exact ⟨rfl, rfl⟩
+
+private theorem runsInTime_readFirstUAP (input : List Bool) :
+    readFirstUAP.toPTM.toNTM.RunsInTime input 1 := by
+  refine readFirstUAP.toPTM.runsInTime_iff_stepCoins.mpr fun coins hlen => ?_
+  obtain ⟨b, rfl⟩ := List.length_eq_one_iff.mp hlen
+  exact (next_readFirstUAP b input).1
+
+private theorem decidesInTime_readFirstUAP :
+    readFirstUAP.DecidesInTime encBits firstBitLang fun _ => 1 := fun a => by
+  refine ⟨runsInTime_readFirstUAP a, ?_⟩
+  change a ∈ firstBitLang ↔ readFirstUAP.Accepts a
+  rw [MultiTapeATM.accepts_iff_acceptsWithin (runsInTime_readFirstUAP a),
+    readFirstUAP.acceptsWithin_succ_of_existential (q := ()) rfl rfl]
+  constructor
+  · intro ha
+    refine ⟨true, (next_readFirstUAP true a).1, ?_⟩
+    rw [(next_readFirstUAP true a).2, show a.headD false = true from ha]
+    rfl
+  · rintro ⟨b, -, hout⟩
+    rw [(next_readFirstUAP b a).2] at hout
+    exact (Bool.and_eq_true _ _ |>.mp (List.head_eq_of_cons_eq hout)).2
+
+private theorem unambiguousWithin_readFirstUAP (input : List Bool) :
+    readFirstUAP.UnambiguousWithin 1 (readFirstUAP.toPTM.toNTM.initCfg input) := by
+  refine ⟨?_, fun _ => trivial⟩
+  rintro ⟨hfalse, _⟩
+  have hout := hfalse.2
+  rw [(next_readFirstUAP false input).2] at hout
+  cases hout
+
+-- Concrete input-reading witness in `UAP`: `[true]` is accepted uniquely via move `true`, while
+-- `[false]` and `[]` are rejected on both moves; the complement is also in `UAP`.
+example :
+    [true] ∈ firstBitLang ∧ [false] ∉ firstBitLang ∧ ([] : List Bool) ∉ firstBitLang ∧
+    readFirstUAP.Accepts [true] ∧ ¬ readFirstUAP.Accepts [false] ∧
+    readFirstUAP.UnambiguousWithin 1 (readFirstUAP.toPTM.toNTM.initCfg [true]) ∧
+    readFirstUAP.UnambiguousWithin 1 (readFirstUAP.toPTM.toNTM.initCfg [false]) ∧
+    firstBitLang ∈ UAP encBits ∧
+    firstBitLangᶜ ∈ UAP encBits := by
+  have hUAP : firstBitLang ∈ UAP encBits :=
+    ⟨_, PolyBounded.const 1, 0, Unit, inferInstance, readFirstUAP, decidesInTime_readFirstUAP,
+      fun input => unambiguousWithin_readFirstUAP (encBits input)⟩
+  have haccTrue : readFirstUAP.Accepts [true] := (decidesInTime_readFirstUAP [true]).2.mp rfl
+  have hrejFalse : ¬ readFirstUAP.Accepts [false] := fun h => by
+    have := (decidesInTime_readFirstUAP [false]).2.mpr h
+    simp [firstBitLang] at this
+  exact ⟨rfl, by simp [firstBitLang], by simp [firstBitLang], haccTrue, hrejFalse,
+    unambiguousWithin_readFirstUAP [true], unambiguousWithin_readFirstUAP [false],
+    hUAP, compl_mem_UAP_iff.mpr hUAP⟩
+
 /-- The existential root can accept immediately. Its other move leads to a universal node
 with two rejecting children, which violates global unambiguity. -/
 private def hiddenAmbiguity : MultiTapeATM 0 Bool Bool where
