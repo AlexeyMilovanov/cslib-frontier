@@ -62,6 +62,11 @@ instruction/memory cost.
   `ClearableBufTrie.clearOne_step`, `ClearableBufTrie.clearSteps_spec`: exact map, slot-allocation,
   active-slot scan, and cleanup specifications.
 
+## Implementation notes
+
+* `Cslib.DataStructure.Dictionary.SuccinctWhp.ValidBufTrie.key_lt_of_ne_none`: projection
+  recovering `rKey < 2 ^ (cTab * bChar)` from `mapFn rKey ≠ none`.
+
 ## References
 
 * [M. A. Bender, M. Farach-Colton, J. Kuszmaul, W. Kuszmaul,
@@ -276,6 +281,12 @@ theorem ValidBufTrie.lookup_eq {cTab bChar rKey : ℕ} {tr : BufTrie}
     (hk : rKey < 2 ^ (cTab * bChar)) :
     bufLookup cTab bChar tr rKey = mapFn rKey :=
   (hv.2.2.2.1 rKey hk).symm
+
+/-- Any active key of `mapFn` lies strictly below `2 ^ (cTab * bChar)`. -/
+theorem ValidBufTrie.key_lt_of_ne_none {cTab bChar rKey : ℕ} {tr : BufTrie}
+    {mapFn : ℕ → Option (ℕ × ℕ)} (hv : ValidBufTrie cTab bChar tr mapFn)
+    (hact : mapFn rKey ≠ none) : rKey < 2 ^ (cTab * bChar) :=
+  Nat.lt_of_not_ge fun hge => hact (hv.2.2.1 rKey hge)
 
 /-- Allocation and index-range projections of `ValidBufTrie` for Word-RAM packed-array safety. -/
 theorem ValidBufTrie.bounds {cTab bChar : ℕ} {tr : BufTrie}
@@ -832,9 +843,8 @@ theorem ValidBufTrie.exists_checkSlot_of_map_some {cTab bChar k b loc : ℕ} {tr
     {mapFn : ℕ → Option (ℕ × ℕ)} (hv : ValidBufTrie cTab bChar tr mapFn)
     (hmk : mapFn k = some (b, loc)) :
     ∃ id < tr.itemAlloc, bufCheckSlot tr id = some (b, loc) := by
-  obtain ⟨halloc, _, hout, hmap, depth, hd0, hedge, hiff, hleaf⟩ := hv
-  have hk_lt : k < 2 ^ (cTab * bChar) :=
-    Nat.lt_of_not_ge fun hge => by simp [hout k hge] at hmk
+  have hk_lt : k < 2 ^ (cTab * bChar) := hv.key_lt_of_ne_none (hmk ▸ Option.some_ne_none _)
+  obtain ⟨halloc, _, _, hmap, depth, hd0, hedge, hiff, hleaf⟩ := hv
   rw [hmap k hk_lt] at hmk
   dsimp only [bufLookup] at hmk
   split at hmk

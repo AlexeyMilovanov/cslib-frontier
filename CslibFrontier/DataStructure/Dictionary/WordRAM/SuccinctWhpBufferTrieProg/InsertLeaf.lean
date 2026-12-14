@@ -19,7 +19,9 @@ import CslibFrontier.Tactic.UpdateSimp
 /-!
 # Internal Leaf Commit Helpers (`bufInsertLeafRtProg`)
 
-Internal leaf-item allocation and active-item update subroutine consumed privately by `Insert`.
+Internal leaf-item allocation and active-item update subroutine consumed privately by `Insert`,
+supporting both fresh allocations (`tr.itemAlloc < rt.qEp`) and in-place overwrites
+(`tr.nodeLeafItem leaf ≠ 0` at `tr.itemAlloc ≤ rt.qEp`).
 
 ## Main definitions
 
@@ -176,12 +178,14 @@ private theorem realizesBounded_bufInsertFreshRt :
     writePackedGenProg ((((rt.base, rt.offItems), (rt.gBits, rt.w)), idxB), b)
     writePackedGenProg ((((rt.base, rt.offItems), (rt.gBits, rt.w)), idxL), loc)
 
-/-- Precondition for `bufInsertLeafRtProg`. -/
+/-- Precondition for `bufInsertLeafRtProg` (requiring `tr.itemAlloc < rt.qEp` only on fresh
+leaf allocation `tr.nodeLeafItem leaf = 0`). -/
 @[expose] def BufInsertLeafPre (w : ℕ) :
     (BufRt × ℕ) × (ℕ × ℕ) → Memory.State → Prop
   | ((rt, leaf), _), s =>
     rt.Valid w ∧ ∃ tr, rt.MemRep tr s.mem ∧
-      leaf < tr.nodeAlloc ∧ tr.itemAlloc < rt.qEp ∧ tr.nodeLeafItem leaf ≤ tr.itemAlloc
+      leaf < tr.nodeAlloc ∧ (tr.nodeLeafItem leaf = 0 → tr.itemAlloc < rt.qEp) ∧
+      tr.nodeLeafItem leaf ≤ tr.itemAlloc
 
 theorem realizesBounded_bufInsertLeafRt :
     RealizesBounded .exact bufInsertLeafRtProg
@@ -200,8 +204,9 @@ theorem realizesBounded_bufInsertLeafRt :
   realize
   all_goals
     rcases d with ⟨⟨rt, leaf⟩, ⟨b, loc⟩⟩
-    obtain ⟨hv, tr, hrep, hleaf, hia_lt, hli_le⟩ := h
+    obtain ⟨hv, tr, hrep, hleaf, hfresh, hli_le⟩ := h
     have hna_max := hrep.1
+    have hia_max := hrep.2.1
     have hrep_li : rt.rdMeta s.mem (4 * leaf + 2) = tr.nodeLeafItem leaf :=
       (hrep.2.2.2.2.2.2.1 leaf hleaf).1
     dsimp only [BufRt.rdMeta] at hrep_li
@@ -217,16 +222,21 @@ theorem realizesBounded_bufInsertLeafRt :
        | exact (rt_items_slot_safe hv (by omega)).1
        | exact (rt_items_slot_safe hv (by omega)).2
        | exact hv
+       | exact hfresh (by assumption)
        | exact by omega)
 
 private theorem rwConfined_bufInsertLeafRt {w leaf b loc : ℕ} {rt : BufRt}
     {tr1 : BufTrie} {s1 : Memory.State} (hv : rt.Valid w) (hrep : rt.MemRep tr1 s1.mem)
-    (hlf_lt : leaf < tr1.nodeAlloc) (hia_lt : tr1.itemAlloc < rt.qEp)
+    (hlf_lt : leaf < tr1.nodeAlloc) (hfresh : tr1.nodeLeafItem leaf = 0 → tr1.itemAlloc < rt.qEp)
     (hli_le : tr1.nodeLeafItem leaf ≤ tr1.itemAlloc) :
     Memory.RWConfined (rt.hdrSet ∪ rt.metaSet ∪ rt.itemsSet)
       (rt.hdrSet ∪ rt.metaSet ∪ rt.itemsSet) s1 (bufInsertLeafRtProg ((rt, leaf), (b, loc))) := by
   have hw := hv.hw_pos
   have hna := hrep.1
+  have hia := hrep.2.1
+  have hli_eq : rt.rdMeta s1.mem (4 * leaf + 2) = tr1.nodeLeafItem leaf :=
+    (hrep.2.2.2.2.2.2.1 leaf hlf_lt).1
+  dsimp only [BufRt.rdMeta] at hli_eq
   have haIA : rt.base + rt.hdrIA ∈ rt.hdrSet ∪ rt.metaSet ∪ rt.itemsSet :=
     Or.inl (Or.inl (Or.inr rfl))
   have hmR : rt.metaSet ⊆ rt.hdrSet ∪ rt.metaSet ∪ rt.itemsSet := fun _ ha => Or.inl (Or.inr ha)
@@ -242,11 +252,9 @@ private theorem rwConfined_bufInsertLeafRt {w leaf b loc : ℕ} {rt : BufRt}
       (rwConfined_writePackedGen (N := rt.metaEntries) hw hm2 hmR hmR) ?_
     refine Memory.RWConfined.bind_same
       (rwConfined_writePackedGen (N := rt.metaEntries) hw hm3 hmR hmR) ?_
-    exact (rwConfined_bufWriteItemTripleRt hv (hrep.2.2.2.1.symm ▸ hia_lt)).mono hiR hiR
-  · have hli_eq : rt.rdMeta s1.mem (4 * leaf + 2) = tr1.nodeLeafItem leaf :=
-      (hrep.2.2.2.2.2.2.1 leaf hlf_lt).1
-    dsimp only [BufRt.rdMeta] at hli_eq
-    rw [hli_eq] at hid1 ⊢
+    exact (rwConfined_bufWriteItemTripleRt hv
+      (hrep.2.2.2.1.symm ▸ hfresh (hli_eq.symm.trans hid1))).mono hiR hiR
+  · rw [hli_eq] at hid1 ⊢
     have hiB : rt.qEp + (tr1.nodeLeafItem leaf - 1) < 6 * rt.qEp + 6 := by omega
     have hiL : 2 * rt.qEp + (tr1.nodeLeafItem leaf - 1) < 6 * rt.qEp + 6 := by omega
     refine Memory.RWConfined.bind_same
@@ -354,7 +362,6 @@ private theorem bufInsertLeafRt_fresh {w leaf b loc : ℕ} {rt : BufRt} {tr1 : B
 private theorem bufInsertLeafRt_upd {w leaf b loc : ℕ} {rt : BufRt} {tr1 : BufTrie}
     {s1 : Memory.State} (hv : rt.Valid w) (hrep : rt.MemRep tr1 s1.mem)
     (hlf_lt : leaf < tr1.nodeAlloc) (hli_le : tr1.nodeLeafItem leaf ≤ tr1.itemAlloc)
-    (hia_lt : tr1.itemAlloc < rt.qEp)
     (hb : b < 2 ^ rt.gBits) (hloc : loc < 2 ^ rt.gBits) (hid1 : tr1.nodeLeafItem leaf ≠ 0) :
     let prog := bufInsertLeafRtProg ((rt, leaf), (b, loc))
     let id := tr1.nodeLeafItem leaf - 1
@@ -410,7 +417,8 @@ private theorem bufInsertLeafRt_upd {w leaf b loc : ℕ} {rt : BufRt} {tr1 : Buf
 
 theorem bufInsertLeafRtProg_spec {w leaf b loc : ℕ} {rt : BufRt} {tr1 : BufTrie} {s1 : Memory.State}
     (hv : rt.Valid w) (hrep : rt.MemRep tr1 s1.mem) (hlf_lt : leaf < tr1.nodeAlloc)
-    (hia_lt : tr1.itemAlloc < rt.qEp) (hli_le : tr1.nodeLeafItem leaf ≤ tr1.itemAlloc)
+    (hfresh : tr1.nodeLeafItem leaf = 0 → tr1.itemAlloc < rt.qEp)
+    (hli_le : tr1.nodeLeafItem leaf ≤ tr1.itemAlloc)
     (hb : b < 2 ^ rt.gBits) (hloc : loc < 2 ^ rt.gBits) :
     let prog := bufInsertLeafRtProg ((rt, leaf), (b, loc))
     let id1 := tr1.nodeLeafItem leaf
@@ -438,13 +446,13 @@ theorem bufInsertLeafRtProg_spec {w leaf b loc : ℕ} {rt : BufRt} {tr1 : BufTri
     Memory.RWConfined (rt.hdrSet ∪ rt.metaSet ∪ rt.itemsSet)
       (rt.hdrSet ∪ rt.metaSet ∪ rt.itemsSet) s1 prog ∧
     rt.ItemsTailFrame s1.mem s'.mem := by
-  have hrw := rwConfined_bufInsertLeafRt hv hrep hlf_lt hia_lt hli_le (b := b) (loc := loc)
+  have hrw := rwConfined_bufInsertLeafRt hv hrep hlf_lt hfresh hli_le (b := b) (loc := loc)
   by_cases hid1 : tr1.nodeLeafItem leaf = 0
   · obtain ⟨hfr, hmc, hvp, hrep', htail⟩ :=
-      bufInsertLeafRt_fresh hv hrep hlf_lt hia_lt hb hloc hid1
+      bufInsertLeafRt_fresh hv hrep hlf_lt (hfresh hid1) hb hloc hid1
     simpa only [hid1, ↓reduceIte] using ⟨hfr, hmc, hvp, hrep', hrw, htail⟩
   · obtain ⟨hfr, hmc, hvp, hrep', htail⟩ :=
-      bufInsertLeafRt_upd hv hrep hlf_lt hli_le hia_lt hb hloc hid1
+      bufInsertLeafRt_upd hv hrep hlf_lt hli_le hb hloc hid1
     simpa only [hid1, ↓reduceIte] using ⟨hfr, hmc, hvp, hrep', hrw, htail⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
