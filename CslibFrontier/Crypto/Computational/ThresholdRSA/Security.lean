@@ -21,6 +21,7 @@ import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Computational.UnitSampling
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Protocols.Threshold.Coalition
 import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
@@ -85,6 +86,10 @@ claimed here; full Theorem 1 remains open under `#5293`):
   forgers.
 * `Cslib.Crypto.ThresholdRSA.staticUnverifiedThreshRSAToUnitRSA`: strict PPT reduction from
   `ThresholdForger` to `RSAInverter` (`rsaUnitInversionGame`).
+* `Cslib.Crypto.ThresholdRSA.threshForgeInputBound`: explicit encoded `(pk, corruptedShares)`
+  input length bound for `ThresholdForger`.
+* `Cslib.Crypto.ThresholdRSA.rsaTrapdoorForger`: explicit `1`-query uniform strict-PPT
+  trapdoor-exponent `ThresholdForger`.
 
 ## Main results
 
@@ -97,6 +102,11 @@ claimed here; full Theorem 1 remains open under `#5293`):
   `Cslib.Crypto.ThresholdRSA.RSAOneWay.staticUnverifiedThreshRSA_eufCma`: static-corruption
   unverified-share core EUF-CMA security step under `RSAUnitOneWay` and `RSAOneWay` (a step toward
   `[Shoup2000Threshold]`, Theorem 1; `#5293`).
+* `Cslib.Crypto.ThresholdRSA.isPPT_rsaTrapdoorForger`,
+  `Cslib.Crypto.ThresholdRSA.succProbability_rsaTrapdoorForger_ge`,
+  `Cslib.Crypto.ThresholdRSA.not_staticUnverifiedThreshRSA_eufCma_of_nonNegligible_key`:
+  `1`-query trapdoor forgery lower bound and asymptotic `StaticUnverifiedThreshRSAEUFCMA`
+  refutation.
 
 ## References
 
@@ -1253,6 +1263,12 @@ private theorem encRSAPublicKey_length_ge (rsa : RSAPublicKey) :
     2 * (encNat rsa.N).length + 1 + (encNat rsa.e).length ≤ (encRSAPublicKey rsa).length := by
   enc_len [encRSAPublicKey_apply, encRSAPublicKeyFields]
 
+/-- Explicit upper bound on the encoded `(pk, corruptedShares)` input length for `ThresholdForger`
+in terms of `parties`, `threshold`, and `keyBound`. -/
+@[expose] def threshForgeInputBound (parties threshold keyBound : ℕ) : ℕ :=
+  2 * (2 * keyBound + 2 * parties + threshold + 6) +
+    threshold * (4 * parties + 2 * keyBound + 8) + 8
+
 private theorem forgeInput_length_le (pk : ThresholdRSAPublicKey) (l : List ThresholdKeyShare)
     (keyBound parties threshold : ℕ)
     (hkey : (encRSAPublicKey pk.rsa).length ≤ keyBound)
@@ -1260,8 +1276,7 @@ private theorem forgeInput_length_le (pk : ThresholdRSAPublicKey) (l : List Thre
     (hlen : l.length ≤ threshold)
     (hmem : ∀ s ∈ l, s.index < parties ∧ 0 ≤ s.share ∧ s.share.natAbs ≤ pk.rsa.N) :
     (encProd encThresholdRSAPublicKey (encList encThresholdKeyShare) (pk, l)).length ≤
-      2 * (2 * keyBound + 2 * parties + threshold + 6) +
-        threshold * (4 * parties + 2 * keyBound + 8) + 8 := by
+      threshForgeInputBound parties threshold keyBound := by
   have hN_len : (encNat pk.rsa.N).length ≤ keyBound :=
     le_trans (by omega) ((encRSAPublicKey_length_ge pk.rsa).trans hkey)
   have hlist : (encList encThresholdKeyShare l).length ≤
@@ -1288,6 +1303,7 @@ private theorem forgeInput_length_le (pk : ThresholdRSAPublicKey) (l : List Thre
         _ = (t.length + 1) * (4 * parties + 2 * keyBound + 8) := by ring
   have hl_mul : l.length * (4 * parties + 2 * keyBound + 8) ≤
       threshold * (4 * parties + 2 * keyBound + 8) := Nat.mul_le_mul_right _ hlen
+  unfold threshForgeInputBound
   enc_len [encThresholdRSAPublicKey_apply, encThresholdRSAPublicKeyFields]
 
 private theorem powMod_units_val {N e : ℕ} [NeZero N] (x : (ZMod N)ˣ) :
@@ -2769,8 +2785,7 @@ private theorem forgeInput_len_of_rawShares {parties threshold keyBound : ℕ}
     let corruptedShares : List ThresholdKeyShare :=
       rawC.map fun c => ⟨c, findKeyShareVal simShares c⟩
     (encProd encThresholdRSAPublicKey (encList encThresholdKeyShare) (pk, corruptedShares)).length ≤
-      2 * (2 * keyBound + 2 * parties + threshold + 6) +
-        threshold * (4 * parties + 2 * keyBound + 8) + 8 := by
+      threshForgeInputBound parties threshold keyBound := by
   intro pk simShares corruptedShares
   refine forgeInput_length_le pk corruptedShares keyBound parties threshold hkey rfl rfl
     (by simp [corruptedShares]; omega) fun s hs => ?_
@@ -2863,8 +2878,7 @@ private theorem rawSharesCont_le_unitInv (parties threshold qC qD : ℕ)
     (hrs_supp : rawShares ∈ (ProbComp.eval (OracleComp.replicate (threshold - 1)
       (ProbComp.sampleModNat (n + (encNat (desc.modulus / 4)).length)
         (desc.modulus / 4)))).support) :
-    let qMax := qC * (n + (2 * (2 * keyBound + 2 * parties + threshold + 6) +
-      threshold * (4 * parties + 2 * keyBound + 8) + 8) + 2) ^ qD + 1
+    let qMax := qC * (n + threshForgeInputBound parties threshold keyBound + 2) ^ qD + 1
     let C' := extendCorruptList parties (threshold - 1) rawC.indices
     (rawSharesCont parties threshold desc w A n rawC.indices C'
       (extendCorruptList_nodup hval.1)
@@ -2940,8 +2954,7 @@ private theorem succProbability_staticUnverifiedThreshRSAEufCmaGame_le_rawC
     (rawC : ThresholdCoalition)
     (hval : rawC.indices.Nodup ∧ (∀ c ∈ rawC.indices, c < parties) ∧
       rawC.indices.length < threshold) :
-    let qMax := qC * (n + (2 * (2 * keyBound + 2 * parties + threshold + 6) +
-      threshold * (4 * parties + 2 * keyBound + 8) + 8) + 2) ^ qD + 1
+    let qMax := qC * (n + threshForgeInputBound parties threshold keyBound + 2) ^ qD + 1
     let C' := extendCorruptList parties (threshold - 1) rawC.indices
     (realSubGame parties threshold desc w A n rawC.indices) true ≤
       (2 * (qMax + 1) : ℝ≥0∞) *
@@ -3047,8 +3060,7 @@ private theorem staticUnverifiedThreshRSAEufCmaGame_true_le (gen : RSAGen)
     (hkey : ∀ desc ∈ (gen n).support, (encRSAPublicKey desc.publicKey).length ≤ keyBound)
     (hq : ∀ input,
       (A.forge n input).IsQueryBounded (qC * (n + input.length + 2) ^ qD)) :
-    let qMax := qC * (n + (2 * (2 * keyBound + 2 * parties + threshold + 6) +
-      threshold * (4 * parties + 2 * keyBound + 8) + 8) + 2) ^ qD + 1
+    let qMax := qC * (n + threshForgeInputBound parties threshold keyBound + 2) ^ qD + 1
     (staticUnverifiedThreshRSAEufCmaGame gen parties threshold A n) true ≤
       (2 * (qMax + 1) : ℝ≥0∞) * (rsaUnitInversionGame gen
         (staticUnverifiedThreshRSAToUnitRSA parties threshold qC qD A) n) true +
@@ -3100,8 +3112,7 @@ theorem succProbability_staticUnverifiedThreshRSAEufCmaGame_le (gen : RSAGen)
     (hkey : ∀ desc ∈ (gen n).support, (encRSAPublicKey desc.publicKey).length ≤ keyBound)
     (hq : ∀ input,
       (A.forge n input).IsQueryBounded (qC * (n + input.length + 2) ^ qD)) :
-    let qMax := qC * (n + (2 * (2 * keyBound + 2 * parties + threshold + 6) +
-      threshold * (4 * parties + 2 * keyBound + 8) + 8) + 2) ^ qD + 1
+    let qMax := qC * (n + threshForgeInputBound parties threshold keyBound + 2) ^ qD + 1
     Game.succProbability (staticUnverifiedThreshRSAEufCmaGame gen parties threshold A n) ≤
       (2 * (qMax + 1) : ℝ≥0) *
         Game.succProbability (rsaUnitInversionGame gen
@@ -3144,14 +3155,15 @@ theorem RSAUnitOneWay.staticUnverifiedThreshRSA_eufCma {gen : RSAGen}
     hunit _ (isPPT_staticUnverifiedThreshRSAToUnitRSA parties threshold qC qD hA)
   have hle : ∀ᶠ n in Filter.atTop,
       Game.succProbability (staticUnverifiedThreshRSAEufCmaGame gen parties threshold A n) ≤
-        let qMax := qC * (n + (2 * (2 * (cK * (n + 1) ^ dK) + 2 * parties + threshold + 6) +
-          threshold * (4 * parties + 2 * (cK * (n + 1) ^ dK) + 8) + 8) + 2) ^ qD + 1
+        let qMax := qC * (n +
+          threshForgeInputBound parties threshold (cK * (n + 1) ^ dK) + 2) ^ qD + 1
         (2 * (qMax + 1) : ℝ≥0) * Game.succProbability (rsaUnitInversionGame gen
             (staticUnverifiedThreshRSAToUnitRSA parties threshold qC qD A) n) +
           ((2 * (qMax + 1) * qMax * 5 + (threshold - 1) * 3 : ℕ) : ℝ≥0) / (2 ^ n : ℝ≥0) := by
     filter_upwards [hw, hk] with n hwn hkn
     exact succProbability_staticUnverifiedThreshRSAEufCmaGame_le gen parties threshold qC qD A n
       (cK * (n + 1) ^ dK) hwn hkn (fun input => (hq n input).1)
+  dsimp only [threshForgeInputBound] at hle
   negligible eventually hle
 
 /-- Static-corruption, unverified-share, per-message-freshness ROM EUF-CMA security step for the
@@ -3166,7 +3178,110 @@ theorem RSAOneWay.staticUnverifiedThreshRSA_eufCma {gen : RSAGen}
     StaticUnverifiedThreshRSAEUFCMA gen parties threshold :=
   RSAUnitOneWay.staticUnverifiedThreshRSA_eufCma hrsa.rsaUnitOneWay hw hkey
 
-/-! ### 7. Concrete safe-prime witness, boundary, and non-vacuity checks (`N = 253`) -/
+/-! ### 7. Explicit `1`-query trapdoor forgery witness and concrete checks (`N = 253`) -/
+
+/-- Explicit `1`-ROM-query trapdoor-exponent `ThresholdForger`: corrupts no party, queries the
+random oracle on `[]` to read up to `digestBits` bits of the `(ZMod N)ˣ` challenge, and forges
+`powMod N (Decoder.nat.decode bits) dPriv` on `[]`. -/
+@[expose] noncomputable def rsaTrapdoorForger (N dPriv digestBits : ℕ) : ThresholdForger where
+  corrupt _ _ := pure ⟨[]⟩
+  forge _ _ := do
+    let bits ← List.take digestBits <$> ProbOracleComp.query (true, ([] : List Bool))
+    return ([], ⟨powMod N (Decoder.nat.decode bits) dPriv⟩)
+
+section
+attribute [local fun_prop] Turing.MultiTapeTM.computableInPolyTime_powMod
+  encThresholdRSASig_mk_polyTime
+
+/-- For all `(N, dPriv, digestBits)`, `rsaTrapdoorForger N dPriv digestBits` is uniformly strict
+PPT. -/
+theorem isPPT_rsaTrapdoorForger (N dPriv digestBits : ℕ) :
+    (rsaTrapdoorForger N dPriv digestBits).IsPPT := by
+  refine ⟨by realize_ppt [rsaTrapdoorForger], by realize_ppt [rsaTrapdoorForger]⟩
+
+end
+
+private theorem eval_staticUnverifiedThreshRSAEufCmaGame_pure_trapdoor
+    (parties threshold digestBits n : ℕ) (desc : RSADesc)
+    (hth : 0 < threshold) (hm0 : safePrimeM desc ≠ 0) (hbits : desc.modulus < 2 ^ digestBits) :
+    staticUnverifiedThreshRSAEufCmaGame (fun _ => PMF.pure desc) parties threshold
+      (rsaTrapdoorForger desc.modulus desc.d digestBits) n = PMF.pure true := by
+  simp only [staticUnverifiedThreshRSAEufCmaGame, rsaTrapdoorForger, ProbComp.eval_pure,
+    PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.pure_bind, List.nodup_nil,
+    List.all_nil, List.length_nil]
+  rw [ite_eq_right (by simpa using hth.ne'), dite_eq_right hm0]
+  refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun coeffs _ => ?_).trans
+    (PMF.bind_const _ _)
+  simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
+    ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, realThresholdOracle,
+    realHashLookup, List.find?_nil, pmf_norm]
+  refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun d _ => ?_).trans
+    (PMF.bind_const _ _)
+  have hlen : (encNat (d : ZMod desc.modulus).val).length ≤ digestBits :=
+    length_encNat_le_of_lt_two_pow ((ZMod.val_lt _).trans hbits)
+  dsimp only [Function.comp_apply, Prod.map, id]
+  rw [List.take_of_length_le hlen, Decoder.nat.decode_enc]
+  simp only [PMF.pure_bind, List.find?_cons, beq_self_eq_true, List.contains_nil,
+    Bool.not_false, Bool.and_true]
+  refine congrArg PMF.pure ?_
+  unfold thresholdVerifyWord rsaEval
+  rw [decide_eq_true_eq]
+  refine ⟨desc.modulus_pos,
+    by rw [powMod_of_ne_zero desc.modulus_pos.ne']; exact Nat.mod_lt _ desc.modulus_pos, ?_⟩
+  rw [powMod_of_ne_zero desc.modulus_pos.ne']
+  change ((d : ZMod desc.modulus).val ^ desc.d % desc.modulus) ^ desc.e % desc.modulus =
+    (d : ZMod desc.modulus).val % desc.modulus
+  rw [← Nat.pow_mod, ← pow_mul, mul_comm desc.d desc.e]
+  exact rsa_pow_mul_modEq desc (d : ZMod desc.modulus).val
+
+/-- **Concrete `1`-query trapdoor forgery lower bound:** whenever `gen n` puts mass on a key
+`desc` with `safePrimeM desc ≠ 0`, `0 < threshold`, and `desc.modulus < 2 ^ digestBits`,
+`rsaTrapdoorForger desc.modulus desc.d digestBits` succeeds in
+`staticUnverifiedThreshRSAEufCmaGame` with probability at least `(gen n desc).toNNReal`. -/
+theorem succProbability_rsaTrapdoorForger_ge
+    (gen : RSAGen) (parties threshold digestBits n : ℕ) (desc : RSADesc)
+    (hth : 0 < threshold) (hm0 : safePrimeM desc ≠ 0) (hbits : desc.modulus < 2 ^ digestBits) :
+    (gen n desc).toNNReal ≤
+      Game.succProbability (staticUnverifiedThreshRSAEufCmaGame gen parties threshold
+        (rsaTrapdoorForger desc.modulus desc.d digestBits) n) := by
+  have heval := eval_staticUnverifiedThreshRSAEufCmaGame_pure_trapdoor parties threshold
+    digestBits n desc hth hm0 hbits
+  have hinner :
+      (staticUnverifiedThreshRSAEufCmaGame (fun _ => PMF.pure desc) parties threshold
+        (rsaTrapdoorForger desc.modulus desc.d digestBits) n) true = 1 := by
+    simp [heval]
+  have hbind :
+      staticUnverifiedThreshRSAEufCmaGame gen parties threshold
+          (rsaTrapdoorForger desc.modulus desc.d digestBits) n true =
+        ∑' d0 : RSADesc, gen n d0 *
+          staticUnverifiedThreshRSAEufCmaGame (fun _ => PMF.pure d0) parties threshold
+            (rsaTrapdoorForger desc.modulus desc.d digestBits) n true := by
+    refine tsum_congr fun d0 => ?_
+    simp [staticUnverifiedThreshRSAEufCmaGame]
+  refine Game.le_succProbability_iff_le_apply_true.mpr ?_
+  rw [hbind, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)]
+  calc
+    gen n desc = gen n desc *
+        staticUnverifiedThreshRSAEufCmaGame (fun _ => PMF.pure desc) parties threshold
+          (rsaTrapdoorForger desc.modulus desc.d digestBits) n true := by
+      rw [hinner, mul_one]
+    _ ≤ _ := le_tsum (fun d0 => gen n d0 *
+        staticUnverifiedThreshRSAEufCmaGame (fun _ => PMF.pure d0) parties threshold
+          (rsaTrapdoorForger desc.modulus desc.d digestBits) n true) desc
+
+/-- **Asymptotic `StaticUnverifiedThreshRSAEUFCMA` refutation:** if `gen` puts non-negligible mass
+on a fixed key `desc` with `0 < threshold` and `safePrimeM desc ≠ 0` (in particular any
+constant-key generator `fun _ => PMF.pure desc`), `StaticUnverifiedThreshRSAEUFCMA gen parties
+threshold` fails. -/
+theorem not_staticUnverifiedThreshRSA_eufCma_of_nonNegligible_key (gen : RSAGen)
+    (parties threshold : ℕ) (desc : RSADesc) (hth : 0 < threshold) (hm0 : safePrimeM desc ≠ 0)
+    (hnonneg : ¬ Negligible fun n => (gen n desc).toNNReal) :
+    ¬ StaticUnverifiedThreshRSAEUFCMA gen parties threshold := by
+  intro hsec
+  have hneg := hsec _ (isPPT_rsaTrapdoorForger desc.modulus desc.d desc.modulus.size)
+  exact hnonneg (negligible_of_le hneg fun n =>
+    succProbability_rsaTrapdoorForger_ge gen parties threshold
+      desc.modulus.size n desc hth hm0 (Nat.lt_size_self _))
 
 private def desc253 : RSADesc where
   p := 11
@@ -3227,57 +3342,9 @@ private example :
 
 -- Non-vacuity: fixed-key `desc253` violates `StaticUnverifiedThreshRSAEUFCMA` despite
 -- `SafePrimeRSAWitness`.
-private example : ¬ StaticUnverifiedThreshRSAEUFCMA (fun _ => PMF.pure desc253) 3 2 := by
-  let breakForger : ThresholdForger :=
-    { corrupt := fun _ _ => pure ⟨[]⟩
-      forge := fun _ _ => do
-        let digestBits ← List.take 8 <$> ProbOracleComp.query (true, ([] : List Bool))
-        return ([], ⟨powMod 253 (Decoder.nat.decode digestBits) 63⟩) }
-  have hD := Decoder.nat.computableInPolyTime
-  have hPPT : breakForger.IsPPT := by
-    refine ⟨by realize_ppt [breakForger], ?_⟩
-    apply IsOraclePPTOn.isOraclePPT
-    apply IsOraclePPTOn.bind_with (middle := encBits)
-    · exact IsOraclePPTOn.query_take true (ComputableInPolyTime.const ([] : List Bool))
-        (ComputableInPolyTime.const 8)
-    · realize_ppt
-  intro hsec
-  have hneg := hsec breakForger hPPT
-  have hone : (fun n => Game.succProbability
-      (staticUnverifiedThreshRSAEufCmaGame (fun _ => PMF.pure desc253) 3 2 breakForger n)) =
-      fun _ => (1 : ℝ≥0) := by
-    funext n
-    have heval : staticUnverifiedThreshRSAEufCmaGame (fun _ => PMF.pure desc253) 3 2 breakForger
-        n = PMF.pure true := by
-      have hm0 : safePrimeM desc253 ≠ 0 := by decide
-      simp only [staticUnverifiedThreshRSAEufCmaGame, breakForger, ProbComp.eval_pure,
-        PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.pure_bind, List.nodup_nil,
-        List.all_nil, List.length_nil]
-      rw [ite_eq_right (by decide), dite_eq_right hm0]
-      refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun coeffs _ => ?_).trans
-        (PMF.bind_const _ _)
-      simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
-        ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, realThresholdOracle,
-        realHashLookup, List.find?_nil, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-        PMF.bind_map, PMF.pure_bind, PMF.bind_bind]
-      refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun d _ => ?_).trans
-        (PMF.bind_const _ _)
-      have hlen : (encNat (d : ZMod desc253.modulus).val).length ≤ 8 :=
-        length_encNat_le_of_lt_two_pow ((ZMod.val_lt _).trans (by decide))
-      dsimp only [Function.comp_apply, Prod.map, id]
-      rw [List.take_of_length_le hlen, Decoder.nat.decode_enc]
-      simp only [PMF.pure_bind, List.find?_cons, beq_self_eq_true, List.contains_nil,
-        Bool.not_false, Bool.and_true]
-      refine congrArg PMF.pure ?_
-      unfold thresholdVerifyWord rsaEval
-      rw [decide_eq_true_eq]
-      refine ⟨by decide, by rw [powMod_of_ne_zero (by decide)]; exact Nat.mod_lt _ (by decide), ?_⟩
-      change ((d : ZMod desc253.modulus).val ^ desc253.d % desc253.modulus) ^ desc253.e %
-          desc253.modulus = (d : ZMod desc253.modulus).val % desc253.modulus
-      rw [← Nat.pow_mod, ← pow_mul, mul_comm desc253.d desc253.e]
-      exact rsa_pow_mul_modEq desc253 (d : ZMod desc253.modulus).val
-    simp [Game.succProbability, heval]
-  rw [hone] at hneg
-  exact not_negligible_const one_ne_zero hneg
+private example : ¬ StaticUnverifiedThreshRSAEUFCMA (fun _ => PMF.pure desc253) 3 2 :=
+  not_staticUnverifiedThreshRSA_eufCma_of_nonNegligible_key
+    (fun _ => PMF.pure desc253) 3 2 desc253 (by decide) (by decide) fun hneg =>
+    not_negligible_const (one_ne_zero : (1 : ℝ≥0) ≠ 0) (by simpa using hneg)
 
 end Cslib.Crypto.ThresholdRSA

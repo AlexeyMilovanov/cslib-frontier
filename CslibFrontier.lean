@@ -3967,6 +3967,7 @@ public import CslibFrontier.Computability.WordRAM.RegisterReduce.Code
 public import CslibFrontier.Crypto.Computational.SIS.Ell2
 public import CslibFrontier.Computability.Complexity.Reduction.BitHard
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.UnrestrictedSubquad.Primitives
+public import CslibFrontier.Crypto.Computational.ThresholdRSA.Concrete
 public import CslibFrontier.Computability.LogSpaceDerandomization.HeavyCountRarity
 public import CslibFrontier.Probability.HashFamily.Polynomial
 public import CslibFrontier.Probability.KWiseIndependent.Minwise
@@ -11082,6 +11083,7 @@ public import CslibFrontier.Foundations.Geometry.Polyhedra.InequalitySystem
 public import CslibFrontier.GameTheory.Congestion.WardropNoRegret
 public import CslibFrontier.Computability.Complexity.Problems.CSP.Affine
 public import CslibFrontier.Crypto.Protocols.HessIBS
+public import CslibFrontier.Crypto.Computational.RSAUnitInversion.Concrete
 public import CslibFrontier.Probability.BitString.Rademacher.Tail
 public import CslibFrontier.Crypto.Computational.LWE.Trapdoor.FRDPolyTime
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.TraceRank
