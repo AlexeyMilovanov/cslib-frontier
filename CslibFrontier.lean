@@ -7350,6 +7350,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Po
 public import CslibFrontier.Computability.PCP.ReedSolomonRandomCheck.BasisProof
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ValPerm.Basic
 public import CslibFrontier.Algorithms.Lean.MaxFlow.CapacitatedBipartite
+public import CslibFrontier.Computability.Circuit.Boolean.Sorting.PolyTime
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.Weighted
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.NotBot.Hybrids
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Blossom.Projection
