@@ -10420,6 +10420,7 @@ public import CslibFrontier.Computability.Circuit.Monotone.Clique.Closure.Negati
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.StepModel
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FixedBatch
 public import CslibFrontier.Crypto.Computational.SIS.Module.MatrixSampling
 public import CslibFrontier.Foundations.Combinatorics.Expander.PathInterpolation
 public import CslibFrontier.GameTheory.ResourceAllocation.ProjectedEuler.Basic

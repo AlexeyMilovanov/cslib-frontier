@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Christian Reitwiessner
 -/
 
 module
@@ -9,7 +9,7 @@ module
 
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BatchSubstitution
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Compression
-import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PowerSubstitution
+import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FixedBatch
 
 /-! Concrete tests for trivalent open bit networks: self-loop compression, single-call
 substitution, batch call substitution, and substitution in tensor powers. -/
@@ -188,5 +188,69 @@ example : ∃ (W F : Type) (_ : Fintype W) (_ : Fintype F) (_ : DecidableEq F)
         Fintype.prod_unique, Finset.sum_const, Finset.card_univ, smul_eq_mul, mul_one]
       decide
     simp [hloop]
+
+open scoped Classical in
+private def fourCopyLoop : OpenBitNetwork ℕ (Fin 4 × Unit) Unit Unit where
+  src _ := ()
+  tgt _ := ()
+  site _ := ()
+  tensor _ α x := (if α () then 1 else 0) * ∏ i : Fin 4, if x (i, ()) then 1 else 0
+  tensor_congr _ α β h := by
+    have hab := h () (.inl rfl)
+    simp [hab]
+  exterior_congr _ _ _ _ h := by
+    have hex := fun i : Fin 4 => h (i, ()) rfl
+    simp [hex]
+
+/-- At the original vertex, only the target end of the loop receives false. -/
+private def inconsistentLoop (p : fourCopyLoop.Port ()) : Bool :=
+  match p.val with
+  | .inl (.inr _) => false
+  | _ => true
+
+open scoped Classical in
+example :
+    ∃ (V E : Type) (_ : Fintype V) (_ : Fintype E) (_ : DecidableEq E)
+      (M : OpenBitNetwork ℕ (Fin 5 × Unit) V E), M.volume ≤ 45 ∧
+      (∃ (v pin : V) (ports : fourCopyLoop.Port () ≃ M.Port v),
+        v ≠ pin ∧ Nat.card (M.Port v) = 6 ∧ Nat.card (M.Port pin) = 1 ∧
+          M.portTable v (inconsistentLoop ∘ ports.symm) = 1 ∧
+            M.portTable pin (fun _ => false) = 0) ∧
+      M.contraction (fun _ => true) = 1 ∧ M.contraction (fun p => decide (p.1.val ≠ 0)) = 0 := by
+  let f (z : Unit → Bool) : ℕ := if z () then 1 else 0
+  have hc : Nat.card (fourCopyLoop.Port ()) = 6 := by
+    let equiv : fourCopyLoop.Port () ≃ (Unit ⊕ Unit) ⊕ (Fin 4 × Unit) :=
+      Equiv.subtypeUnivEquiv (fun _ => Subsingleton.elim _ _)
+    rw [Nat.card_congr equiv]
+    simp
+  have hs : fourCopyLoop.volume ≤ 2 * 1 * 4 := by simp [OpenBitNetwork.volume]
+  have hv (x : Fin 4 × Unit → Bool) :
+      fourCopyLoop.contraction x = ∏ i : Fin 4, f (fun j => x (i, j)) := by
+    simp only [TensorNetwork.contraction, Finset.sum_apply, Fintype.prod_unique, fourCopyLoop, f]
+    rw [← (Equiv.funUnique Unit Bool).symm.sum_comp, Fintype.sum_bool]
+    simp
+  have ha : fourCopyLoop.ArityLE 6 := by
+    rintro ⟨⟩
+    exact hc.le
+  obtain ⟨V, E, _, _, _, M, vertices, _, hMv, hports, hpins, hMx⟩ :=
+    fourCopyLoop.exists_repeatAndTrim (e := 5) ha
+      (by decide) (by decide) (by simp) hs f (fun _ => true) rfl hv
+  obtain ⟨ports, hp⟩ := hports (1 : Fin 2) ()
+  obtain ⟨_, hpinCard, hpin⟩ := hpins ((0 : Fin 3), ())
+  refine ⟨V, E, inferInstance, inferInstance, inferInstance, M, hMv, ?_, ?_, ?_⟩
+  · refine ⟨vertices (.inl (1, ())), vertices (.inr ((0 : Fin 3), ())), ports,
+      fun h => ?_, (Nat.card_congr ports).symm.trans hc, hpinCard, ?_, ?_⟩
+    · exact Sum.inl_ne_inr (vertices.injective h)
+    · rw [hp]
+      have h : (inconsistentLoop ∘ ports.symm) ∘ ports = inconsistentLoop := by
+        funext q
+        simp
+      rw [h]
+      simp [OpenBitNetwork.portTable, fourCopyLoop, inconsistentLoop]
+    · simpa using hpin (fun _ => false)
+  · rw [hMx]
+    simp [f]
+  · rw [hMx, Fin.prod_univ_five]
+    rfl
 
 end CslibFrontierTests.TensorNetwork

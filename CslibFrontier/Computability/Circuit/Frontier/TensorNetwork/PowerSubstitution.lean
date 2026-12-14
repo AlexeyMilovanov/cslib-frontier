@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 OpenAI, Abdulrahman Diaa. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: OpenAI, Abdulrahman Diaa
+Authors: OpenAI, Abdulrahman Diaa, Christian Reitwiessner
 -/
 
 module
@@ -46,6 +46,30 @@ public section
 
 namespace Cslib.Circuits.Frontier.OpenBitNetwork
 
+section Arity
+
+variable {R I V E : Type*} [Finite I] [Finite V] [Finite E] (N : OpenBitNetwork R I V E)
+
+/-- Each vertex has at most `u` incidences. A loop counts twice at its vertex. -/
+@[expose] def ArityLE (u : ℕ) : Prop := ∀ v, Nat.card (N.Port v) ≤ u
+
+/-- The port bound at three is the usual trivalence condition. -/
+theorem arityLE_three_iff : N.ArityLE 3 ↔ N.Trivalent := by
+  apply forall_congr' fun v => ?_
+  rw [card_port_eq]
+  rfl
+
+/-- The incidences of a trivalent network are its arguments, so its arity is at most three. -/
+theorem Trivalent.arityLE {N : OpenBitNetwork R I V E} (hN : N.Trivalent) : N.ArityLE 3 :=
+  (N.arityLE_three_iff).mpr hN
+
+/-- An exterior relabelling preserves the arity bound. -/
+theorem ArityLE.relabelExterior {J : Type*} [Finite J] (legs : J ≃ I) {u : ℕ} (h : N.ArityLE u) :
+    (N.relabelExterior legs).ArityLE u :=
+  fun v => (Nat.card_congr (N.relabelExteriorPortEquiv legs v)).le.trans (h v)
+
+end Arity
+
 section Power
 
 variable {R I V E : Type*} [Finite I] [Finite V] [Finite E] (N : OpenBitNetwork R I V E)
@@ -64,26 +88,62 @@ at `t` and the internal wires of the same copy. -/
   exterior_congr v α x y h :=
     N.exterior_congr v.2 _ _ _ fun i hi => h (v.1, i) (Prod.ext rfl hi)
 
-private theorem card_fiber_prod {T X Y : Type*} (f : X → Y) (t : T) (y : Y) :
-    Nat.card {p : T × X // (p.1, f p.2) = (t, y)} = Nat.card {x // f x = y} :=
-  Nat.card_congr
-    { toFun p := ⟨p.val.2, (Prod.ext_iff.mp p.property).2⟩
-      invFun x := ⟨(t, x.val), by rw [x.property]⟩
-      left_inv := by
-        rintro ⟨⟨s, x⟩, h⟩
-        obtain ⟨rfl, -⟩ := Prod.ext_iff.mp h
-        rfl
-      right_inv _ := rfl }
+/-- Match the ports of one vertex in one copy to the ports of the original vertex. -/
+def powerPortEquiv {T : Type*} [Finite T] (t : T) (v : V) : N.Port v ≃ (N.power T).Port (t, v) where
+  toFun
+    | ⟨.inl (.inl e), h⟩ => ⟨.inl (.inl (t, e)), Prod.ext rfl h⟩
+    | ⟨.inl (.inr e), h⟩ => ⟨.inl (.inr (t, e)), Prod.ext rfl h⟩
+    | ⟨.inr i, h⟩ => ⟨.inr (t, i), Prod.ext rfl h⟩
+  invFun
+    | ⟨.inl (.inl (_, e)), h⟩ => ⟨.inl (.inl e), (Prod.ext_iff.mp h).2⟩
+    | ⟨.inl (.inr (_, e)), h⟩ => ⟨.inl (.inr e), (Prod.ext_iff.mp h).2⟩
+    | ⟨.inr (_, i), h⟩ => ⟨.inr i, (Prod.ext_iff.mp h).2⟩
+  left_inv := by rintro ⟨(e | e) | i, h⟩ <;> rfl
+  right_inv := by
+    rintro ⟨(⟨s, e⟩ | ⟨s, e⟩) | ⟨s, i⟩, h⟩
+    · obtain ⟨rfl, _⟩ := Prod.ext_iff.mp h
+      rfl
+    · obtain ⟨rfl, _⟩ := Prod.ext_iff.mp h
+      rfl
+    · obtain ⟨rfl, _⟩ := Prod.ext_iff.mp h
+      rfl
 
-/-- Every copy has the arity of the original vertex. -/
-theorem Trivalent.power {N : OpenBitNetwork R I V E} (hN : N.Trivalent) (T : Type*) [Finite T] :
-    (N.power T).Trivalent := by
+open scoped Classical in
+/-- Each vertex in a network power uses the original table under the port bijection. -/
+theorem portTable_power {T : Type*} [Finite T] (t : T) (v : V)
+    (x : (N.power T).Port (t, v) → Bool) :
+    (N.power T).portTable (t, v) x = N.portTable v (x ∘ N.powerPortEquiv t v) := by
+  classical
+  unfold portTable
+  change N.tensor v _ _ = N.tensor v _ _
+  refine congrArg₂ (N.tensor v) ?_ ?_
+  · funext e
+    by_cases hs : N.src e = v
+    · simp only [power, hs, ↓reduceDIte, powerPortEquiv, Sum.elim_inl, Sum.elim_inr]
+      rfl
+    · by_cases ht : N.tgt e = v
+      · simp only [power, Prod.mk.injEq, hs, and_false, ↓reduceDIte, ht, powerPortEquiv,
+          Sum.elim_inl, Sum.elim_inr]
+        rfl
+      · simp [hs, ht, power]
+  · funext i
+    by_cases hi : N.site i = v
+    · simp only [power, hi, ↓reduceDIte, powerPortEquiv, Sum.elim_inl, Sum.elim_inr]
+      rfl
+    · simp [hi, power]
+
+/-- Every vertex in a network power has the arity of the original vertex. -/
+theorem ArityLE.power {T : Type*} [Finite T] {u : ℕ} {N : OpenBitNetwork R I V E}
+    (hN : N.ArityLE u) :
+    (N.power T).ArityLE u := by
   rintro ⟨t, v⟩
-  change Nat.card {e : T × E // (e.1, N.src e.2) = (t, v)} +
-    Nat.card {e : T × E // (e.1, N.tgt e.2) = (t, v)} +
-    Nat.card {i : T × I // (i.1, N.site i.2) = (t, v)} ≤ 3
-  rw [card_fiber_prod N.src t v, card_fiber_prod N.tgt t v, card_fiber_prod N.site t v]
+  rw [← Nat.card_congr (N.powerPortEquiv t v)]
   exact hN v
+
+/-- Each copy of a trivalent network is trivalent. -/
+theorem Trivalent.power {N : OpenBitNetwork R I V E} (hN : N.Trivalent) (T : Type*) [Finite T] :
+    (N.power T).Trivalent :=
+  ((N.power T).arityLE_three_iff).mp (hN.arityLE.power (T := T))
 
 /-- The power counts every vertex and wire once per copy. -/
 theorem volume_power (T : Type*) [Finite T] : (N.power T).volume = Nat.card T * N.volume := by
@@ -132,24 +192,6 @@ theorem contraction_map [CommSemiring R] [CommSemiring S] [Fintype V] [Fintype E
     map_prod]
 
 end Map
-
-section Arity
-
-variable {R I V E : Type*} [Finite I] [Finite V] [Finite E] (N : OpenBitNetwork R I V E)
-
-/-- Each vertex has at most `u` incidences. A loop counts twice at its vertex. -/
-@[expose] def ArityLE (u : ℕ) : Prop := ∀ v, Nat.card (N.Port v) ≤ u
-
-/-- The incidences of a trivalent network are its arguments, so its arity is at most three. -/
-theorem Trivalent.arityLE {N : OpenBitNetwork R I V E} (hN : N.Trivalent) : N.ArityLE 3 := by
-  intro v
-  have h := hN v
-  change Nat.card {e // N.src e = v} + Nat.card {e // N.tgt e = v} +
-    Nat.card {i // N.site i = v} ≤ 3 at h
-  rwa [Nat.card_congr (Equiv.subtypeSum.trans (Equiv.sumCongr Equiv.subtypeSum (Equiv.refl _))),
-    Nat.card_sum, Nat.card_sum]
-
-end Arity
 
 section Substitute
 

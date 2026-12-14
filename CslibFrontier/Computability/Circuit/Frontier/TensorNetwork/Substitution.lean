@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Christian Reitwiessner
 -/
 
 module
@@ -160,6 +160,14 @@ variable {R I V E : Type*} [Finite I] [Finite V] [Finite E] (N : OpenBitNetwork 
 The two incidences of a loop are distinct. -/
 abbrev Port (v : V) := {p : (E ⊕ E) ⊕ I // Sum.elim (Sum.elim N.src N.tgt) N.site p = v}
 
+/-- The ports at a vertex split into source ends, target ends and exterior legs. -/
+theorem card_port_eq (v : V) :
+    Nat.card (N.Port v) = Nat.card {e // N.src e = v} + Nat.card {e // N.tgt e = v} +
+      Nat.card {i // N.site i = v} := by
+  rw [Nat.card_congr (Equiv.subtypeSum.trans
+    (Equiv.sumCongr Equiv.subtypeSum (Equiv.refl _))), Nat.card_sum, Nat.card_sum]
+  rfl
+
 /-- Total arity charges each internal edge twice and each exterior bit once. -/
 theorem sum_card_port [Fintype V] : ∑ v, Nat.card (N.Port v) = 2 * Nat.card E + Nat.card I := by
   rw [← Nat.card_sigma]
@@ -168,7 +176,7 @@ theorem sum_card_port [Fintype V] : ∑ v, Nat.card (N.Port v) = 2 * Nat.card E 
 open scoped Classical in
 /-- The local tensor at `v` read from an assignment to its incident ports `N.Port v`. When `v`
 has a loop, assignments with distinct values at its two ends are read at the source end. -/
-noncomputable def portTable (v : V) (z : N.Port v → Bool) : R :=
+@[expose] noncomputable def portTable (v : V) (z : N.Port v → Bool) : R :=
   N.tensor v
     (fun e => if hs : N.src e = v then z ⟨.inl (.inl e), hs⟩
       else if ht : N.tgt e = v then z ⟨.inl (.inr e), ht⟩ else false)
@@ -186,6 +194,40 @@ theorem portTable_apply (v : V) (α : E → Bool) (x : I → Bool) :
     · simp [hs, he.resolve_left hs]
   · intro i hi
     simp [hi]
+
+section RelabelExterior
+
+variable {J : Type*} [Finite J]
+
+/-- The port bijection at each vertex induced by an exterior relabelling. -/
+def relabelExteriorPortEquiv (legs : J ≃ I) (v : V) : (N.relabelExterior legs).Port v ≃ N.Port v :=
+  ((Equiv.refl (E ⊕ E)).sumCongr legs).subtypeEquiv fun i => by rcases i with (_ | _) | _ <;> rfl
+
+/-- The normalized table at a relabelled vertex reads the same bits under the port bijection. -/
+theorem portTable_relabelExterior (legs : J ≃ I) (v : V) (x : N.Port v → Bool) :
+    (N.relabelExterior legs).portTable v (x ∘ N.relabelExteriorPortEquiv legs v) =
+      N.portTable v x := by
+  classical
+  unfold portTable
+  change N.tensor v _ _ = N.tensor v _ _
+  refine congrArg₂ (N.tensor v) ?_ ?_
+  · funext e
+    by_cases hs : N.src e = v
+    · simp only [relabelExterior, hs, ↓reduceDIte, Function.comp_apply]
+      rfl
+    · by_cases ht : N.tgt e = v
+      · simp only [relabelExterior, hs, ↓reduceDIte, ht, Function.comp_apply]
+        rfl
+      · simp [hs, ht, relabelExterior]
+  · funext i
+    by_cases hi : N.site i = v
+    · simp only [relabelExterior, Function.comp_def, Function.comp_apply, Equiv.apply_symm_apply,
+        hi, ↓reduceDIte]
+      apply congrArg x
+      exact Subtype.ext (congrArg Sum.inr (legs.apply_symm_apply i))
+    · simp [hi, relabelExterior, Function.comp_def]
+
+end RelabelExterior
 
 variable {J W F : V → Type*} [∀ v, Finite (J v)] [∀ v, Finite (W v)] [∀ v, Finite (F v)]
   (ports : ∀ v, N.Port v ≃ J v) (B : ∀ v, OpenBitNetwork R (J v) (W v) (F v))

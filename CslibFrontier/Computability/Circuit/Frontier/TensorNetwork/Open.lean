@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Christian Reitwiessner
 -/
 
 module
@@ -179,18 +179,52 @@ theorem exists_pin [Fintype V] [Fintype E] [DecidableEq E] (hN : N.Trivalent)
   · change (Sum.elim x _ ∘ legs.symm) (legs (.inr h)) = Function.extend e x fill h.val
     simp [Function.extend_apply' _ _ _ h.prop]
 
+omit [CommSemiring R] in
+variable (legs : J ≃ I) in
+/-- Relabel the exterior ports of an open network, leaving its internal graph and local
+tables in place. -/
+@[expose] def relabelExterior : OpenBitNetwork R J V E where
+  src := N.src
+  tgt := N.tgt
+  site := N.site ∘ legs
+  tensor v α x := N.tensor v α (x ∘ legs.symm)
+  tensor_congr v α β h := by rw [N.tensor_congr v α β h]
+  exterior_congr v α x y h :=
+    N.exterior_congr v α _ _ fun i hi => h (legs.symm i) (by simpa using hi)
+
+omit [CommSemiring R] in
+/-- An exterior relabelling leaves the volume unchanged. -/
+theorem volume_relabelExterior (legs : J ≃ I) :
+    (N.relabelExterior legs).volume = N.volume := by
+  simp only [volume, Nat.card_congr legs]
+
+/-- Contraction after relabelling reads the original network with the relabelled assignment. -/
+theorem contraction_relabelExterior [Fintype V] [Fintype E] [DecidableEq E]
+    (legs : J ≃ I) (x : J → Bool) :
+    (N.relabelExterior legs).contraction x = N.contraction (x ∘ legs.symm) := by
+  simp only [TensorNetwork.contraction, Finset.sum_apply, Finset.prod_apply]
+  rfl
+
+omit [CommSemiring R] in
+/-- Relabelling the exterior changes neither the internal incidences nor the number of exterior
+incidences at any vertex. -/
+theorem Trivalent.relabelExterior {N : OpenBitNetwork R I V E} (hN : N.Trivalent) (legs : J ≃ I) :
+    (N.relabelExterior legs).Trivalent := by
+  intro v
+  have card : Nat.card {i // (N.relabelExterior legs).site i = v} =
+      Nat.card {i // N.site i = v} :=
+    Nat.card_congr (legs.subtypeEquiv fun _ => Iff.rfl)
+  change Nat.card {e // N.src e = v} + Nat.card {e // N.tgt e = v} +
+    Nat.card {i // (N.relabelExterior legs).site i = v} ≤ 3
+  rw [card]
+  exact hN v
+
 /-- Rename the exterior bits of a trivalent network, preserving its whole table and volume. -/
 theorem exists_reindex [Fintype V] [Fintype E] [DecidableEq E] (hN : N.Trivalent) (e : J ≃ I) :
     ∃ M : OpenBitNetwork R J V E, M.Trivalent ∧ M.volume = N.volume ∧
-      ∀ x, M.contraction x = N.contraction (x ∘ e.symm) := by
-  obtain ⟨M, _, _, hM, _, h⟩ := N.exists_pin hN e.toEmbedding (fun _ => false)
-  refine ⟨M, hM, ?_, fun x => (h x).trans ?_⟩
-  · simp only [volume, Nat.card_congr e]
-  · apply congrArg N.contraction
-    funext i
-    obtain ⟨j, rfl⟩ := e.surjective i
-    exact (e.injective.extend_apply x (fun _ => false) j).trans
-      (congrArg x (e.symm_apply_apply j)).symm
+      ∀ x, M.contraction x = N.contraction (x ∘ e.symm) :=
+  ⟨N.relabelExterior e, Trivalent.relabelExterior (N := N) hN e, N.volume_relabelExterior e,
+    N.contraction_relabelExterior e⟩
 
 open scoped Classical in
 /-- Apply the same exterior contraction to every factor of a tensor power. The initial network
