@@ -13992,6 +13992,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.Hadamard
 public import CslibFrontier.Crypto.Computational.MAC.Counter
 public import CslibFrontier.Computability.Interactive.StatementMap
 public import CslibFrontier.Crypto.Computational.BGWBroadcastEnc.Concrete
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SeedSampleBase
 public import CslibFrontier.Computability.Circuit.Boolean.SortedSearch
 public import CslibFrontier.Crypto.Protocols.Cipher.LubyRackoff.CCAAttack
 public import CslibFrontier.Computability.Circuit.Boolean.CarrySave.PolyTime
@@ -14967,6 +14968,7 @@ public import CslibFrontier.Foundations.Data.Nat.SizePow
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.Seed
 public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.FastSimulation
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Realize
+public import CslibFrontier.Computability.WordRAM.Randomized.RejectionLoop
 public import CslibFrontier.Foundations.NumberTheory.DirichletLegendreThreeSquares.DirichletAndRamanujan
 public import CslibFrontier.Computability.BranchingProgram.MatrixMultiplicationTimeSpace
 public import CslibFrontier.GameTheory.Reputation.PeerPrediction
