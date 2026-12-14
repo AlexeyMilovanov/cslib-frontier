@@ -16532,6 +16532,7 @@ public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Excess
 public import CslibFrontier.Crypto.Computational.LWE.Trapdoor.Gadget
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Latch
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold.ImpagliazzoPaturiSaks.OrderCount
+public import CslibFrontier.Foundations.RingTheory.MvPolynomial.ComponentFiltration
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Curve.JohnsonAffine
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Quantum.VMWSimulation.PairChannel
 public import CslibFrontier.DataStructure.ApproximateMembership.QuotientFilter.Probability
