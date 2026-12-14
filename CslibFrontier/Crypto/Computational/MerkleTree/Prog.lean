@@ -26,12 +26,14 @@ these programs.
 Evaluating the programs against a deterministic hash `h` with `OracleComp.evalPure h` reproduces
 the pure operations at `fun _ => h` with the empty key (`evalPure_merkleRootProg`,
 `evalPure_merklePathProg`, `evalPure_merkleVerifyProg`). Like `merkleVerify`, `merkleVerifyProg`
-accepts only paths whose labels have the length of the root. Under a shared lazy random oracle
+accepts only paths whose labels have the length of the root, and guards `path.length = d ∧
+i < 2 ^ d` before issuing any hash queries so malformed paths reject immediately with zero queries
+(`isQueryBounded_merkleVerifyProg_zero`) and every call makes at most `d + 1` queries
+unconditionally (`isQueryBounded_merkleVerifyProg`). Under a shared lazy random oracle
 whose answers all have one length, every honest opening verifies with probability one
-(`merkleVerifyProg_merklePathProg`). Under the memoized random oracle `memoize dist`, a
-verification makes at most `path.length + 1` queries and records every hash step of the checked
-path in the final trace, as straight-line extraction
-(`CslibFrontier.Crypto.Computational.MerkleTree.ROMExtract`) requires.
+(`merkleVerifyProg_merklePathProg`). Under the memoized random oracle `memoize dist`, every
+accepting verification records every hash step of the checked path in the final trace, as
+straight-line extraction (`CslibFrontier.Crypto.Computational.MerkleTree.ROMExtract`) requires.
 
 ## Main definitions
 
@@ -47,11 +49,14 @@ path in the final trace, as straight-line extraction
 * `Cslib.Crypto.evalPure_merkleVerifyProg_merklePathProg`,
   `Cslib.Crypto.merkleVerifyProg_merklePathProg`: opening completeness under deterministic and
   lazy random oracles.
-* `Cslib.Crypto.isQueryBounded_merkleVerifyProg`: the query bound of a verification.
+* `Cslib.Crypto.isQueryBounded_merkleVerifyProg`,
+  `Cslib.Crypto.isQueryBounded_merkleVerifyProg_zero`,
+  `Cslib.Crypto.isQueryBounded_merkleVerifyProg_path_length`: unconditional `d + 1`, zero-query
+  malformed-path, and `path.length + 1` query bounds for verification.
 * `Cslib.Crypto.mem_support_run_memoize_invariant`: the trace invariant of memoized runs.
 * `Cslib.Crypto.pathQueriedInTrace_of_mem_support_merkleVerifyProg`,
-  `Cslib.Crypto.pathQueriedInTrace_of_mem_support_mapM_merkleVerifyProg`: memoized verifications
-  record the hash steps of every checked path.
+  `Cslib.Crypto.pathQueriedInTrace_of_mem_support_mapM_merkleVerifyProg`: accepting memoized
+  verifications record the hash steps of every checked path.
 -/
 
 @[expose] public section
@@ -137,14 +142,16 @@ def merkleRootOfPathProg (leaf : List Bool) (i : ℕ) (path : List (List Bool)) 
   let inputs ← merkleInputsProg leaf i path
   OracleComp.query (inputs.headD [])
 
-/-- Oracle-program Merkle path verification at depth `d`: checks `path.length == d`,
-`i < 2 ^ d`, that every label has the length of `root`, and that the recomputed root equals
-`root`, as `merkleVerify` does. -/
+/-- Oracle-program Merkle path verification at depth `d`: guards `path.length = d ∧ i < 2 ^ d`
+before issuing any hash queries, then checks that every label has the length of `root` and that
+the recomputed root equals `root`, matching `merkleVerify`. -/
 def merkleVerifyProg (d : ℕ) (root : List Bool) (i : ℕ) (leaf : List Bool)
-    (path : List (List Bool)) : OracleComp MerkleHashSpec Bool := do
-  let cand ← merkleRootOfPathProg leaf i path
-  return path.length == d && decide (i < 2 ^ d) && path.all (fun s => s.length == root.length) &&
-    cand == root
+    (path : List (List Bool)) : OracleComp MerkleHashSpec Bool :=
+  if path.length = d ∧ i < 2 ^ d then do
+    let cand ← merkleRootOfPathProg leaf i path
+    return path.all (fun s => s.length == root.length) && cand == root
+  else
+    return false
 
 /-! ### Simulation by a pure hash -/
 
@@ -229,7 +236,14 @@ theorem evalPure_merkleVerifyProg (h : List Bool → List Bool) (d : ℕ) (root 
     (i : ℕ) (leaf : List Bool) (path : List (List Bool)) :
     OracleComp.evalPure h (merkleVerifyProg d root i leaf path) =
       merkleVerify (fun _ => h) [] d root i leaf path := by
-  simp [merkleVerifyProg, merkleVerify]
+  unfold merkleVerifyProg merkleVerify
+  split_ifs with hg
+  · simp [hg.1, hg.2]
+  · simp only [OracleComp.evalPure_pure]
+    by_cases hl : path.length = d
+    · have hi : ¬ i < 2 ^ d := fun hlt => hg ⟨hl, hlt⟩
+      simp [hl, hi]
+    · simp [hl]
 
 /-- **Completeness of `merkleVerifyProg` against `merklePathProg` (pure simulation form)**: for any
 deterministic hash `h` whose digests all have `ℓ` bits and `i < 2 ^ Nat.clog 2 leaves.length`,
@@ -269,16 +283,39 @@ private theorem isQueryBounded_foldlM_merkleInputsStepProg (path : List (List Bo
     simp only [List.foldlM_cons, List.length_cons, merkleInputsStepProg]
     exact .liftBind (init.1.headD []) _ rest.length fun node => ih _
 
-/-- `merkleVerifyProg d root i leaf path` makes at most `path.length + 1` Merkle hash queries
-(one leaf query plus one query per sibling along `path`). -/
+/-- When `¬ (path.length = d ∧ i < 2 ^ d)`, `merkleVerifyProg d root i leaf path` rejects
+immediately with `0` Merkle hash queries. -/
+theorem isQueryBounded_merkleVerifyProg_zero (d : ℕ) (root : List Bool) (i : ℕ)
+    (leaf : List Bool) (path : List (List Bool)) (hg : ¬ (path.length = d ∧ i < 2 ^ d)) :
+    OracleComp.IsQueryBounded (merkleVerifyProg d root i leaf path) 0 := by
+  simp only [merkleVerifyProg, hg, ↓reduceIte]
+  exact .pure false 0
+
+/-- Unconditional query bound: `merkleVerifyProg d root i leaf path` makes at most `d + 1` Merkle
+hash queries regardless of `path.length` (one leaf query plus `d` sibling queries when
+`path.length = d ∧ i < 2 ^ d`, and `0` queries otherwise). -/
 theorem isQueryBounded_merkleVerifyProg (d : ℕ) (root : List Bool) (i : ℕ) (leaf : List Bool)
     (path : List (List Bool)) :
-    OracleComp.IsQueryBounded (merkleVerifyProg d root i leaf path) (path.length + 1) := by
+    OracleComp.IsQueryBounded (merkleVerifyProg d root i leaf path) (d + 1) := by
   unfold merkleVerifyProg merkleRootOfPathProg merkleInputsProg
-  simpa only [Nat.add_zero] using
-    (((isQueryBounded_foldlM_merkleInputsStepProg path ([leaf], i)).bind fun x => .pure x.1 0).bind
-      fun inputs => OracleComp.IsCostBounded.query (cost := fun _ => 1) (inputs.headD [])).bind
-      fun _ => .pure _ 0
+  split_ifs with hg
+  · rw [← hg.1]
+    simpa only [Nat.add_zero] using
+      (((isQueryBounded_foldlM_merkleInputsStepProg path ([leaf], i)).bind fun x =>
+        .pure x.1 0).bind
+        fun inputs => OracleComp.IsCostBounded.query (cost := fun _ => 1) (inputs.headD [])).bind
+        fun _ => .pure _ 0
+  · exact .pure false (d + 1)
+
+/-- `merkleVerifyProg d root i leaf path` also makes at most `path.length + 1` Merkle hash queries
+(matching `d + 1` when `path.length = d ∧ i < 2 ^ d`, and `0` otherwise). -/
+theorem isQueryBounded_merkleVerifyProg_path_length (d : ℕ) (root : List Bool) (i : ℕ)
+    (leaf : List Bool) (path : List (List Bool)) :
+    OracleComp.IsQueryBounded (merkleVerifyProg d root i leaf path) (path.length + 1) := by
+  by_cases hg : path.length = d ∧ i < 2 ^ d
+  · rw [hg.1]
+    exact isQueryBounded_merkleVerifyProg d root i leaf path
+  · exact (isQueryBounded_merkleVerifyProg_zero d root i leaf path hg).mono (Nat.zero_le _)
 
 /-- Multi-step invariant of `memoize`: running `prog` from `tr` produces `tr'` extending `tr` with
 `Nodup` keys and supported values, and `res = evalPure h prog` for every `h` consistent with
@@ -339,44 +376,50 @@ private theorem mem_support_foldlM_merkleInputsStepProg (dist : List Bool → PM
     exact lookup_trace_of_headD_tail hinit hq_lk fun q hq =>
       let ⟨ans, hans⟩ := htail_init q hq; ⟨ans, hlk₁ q ans hans⟩
 
-/-- Running `merkleVerifyProg d root i leaf path` under `memoize dist` records every hash step of
-`merkleInputs` in the final trace `tr'`, without requiring `Nodup` keys or support invariants on
-the initial trace `tr`. -/
+/-- Any accepting run of `merkleVerifyProg d root i leaf path` under `memoize dist` records every
+hash step of `merkleInputs` in the final trace `tr'`, without requiring `Nodup` keys or support
+invariants on the initial trace `tr`. -/
 theorem pathQueriedInTrace_of_mem_support_merkleVerifyProg (dist : List Bool → PMF (List Bool))
     (d : ℕ) (root : List Bool) (i : ℕ) (leaf : List Bool) (path : List (List Bool))
-    {tr tr' : List (List Bool × List Bool)} {ok : Bool}
-    (hmem : (ok, tr') ∈
+    {tr tr' : List (List Bool × List Bool)}
+    (hmem : (true, tr') ∈
       ((OracleComp.interpret (memoize dist)
         (merkleVerifyProg d root i leaf path)).run tr).support)
     {h : List Bool → List Bool} (hh : ∀ k v, tr'.lookup k = some v → h k = v) :
     PathQueriedInTrace (fun _ => h) [] tr' i leaf path := by
-  supp_cases hmem [merkleVerifyProg, merkleRootOfPathProg, merkleInputsProg,
-    OracleComp.run_interpret_bind, OracleComp.run_interpret_query, OracleComp.run_interpret_pure]
-    with ⟨⟨cand, tr₂⟩, ⟨_, ⟨⟨⟨inputs, pos⟩, tr₁⟩, hfold, rfl⟩, hcand⟩, rfl, rfl⟩
-  obtain ⟨-, -, heval₁, -⟩ :=
-    RandomOracle.mem_support_run_memoize_lookup dist
-      (path.foldlM merkleInputsStepProg ([leaf], i)) hfold
-  obtain ⟨hhead_lk, hlk₂, -⟩ :=
-    RandomOracle.mem_support_memoize_lookup dist (inputs.headD []) hcand
-  have hinputs_eq : inputs = merkleInputs (fun _ => h) [] leaf i path := by
-    have heq := congrArg Prod.fst (heval₁ h fun k v hk => hh k v (hlk₂ k v hk))
-    simpa [merkleInputs, evalPure_merkleInputsStepProg] using heq
-  obtain ⟨hne, htail⟩ := mem_support_foldlM_merkleInputsStepProg dist path ([leaf], i)
-    (List.cons_ne_nil _ _) (by simp) hfold
-  intro q hq
-  obtain ⟨ans, hans⟩ := lookup_trace_of_headD_tail hne hhead_lk
-    (fun q' hq' => let ⟨ans, hans⟩ := htail q' hq'; ⟨ans, hlk₂ q' ans hans⟩) q (hinputs_eq ▸ hq)
-  simpa only [hh q ans hans] using List.mem_of_lookup_eq_some hans
+  by_cases hg : path.length = d ∧ i < 2 ^ d
+  · simp only [merkleVerifyProg, hg, and_self, ↓reduceIte] at hmem
+    supp_cases hmem [merkleRootOfPathProg, merkleInputsProg,
+      OracleComp.run_interpret_bind, OracleComp.run_interpret_query, OracleComp.run_interpret_pure]
+      with ⟨⟨cand, tr₂⟩, ⟨_, ⟨⟨⟨inputs, pos⟩, tr₁⟩, hfold, rfl⟩, hcand⟩, -, rfl⟩
+    obtain ⟨-, -, heval₁, -⟩ :=
+      RandomOracle.mem_support_run_memoize_lookup dist
+        (path.foldlM merkleInputsStepProg ([leaf], i)) hfold
+    obtain ⟨hhead_lk, hlk₂, -⟩ :=
+      RandomOracle.mem_support_memoize_lookup dist (inputs.headD []) hcand
+    have hinputs_eq : inputs = merkleInputs (fun _ => h) [] leaf i path := by
+      have heq := congrArg Prod.fst (heval₁ h fun k v hk => hh k v (hlk₂ k v hk))
+      simpa [merkleInputs, evalPure_merkleInputsStepProg] using heq
+    obtain ⟨hne, htail⟩ := mem_support_foldlM_merkleInputsStepProg dist path ([leaf], i)
+      (List.cons_ne_nil _ _) (by simp) hfold
+    intro q hq
+    obtain ⟨ans, hans⟩ := lookup_trace_of_headD_tail hne hhead_lk
+      (fun q' hq' => let ⟨ans, hans⟩ := htail q' hq'; ⟨ans, hlk₂ q' ans hans⟩) q (hinputs_eq ▸ hq)
+    simpa only [hh q ans hans] using List.mem_of_lookup_eq_some hans
+  · simp only [merkleVerifyProg, hg, ↓reduceIte] at hmem
+    supp_cases hmem [OracleComp.run_interpret_pure]
 
-/-- Running a list of Merkle verifications under `memoize dist` records every hash step of each
-checked opening in the final trace `tr'`, without requiring `Nodup` keys or support invariants on
-the initial trace `tr`. Item `b` is checked by `check b`, which verifies the opening
-`(leaf b, path b)` at position `pos b` against `root b` (`hcheck`). -/
+/-- Running a list of Merkle verifications under `memoize dist` such that every check returns
+`true` (`checks.all id = true`) records every hash step of each checked opening in the final
+trace `tr'`, without requiring `Nodup` keys or support invariants on the initial trace `tr`.
+Item `b` is checked by `check b`, which verifies the opening `(leaf b, path b)` at position
+`pos b` against `root b` (`hcheck`). -/
 theorem pathQueriedInTrace_of_mem_support_mapM_merkleVerifyProg {β : Type*}
     {dist : List Bool → PMF (List Bool)} {check : β → OracleComp MerkleHashSpec Bool}
     {items : List β} {tr tr' : List (List Bool × List Bool)} {checks : List Bool}
     (hmem : (checks, tr') ∈
       ((OracleComp.interpret (memoize dist) (items.mapM check)).run tr).support)
+    (hall : checks.all id = true)
     (d : ℕ) (root : β → List Bool) (pos : β → ℕ) (leaf : β → List Bool)
     (path : β → List (List Bool))
     (hcheck : ∀ b, check b = merkleVerifyProg d (root b) (pos b) (leaf b) (path b))
@@ -389,6 +432,8 @@ theorem pathQueriedInTrace_of_mem_support_mapM_merkleVerifyProg {β : Type*}
   | cons b items ih =>
     supp_cases hmem [List.mapM_cons, OracleComp.run_interpret_bind, OracleComp.run_interpret_pure]
       with ⟨⟨c, tr₁⟩, hc, ⟨cs, tr₂⟩, hcs, rfl, rfl⟩
+    simp only [List.all_cons, id_eq, Bool.and_eq_true] at hall
+    rcases hall with ⟨rfl, hcs_all⟩
     rw [hcheck b] at hc
     obtain ⟨hlk₂, hsub₂, -, -⟩ := RandomOracle.mem_support_run_memoize_lookup dist _ hcs
     have hhd := pathQueriedInTrace_of_mem_support_merkleVerifyProg dist d (root b) (pos b)
@@ -397,7 +442,7 @@ theorem pathQueriedInTrace_of_mem_support_mapM_merkleVerifyProg {β : Type*}
     rcases List.mem_cons.mp hb' with rfl | htl
     · intro q hq
       exact hsub₂ _ (hhd q hq)
-    · exact ih hcs b' htl
+    · exact ih hcs hcs_all b' htl
 
 end Crypto
 

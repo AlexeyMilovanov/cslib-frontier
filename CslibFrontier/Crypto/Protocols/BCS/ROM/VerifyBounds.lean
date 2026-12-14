@@ -13,8 +13,8 @@ import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
+import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 import CslibFrontier.Tactic.SuppCases
-import Mathlib.Data.List.OfFn
 
 /-!
 # Verifier query-cost bounds, support invariants, and ROM security games for BCS
@@ -44,10 +44,12 @@ Lemma 18.5.7, Construction 25.1.1, and Construction 26.1.3).
 * `Cslib.Crypto.Protocols.BCS.isQueryBounded_bcsChallengesProg`,
   `Cslib.Crypto.Protocols.BCS.isCostBounded_bcsFSCost_bcsVerifyROM`: Fiat–Shamir query-count bounds
   for `bcsChallengesProg` and `bcsVerifyROM`.
-* `Cslib.Crypto.Protocols.BCS.isCostBounded_bcsMTCost_bcsVerifyROM`,
+* `Cslib.Crypto.Protocols.BCS.isQueryBounded_bcsVerifyOpeningsProg`,
+  `Cslib.Crypto.Protocols.BCS.isCostBounded_bcsMTCost_bcsVerifyROM_of_query_count`,
+  `Cslib.Crypto.Protocols.BCS.isCostBounded_bcsMTCost_bcsVerifyROM`,
   `Cslib.Crypto.Protocols.BCS.isCostBounded_bcsMTCost_bcsVerifyROM_of_queries_le`: Merkle hash
-  query-count bounds for `bcsVerifyROM` in terms of `bcsOpeningsMerkleQueries` or uniform query and
-  opening-path bounds.
+  query-count bounds for `bcsVerifyOpeningsProg` and `bcsVerifyROM` (both unconditional depth-based
+  bounds independent of adversarial proof shape and path-length-based bounds).
 * `Cslib.Crypto.Protocols.BCS.validFSChain_of_mem_support_bcsChallengesProg`,
   `Cslib.Crypto.Protocols.BCS.exists_validFSChain_and_iopVerify_of_mem_support_bcsVerifyROM`:
   support invariants linking `bcsChallengesProg` and accepting `bcsVerifyROM` executions to
@@ -117,8 +119,41 @@ private theorem isQueryBounded_zip_mapM_merkleVerifyProg (encSym : Sym → List 
     | nil => exact .pure [] 0
     | cons op ops' =>
       simpa only [List.zip_cons_cons, List.mapM_cons, List.map_cons, List.sum_cons] using
-        (isQueryBounded_merkleVerifyProg d (roots q.1) q.2.val (encSym op.leaf) op.path).bind
-          fun _ => (ih ops').bind_pure
+        (isQueryBounded_merkleVerifyProg_path_length d (roots q.1) q.2.val (encSym op.leaf)
+          op.path).bind fun _ => (ih ops').bind_pure
+
+/-- Unconditional Merkle query bound for `bcsVerifyOpeningsProg`: at most
+`(iop.queries x chals).length * (d + 1)` Merkle hash queries for every proof `prf`, regardless of
+the opening count or authentication path lengths. -/
+theorem isQueryBounded_bcsVerifyOpeningsProg
+    (iop : PublicCoinIOP r d Stmt Wit Sym Chal) (encSym : Sym → List Bool)
+    (x : Stmt) (prf : BCSProof r Sym) (chals : Fin r → Chal) :
+    IsQueryBounded (bcsVerifyOpeningsProg iop encSym x prf chals)
+      ((iop.queries x chals).length * (d + 1)) := by
+  unfold bcsVerifyOpeningsProg
+  dsimp only
+  split_ifs with hlen
+  · refine ((IsCostBounded.mapM fun ((j, idx), ⟨val, path⟩) _ =>
+      isQueryBounded_merkleVerifyProg d (prf.roots j) idx.val (encSym val) path).mono ?_).bind_pure
+    rw [List.length_zip, hlen, min_self]
+  · exact .pure false _
+
+/-- Unconditional Merkle query bound for `bcsVerifyROM`: if `iop.queries x chals` makes at most
+`q_iop` queries for every `chals`, then `bcsVerifyROM iop encSym x prf` makes at most
+`q_iop * (d + 1)` Merkle hash queries for every proof `prf`, with no side condition on
+`prf.openings` or opening path lengths. -/
+theorem isCostBounded_bcsMTCost_bcsVerifyROM_of_query_count
+    (iop : PublicCoinIOP r d Stmt Wit Sym Chal) (encSym : Sym → List Bool)
+    (x : Stmt) (prf : BCSProof r Sym) {q_iop : ℕ}
+    (hqs : ∀ chals, (iop.queries x chals).length ≤ q_iop) :
+    IsCostBounded bcsMTCost (bcsVerifyROM iop encSym x prf) (q_iop * (d + 1)) :=
+  (IsCostBounded.liftRight_of_cost_inr_eq_zero (fun _ => rfl)
+    (bcsChallengesProg x prf.roots)).bind_zero_left fun chals =>
+    IsCostBounded.liftLeft (cost₁ := fun _ => 1)
+      (program := bcsVerifyOpeningsProg iop encSym x prf chals)
+      ((isQueryBounded_bcsVerifyOpeningsProg iop encSym x prf chals).mono
+        (Nat.mul_le_mul_right _ (hqs chals)))
+      fun _ => le_rfl
 
 private theorem isCostBounded_bcsMTCost_bcsVerifyROM_of_le
     (iop : PublicCoinIOP r d Stmt Wit Sym Chal)
@@ -130,8 +165,13 @@ private theorem isCostBounded_bcsMTCost_bcsVerifyROM_of_le
     (bcsChallengesProg x prf.roots)).bind_zero_left fun chals =>
     IsCostBounded.liftLeft (cost₁ := fun _ => 1)
       (program := bcsVerifyOpeningsProg iop encSym x prf chals)
-      ((isQueryBounded_zip_mapM_merkleVerifyProg encSym prf.roots (iop.queries x chals)
-        prf.openings).mono (hB chals)).bind_pure
+      (by
+        unfold bcsVerifyOpeningsProg
+        dsimp only
+        split_ifs
+        · exact ((isQueryBounded_zip_mapM_merkleVerifyProg encSym prf.roots (iop.queries x chals)
+            prf.openings).mono (hB chals)).bind_pure
+        · exact .pure false B)
       fun _ => le_rfl
 
 /-- `bcsVerifyROM iop encSym x prf` makes at most `bcsOpeningsMerkleQueries prf.openings` Merkle
@@ -251,15 +291,20 @@ theorem exists_validFSChain_and_iopVerify_of_mem_support_bcsVerifyROM
   let h : List Bool → List Bool := fun q => (tr_MT₃'.lookup q).getD []
   have hh : ∀ k v, tr_MT₃'.lookup k = some v → h k = v := fun k v hv => by simp [h, hv]
   have heval_MT := (RandomOracle.mem_support_run_memoize_lookup _ _ hmt_mem).2.2.1 h hh
-  supp_cases hmt_mem [bcsVerifyOpeningsProg, run_interpret_bind, run_interpret_pure] with
-    ⟨⟨_, _⟩, hchecks, -, rfl⟩
-  have hpaths := pathQueriedInTrace_of_mem_support_mapM_merkleVerifyProg hchecks d
-    (fun p => prf.roots p.1.1) (fun p => p.1.2.val) (fun p => encSym p.2.leaf) (fun p => p.2.path)
-    (fun ⟨⟨_, _⟩, ⟨_, _⟩⟩ => rfl) hh
-  rw [hchals_eq]
-  exact iopVerify_bcsExtractOracles_of_bcsVerify (H := fun _ => h) (k := []) hdec defaultSym hfree
-    (fun j idx val path hq => hpaths ((j, idx), ⟨val, path⟩) (hchals_eq ▸ hq))
-    (by simpa only [bcsVerify, evalPure_bcsVerifyOpeningsProg, hchals_eq] using heval_MT.symm)
+  by_cases hlen : prf.openings.length = (iop.queries x chals').length
+  · simp only [bcsVerifyOpeningsProg, hlen, ↓reduceIte] at hmt_mem
+    supp_cases hmt_mem [run_interpret_bind, run_interpret_pure] with
+      ⟨⟨checks, _⟩, hchecks, hok, rfl⟩
+    have hchecks_all : checks.all id = true := (Bool.and_eq_true_iff.mp hok.symm).1
+    have hpaths := pathQueriedInTrace_of_mem_support_mapM_merkleVerifyProg hchecks hchecks_all d
+      (fun p => prf.roots p.1.1) (fun p => p.1.2.val) (fun p => encSym p.2.leaf) (fun p => p.2.path)
+      (fun ⟨⟨_, _⟩, ⟨_, _⟩⟩ => rfl) hh
+    rw [hchals_eq]
+    exact iopVerify_bcsExtractOracles_of_bcsVerify (H := fun _ => h) (k := []) hdec defaultSym hfree
+      (fun j idx val path hq => hpaths ((j, idx), ⟨val, path⟩) (hchals_eq ▸ hq))
+      (by simpa only [bcsVerify, evalPure_bcsVerifyOpeningsProg, hchals_eq] using heval_MT.symm)
+  · simp only [bcsVerifyOpeningsProg, hlen, ↓reduceIte] at hmt_mem
+    supp_cases hmt_mem [run_interpret_pure]
 
 end SupportInvariants
 

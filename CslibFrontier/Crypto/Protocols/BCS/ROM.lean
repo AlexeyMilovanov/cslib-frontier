@@ -205,6 +205,7 @@ standard-model Merkle trace-binding reductions:
   deterministic round-by-round extraction implies round-by-round soundness for `{x | ∃ w, rel x w}`
   and witness recovery along good challenge steps.
 * `Cslib.Crypto.Protocols.BCS.isCostBounded_bcsFSCost_bcsVerifyROM`,
+  `Cslib.Crypto.Protocols.BCS.isCostBounded_bcsMTCost_bcsVerifyROM_of_query_count`,
   `Cslib.Crypto.Protocols.BCS.isCostBounded_bcsMTCost_bcsVerifyROM`,
   `Cslib.Crypto.Protocols.BCS.isCostBounded_bcsMTCost_bcsVerifyROM_of_queries_le`: verifier query
   cost bounds on both channels.

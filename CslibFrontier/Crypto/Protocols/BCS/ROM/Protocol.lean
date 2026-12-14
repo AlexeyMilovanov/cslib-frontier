@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.BCS.Basic
 public import CslibFrontier.Crypto.Computational.MerkleTree.Prog
 public import CslibFrontier.Languages.Probabilistic.RandomOracle.Sum
-import Mathlib.Data.List.OfFn
 
 /-!
 # Two-channel BCS random-oracle protocol, completeness, and deterministic RBR extraction
@@ -259,16 +258,18 @@ def bcsProveROM (iop : PublicCoinIOP r d Stmt Wit Sym Chal)
   return { roots := roots, openings := openings }
 
 /-- Verify all Merkle openings and the IOP decision predicate for a `BCSProof` given already
-derived challenges `chals`. -/
+derived challenges `chals`. Guards `prf.openings.length = (iop.queries x chals).length` before
+issuing any Merkle hash queries so malformed opening counts reject immediately with zero queries. -/
 @[expose] def bcsVerifyOpeningsProg (iop : PublicCoinIOP r d Stmt Wit Sym Chal)
     (encSym : Sym → List Bool) (x : Stmt) (prf : BCSProof r Sym) (chals : Fin r → Chal) :
-    OracleComp MerkleHashSpec Bool := do
+    OracleComp MerkleHashSpec Bool :=
   let qs := iop.queries x chals
-  let checks ← (qs.zip prf.openings).mapM fun ((j, idx), ⟨val, path⟩) =>
-    merkleVerifyProg d (prf.roots j) idx.val (encSym val) path
-  return prf.openings.length == qs.length &&
-    checks.all id &&
-    iop.decide x chals (prf.openings.map MerkleOpening.leaf)
+  if prf.openings.length = qs.length then do
+    let checks ← (qs.zip prf.openings).mapM fun ((j, idx), ⟨val, path⟩) =>
+      merkleVerifyProg d (prf.roots j) idx.val (encSym val) path
+    return checks.all id && iop.decide x chals (prf.openings.map MerkleOpening.leaf)
+  else
+    return false
 
 /-- **The BCS verifier in the two-channel random-oracle model** (`bcsVerifyROM`): re-derives all `r`
 round challenges on the Fiat–Shamir channel via `bcsChallengesProg` and checks all Merkle openings
@@ -360,11 +361,15 @@ theorem evalPure_bcsVerifyOpeningsProg (hTree : List Bool → List Bool)
         ((iop.queries x chals).zip prf.openings).all (fun ((j, idx), o) =>
           o.verify (fun _ => hTree) [] encSym d (prf.roots j) idx.val) &&
         iop.decide x chals (prf.openings.map MerkleOpening.leaf)) := by
-  simp only [bcsVerifyOpeningsProg, OracleComp.evalPure_bind, OracleComp.evalPure_mapM,
-    OracleComp.evalPure_pure, List.all_map]
-  exact congrArg (fun b => _ && b && _) (List.all_congr rfl (by
-    rintro ⟨⟨_, _⟩, ⟨_, _⟩⟩
-    simp [MerkleOpening.verify]))
+  unfold bcsVerifyOpeningsProg
+  dsimp only
+  split_ifs with hlen
+  · simp only [hlen, beq_self_eq_true, Bool.true_and, OracleComp.evalPure_bind,
+      OracleComp.evalPure_mapM, OracleComp.evalPure_pure, List.all_map]
+    exact congrArg (· && _) (List.all_congr rfl (by
+      rintro ⟨⟨_, _⟩, ⟨_, _⟩⟩
+      simp [MerkleOpening.verify]))
+  · simp [hlen]
 
 @[simp]
 theorem evalPure_bcsVerifyROM (hTree : List Bool → List Bool)

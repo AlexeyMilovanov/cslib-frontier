@@ -1083,8 +1083,9 @@ private theorem merkleVerifyProg_zero_mem_support (e r : List Bool)
     (fun _ => BitString.uniformList 16) e bf4Tr2 (r, bf4Tr2)).mpr (Or.inl ⟨hlk, rfl⟩)
   have hroot : merkleRootOfPathProg e 0 [] = OracleComp.query e := by
     simp [merkleRootOfPathProg, merkleInputsProg]
-  simp only [merkleVerifyProg, hroot, interp_norm, pmf_norm, PMF.mem_support_bind_iff,
-    PMF.mem_support_pure_iff, List.all_nil, Bool.and_true]
+  simp only [merkleVerifyProg, List.length_nil, Nat.pow_zero, Nat.zero_lt_one, and_self,
+    ↓reduceIte, hroot, interp_norm, pmf_norm, PMF.mem_support_bind_iff,
+    PMF.mem_support_pure_iff, List.all_nil]
   exact ⟨(r, bf4Tr2), hr, by simp⟩
 
 private theorem bf4FakeVerify_mem_support :
@@ -1105,12 +1106,13 @@ private theorem bf4FakeVerify_mem_support :
         (bcsVerifyOpeningsProg bf4IOP bf4EncSym bf4Stmt bf4FakePrf ![c0, c0])).run
         bf4Tr2).support := by
     simp only [bcsVerifyOpeningsProg, bf4IOP, voleItHIdeal5MoveIOP, voleItHIdeal5MoveIOPWith,
-      bf4FakePrf, List.zip_cons_cons, List.zip_nil_left, List.mapM_cons, List.mapM_nil, interp_norm,
-      pmf_norm, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff]
+      bf4FakePrf, List.length_cons, List.length_nil, ↓reduceIte, List.zip_cons_cons,
+      List.zip_nil_left, List.mapM_cons, List.mapM_nil, interp_norm, pmf_norm,
+      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff]
     refine ⟨(true, bf4Tr2), merkleVerifyProg_zero_mem_support bf4Enc0 bf4R0 hlk0,
       (true, bf4Tr2), merkleVerifyProg_zero_mem_support bf4Enc1 bf4R1 hlk1, ?_⟩
-    simp only [List.length_cons, List.length_nil, List.all_cons, List.all_nil, List.map_cons,
-      List.map_nil, id_eq, Bool.and_true, beq_self_eq_true, Bool.true_and]
+    simp only [List.all_cons, List.all_nil, List.map_cons,
+      List.map_nil, id_eq, Bool.and_true, Bool.true_and]
     exact Prod.ext hdec_ok.symm rfl
   simp only [bcsVerifyROM, interp_norm, RandomOracle.run_interpret_memoizeSum_liftRight,
     pmf_norm, PMF.mem_support_bind_iff]

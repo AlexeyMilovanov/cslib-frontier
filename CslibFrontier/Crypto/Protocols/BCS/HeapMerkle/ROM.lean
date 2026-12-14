@@ -850,8 +850,8 @@ private theorem heapWitness5Verify_mem_support :
       List.mapM_cons, List.mapM_nil, List.foldlM, Fin.val_zero,
       show heapDepth 5 0 = 2 from by decide, show heapPos 5 0 = 1 from by decide, interp_norm,
       pmf_norm, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, List.length_cons,
-      List.length_nil, List.headD_cons, show (0 < 5 ∧ 0 + 1 + 1 = 2) by decide, and_self,
-      ↓reduceIte]
+      List.length_nil, List.headD_cons, show (0 < 5 ∧ 0 + 1 + 1 = 2) by decide,
+      show (0 + 1 + 1 = 2 ∧ 1 < 2 ^ 2) by decide, and_self, ↓reduceIte]
     dsimp only [StateT.run]
     exact ⟨(sib, [([true], sib)]), hnone rfl, (sib, trMT), hnone (q := q₂) (by decide),
       (sib, trMT), by rw [memoize_of_some _ _ _ sib (by decide),

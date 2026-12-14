@@ -23,7 +23,6 @@ import CslibFrontier.Languages.Probabilistic.UntilBad.TwoCost
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Tactic.SuppCases
-import Mathlib.Data.List.GetD
 
 /-!
 # Soundness of Micali's Computationally Sound Proofs in the Random Oracle Model
@@ -642,6 +641,7 @@ private theorem allOpenings_of_mem_support_mapM_kilianCheckProg
     (hmem : (checks, tr') ∈
       ((OracleComp.interpret (memoize dist)
         (ra.mapM fun (ρ, answers) => kilianCheckProg V x root ρ answers)).run tr).support)
+    (hall : checks.all id = true)
     {h : List Bool → List Bool} (hh : ∀ k v, tr'.lookup k = some v → h k = v) :
     ∀ p ∈ ra, ∀ o ∈ (V.queries (x, p.1)).zip p.2,
       let (a, opening) := o
@@ -653,33 +653,36 @@ private theorem allOpenings_of_mem_support_mapM_kilianCheckProg
     rcases hd with ⟨ρ, answers⟩
     supp_cases hmem [List.mapM_cons, kilianCheckProg, run_interpret_bind, run_interpret_pure]
       with ⟨_, ⟨⟨subchecks, tr₁⟩, hsub, rfl⟩, ⟨cs, tr₂⟩, hcs, rfl, rfl⟩
+    simp only [List.all_cons, id_eq, Bool.and_eq_true] at hall
+    rcases hall with ⟨⟨⟨_, hsub_all⟩, _⟩, hcs_all⟩
     obtain ⟨hlk₂, hsub₂, -, -⟩ := RandomOracle.mem_support_run_memoize_lookup dist _ hcs
-    have hhd := pathQueriedInTrace_of_mem_support_mapM_merkleVerifyProg hsub
+    have hhd := pathQueriedInTrace_of_mem_support_mapM_merkleVerifyProg hsub hsub_all
       (kilianDepth V x) (fun _ => root) (fun (a, _) => kilianPosition V x a)
       (fun (_, opening) => [opening.leaf]) (fun (_, opening) => opening.path)
       (fun ⟨_, _⟩ => rfl) fun k v hk => hh k v (hlk₂ k v hk)
     rintro p hp ⟨a, opening⟩ ho
     rcases List.mem_cons.mp hp with rfl | htl
     · exact fun q hq => hsub₂ _ (hhd (a, opening) ho q hq)
-    · exact ih hcs p htl (a, opening) ho
+    · exact ih hcs hcs_all p htl (a, opening) ho
 
-/-- Running `kilianVerifyProg V x root ρs response` under `memoize dist` records every opening path
-in `tr'`, so `AllOpeningsQueriedInTrace (fun _ => h) [] V tr' x ρs response` holds. -/
+/-- Any accepting run of `kilianVerifyProg V x root ρs response` under `memoize dist` records every
+opening path in `tr'`, so `AllOpeningsQueriedInTrace (fun _ => h) [] V tr' x ρs response` holds. -/
 private theorem allOpeningsQueriedInTrace_of_mem_support_kilianVerifyProg
     (dist : List Bool → PMF (List Bool)) (V : PCPVerifier α) (x : α) (root : List Bool)
     (ρs : List (List Bool)) (response : KilianResponse)
-    {tr tr' : List (List Bool × List Bool)} {ok : Bool}
-    (hmem : (ok, tr') ∈
+    {tr tr' : List (List Bool × List Bool)}
+    (hmem : (true, tr') ∈
       ((OracleComp.interpret (memoize dist)
         (kilianVerifyProg V x root ρs response)).run tr).support)
     {h : List Bool → List Bool} (hh : ∀ k v, tr'.lookup k = some v → h k = v) :
     AllOpeningsQueriedInTrace (fun _ => h) [] V tr' x ρs response := by
   supp_cases hmem [kilianVerifyProg, run_interpret_bind, run_interpret_pure]
-    with ⟨⟨checks, tr₁⟩, hchecks, rfl, rfl⟩
+    with ⟨⟨checks, tr₁⟩, hchecks, hok, rfl⟩
+  have hchecks_all : checks.all id = true := (Bool.and_eq_true_iff.mp hok.symm).2
   rintro ⟨a, opening⟩ ho
   obtain ⟨p, hp, ho⟩ := List.mem_flatMap.mp ho
   exact allOpenings_of_mem_support_mapM_kilianCheckProg dist V x root (ρs.zip response)
-    hchecks hh p hp (a, opening) ho
+    hchecks hchecks_all hh p hp (a, opening) ho
 
 /-- Any outcome `(true, st')` in the support of `micaliSoundnessProg V L P` under `micaliMemoize`
 must violate `MicaliGoodState V L st'`. -/

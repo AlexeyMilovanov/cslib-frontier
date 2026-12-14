@@ -383,13 +383,31 @@ private theorem isCostBounded_of_liftLeft {ι₁ ι₂ : Type} {spec₁ : Oracle
     obtain ⟨hle, hcont⟩ := IsCostBounded.liftBind_iff.mp h
     exact IsCostBounded.liftBind_iff.mpr ⟨hle, fun a => ih a (hcont a)⟩
 
+private theorem isCostBounded_of_bind_mem_support {ι : Type} {spec : OracleSpec ι}
+    {α β : Type} {cost : ι → ℕ} {p : OracleComp spec α} {next : α → OracleComp spec β}
+    {B : ℕ} {a : α}
+    (ha : a ∈ p.support) (h : IsCostBounded cost (p >>= next) B) :
+    IsCostBounded cost (next a) B := by
+  induction p generalizing B with
+  | pure a' =>
+    simp only [OracleComp.support, OracleComp.supportWith, Set.mem_singleton_iff] at ha
+    subst ha
+    exact h
+  | liftBind q cont ih =>
+    obtain ⟨_, hcont⟩ := IsCostBounded.liftBind_iff.mp h
+    simp only [OracleComp.support, OracleComp.supportWith, Set.mem_iUnion, Set.mem_univ,
+      exists_prop, true_and] at ha
+    obtain ⟨r, hr⟩ := ha
+    exact (ih r hr (hcont r)).mono (Nat.sub_le _ _)
+
 private theorem isCostBounded_merkleVerifyProg_bind
     {d : ℕ} {root : List Bool} {i : ℕ} {leaf : List Bool} {path : List (List Bool)}
     {next : Bool → OracleComp MerkleHashSpec Bool} {B : ℕ}
+    (hg : path.length = d ∧ i < 2 ^ d)
     (h : IsCostBounded (fun _ => 1) (merkleVerifyProg d root i leaf path >>= next) B) :
     1 ≤ B ∧ ∃ b : Bool, IsCostBounded (fun _ => 1) (next b) (B - 1) := by
-  unfold merkleVerifyProg merkleRootOfPathProg at h
-  simp only [bind_assoc, pure_bind] at h
+  simp only [merkleVerifyProg, hg, and_self, ↓reduceIte, merkleRootOfPathProg,
+    bind_assoc, pure_bind] at h
   obtain ⟨inputs, hq⟩ := exists_isCostBounded_of_bind (fun _ => ⟨[]⟩) h
   change IsCostBounded (fun _ => 1) (PFunctor.FreeM.liftBind (inputs.headD []) fun x => _) B at hq
   obtain ⟨h1, hcont⟩ := IsCostBounded.liftBind_iff.mp hq
@@ -398,40 +416,33 @@ private theorem isCostBounded_merkleVerifyProg_bind
 private theorem length_zip_le_of_isCostBounded_merkleVerify {r d : ℕ} {Sym : Type}
     (encSym : Sym → List Bool) (roots : Fin r → List Bool) :
     ∀ (qs : List (Fin r × Fin (2 ^ d))) (ops : List (MerkleOpening Sym))
-      {next : List Bool → OracleComp MerkleHashSpec Bool} {B : ℕ},
+      {next : List Bool → OracleComp MerkleHashSpec Bool} {B : ℕ} {checks : List Bool},
+      checks ∈ OracleComp.support ((qs.zip ops).mapM fun ((j, idx), ⟨val, path⟩) =>
+        merkleVerifyProg d (roots j) idx.val (encSym val) path) →
+      checks.all id = true →
       IsCostBounded (fun _ => 1)
         (((qs.zip ops).mapM fun ((j, idx), ⟨val, path⟩) =>
           merkleVerifyProg d (roots j) idx.val (encSym val) path) >>= next) B →
       (qs.zip ops).length ≤ B
-  | [], _, _, _, _ => Nat.zero_le _
-  | _ :: _, [], _, _, _ => Nat.zero_le _
-  | q :: qs', op :: ops', next, B, h => by
+  | [], _, _, _, _, _, _, _ => Nat.zero_le _
+  | _ :: _, [], _, _, _, _, _, _ => Nat.zero_le _
+  | q :: qs', op :: ops', next, B, checks, hsupp, hall, h => by
     simp only [List.zip_cons_cons, List.mapM_cons, bind_assoc] at h
-    obtain ⟨h1, b, hb⟩ := isCostBounded_merkleVerifyProg_bind h
-    have hrest := length_zip_le_of_isCostBounded_merkleVerify encSym roots qs' ops' hb
+    simp only [List.zip_cons_cons, List.mapM_cons, OracleComp.mem_supportWith_bind_iff] at hsupp
+    obtain ⟨c, hc, cs, hcs, hret⟩ := hsupp
+    simp only [OracleComp.supportWith_pure, Set.mem_singleton_iff] at hret
+    subst hret
+    simp only [List.all_cons, id_eq, Bool.and_eq_true] at hall
+    rcases hall with ⟨rfl, hcs_all⟩
+    have hg : op.path.length = d ∧ q.2.val < 2 ^ d := by
+      by_contra hng
+      simp only [merkleVerifyProg, hng, ↓reduceIte, OracleComp.supportWith_pure,
+        Set.mem_singleton_iff] at hc
+      cases hc
+    obtain ⟨h1, b, hb⟩ := isCostBounded_merkleVerifyProg_bind hg h
+    have hrest := length_zip_le_of_isCostBounded_merkleVerify encSym roots qs' ops' hcs hcs_all hb
     simp only [List.zip_cons_cons, List.length_cons]
     omega
-
-private theorem length_openings_lt_of_isCostBounded_bcsVerifyROM {F : Type} [Field F]
-    [DecidableEq F] (params : FRISmoothParams F) (encSym : F → List Bool)
-    (x : OracleTable params.d F) (prf : BCSProof (params.m + 1) F) {q_V : ℕ}
-    (hV : IsCostBounded bcsMTCost (bcsVerifyROM (friSmoothIOP params) encSym x prf) q_V)
-    (hq : q_V < params.proofOracleQueries) :
-    prf.openings.length < params.proofOracleQueries := by
-  have hne : ∀ q : List Bool ⊕ BCSFSQuery (OracleTable params.d F) (FRIChal F params.d params.q),
-      Nonempty ((BCSROMSpec (OracleTable params.d F) (FRIChal F params.d params.q)) q) :=
-    fun | .inl _ => ⟨[]⟩ | .inr _ => ⟨Classical.arbitrary _⟩
-  unfold bcsVerifyROM at hV
-  obtain ⟨chals, hchals⟩ := exists_isCostBounded_of_bind hne hV
-  have hopen := isCostBounded_of_liftLeft hchals
-  have hunit : IsCostBounded (fun _ => 1)
-      (bcsVerifyOpeningsProg (friSmoothIOP params) encSym x prf chals) q_V := by
-    simpa [bcsMTCost] using hopen
-  unfold bcsVerifyOpeningsProg at hunit
-  have hzip := length_zip_le_of_isCostBounded_merkleVerify encSym prf.roots
-    ((friSmoothIOP params).queries x chals) prf.openings hunit
-  rw [List.length_zip, length_friSmoothIOP_queries] at hzip
-  omega
 
 private theorem bcsSoundnessGame_friIOP_eq_zero_of_lt {F : Type} [Field F] [Fintype F]
     [DecidableEq F] (params : FRISmoothParams F) (encSym : F → List Bool)
@@ -461,18 +472,26 @@ private theorem bcsSoundnessGame_friIOP_eq_zero_of_lt {F : Type} [Field F] [Fint
   · simp only [Bool.and_false] at hret
     cases hret
   rw [bcsVerifyROM, OracleComp.mem_supportWith_bind_iff] at hV_supp
-  obtain ⟨chals, _, hopen_supp⟩ := hV_supp
+  obtain ⟨chals, hch_supp, hopen_supp⟩ := hV_supp
+  have hopen_cost := isCostBounded_of_bind_mem_support hch_supp (hP_V x prf hP_mem)
+  have hunit : IsCostBounded (fun _ => 1)
+      (bcsVerifyOpeningsProg (friSmoothIOP params) encSym x prf chals) q_V := by
+    simpa [bcsMTCost] using isCostBounded_of_liftLeft hopen_cost
   change true ∈ OracleComp.support (OracleComp.liftLeft _) at hopen_supp
   rw [OracleComp.support_liftLeft] at hopen_supp
-  rw [bcsVerifyOpeningsProg, OracleComp.mem_supportWith_bind_iff] at hopen_supp
-  obtain ⟨checks, _, hdec⟩ := hopen_supp
-  simp only [OracleComp.supportWith_pure, Set.mem_singleton_iff,
-    length_friSmoothIOP_queries] at hdec
-  have hlen : prf.openings.length = params.proofOracleQueries :=
-    beq_iff_eq.mp (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp hdec.symm).1).1
-  have hlt := length_openings_lt_of_isCostBounded_bcsVerifyROM params encSym x prf
-    (hP_V x prf hP_mem) hq
-  omega
+  by_cases hlen : prf.openings.length = ((friSmoothIOP params).queries x chals).length
+  · simp only [bcsVerifyOpeningsProg, hlen, ↓reduceIte] at hopen_supp hunit
+    rw [OracleComp.mem_supportWith_bind_iff] at hopen_supp
+    obtain ⟨checks, hchecks_supp, hdec⟩ := hopen_supp
+    simp only [OracleComp.supportWith_pure, Set.mem_singleton_iff] at hdec
+    have hchecks_all : checks.all id = true := (Bool.and_eq_true_iff.mp hdec.symm).1
+    have hzip := length_zip_le_of_isCostBounded_merkleVerify encSym prf.roots
+      ((friSmoothIOP params).queries x chals) prf.openings hchecks_supp hchecks_all hunit
+    rw [List.length_zip, hlen, min_self, length_friSmoothIOP_queries] at hzip
+    omega
+  · simp only [bcsVerifyOpeningsProg, hlen, ↓reduceIte, OracleComp.supportWith_pure,
+      Set.mem_singleton_iff] at hopen_supp
+    cases hopen_supp
 
 /-- Universal asymptotic `Game.Indistinguishable` recovery against `PMF.pure false` for compiled
 `n`-indexed BCS-FRI ROM provers with polynomially bounded Fiat–Shamir and Merkle query budgets. -/

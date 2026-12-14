@@ -8,12 +8,9 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Crypto.Protocols.BCS.Basic
 import CslibFrontier.Crypto.Protocols.BCS.Interactive
 import CslibFrontier.Crypto.Protocols.BCS.ROM
 import CslibFrontier.Crypto.Protocols.BCS.ROM.Concrete
-import CslibFrontier.Crypto.Protocols.BCS.ROM.VerifyBounds
-import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontierTests.Crypto.MerkleTestHash
 
@@ -786,8 +783,8 @@ example (rt : List Bool) :
   simp only [OracleComp.run_interpret_pure, pure_bind, bcsChallengesProg_succ,
     bcsChallengesProg_zero, OracleComp.liftRight_bind, OracleComp.liftRight_pure,
     OracleComp.liftRight_query, OracleComp.run_interpret_bind, OracleComp.run_interpret_query,
-    bcsVerifyOpeningsProg, srIOP, List.zip_nil_right, List.mapM_nil, OracleComp.liftLeft_pure,
-    Fin.isValue]
+    bcsVerifyOpeningsProg, srIOP, List.length_nil, List.length_singleton, Nat.zero_ne_one,
+    ↓reduceIte, OracleComp.liftLeft_pure, Fin.isValue]
   dsimp only [bcsToSRHandler, StateT.run, List.lookup]
   rw [hrts, hprev, dite_eq_left hwf]
   simp only [bind_assoc, pure_bind, List.length_singleton]
@@ -1722,3 +1719,54 @@ private theorem miniCheaterFam_queries (n : ℕ) (x leaf : Bool) :
 end CslibFrontierTests.Crypto.ConcreteBCSProverQueries
 
 end ConcreteBCSProverQueriesSection
+
+/-! ## Merkle and BCS Verifier Guard Regression Witnesses -/
+
+section MerkleGuardRegressionSection
+
+namespace CslibFrontierTests.Crypto.MerkleGuardRegression
+
+open Cslib Cslib.Crypto Cslib.Crypto.Protocols.BCS Cslib.OracleComp
+
+private def oversizedPath : List (List Bool) := List.replicate 100 [true]
+
+/-- Oversized authentication path (`path.length = 100 ≠ 2`) is rejected by `merkleVerifyProg`
+with `0` Merkle hash queries. -/
+example (root leaf : List Bool) :
+    IsQueryBounded (merkleVerifyProg 2 root 0 leaf oversizedPath) 0 :=
+  isQueryBounded_merkleVerifyProg_zero 2 root 0 leaf oversizedPath (by simp [oversizedPath])
+
+/-- Out-of-range leaf index (`i = 4 = 2 ^ 2`) is rejected by `merkleVerifyProg` with `0` Merkle
+hash queries even when `path.length = 2`. -/
+example (root leaf : List Bool) :
+    IsQueryBounded (merkleVerifyProg 2 root 4 leaf [[true], [false]]) 0 :=
+  isQueryBounded_merkleVerifyProg_zero 2 root 4 leaf [[true], [false]] (by decide)
+
+private def guardTestIOP : PublicCoinIOP 1 2 Bool Bool Bool (Fin 4) where
+  proveRound _ _ w _ := fun _ => w
+  queries _ _ := [(⟨0, by decide⟩, ⟨0, by decide⟩)]
+  decide x _ ans := x && (ans == [true])
+
+/-- Wrong opening count (`openings.length = 5 ≠ 1`) is rejected by `bcsVerifyOpeningsProg` with
+`0` Merkle hash queries. -/
+example (rt : List Bool) (chals : Fin 1 → Fin 4) :
+    IsQueryBounded
+      (bcsVerifyOpeningsProg guardTestIOP (fun b => [b]) true
+        { roots := fun _ => rt, openings := List.replicate 5 ⟨true, oversizedPath⟩ } chals) 0 := by
+  simp only [bcsVerifyOpeningsProg, guardTestIOP, List.length_replicate, List.length_singleton,
+    OfNat.ofNat_ne_one, ↓reduceIte]
+  exact .pure false 0
+
+/-- Unconditional Merkle query bound for `bcsVerifyROM`: even on a malicious proof whose opening
+carries an oversized path of length `100`, `bcsVerifyROM` makes at most `1 * (2 + 1) = 3` Merkle
+hash queries without any side condition on opening path lengths. -/
+example (rt : List Bool) :
+    IsCostBounded bcsMTCost
+      (bcsVerifyROM guardTestIOP (fun b => [b]) true
+        { roots := fun _ => rt, openings := [⟨true, oversizedPath⟩] }) 3 :=
+  isCostBounded_bcsMTCost_bcsVerifyROM_of_query_count guardTestIOP (fun b => [b]) true _
+    (q_iop := 1) fun _ => le_rfl
+
+end CslibFrontierTests.Crypto.MerkleGuardRegression
+
+end MerkleGuardRegressionSection
