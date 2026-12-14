@@ -15737,6 +15737,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.G
 public import CslibFrontier.Computability.QueryComplexity.NestedDegree
 public import CslibFrontier.Computability.Circuit.Boolean.Lupanov.FormulaSelectors
 public import CslibFrontier.Foundations.Order.FiniteFixedPoint
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Last
 public import CslibFrontier.GameTheory.RandomAssignment.Basic
 public import CslibFrontier.Logics.FirstOrder.Ordered.FullTuple.Composition
 public import CslibFrontier.Computability.Circuit.KernelVector

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.BinaryAlphabetConstraint
 public import CslibFrontier.Computability.PCP.WrappedDeBruijnVertexTerms
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Last
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 import CslibFrontier.Computability.PolyTime.BinaryFieldAddressTerms
 import CslibFrontier.Foundations.Data.List.GetD
@@ -136,9 +137,7 @@ theorem computableInPolyTime_wrappedDeBruijnConstraintTerms {I : Type}
   let input := encProd params encBits
   have ha := (fst enc (encList PolynomialTerm.enc)).comp (fst params encBits)
   have hw := snd params encBits
-  have htag : ComputableInPolyTime (fun p => p.2.getLastD false) input encBool :=
-    ((ComputableInDegree.bitsGetLast?.computableInPolyTime.comp hw).optionGetDWithInput
-      (const false)).of_enc_eq fun w => by simp [List.getLastD_eq_getLast?]
+  have htag := (bitsGetLastD false).comp hw
   have hp : ComputableInPolyTime
       (fun (((p, layer), payload), colors) => accepts p.1.1 layer payload colors)
       (encProd (encProd (encProd input encUnary) encBits) (encPi encUnary)) encBool := by
