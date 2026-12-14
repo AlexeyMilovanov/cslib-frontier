@@ -2675,6 +2675,7 @@ public import CslibFrontier.Foundations.Relation.TopologicalOrder
 public import CslibFrontier.Computability.PolyTime.CNF.GreedyParitySearch
 public import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 public import CslibFrontier.Computability.Circuit.Linear.ToeplitzIndexing
+public import CslibFrontier.Foundations.RingTheory.MvPolynomial.ImageProjection
 public import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.IncidenceSharpness
 public import CslibFrontier.Computability.PCP.TwoProverGame
 public import CslibFrontier.Foundations.Combinatorics.Incidence.SzemerediTrotter.Visibility
