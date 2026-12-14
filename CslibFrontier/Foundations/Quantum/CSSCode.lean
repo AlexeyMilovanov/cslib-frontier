@@ -648,7 +648,9 @@ theorem checkDefect_pauliZPow {n : ℕ} (b : Fin n → Bool)
       mul_one]
     ring
 
-private theorem hadamardN_conj_pauliXPow {n : ℕ} (a : Fin n → Bool) :
+/-- Conjugating an `X`-type Pauli string `pauliXPow a` by the `n`-qubit Hadamard transform
+yields the `Z`-type Pauli string `pauliZPow a`. -/
+theorem hadamardN_conj_pauliXPow {n : ℕ} (a : Fin n → Bool) :
     hadamardN n * pauliXPow a * hadamardN n = pauliZPow a := by
   have hcomm : pauliXPow a * hadamardN n = hadamardN n * pauliZPow a := by
     ext x y

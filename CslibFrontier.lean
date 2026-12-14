@@ -4685,6 +4685,7 @@ public import CslibFrontier.Computability.PCP.Encoded.Verifier.Repetition
 public import CslibFrontier.DataStructure.RMQ.WordRAM.FarachColtonBender
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.InputTime
 public import CslibFrontier.Computability.WordRAM.Resizable.Basic
+public import CslibFrontier.Foundations.Quantum.SymplecticCliffordConsumers
 public import CslibFrontier.DataStructure.StateTransition.ObliviousSequence
 public import CslibFrontier.Computability.LogSpaceDerandomization.PairwiseIndependentHash.AtomChannels
 public import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.EdmondsEntry

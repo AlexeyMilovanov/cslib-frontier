@@ -64,13 +64,16 @@ open scoped Kronecker
 
 /-! ### 1. Symplectic bilinear form helpers and basis completion -/
 
-private lemma pauliSymp_sum_smul_eq_zero {n m : ℕ} (c : Fin m → ZMod 2)
+/-- A linear combination of Paulis symplectic-orthogonal to `w` is symplectic-orthogonal to `w`. -/
+theorem pauliSymp_sum_smul_eq_zero {n m : ℕ} (c : Fin m → ZMod 2)
     (V : Fin m → PauliVec n) (w : PauliVec n) (hw : ∀ i, pauliSymp (V i) w = 0) :
     pauliSymp (∑ i : Fin m, c i • V i) w = 0 := by
   rw [pauliSymp_sum_left]
   exact Finset.sum_eq_zero fun i _ => by rw [pauliSymp_smul_left, hw i, mul_zero]
 
-private lemma pauliSymp_sum_smul_eq_single {n m : ℕ} (c : Fin m → ZMod 2)
+/-- Symplectic pairing of a linear combination `∑ i, c i • V i` with a dual vector `w` pairing
+nontrivially only with `V j` extracts the `j`-th coefficient `c j`. -/
+theorem pauliSymp_sum_smul_eq_single {n m : ℕ} (c : Fin m → ZMod 2)
     (V : Fin m → PauliVec n) (j : Fin m) (w : PauliVec n)
     (h1 : pauliSymp (V j) w = 1) (h0 : ∀ i, i ≠ j → pauliSymp (V i) w = 0) :
     pauliSymp (∑ i : Fin m, c i • V i) w = c j := by
