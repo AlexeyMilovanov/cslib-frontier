@@ -15797,6 +15797,7 @@ public import CslibFrontier.Computability.BranchingProgram.SemanticVsSyntacticRe
 public import CslibFrontier.Foundations.Data.Code.AdditiveFoldedReedSolomon
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.Protocol
 public import CslibFrontier.Computability.Circuit.SpanProgram.Elimination
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkOppositeRoles
 public import CslibFrontier.Crypto.Protocols.MPC.IKNP
 public import CslibFrontier.Computability.Complexity.FineGrained.ArbitraryDensityCounter
 public import CslibFrontier.Crypto.Computational.MLDSA.RandomXofMask
