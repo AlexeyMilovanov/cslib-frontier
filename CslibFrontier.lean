@@ -16675,6 +16675,7 @@ public import CslibFrontier.Probability.LampChart.Reports
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.PolyTime.Serialization
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Contracting.LowerBound
 public import CslibFrontier.Crypto.Computational.PRGToOneWay.Concrete
+public import CslibFrontier.Foundations.Geometry.CAT0.GridLawRestrict
 public import CslibFrontier.Foundations.Data.Nat.Choose.Two
 public import CslibFrontier.Crypto.Protocols.MPC.OTCombiner.Concrete
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.EqMin

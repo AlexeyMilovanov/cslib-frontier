@@ -22,6 +22,7 @@ An average raised to the power `2 ^ m` is at most the average of the `2 ^ m`-th 
 
 ## Main results
 
+* `Finset.expect_powersetCard_sdiff_comm` swaps the two draws of disjoint blocks.
 * `Finset.expect_powersetCard_sdiff` averages a block disjoint from a uniform block.
 * `Finset.pow_two_pow_expect_le_expect_pow_two_pow`: `(𝔼 f) ^ (2 ^ m) ≤ 𝔼 f ^ (2 ^ m)`.
 * `Fintype.expect_expect_piecewise` resamples an entire block of coordinates.
@@ -64,6 +65,27 @@ private theorem choose_mul_choose_comm (n j k : ℕ) :
   rw [Nat.add_sub_cancel, ← Nat.choose_symm_add] at h2
   exact h1.symm.trans h2
 
+/-- The two orders of sampling disjoint blocks give the same joint average.
+If the blocks do not fit, both averages are zero. -/
+theorem expect_powersetCard_sdiff_comm {M : Type*} [AddCommMonoid M] [Module ℚ≥0 M]
+    [DecidableEq ι] (T : Finset ι) (j k : ℕ) (f : Finset ι → Finset ι → M) :
+    𝔼 J ∈ T.powersetCard j, 𝔼 S ∈ (T \ J).powersetCard k, f J S =
+      𝔼 S ∈ T.powersetCard k, 𝔼 J ∈ (T \ S).powersetCard j, f J S := by
+  have hcard {a b : ℕ} (J : Finset ι) (hJ : J ∈ T.powersetCard a) :
+      ((T \ J).powersetCard b).card = (T.card - a).choose b := by
+    obtain ⟨hsub, hsize⟩ := Finset.mem_powersetCard.1 hJ
+    rw [Finset.card_powersetCard, Finset.card_sdiff_of_subset hsub, hsize]
+  have hswap : ∑ J ∈ T.powersetCard j, ∑ S ∈ (T \ J).powersetCard k, f J S =
+      ∑ S ∈ T.powersetCard k, ∑ J ∈ (T \ S).powersetCard j, f J S := by
+    refine Finset.sum_comm' fun J S => ?_
+    simp only [Finset.mem_powersetCard, Finset.subset_sdiff, disjoint_comm (a := S), and_assoc,
+      and_left_comm, and_comm]
+  simp only [Finset.expect]
+  rw [Finset.card_powersetCard, Finset.card_powersetCard,
+    Finset.sum_congr rfl fun J hJ => by rw [hcard J hJ],
+    Finset.sum_congr (s₁ := T.powersetCard k) rfl fun S hS => by rw [hcard S hS],
+    ← Finset.smul_sum, ← Finset.smul_sum, smul_smul, smul_smul, ← mul_inv, ← mul_inv,
+    ← Nat.cast_mul, ← Nat.cast_mul, choose_mul_choose_comm, hswap]
 
 /-- **Double counting**: a uniform `k`-block disjoint from a uniform `j`-block of `T` is a uniform
 `k`-block of `T`. -/
@@ -71,26 +93,11 @@ theorem expect_powersetCard_sdiff {M : Type*} [AddCommMonoid M] [Module ℚ≥0 
     [DecidableEq ι] (T : Finset ι) {j k : ℕ} (hjk : j + k ≤ T.card)
     (f : Finset ι → M) :
     𝔼 J ∈ T.powersetCard j, 𝔼 S ∈ (T \ J).powersetCard k, f S = 𝔼 S ∈ T.powersetCard k, f S := by
-  have hcard {a b : ℕ} (J : Finset ι) (hJ : J ∈ T.powersetCard a) :
-      ((T \ J).powersetCard b).card = (T.card - a).choose b := by
-    obtain ⟨hsub, hsize⟩ := Finset.mem_powersetCard.1 hJ
-    rw [Finset.card_powersetCard, Finset.card_sdiff_of_subset hsub, hsize]
-  have hswap : ∑ J ∈ T.powersetCard j, ∑ S ∈ (T \ J).powersetCard k, f S =
-      ∑ S ∈ T.powersetCard k, ∑ J ∈ (T \ S).powersetCard j, f S := by
-    refine Finset.sum_comm' fun J S => ?_
-    simp only [Finset.mem_powersetCard, Finset.subset_sdiff, disjoint_comm (a := S), and_assoc,
-      and_left_comm, and_comm]
-  have h2 : ∑ S ∈ T.powersetCard k, ∑ J ∈ (T \ S).powersetCard j, f S =
-      (T.card - k).choose j • ∑ S ∈ T.powersetCard k, f S := by
-    rw [Finset.smul_sum]
-    exact Finset.sum_congr rfl fun S hS => by rw [Finset.sum_const, hcard S hS]
-  have hn : ((T.card - k).choose j : ℚ≥0) ≠ 0 := by
-    exact_mod_cast (Nat.choose_pos (by omega : j ≤ T.card - k)).ne'
-  simp only [Finset.expect]
-  rw [Finset.card_powersetCard, Finset.card_powersetCard,
-    Finset.sum_congr rfl fun J hJ => by rw [hcard J hJ], ← Finset.smul_sum, smul_smul,
-    ← mul_inv, ← Nat.cast_mul, choose_mul_choose_comm, Nat.cast_mul, hswap, h2,
-    ← Nat.cast_smul_eq_nsmul ℚ≥0, smul_smul, mul_inv, mul_assoc, inv_mul_cancel₀ hn, mul_one]
+  rw [expect_powersetCard_sdiff_comm T j k fun _ S => f S]
+  refine expect_congr rfl fun S hS => expect_const (powersetCard_nonempty.mpr ?_) _
+  obtain ⟨hsub, hsize⟩ := mem_powersetCard.mp hS
+  rw [card_sdiff_of_subset hsub, hsize]
+  omega
 
 end Finset
 
