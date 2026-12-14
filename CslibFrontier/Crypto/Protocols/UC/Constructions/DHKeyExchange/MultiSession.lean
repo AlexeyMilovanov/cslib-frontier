@@ -162,13 +162,17 @@ private theorem eval_run_adapt_lowerWith_of_inv {ιE α : Type} {E : ιE → Typ
     (fun q st => Machine.closeEval ((m.handle q).run st)) Inv
     (fun q s hs x hx => (hstep q s hs x.1 x.2 hx).symm) prog s0 (hinit s0 hs0)
 
-private def DhTripleValid (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
+/-- Every component (`share0`, `share1`, `key`) of `t` is an encoded group element of `F` at
+description `d`. -/
+@[expose] def DhTripleValid (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (t : DhTriple) : Prop :=
   (∃ u0 : F.Carrier d, t.share0 = F.encode d u0) ∧
   (∃ u1 : F.Carrier d, t.share1 = F.encode d u1) ∧
   (∃ uk : F.Carrier d, t.key = F.encode d uk)
 
-private theorem mem_support_dhRealTriple_valid (F : DecodablePrimeOrderGroupFamily)
+/-- Every real DH triple sampled by `dhRealTriple F κ d` consists of encoded elements of `F` at
+`d`. -/
+theorem mem_support_dhRealTriple_valid (F : DecodablePrimeOrderGroupFamily)
     (κ : ℕ) (d : F.Desc) {t : DhTriple} (ht : t ∈ (dhRealTriple F κ d).eval.support) :
     DhTripleValid F d t := by
   supp_cases ht [dhRealTriple] with ⟨x0, -, x1, -, rfl⟩
@@ -178,7 +182,9 @@ private theorem mem_support_dhRealTriple_valid (F : DecodablePrimeOrderGroupFami
       simpa [shareWord, ZMod.natCast_zmod_val] using F.smul_encode d x1 (F.generator d)⟩,
     ⟨((x0 : ZMod (F.order d)) * (x1 : ZMod (F.order d))) • F.generator d, rfl⟩⟩
 
-private theorem mem_support_dhRandomTriple_valid (F : DecodablePrimeOrderGroupFamily)
+/-- Every random triple sampled by `dhRandomTriple F κ d` consists of encoded elements of `F` at
+`d`. -/
+theorem mem_support_dhRandomTriple_valid (F : DecodablePrimeOrderGroupFamily)
     (κ : ℕ) (d : F.Desc) {t : DhTriple} (ht : t ∈ (dhRandomTriple F κ d).eval.support) :
     DhTripleValid F d t := by
   supp_cases ht [dhRandomTriple, uniformKey] with ⟨x0, -, x1, -, _, ⟨c, -, rfl⟩, rfl⟩
@@ -443,7 +449,10 @@ private theorem dhMultiTupleMachine_release_step (F : DecodablePrimeOrderGroupFa
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Machine.mem_support_closeEval_pure.mp hmem)
   exact ⟨hs, hN3⟩
 
-private theorem dhMultiTupleMachine_inv_and_reply (F : DecodablePrimeOrderGroupFamily)
+/-- State validity and wire reply-length invariant for the lazy multi-session tuple machine
+`(dhMultiTupleOracle F SID d).comp (SSP.parFinLazy fun _ => dhUnitResource (triple κ d))` across
+every party and network query whenever `triple` samples `DhTripleValid F d` tuples. -/
+theorem dhMultiTupleMachine_inv_and_reply (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) {SID : Type} [DecidableEq SID] {encSID : SID ↪ List Bool}
     (sidDecoder : Decoder encSID) (triple : ℕ → F.Desc → ProbComp DhTriple)
     (htriple : ∀ κ d t, t ∈ (triple κ d).eval.support → DhTripleValid F d t)

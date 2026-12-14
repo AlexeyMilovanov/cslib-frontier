@@ -15,6 +15,7 @@ import CslibFrontier.Crypto.Protocols.UC.MachineClosenessConcrete
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
@@ -24,15 +25,18 @@ import CslibFrontier.Tactic.RealizePPT
 Instantiates `CslibFrontier.Crypto.Protocols.UC.ConcreteSecurity` with concrete finite-control
 multi-tape probabilistic Turing-machine runtime budgets (`RuntimeBudget`):
 
-* `RuntimeBudget`, `WithinEnvControlTime`, `WithinSamplerControlTime`, `WithinRuntime`: explicit
-  `(tapes, states, steps)` `StageControlBudget`s for the lowered UC environment and auxiliary-input
-  sampler, paired with `replyCap` and `auxLen`, plus zero-state rejection.
+* `RuntimeBudget`, `WithinEnvControlTime`, `WithinStageEnvControlTime`,
+  `WithinSamplerControlTime`, `WithinRuntime`: explicit `(tapes, states, steps)`
+  `StageControlBudget`s for the lowered UC environment and auxiliary-input sampler, paired with
+  `replyCap` and `auxLen`, plus zero-state rejection.
 * `exists_polyRuntimeSchedule`: uniform strict-PPT schedule extraction from `Environment.IsPPT`
   and `IsPPTOn encUnary encBits` for any polynomially bounded reply-cap floor.
-* `exists_queryBounded_equiv_of_withinEnvControlTime`,
+* `exists_queryBounded_stageControl_of_withinEnv`,
+  `exists_queryBounded_equiv_of_withinEnvControlTime`,
   `exists_queryAndReqBounded_equiv_of_withinEnvControlTime`: concrete halting-step to query-bounded
   (and normalized request-length-bounded) equivalent extraction (`≤ 2 * b.steps` total calls and
-  `≤ b.steps` external oracle queries).
+  `≤ b.steps` external oracle queries), preserving `WithinStageEnvControlTime` on the extracted
+  environment.
 * `ConcreteProfile.ofRuntime`, `ConcreteWitness.toWitness_runtime`,
   `ConcreteEmulates.toEmulatesOn_runtime`: runtime-indexed profiles and asymptotic recovery.
 * `exists_runtime_concreteWitness_sharpness`: parameterized `< 1` sharpness and input-reading
@@ -54,6 +58,7 @@ machine dimensions (`#5285`), while asymptotic recovery quantifies over uniform
   `Cslib.Crypto.Protocols.UC.Computational.RuntimeBudget.IsPolynomial`: finite-control runtime
   budgets and polynomial schedules.
 * `Cslib.Crypto.Protocols.UC.Computational.WithinEnvControlTime`,
+  `Cslib.Crypto.Protocols.UC.Computational.WithinStageEnvControlTime`,
   `Cslib.Crypto.Protocols.UC.Computational.WithinSamplerControlTime`,
   `Cslib.Crypto.Protocols.UC.Computational.WithinRuntime`: concrete finite-control halting-time
   admissibility predicates.
@@ -63,11 +68,13 @@ machine dimensions (`#5285`), while asymptotic recovery quantifies over uniform
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.Computational.not_withinEnvControlTime_zero_states`,
+  `Cslib.Crypto.Protocols.UC.Computational.not_withinStageEnvControlTime_zero_states`,
   `Cslib.Crypto.Protocols.UC.Computational.not_withinSamplerControlTime_zero_states`: zero-state
   rejection certifying non-triviality of finite-control machine dimensions.
 * `Cslib.Crypto.Protocols.UC.Computational.exists_polyRuntimeSchedule`: uniform strict-PPT
   schedule extraction over `RuntimeBudget.IsPolynomial`.
-* `Cslib.Crypto.Protocols.UC.Computational.exists_queryBounded_equiv_of_withinEnvControlTime`,
+* `Cslib.Crypto.Protocols.UC.Computational.exists_queryBounded_stageControl_of_withinEnv`,
+  `Cslib.Crypto.Protocols.UC.Computational.exists_queryBounded_equiv_of_withinEnvControlTime`,
   `Cslib.Crypto.Protocols.UC.Computational.exists_queryAndReqBounded_equiv_of_withinEnvControlTime`:
   concrete halting-step to query-bounded and request-length-bounded equivalent extraction.
 * `Cslib.Crypto.Protocols.UC.Computational.ConcreteWitness.toWitness_runtime`,
@@ -76,6 +83,9 @@ machine dimensions (`#5285`), while asymptotic recovery quantifies over uniform
 * `Cslib.Crypto.Protocols.UC.Computational.exists_runtime_concreteWitness_sharpness`: parameterized
   `< 1` sharpness and input-reading non-vacuity witness refuting tighter `ConcreteWitness` /
   `ConcreteEmulates` bounds and asymptotic `Witness` / `EmulatesOn`.
+* `Cslib.Crypto.Protocols.UC.Computational.exists_withinStageEnvControlTime_witness`: concrete
+  non-vacuity witness exhibiting a non-constant extracted environment satisfying
+  `WithinStageEnvControlTime` along a `RuntimeBudget.IsPolynomial` schedule.
 
 ## References
 
@@ -173,6 +183,38 @@ theorem not_withinEnvControlTime_zero_states {n : ℕ} {I O Q R : Type}
   dsimp only at hcard
   omega
 
+/-- Single-stage concrete finite-control halting-time admissibility for an extracted environment
+`Z'` at `(κ, rc, auxLen, b)`: one finite-control oracle `MultiTapePTM` using at most `b.tapes`
+work tapes and `b.states` control states realizes `Z' κ z` within `b.steps` halted steps on
+`encEnvParam ⟨κ, rc, z⟩` for every `z.length ≤ auxLen`. -/
+@[expose] def WithinStageEnvControlTime {n : ℕ} {I O Q R : Type}
+    (party : WordPort (Fin n × I) (Option O)) (control : WordPort Q R)
+    (κ rc auxLen : ℕ) (b : StageControlBudget) (Z' : Environment n I O Q R) : Prop :=
+  ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
+    (M : Turing.MultiTapePTM k Bool Control (WordInterface.exec party control).Channel),
+    k ≤ b.tapes ∧ Nat.card Control ≤ b.states ∧
+    ∀ z : List Bool, z.length ≤ auxLen →
+      ∀ (State : Type)
+        (oracle : (q : (Fin n × I) ⊕ Q) → StateT State PMF (execSpec n I O Q R q)) (s : State),
+        ProbOracleComp.runWith oracle (encBool <$> Z' κ z) s =
+          ProbOracleComp.runWith ((WordInterface.exec party control).encodeOracle oracle)
+            (M.runOracle b.steps (encEnvParam ⟨κ, rc, z⟩)) s ∧
+        ∀ final ∈ (ProbOracleComp.runWith ((WordInterface.exec party control).encodeOracle oracle)
+            (M.runOracleConfigFrom b.steps (M.initialConfig (encEnvParam ⟨κ, rc, z⟩)))
+              s).support,
+          final.1.tapes.state = none
+
+/-- Zero control states cannot satisfy `WithinStageEnvControlTime`. -/
+theorem not_withinStageEnvControlTime_zero_states {n : ℕ} {I O Q R : Type}
+    {party : WordPort (Fin n × I) (Option O)} {control : WordPort Q R}
+    {κ rc auxLen tapes steps : ℕ} {Z' : Environment n I O Q R} :
+    ¬ WithinStageEnvControlTime party control κ rc auxLen ⟨tapes, 0, steps⟩ Z' := by
+  rintro ⟨_, Control, _, M, _, hcard, _⟩
+  have : Nonempty Control := ⟨M.initial⟩
+  have hpos : 0 < Nat.card Control := Nat.card_pos
+  dsimp only at hcard
+  omega
+
 /-- Zero control states cannot satisfy `WithinSamplerControlTime`. -/
 theorem not_withinSamplerControlTime_zero_states {κ tapes steps : ℕ} {draw : Sampler} :
     ¬ WithinSamplerControlTime κ ⟨tapes, 0, steps⟩ draw := by
@@ -246,6 +288,87 @@ private theorem isQueryBounded_ptm_runFrom {k : ℕ} {Control Op : Type} [Decida
       | step _ _ _ => exact (ih _).mono (by omega)
       | query _ _ => exact ((OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind
           fun _ => ih _).mono (by omega)
+
+/-- **Concrete runtime-to-query extraction with TM witness:** refines
+`exists_queryBounded_equiv_of_withinEnvControlTime` by additionally exposing
+`WithinStageEnvControlTime party control κ rc auxLen b Z'` on the extracted environment `Z'`. -/
+theorem exists_queryBounded_stageControl_of_withinEnv
+    {n : ℕ} {I O Q R : Type}
+    {party : WordPort (Fin n × I) (Option O)} {control : WordPort Q R}
+    {κ replyCap auxLen rc : ℕ} {b : StageControlBudget} {Z : Environment n I O Q R}
+    (hZ : WithinEnvControlTime party control κ replyCap auxLen b Z)
+    (hrc : rc ≤ replyCap) :
+    ∃ Z' : Environment n I O Q R,
+      (∀ κ' z', OracleComp.IsQueryBounded (Z' κ' z') (2 * b.steps)) ∧
+      (∀ κ' z', ProbOracleComp.IsQueryBounded (Z' κ' z') b.steps) ∧
+      WithinStageEnvControlTime party control κ rc auxLen b Z' ∧
+      ∀ z, z.length ≤ auxLen →
+        ∀ {σ : Type}
+          (oracle : (q : (Fin n × I) ⊕ Q) → StateT σ PMF (execSpec n I O Q R q))
+          (inv : σ → Prop),
+          (∀ q s, inv s → ∀ x ∈ (oracle q s).support,
+            ((WordInterface.exec party control).reply q x.1).length ≤ rc ∧ inv x.2) →
+          ∀ s, inv s →
+            (ProbOracleComp.runWith oracle (Z κ z) s).map Prod.fst =
+              (ProbOracleComp.runWith oracle (Z' κ z) s).map Prod.fst := by
+  obtain ⟨T, k, Control, hfin, M, hk, hcard, hTle, hM⟩ := hZ
+  let iface := WordInterface.exec party control
+  let lift (cw : iface.Channel × List Bool) : ProbOracleComp (execSpec n I O Q R) (List Bool) :=
+    iface.reply (iface.decodeQuery cw.1 cw.2) <$>
+      ProbOracleComp.query (iface.decodeQuery cw.1 cw.2)
+  let Z' : Environment n I O Q R := fun _ z => Decoder.bool.decode <$>
+    ProbOracleComp.simulate lift (M.runOracle b.steps (encEnvParam ⟨κ, rc, z⟩))
+  have hsim : ∀ z (σ : Type) (oracle : (q : (Fin n × I) ⊕ Q) → StateT σ PMF (execSpec n I O Q R q))
+      (s : σ), ProbOracleComp.runWith oracle (ProbOracleComp.simulate lift
+        (M.runOracle b.steps (encEnvParam ⟨κ, rc, z⟩))) s =
+      ProbOracleComp.runWith (iface.encodeOracle oracle)
+        (M.runOracle b.steps (encEnvParam ⟨κ, rc, z⟩)) s := fun z σ oracle s => by
+    uc_norm [runWith_norm, lift]
+    exact congrArg (fun f => ProbOracleComp.runWith f _ s)
+      (funext fun ⟨ch, w⟩ => funext fun t => (iface.encodeOracle_apply oracle ch w t).symm)
+  have hpad : ∀ z, z.length ≤ auxLen → ∀ (σ : Type)
+      (oracle : (q : (Fin n × I) ⊕ Q) → StateT σ PMF (execSpec n I O Q R q)) (s : σ),
+      ProbOracleComp.runWith (iface.encodeOracle oracle)
+          (M.runOracle (T ⟨κ, rc, z⟩) (encEnvParam ⟨κ, rc, z⟩)) s =
+        ProbOracleComp.runWith (iface.encodeOracle oracle)
+          (M.runOracle b.steps (encEnvParam ⟨κ, rc, z⟩)) s ∧
+      ∀ f ∈ (ProbOracleComp.runWith (iface.encodeOracle oracle) (M.runOracleConfigFrom b.steps
+          (M.initialConfig (encEnvParam ⟨κ, rc, z⟩))) s).support, f.1.tapes.state = none :=
+    fun z hz σ oracle s => by
+      obtain ⟨_, hhalt⟩ := hM ⟨κ, rc, z⟩ σ (iface.encodeOracle oracle) s
+      have hp := MultiTapePTM.run_interpret_runOracleConfigFrom_eq_of_halted M
+        (iface.encodeOracle oracle) (M.initialConfig (encEnvParam ⟨κ, rc, z⟩))
+        (hTle rc hrc z hz) s hhalt
+      refine ⟨?_, fun f hm => hhalt f (hp ▸ hm)⟩
+      simp only [MultiTapePTM.runOracle_eq_map, ProbOracleComp.runWith_map, hp]
+  refine ⟨Z', fun _ z => ?_, fun _ z => ?_,
+      ⟨k, Control, hfin, M, hk, hcard, fun z hz σ oracle s => ?_⟩,
+      fun z hz σ oracle inv hstep s hs => ?_⟩
+  · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr <|
+      ProbOracleComp.isQueryBounded_simulate_withSamples (fun _ =>
+        (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _))
+        (isQueryBounded_ptm_runFrom M _ _)
+  · refine (OracleComp.isCostBounded_map_iff _ _ _).mpr ?_
+    rw [ProbOracleComp.simulate, OracleComp.substitute_eq_interpret]
+    exact (M.query_bounds_runOracle b.steps (encEnvParam ⟨κ, rc, z⟩)).1.interpret fun
+      | .inl m => OracleComp.IsCostBounded.query (Sum.inl m)
+      | .inr _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr
+          (OracleComp.IsCostBounded.query (Sum.inr _))
+  · obtain ⟨hrun, hhalt⟩ := hpad z hz σ oracle s
+    refine ⟨?_, hhalt⟩
+    dsimp only [Z']
+    rw [ProbOracleComp.runWith_map, ProbOracleComp.runWith_map, hsim z σ oracle s, PMF.map_comp]
+    refine (PMF.bind_congr_on_support _ _ _ fun ⟨bits, s'⟩ hm => ?_).trans (PMF.bind_pure _)
+    rw [← hrun, ← (hM ⟨κ, rc, z⟩ σ (iface.encodeOracle oracle) s).1,
+      ProbOracleComp.runWith_map, PMF.mem_support_map_iff] at hm
+    rcases hm with ⟨⟨b0, s0⟩, _, hbm⟩
+    cases hbm
+    simp only [Function.comp_def, Prod.map_apply, Decoder.decode_enc, id_eq]
+  · dsimp only [Z']
+    rw [ProbOracleComp.runWith_map, hsim z σ oracle s, ← (hpad z hz σ oracle s).1,
+      ← (hM ⟨κ, rc, z⟩ σ (iface.encodeOracle oracle) s).1]
+    uc_norm [runWith_norm, Decoder.decode_enc]
+    rw [ProbOracleComp.runWith_lowerWith_of_inv iface oracle inv hstep (Z κ z) s hs]
 
 /-- **Concrete runtime-to-query-and-request extraction:** if an environment `Z` satisfies
 `WithinEnvControlTime party control κ replyCap auxLen b Z`, then for every reply cap
@@ -593,6 +716,23 @@ private theorem concreteWitness_silent_dyadic (b num : ℕ) (hlt : num < 2 ^ b) 
     (hEq z (hAux z hz))
 
 open UCSharpnessInternal in
+private theorem exists_headTrigger_schedule :
+    ∃ (draw : Sampler) (budget : ℕ → RuntimeBudget),
+      draw = (fun κ => pure (true :: List.replicate κ true)) ∧
+      IsPPTOn encUnary encBits draw ∧
+      RuntimeBudget.IsPolynomial budget ∧
+      (∀ κ, 3 ≤ (budget κ).replyCap) ∧
+      ∀ κ, WithinRuntime bitPartyPort bitNetPort κ (budget κ) headTriggerEnv draw := by
+  let draw : Sampler := fun κ => pure (true :: List.replicate κ true)
+  have hdraw : IsPPTOn encUnary encBits draw :=
+    ((show ComputableInPolyTime (fun κ : ℕ => κ + 1) encUnary encUnary by
+      realize_ppt).of_enc_eq fun κ => by
+        simp only [encUnary_apply, encBits_apply, List.replicate_succ]).isPPTOn
+  obtain ⟨budget, hpoly, hcap, hrun⟩ :=
+    exists_polyRuntimeSchedule isPPT_headTriggerEnv hdraw (fun _ => 3) (.const 3)
+  exact ⟨draw, budget, rfl, hdraw, hpoly, hcap, hrun⟩
+
+open UCSharpnessInternal in
 /-- **Parameterized `< 1` sharpness and input-reading non-vacuity witness for concrete runtime UC:**
 for every binary precision `b` and `0 < num < 2 ^ b`, there exist protocols `X, Y`, word ports
 `party, net`, and an unrestricted `RuntimeBudget` concrete profile `p = ConcreteProfile.ofRuntime
@@ -641,20 +781,14 @@ theorem exists_runtime_concreteWitness_sharpness (b num : ℕ) (hpos : 0 < num) 
         ¬ EmulatesOn party net (Profile.all net) (Profile.all net) X Y := by
   refine ⟨silentCoinProto, dyadicCoinProto b num, bitPartyPort, bitNetPort,
     concreteWitness_silent_dyadic b num hlt, ?_⟩
-  let draw : Sampler := fun κ => pure (true :: List.replicate κ true)
-  have hdraw : IsPPTOn encUnary encBits draw :=
-    ((show ComputableInPolyTime (fun κ : ℕ => κ + 1) encUnary encUnary by
-      realize_ppt).of_enc_eq fun κ => by
-        simp only [encUnary_apply, encBits_apply, List.replicate_succ]).isPPTOn
-  obtain ⟨budget, hpoly, hcap, hrun⟩ :=
-    exists_polyRuntimeSchedule isPPT_headTriggerEnv hdraw (fun _ => 3) (.const 3)
+  obtain ⟨draw, budget, hdraw_eq, hdraw, hpoly, hcap, hrun⟩ := exists_headTrigger_schedule
   have hadv : ∀ (S : ExecAdversary 1 Bool Bool Unit Unit
       (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Unit)) (κ : ℕ),
       Game.advantage
         (sampled (exec silentCoinProto (dummyAdversary 1 _ _) ∅ headTriggerEnv) draw κ)
         (sampled (exec (dyadicCoinProto b num) S ∅ headTriggerEnv) draw κ) =
         (num : ℝ≥0) / (2 : ℝ≥0) ^ b := fun S κ => by
-    simp only [draw, sampled, ProbComp.eval_pure, PMF.pure_bind,
+    simp only [hdraw_eq, sampled, ProbComp.eval_pure, PMF.pure_bind,
       eval_exec_silentCoinProto, eval_exec_dyadicCoinProto, ↓reduceIte,
       advantage_dyadicCoinProto_lt hlt]
   have hnotCW : ∀ (S : ExecAdversary 1 Bool Bool Unit Unit
@@ -691,5 +825,43 @@ theorem exists_runtime_concreteWitness_sharpness (b num : ℕ) (hpos : 0 < num) 
   · intro hE
     obtain ⟨S, wS⟩ := hE _ hA_elig
     exact hnotW S wS
+
+open UCSharpnessInternal in
+/-- **Concrete non-vacuity witness for `WithinStageEnvControlTime`:** the input-reading strict-PPT
+environment `headTriggerEnv` extracts along a `RuntimeBudget.IsPolynomial` schedule `budget` to a
+bounded-step family `Z'` satisfying `WithinStageEnvControlTime` at every `κ`, while retaining
+exact distinguishing advantage `1 / 2` between `silentCoinProto` and `dyadicCoinProto 1 1` on
+`true :: List.replicate κ true`. -/
+theorem exists_withinStageEnvControlTime_witness :
+    ∃ (X Y : Protocol 1 Bool Bool Unit Unit)
+      (party : WordPort (Fin 1 × Bool) (Option Bool))
+      (net : WordPort (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Unit))
+      (budget : ℕ → RuntimeBudget)
+      (Z' : ℕ → Environment 1 Bool Bool (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Unit)),
+      RuntimeBudget.IsPolynomial budget ∧
+      (∀ κ, 3 ≤ (budget κ).replyCap) ∧
+      (∀ κ κ' z', OracleComp.IsQueryBounded (Z' κ κ' z') (2 * (budget κ).env.steps)) ∧
+      (∀ κ κ' z', ProbOracleComp.IsQueryBounded (Z' κ κ' z') (budget κ).env.steps) ∧
+      (∀ κ, WithinStageEnvControlTime party net κ (budget κ).replyCap (budget κ).auxLen
+        (budget κ).env (Z' κ)) ∧
+      (∀ κ, Game.advantage
+        (exec X (dummyAdversary 1 _ _) ∅ (Z' κ) κ (true :: List.replicate κ true)).eval
+        (exec Y (dummyAdversary 1 _ _) ∅ (Z' κ) κ (true :: List.replicate κ true)).eval =
+          (1 : ℝ≥0) / 2) := by
+  obtain ⟨draw, budget, hdraw_eq, _, hpoly, hcap, hrun⟩ := exists_headTrigger_schedule
+  choose Z' hQtot hQ hTM hEq using fun κ =>
+    exists_queryBounded_stageControl_of_withinEnv (hrun κ).1 le_rfl
+  refine ⟨silentCoinProto, dyadicCoinProto 1 1, bitPartyPort, bitNetPort, budget, Z',
+    hpoly, hcap, hQtot, hQ, hTM, fun κ => ?_⟩
+  have hz : (true :: List.replicate κ true).length ≤ (budget κ).auxLen :=
+    (hrun κ).2.2 _ (by simp [hdraw_eq, ProbComp.eval_pure])
+  obtain ⟨f, s₀, hinitS, hinitD, _⟩ :=
+    exists_stateEquiv_silent_dyadic (b := 1) (num := 1) (by omega) κ ∅
+  have hR := eval_exec_bitProto_eq_of_runEq silentCoinProto ∅ κ _ (budget κ).replyCap (hcap κ)
+    s₀ hinitS (hEq κ _ hz)
+  have hI := eval_exec_bitProto_eq_of_runEq (dyadicCoinProto 1 1) ∅ κ _ (budget κ).replyCap
+    (hcap κ) (f s₀) hinitD (hEq κ _ hz)
+  rw [← hR, ← hI, eval_exec_silentCoinProto, eval_exec_dyadicCoinProto]
+  simpa using advantage_dyadicCoinProto_lt (b := 1) (num := 1) (by omega)
 
 end Cslib.Crypto.Protocols.UC.Computational
