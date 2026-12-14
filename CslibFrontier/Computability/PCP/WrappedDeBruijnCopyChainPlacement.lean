@@ -17,10 +17,20 @@ The completed copy-chain port table determines the routing switches, and its
 source column selects exactly the routes needed by occupied input pins. These
 wires run from layer zero to layer `m - 1`, leaving the last layer for gates.
 
-## Main result
+## Main definitions
+
+* `Cslib.PCP.wrappedDeBruijnCopyChainAccepts`: the local wire and gate predicate
+  on the circuit's three queried colors.
+* `Cslib.PCP.wrappedDeBruijnCopyChainColoring`: the compiled coloring
+  instance with copy-chain gates and wires to their suppliers.
+
+## Main results
 
 * `Cslib.PCP.exists_color_wrappedDeBruijnCopyChainWires`: arbitrary colors on
   occupied input pins extend along compiled wires to their supplying ports.
+* `Cslib.PCP.exists_color_wrappedDeBruijnCopyChainColoring_iff`: the compiled
+  wires and gates admit precisely the assignments satisfying the copy-chain
+  gate equations.
 -/
 
 public section
@@ -28,6 +38,25 @@ public section
 namespace Cslib.PCP
 
 open Cslib.Circuits.Boolean
+
+private def copyChainSourceWord {width : ℕ}
+    (gate : (Fin width → ZMod 2) → Option (Bool → Bool → Bool)) :
+    ({g // (gate g).isSome} × ZMod 2) ↪ (Fin (width + 2) → ZMod 2) :=
+  ((Function.Embedding.subtype _).prodMap (Function.Embedding.refl _)).trans
+    (wrappedDeBruijnGateInputWord width)
+
+private theorem mem_copyChainSourceWord_iff {width : ℕ} (inputs : ℕ)
+    (gates : List (Op × List ℕ))
+    (hargs : ∀ gate ∈ gates, ∀ j ∈ gate.2, j < inputs + gates.length)
+    (hroom : inputs + 5 * gates.length ≤ 2 ^ width) (w : Fin (width + 2) → ZMod 2) :
+    let rows := copyChainGateRows inputs gates
+    let gate := copyChainWordGate (BitString.zmodEquivFin width) inputs rows
+    w ∈ wrappedDeBruijnCopyChainSources width inputs rows ↔
+      ∃ p, copyChainSourceWord gate p = w := by
+  intro rows gate
+  refine (mem_wrappedDeBruijnCopyChainSources inputs gates hargs hroom w).trans ?_
+  exact ⟨fun ⟨g, hg, b, hw⟩ => ⟨(⟨g, hg⟩, b), hw.symm⟩,
+    fun ⟨p, hw⟩ => ⟨p.1.val, p.1.property, p.2, hw.symm⟩⟩
 
 /-- Compile the routing segment of the copy-chain circuit. At each occupied pin,
 the color at its input port on layer zero equals the color at its supplier's
@@ -56,9 +85,7 @@ theorem exists_color_wrappedDeBruijnCopyChainWires {A : Type*} [Inhabited A] {m 
               val p := by
   intro width index rows gate supply sources table switches wire val
   let Port := {g // (gate g).isSome} × ZMod 2
-  let src : Port ↪ (Fin (width + 2) → ZMod 2) :=
-    ((Function.Embedding.subtype _).prodMap (Function.Embedding.refl _)).trans
-      (wrappedDeBruijnGateInputWord width)
+  let src := copyChainSourceWord gate
   have hroom := (wrappedDeBruijnCopyChainWidth_spec inputs gates.length).1
   have hmin : (width + 2) ^ 2 ≤ m - 1 := by
     change (width + 2) ^ 2 + 1 ≤ m at hclock
@@ -66,8 +93,7 @@ theorem exists_color_wrappedDeBruijnCopyChainWires {A : Type*} [Inhabited A] {m 
   obtain ⟨π, hlen, hlookup, hports⟩ :=
     wrappedDeBruijnCopyChainTable_spec inputs gates hargs hroom
   have hsrc (p : Port) : src p ∈ sources :=
-    (mem_wrappedDeBruijnCopyChainSources inputs gates hargs hroom (src p)).mpr
-      ⟨p.1.val, p.1.property, p.2, rfl⟩
+    (mem_copyChainSourceWord_iff inputs gates hargs hroom (src p)).mpr ⟨p, rfl⟩
   let values := Function.extend src val (fun _ => default)
   have hvalues (p : Port) : values (src p) = val p := src.injective.extend_apply _ _ p
   obtain ⟨color, hstart, hvalid, hfinish⟩ :=
@@ -79,5 +105,189 @@ theorem exists_color_wrappedDeBruijnCopyChainWires {A : Type*} [Inhabited A] {m 
   rw [show π (src p) = wrappedDeBruijnGateOutputWord width (supply p) from
     hports p.1.val p.1.property p.2, zero_add] at h
   exact h
+
+/-- A supplying port carries a wire along the bit that returns to its gate. -/
+private def copyChainReturnWire {width : ℕ} (pairs : List (ℕ × ℕ))
+    (word : Fin (width + 2) → ZMod 2) : Option (ZMod 2) :=
+  if pairs.any (fun p => decide (p.2 = (BitString.zmodEquivFin (width + 2) word).val)) then
+    some (-word (Fin.last (width + 1)))
+  else none
+
+private theorem copyChainReturnWire_eq_some_iff {width : ℕ} (inputs : ℕ)
+    (gates : List (Op × List ℕ))
+    (hargs : ∀ gate ∈ gates, ∀ j ∈ gate.2, j < inputs + gates.length)
+    (hroom : inputs + 5 * gates.length ≤ 2 ^ width)
+    (word : Fin (width + 2) → ZMod 2) (b : ZMod 2) :
+    let rows := copyChainGateRows inputs gates
+    let pairs := wrappedDeBruijnCopyChainPairs width inputs rows
+    let index := BitString.zmodEquivFin width
+    let gate := copyChainWordGate index inputs rows
+    let supply := copyChainWordSupply index inputs gates hargs hroom
+    copyChainReturnWire pairs word = some b ↔
+      ∃ p : {g // (gate g).isSome} × ZMod 2,
+        wrappedDeBruijnGateOutputWord width (supply p) = word ∧ b = (supply p).2 := by
+  intro rows pairs index gate supply
+  let Port := {g // (gate g).isSome} × ZMod 2
+  let idx := BitString.zmodEquivFin (width + 2)
+  let out (p : Port) := wrappedDeBruijnGateOutputWord width (supply p)
+  obtain ⟨_, _, _, hpairs⟩ := wrappedDeBruijnCopyChainPairs_spec inputs gates hargs hroom
+  have htest :
+      pairs.any (fun p => decide (p.2 = (idx word).val)) = true ↔ ∃ p : Port, out p = word := by
+    simp only [List.any_eq_true, decide_eq_true_eq]
+    constructor
+    · rintro ⟨p, hp, hw⟩
+      obtain ⟨g, hg, bit, rfl⟩ := (hpairs p).mp hp
+      exact ⟨(⟨g, hg⟩, bit), idx.injective (Fin.val_injective hw)⟩
+    · rintro ⟨⟨g, bit⟩, rfl⟩
+      refine ⟨((idx (wrappedDeBruijnGateInputWord width (g.val, bit))).val,
+        (idx (out (g, bit))).val), ?_, rfl⟩
+      exact (hpairs _).mpr ⟨g.val, g.property, bit, rfl⟩
+  have hbit (p : Port) (hp : out p = word) : -word (Fin.last (width + 1)) = (supply p).2 := by
+    rw [← hp]
+    change -((Fin.snoc (Fin.snoc (supply p).1 0) (-(supply p).2) :
+      Fin (width + 2) → ZMod 2) (Fin.last _)) = _
+    rw [Fin.snoc_last, neg_neg]
+  unfold copyChainReturnWire
+  split_ifs with h
+  · obtain ⟨p, hp⟩ := htest.mp h
+    exact ⟨fun hb => ⟨p, hp, (Option.some.inj hb).symm.trans (hbit p hp)⟩,
+      fun ⟨q, hq, hb⟩ => congrArg some ((hbit q hq).trans hb.symm)⟩
+  · constructor
+    · intro hb
+      exact nomatch hb
+    · rintro ⟨p, hp, _⟩
+      exact (h (htest.mpr ⟨p, hp⟩)).elim
+
+/-- Wire the occupied input pins along their compiled routes, then connect the
+selected output ports on layer `m - 1` to their supplying gates. -/
+private def wrappedDeBruijnCopyChainWire {m : ℕ} (inputs : ℕ) (gates : List (Op × List ℕ)) :
+    WrappedDeBruijnVertex (wrappedDeBruijnCopyChainWidth inputs gates.length + 1) m →
+      Option (ZMod 2) :=
+  let width := wrappedDeBruijnCopyChainWidth inputs gates.length
+  let rows := copyChainGateRows inputs gates
+  let pairs := wrappedDeBruijnCopyChainPairs width inputs rows
+  let sources := wrappedDeBruijnCopyChainSources width inputs rows
+  let table := wrappedDeBruijnCopyChainCircuitTable inputs gates
+  let switches := wrappedDeBruijnRoutingTables (width + 2) (m - 1) table
+  fun v => if v.layer.val = m - 1 then copyChainReturnWire pairs v.word
+    else wrappedDeBruijnSelectedWire switches sources 0 (m - 1) v
+
+/-- Check the compiled wire and gate at the queried vertex. -/
+def wrappedDeBruijnCopyChainAccepts (inputs : ℕ) (gates : List (Op × List ℕ))
+    (m : ℕ) :
+    WrappedDeBruijnVertex (wrappedDeBruijnCopyChainWidth inputs gates.length + 1) m →
+      (Fin 3 → Bool) → Prop :=
+  let width := wrappedDeBruijnCopyChainWidth inputs gates.length
+  let gate := copyChainWordGate (BitString.zmodEquivFin width)
+    inputs (copyChainGateRows inputs gates)
+  (wrappedDeBruijnWireGateInstance (width + 1) m (wrappedDeBruijnCopyChainWire inputs gates)
+    (wrappedDeBruijnGateAt gate)).accepts
+
+/-- Put the copy-chain gates on the last layer and connect every occupied pin
+to its supplier using the compiled permutation table. -/
+@[expose] def wrappedDeBruijnCopyChainColoring (inputs : ℕ) (gates : List (Op × List ℕ))
+    (m : ℕ) : WrappedDeBruijnColoringInstance Bool :=
+  ⟨wrappedDeBruijnCopyChainWidth inputs gates.length + 1, m,
+    wrappedDeBruijnCopyChainAccepts inputs gates m⟩
+
+/-- The compiled coloring extends exactly the copy-chain gate assignments.
+The clock allows the full routing schedule and leaves one layer for gates. -/
+theorem exists_color_wrappedDeBruijnCopyChainColoring_iff {m : ℕ}
+    (inputs : ℕ) (gates : List (Op × List ℕ))
+    (hargs : ∀ gate ∈ gates, ∀ j ∈ gate.2, j < inputs + gates.length)
+    (hclock : (wrappedDeBruijnCopyChainWidth inputs gates.length + 2) ^ 2 + 1 ≤ m) :
+    let width := wrappedDeBruijnCopyChainWidth inputs gates.length
+    let index := BitString.zmodEquivFin width
+    let rows := copyChainGateRows inputs gates
+    let gate := copyChainWordGate index inputs rows
+    let supply := copyChainWordSupply index inputs gates hargs
+      (wrappedDeBruijnCopyChainWidth_spec inputs gates.length).1
+    ∀ val : (Fin width → ZMod 2) → Bool,
+      (∃ color : WrappedDeBruijnVertex (width + 1) m → Bool,
+        (∀ g, color ⟨wrappedDeBruijnGateWord width g, Fin.last m⟩ = val g) ∧
+          ∀ v, (wrappedDeBruijnCopyChainColoring inputs gates m).Valid color v) ↔
+        ∀ g f (hf : gate g = some f),
+          val g = f (val (supply (⟨g, congrArg Option.isSome hf⟩, 0)).1)
+            (val (supply (⟨g, congrArg Option.isSome hf⟩, 1)).1) := by
+  intro width index rows gate supply val
+  let d := m - 1
+  let Port := {g // (gate g).isSome} × ZMod 2
+  let Vertex := WrappedDeBruijnVertex (width + 1) m
+  let srcWord := copyChainSourceWord gate
+  let src (p : Port) : Vertex := ⟨srcWord p, 0⟩
+  let dst (p : Port) : Vertex :=
+    ⟨wrappedDeBruijnGateOutputWord width (supply p), Fin.ofNat _ d⟩
+  let sources := wrappedDeBruijnCopyChainSources width inputs rows
+  let table := wrappedDeBruijnCopyChainCircuitTable inputs gates
+  let switches := wrappedDeBruijnRoutingTables (width + 2) d table
+  let dir := wrappedDeBruijnTableSwitch (BitString.zmodEquivFin (width + 2))
+    switches (0 : Fin (m + 1))
+  let wire : Vertex → Option (ZMod 2) := wrappedDeBruijnCopyChainWire inputs gates
+  let path (p : Port × Fin (d + 1)) := wrappedDeBruijnRoute dir (src p.1) p.2.val
+  let edge (p : Port × Fin (d + 1)) := if p.2.val < d then dir (path p) else (supply p.1).2
+  have hroom := (wrappedDeBruijnCopyChainWidth_spec inputs gates.length).1
+  have hm : 0 < m := by omega
+  have hd : d ≤ m := Nat.sub_le _ _
+  have hcycle : d ≤ m + 1 := hd.trans (Nat.le_succ _)
+  have hmin : (width + 2) ^ 2 ≤ d := Nat.le_sub_of_add_le hclock
+  obtain ⟨π, hlen, hlookup, hports⟩ :=
+    wrappedDeBruijnCopyChainTable_spec inputs gates hargs hroom
+  have hroute := wrappedDeBruijnRoute_rotateTable table π (0 : Fin (m + 1)) d
+    hmin hcycle hlen hlookup
+  have hend (p : Port) : path (p, Fin.last d) = dst p := by
+    refine WrappedDeBruijnVertex.ext ((hroute.1 _).trans (hports p.1.val p.1.property p.2)) ?_
+    simpa only [path, src, Fin.val_last, zero_add] using wrappedDeBruijnRoute_layer dir (src p) d
+  have hPathInj : Function.Injective path :=
+    wrappedDeBruijnRoute_injective_prod hd (fun _ _ => rfl)
+      (fun s hs => (hroute.2 s hs).comp srcWord.injective)
+  have hLayer (p : Port) (s : Fin (d + 1)) : (path (p, s)).layer.val = s.val :=
+    val_wrappedDeBruijnRoute_layer_of_zero dir (src p) rfl
+      ((Nat.le_of_lt_succ s.isLt).trans hd)
+  refine wrappedDeBruijnWireGateInstance_gatePorts_iff gate supply hm dir wire
+    hend hPathInj ?_ val
+  intro v b
+  by_cases hv : v.layer.val = d
+  · have hreturn := copyChainReturnWire_eq_some_iff inputs gates hargs hroom v.word b
+    dsimp only at hreturn
+    rw [show wire v = copyChainReturnWire (wrappedDeBruijnCopyChainPairs width inputs rows) v.word
+      from ite_eq_left hv, hreturn]
+    constructor
+    · rintro ⟨p, hp, rfl⟩
+      have he : dst p = v :=
+        WrappedDeBruijnVertex.ext hp (Fin.ext ((Nat.mod_eq_of_lt (Nat.lt_succ_of_le hd)).trans
+          hv.symm))
+      exact ⟨(p, Fin.last d), (hend p).trans he, ite_eq_right (Nat.lt_irrefl _)⟩
+    · rintro ⟨⟨p, s⟩, hp, hb⟩
+      have hs : s = Fin.last d := Fin.ext ((hLayer p s).symm.trans
+        ((congrArg (Fin.val ∘ WrappedDeBruijnVertex.layer) hp).trans hv))
+      subst s
+      exact ⟨p, congrArg WrappedDeBruijnVertex.word ((hend p).symm.trans hp),
+        hb.symm.trans (ite_eq_right (Nat.lt_irrefl _))⟩
+  · have hselected := wrappedDeBruijnSelectedWire_eq_some_iff switches sources 0 d hcycle v b
+    dsimp only at hselected
+    rw [show wire v = wrappedDeBruijnSelectedWire switches sources 0 d v from ite_eq_right hv,
+      hselected]
+    have hsource := mem_copyChainSourceWord_iff inputs gates hargs hroom
+    constructor
+    · rintro ⟨⟨w, hw, s, hs, hp⟩, rfl⟩
+      obtain ⟨p, rfl⟩ := (hsource w).mp hw
+      exact ⟨(p, ⟨s, Nat.lt_succ_of_lt hs⟩), hp,
+        (ite_eq_left hs).trans (congrArg dir hp)⟩
+    · rintro ⟨⟨p, s⟩, hp, hb⟩
+      have hstep := (congrArg (Fin.val ∘ WrappedDeBruijnVertex.layer) hp).symm.trans (hLayer p s)
+      change v.layer.val = s.val at hstep
+      have hs : s.val < d := by
+        have hbound := s.isLt
+        omega
+      have hsrc : srcWord p ∈ sources := (hsource (srcWord p)).mpr ⟨p, rfl⟩
+      exact ⟨⟨srcWord p, hsrc, s.val, hs, hp⟩,
+        hb.symm.trans ((ite_eq_left hs).trans (congrArg dir hp))⟩
+
+/-- A supplying port with the high bit set returns along edge one.
+The adjacent word is absent from the port table. -/
+private example :
+    let index := BitString.zmodEquivFin 5
+    copyChainReturnWire (width := 3) [(12, 18)] (index.symm 18) = some 1 ∧
+      copyChainReturnWire (width := 3) [(12, 18)] (index.symm 19) = none := by decide
 
 end Cslib.PCP

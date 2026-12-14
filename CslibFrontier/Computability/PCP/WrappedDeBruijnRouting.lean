@@ -28,10 +28,9 @@ routes are colored by `exists_color_wrappedDeBruijnRoute_perm` when `(k + 1) ^ 2
 local view. Source colors extend to a valid coloring of the wires and the gates if and only if
 they extend to an assignment that stays constant on each wired route and equals the gate on the
 two successor colors. The vertex color is the output, and the zero-successor and one-successor
-colors are the inputs, in that order. `exists_wrappedDeBruijnWireGateInstance_gatePorts`
-assembles these constraints from a matching of circuit ports. Executable copy-chain placement,
-its runtime certificate, and composition with local clauses and the gap reduction remain
-under #8457.
+colors are the inputs, in that order. `WrappedDeBruijnCopyChainPlacement` constructs these
+constraints from a copy-chain circuit. Native runtime certification and integration with the
+local clauses and gap reduction remain under #8457.
 
 ## Main definitions
 
@@ -270,9 +269,10 @@ the same assignment, so a gate that disagrees with the color a wire carries make
 false. Routes may share vertices. If they do and the source colors disagree, both sides are
 false, with no injectivity or layer hypothesis.
 
-This theorem takes the routes, wires and gates as inputs. The gate-port placement in
-`WrappedDeBruijnSwitchSchedule` constructs a coloring instance from an assigned port matching.
-Executable copy-chain placement and its integration remain under #8457. -/
+This theorem takes the routes, wires and gates as inputs.
+`exists_color_wrappedDeBruijnCopyChainColoring_iff` proves correctness for their compiled
+copy-chain placement. The native runtime certificate and composition with the local clauses
+and gap reduction remain under #8457. -/
 theorem exists_color_wrappedDeBruijnWireGateInstance_iff {k m t : ℕ} {ι : Type*}
     {wire : WrappedDeBruijnVertex k m → Option (ZMod 2)}
     {gate : WrappedDeBruijnVertex k m → Option (Bool → Bool → Bool)}

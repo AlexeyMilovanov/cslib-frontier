@@ -60,8 +60,8 @@ This is a step toward the wiring in [BenSassonSudan2008], §5.2 (#8457).
   the permutation, carry every source coloring when `(k + 1) ^ 2 ≤ m`.
 * `Cslib.PCP.exists_wrappedDeBruijnRoute_gatePorts`: route a matching of ports between the
   layers immediately after and before the gate layer.
-* `Cslib.PCP.wrappedDeBruijnGateAt_eq_some_iff`: the executable gate lookup places each
-  gate at its label's vertex on the last layer.
+* `Cslib.PCP.wrappedDeBruijnWireGateInstance_gatePorts_iff`: a wire assignment that follows
+  the routes and final supplier edges enforces exactly the gate equations.
 * `Cslib.PCP.exists_wrappedDeBruijnWireGateInstance_gatePorts`: place a Boolean circuit with
   at most two uses of each gate's output, preserving exactly its valid gate assignments.
 * `Cslib.PCP.exists_wrappedDeBruijnCNF_gatePorts`: compile the placement to local clauses
@@ -589,8 +589,8 @@ every vertex, and still has color `val w` at step `(k + 1) ^ 2`. The word there 
 `(k + 1) ^ 2 ≤ m` is stricter than the routing hypothesis `(k + 1) ^ 2 ≤ m + 1`. Equality
 with `m + 1` puts that endpoint on the layer of `ℓ₀`, and the wire into it forces the color
 of `π w` to equal the color of `w`. Step `0` is wired and lies on the starting layer either
-way. The gate-port placement uses a shorter segment and places gates on the final layer.
-This is a step toward the wiring in [BenSassonSudan2008], §5.2 (#8457). -/
+way. The compiled copy-chain placement uses a shorter segment and places gates on the final
+layer. This is a step toward the wiring in [BenSassonSudan2008], §5.2 (#8457). -/
 theorem exists_color_wrappedDeBruijnRoute_perm.{u}
     (π : Equiv.Perm (Fin (k + 1) → ZMod 2)) (ℓ₀ : Fin (m + 1)) (hm : (k + 1) ^ 2 ≤ m) :
     ∃ (dir : WrappedDeBruijnVertex k m → ZMod 2)
@@ -757,7 +757,7 @@ private theorem exists_of_extend_eq_some {α β γ : Type*} {index : α → β} 
 /-- With disjoint routes from the input pins to their supplying ports, the
 placement with a final wire to each supplier satisfies exactly the gate
 equations. The given wire must follow precisely these routes and final edges. -/
-private theorem wrappedDeBruijnWireGateInstance_gatePorts_iff {n m : ℕ}
+theorem wrappedDeBruijnWireGateInstance_gatePorts_iff {n m : ℕ}
     (gate : (Fin n → ZMod 2) → Option (Bool → Bool → Bool))
     (supply : ({g // (gate g).isSome} × ZMod 2) → (Fin n → ZMod 2) × ZMod 2)
     (hm : 0 < m) (dir : WrappedDeBruijnVertex (n + 1) m → ZMod 2)
