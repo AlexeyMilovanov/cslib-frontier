@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Vincent Liew. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Vincent Liew
+Authors: Vincent Liew, Christian Reitwiessner
 -/
 
 module
@@ -37,6 +37,14 @@ theorem highBits_apply_testBit {w x : ℕ} (hx : x < 2 ^ w) (i : Fin w) :
   rw [Function.comp_apply, equivFin_symm_apply]
   have h : x ≤ 2 ^ w - 1 := by omega
   rw [Fin.val_mk, min_eq_left h]
+
+/-- Reading the unsigned value of a word back most significant bit first reverses its bits. -/
+theorem highBits_equivFin {w : ℕ} (x : BitString w) :
+    highBits w (equivFin w x) = x ∘ Fin.rev := by
+  funext j
+  rw [highBits_apply_testBit (equivFin w x).isLt, ← equivFin_symm_apply,
+    Equiv.symm_apply_apply]
+  rfl
 
 /-- Read most significant bit first, `highBits w x` has value `x` clamped to `2 ^ w - 1`. -/
 theorem binaryValue_ofFn_highBits (w x : ℕ) :

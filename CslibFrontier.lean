@@ -6764,6 +6764,7 @@ public import CslibFrontier.Foundations.Quantum.Register
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.GroupCirculant
 public import CslibFrontier.Foundations.Data.Nat.Totient
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.SecondEnvelope
+public import CslibFrontier.Foundations.Data.BitString.RippleCarry
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.FalseOverflowNorm
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkTagScan
 public import CslibFrontier.Computability.Communication.OneOutLowerBound
@@ -7935,6 +7936,7 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposit
 public import CslibFrontier.Probability.ChiSquare
 public import CslibFrontier.Crypto.Protocols.OT.CorrelatedBound.Information
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Finite
+public import CslibFrontier.Computability.Circuit.Boolean.RippleCarry
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.Params
 public import CslibFrontier.Probability.Fooling.LowDegreeHSG.LargeFieldHSG
 public import CslibFrontier.Foundations.BooleanAnalysis.SparseEquations
@@ -8016,6 +8018,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDra
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.Trigonometric.Bounds
 public import CslibFrontier.Foundations.Probability.Gaussian.Measure
 public import CslibFrontier.Computability.WangTile.Robinson.Reduction
+public import CslibFrontier.Computability.Circuit.Frontier.Compiler.GraphSubstitution
 public import CslibFrontier.Computability.PCP.Approximation.LabelCover.Smooth
 public import CslibFrontier.Computability.Complexity.Classes.LogCFL.UniformScan
 public import CslibFrontier.Logics.Propositional.CSP.Boolean
@@ -14341,6 +14344,7 @@ public import CslibFrontier.Computability.Complexity.Classes.LogSpace.LayeredRea
 public import CslibFrontier.Foundations.Combinatorics.Words.FineWilfThueMorseMorseHedlundAndShirshov
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalEmission
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.CountingParameters
+public import CslibFrontier.Computability.Circuit.Frontier.Compiler.TablePowerSorting
 public import CslibFrontier.Computability.Communication.WeaklyUnbounded
 public import CslibFrontier.Computability.Circuit.Arithmetic.Word
 public import CslibFrontier.Probability.KLocality.Triple

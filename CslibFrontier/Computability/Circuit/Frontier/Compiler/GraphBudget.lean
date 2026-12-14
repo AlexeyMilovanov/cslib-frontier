@@ -226,3 +226,58 @@ public theorem Cheap.map {h k d : ℕ} (f : Fin (2 ^ h) → (I → Bool) → J �
   exact hm
 
 end Cslib.Circuits.Frontier.Compiler
+
+namespace Cslib.Circuits.Frontier.Compiler
+
+open OpenBitNetwork
+
+open scoped Classical in
+/-- Iterating a function-graph transition realizes a deterministic left fold against a
+terminal network. The bound includes the state wires between successive transitions. -/
+public theorem HasGraphNetwork.exists_scan {R S I W F : Type} [CommSemiring R]
+    [Finite S] [Finite I]
+    [Fintype W] [Fintype F] [DecidableEq F]
+    (step : (S → Bool) → (I → Bool) → (S → Bool)) {s : ℕ}
+    (hs : HasGraphNetwork R (fun x => step (x ∘ Sum.inl) (x ∘ Sum.inr)) s)
+    (B : OpenBitNetwork R S W F) (hB : B.Trivalent)
+    (initial : S → Bool) (t : ℕ) :
+    ∃ (U G : Type) (_ : Fintype U) (_ : Fintype G) (_ : DecidableEq G)
+      (N : OpenBitNetwork R (Fin t × I) U G), N.Trivalent ∧
+        N.volume + (t + 1) * Nat.card S ≤ 3 * t * s + B.volume ∧
+        ∀ x, N.contraction x =
+          B.contraction ((List.ofFn fun i : Fin t => fun j => x (i, j)).foldl step initial) := by
+  classical
+  let := Fintype.ofFinite S
+  obtain ⟨V, E, _, _, _, A, hA, hAs, hAc⟩ := hs
+  obtain ⟨A', hA', hA'v, hA'c⟩ := A.exists_reindex hA (Equiv.sumComm S (S ⊕ I))
+  have hav (x : I → Bool) (z y : S → Bool) :
+      A'.contraction (Sum.elim y (Sum.elim z x)) = if step z x = y then 1 else 0 := by
+    rw [hA'c, show Sum.elim y (Sum.elim z x) ∘ (Equiv.sumComm S (S ⊕ I)).symm =
+      Sum.elim (Sum.elim z x) y by
+        funext q
+        cases q <;> rfl, hAc]
+    by_cases h : step z x = y
+    · have h' : (fun a => step (a ∘ Sum.inl) (a ∘ Sum.inr)) (Sum.elim z x) = y := h
+      rw [ite_eq_left h', ite_eq_left h]
+    · have h' : (fun a => step (a ∘ Sum.inl) (a ∘ Sum.inr)) (Sum.elim z x) ≠ y := h
+      rw [ite_eq_right h', ite_eq_right h]
+  have hscan (n : ℕ) (z : S → Bool) (x : Fin n → I → Bool) :
+      chainValue A' B n z x = B.contraction ((List.ofFn x).foldl step z) := by
+    induction n generalizing z with
+    | zero => simp [chainValue]
+    | succ n ih =>
+      rw [chainValue, Finset.sum_eq_single (step z (x 0))]
+      · rw [hav, ite_eq_left rfl, one_mul, ih, List.ofFn_succ, List.foldl_cons]
+      · intro y _ hne
+        simp [hav, Ne.symm hne]
+      · simp
+  obtain ⟨U, G, _, _, _, N, hN, hNv, hNx⟩ := exists_chainValue A' B hA' hB initial t
+  refine ⟨U, G, inferInstance, inferInstance, inferInstance, N, hN, ?_, fun x => ?_⟩
+  · rw [hNv, hA'v]
+    have hvol := hA.volume_le_three_mul_size.trans (Nat.mul_le_mul_left 3 hAs)
+    calc
+      _ ≤ t * (3 * s) + B.volume := Nat.add_le_add_right (Nat.mul_le_mul_left t hvol) _
+      _ = _ := by rw [← Nat.mul_assoc, Nat.mul_comm t 3]
+  · rw [hNx, hscan]
+
+end Cslib.Circuits.Frontier.Compiler

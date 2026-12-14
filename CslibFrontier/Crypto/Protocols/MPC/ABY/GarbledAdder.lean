@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.MPC.ABY.Basic
 public import CslibFrontier.Crypto.Protocols.MPC.ABY.OTConversions
+public import CslibFrontier.Foundations.Data.BitString.RippleCarry
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
@@ -78,7 +79,7 @@ public section
 
 namespace Cslib.Crypto.Protocols.MPC.ABY
 
-open Cslib Cslib.Crypto.Protocols.MPC Cslib.Probability
+open Cslib Cslib.BitString Cslib.Crypto.Protocols.MPC Cslib.Probability
 
 /-! ### Section 1: Algebraic Arithmetic–Yao Conversions (`a2y`, `a2b`, `y2a`) -/
 

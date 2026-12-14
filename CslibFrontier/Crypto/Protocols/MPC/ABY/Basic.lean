@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Abdulrahman Diaa. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Abdulrahman Diaa
+Authors: Abdulrahman Diaa, Christian Reitwiessner
 -/
 
 module
@@ -15,15 +15,11 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Uniform
 
 /-!
-# ABY 2-party sharing types and ripple-carry adder
+# ABY two-party sharing types
 
 Foundational definitions for the ABY mixed-protocol two-party computation framework of Demmler,
 Schneider, and Zohner [DemmlerSchneiderZohner2015] (NDSS 2015, Sections III–IV, pp. 5–8):
 
-* **1-AND-gate ripple-carry adder (`fullAdderSum`, `fullAdderCarry`, `rippleCarry`, `rippleAdd`):**
-  the Kolesnikov–Schneider [KolesnikovSchneider2008] full-adder carry `c ⊕ ((a ⊕ c) ∧ (b ⊕ c))`
-  iterated over `k` bits, computing addition in `ZMod (2 ^ k)` under
-  `Cslib.BitString.equivZModPow2` (`equivZModPow2_rippleAdd`, `rippleAdd_equivZModPow2_symm`).
 * **ABY two-party sharing structures (`AShare`, `BShare`, `YGarblerShare`, `YShare`):**
   - `AShare k` (Section III-A1, p. 5): additive shares `(share0, share1)` over `ZMod (2 ^ k)` with
     secret `share0 + share1`.
@@ -41,10 +37,6 @@ Schneider, and Zohner [DemmlerSchneiderZohner2015] (NDSS 2015, Sections III–IV
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.MPC.ABY.fullAdderSum`,
-  `Cslib.Crypto.Protocols.MPC.ABY.fullAdderCarry`,
-  `Cslib.Crypto.Protocols.MPC.ABY.rippleCarry`,
-  `Cslib.Crypto.Protocols.MPC.ABY.rippleAdd`: `k`-bit 1-AND-gate ripple-carry adder.
 * `Cslib.Crypto.Protocols.MPC.ABY.AShare`, `Cslib.Crypto.Protocols.MPC.ABY.AShare.secret`,
   `Cslib.Crypto.Protocols.MPC.ABY.BShare`, `Cslib.Crypto.Protocols.MPC.ABY.BShare.secret`,
   `Cslib.Crypto.Protocols.MPC.ABY.YGarblerShare`,
@@ -58,9 +50,6 @@ Schneider, and Zohner [DemmlerSchneiderZohner2015] (NDSS 2015, Sections III–IV
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.MPC.ABY.equivZModPow2_rippleAdd`,
-  `Cslib.Crypto.Protocols.MPC.ABY.rippleAdd_equivZModPow2_symm`: modular correctness of the
-  `k`-bit ripple-carry adder.
 * `Cslib.Crypto.Protocols.MPC.ABY.YShare.secret_of_valid`,
   `Cslib.Crypto.Protocols.MPC.ABY.activeLabels_uniform`: Yao colour-bit decoding and active-label
   uniformity.
@@ -69,8 +58,6 @@ Schneider, and Zohner [DemmlerSchneiderZohner2015] (NDSS 2015, Sections III–IV
 
 * [D. Demmler, T. Schneider, and M. Zohner, *ABY – A Framework for Efficient Mixed-Protocol
   Secure Two-Party Computation*][DemmlerSchneiderZohner2015], NDSS 2015, Section III (pp. 5–6).
-* [V. Kolesnikov and T. Schneider, *Improved Garbled Circuit: Free XOR Gates and
-  Applications*][KolesnikovSchneider2008], ICALP 2008.
 -/
 
 public section
@@ -78,94 +65,6 @@ public section
 namespace Cslib.Crypto.Protocols.MPC.ABY
 
 open Cslib Cslib.Crypto.Garbling Cslib.Crypto.Protocols.MPC Cslib.Probability
-
-/-! ### 1-AND-Gate Ripple-Carry Adder Circuit -/
-
-/-- Full-adder sum bit `a ⊕ b ⊕ c`. -/
-@[expose] def fullAdderSum (a b c : Bool) : Bool :=
-  xor (xor a b) c
-
-/-- Kolesnikov–Schneider 1-AND-gate full-adder carry bit `c ⊕ ((a ⊕ c) ∧ (b ⊕ c))`. -/
-@[expose] def fullAdderCarry (a b c : Bool) : Bool :=
-  xor c ((xor a c) && (xor b c))
-
-/-- Carry into bit position `n` of the `k`-bit ripple-carry adder on `a, b : BitString k`. -/
-@[expose] def rippleCarry {k : ℕ} (a b : BitString k) : ℕ → Bool
-  | 0 => false
-  | n + 1 =>
-    fullAdderCarry (if h : n < k then a ⟨n, h⟩ else false)
-      (if h : n < k then b ⟨n, h⟩ else false) (rippleCarry a b n)
-
-/-- `k`-bit ripple-carry adder circuit: bit `j` is `a j ⊕ b j ⊕ carry j`. -/
-@[expose] def rippleAdd {k : ℕ} (a b : BitString k) : BitString k :=
-  fun j => fullAdderSum (a j) (b j) (rippleCarry a b j.val)
-
-private theorem rippleAdd_nat_aux {k : ℕ} (a b : BitString k) (n : ℕ) :
-    (∑ i ∈ Finset.range n,
-        if fullAdderSum (if h : i < k then a ⟨i, h⟩ else false)
-          (if h : i < k then b ⟨i, h⟩ else false) (rippleCarry a b i) then 2 ^ i else 0) +
-      (if rippleCarry a b n then 2 ^ n else 0) =
-    (∑ i ∈ Finset.range n, if (if h : i < k then a ⟨i, h⟩ else false) then 2 ^ i else 0) +
-      (∑ i ∈ Finset.range n, if (if h : i < k then b ⟨i, h⟩ else false) then 2 ^ i else 0) := by
-  induction n with
-  | zero => simp [rippleCarry]
-  | succ n ih =>
-    rw [Finset.sum_range_succ, Finset.sum_range_succ, Finset.sum_range_succ]
-    set an : Bool := if h : n < k then a ⟨n, h⟩ else false
-    set bn : Bool := if h : n < k then b ⟨n, h⟩ else false
-    have hstep :
-        (if fullAdderSum an bn (rippleCarry a b n) then 2 ^ n else 0) +
-          (if rippleCarry a b (n + 1) then 2 ^ (n + 1) else 0) =
-        (if an then 2 ^ n else 0) + (if bn then 2 ^ n else 0) +
-          (if rippleCarry a b n then 2 ^ n else 0) := by
-      simp only [rippleCarry, pow_succ']
-      change (if fullAdderSum an bn (rippleCarry a b n) then 2 ^ n else 0) +
-          (if fullAdderCarry an bn (rippleCarry a b n) then 2 * 2 ^ n else 0) = _
-      cases an <;> cases bn <;> cases rippleCarry a b n <;>
-        simp [fullAdderSum, fullAdderCarry] <;> omega
-    omega
-
-private theorem sum_range_eq_val_equivFin {k : ℕ} (f : BitString k) (g : ℕ → Bool)
-    (hfg : ∀ (i : ℕ) (h : i < k), g i = f ⟨i, h⟩) :
-    (∑ i ∈ Finset.range k, if g i then 2 ^ i else 0) = (BitString.equivFin k f : ℕ) := by
-  rw [BitString.val_equivFin_eq_sum]
-  let term : ℕ → ℕ := fun i => if h : i < k then if f ⟨i, h⟩ then 2 ^ i else 0 else 0
-  have hrew : (∑ j : Fin k, (f j).toNat * 2 ^ j.val) = ∑ j : Fin k, term j.val := by
-    refine Finset.sum_congr rfl fun j _ => ?_
-    simp only [term, dite_eq_left j.isLt, Fin.eta]
-    cases f j <;> simp
-  rw [hrew, Fin.sum_univ_eq_sum_range term k]
-  refine Finset.sum_congr rfl fun i hi => ?_
-  have hik : i < k := Finset.mem_range.mp hi
-  simp only [term, dite_eq_left hik, hfg i hik]
-
-/-- Correctness of the `k`-bit ripple-carry adder modulo `2 ^ k`. -/
-theorem equivZModPow2_rippleAdd {k : ℕ} (a b : BitString k) :
-    BitString.equivZModPow2 k (rippleAdd a b) =
-      BitString.equivZModPow2 k a + BitString.equivZModPow2 k b := by
-  have haux := congrArg (Nat.cast (R := ZMod (2 ^ k))) (rippleAdd_nat_aux a b k)
-  have hs1 := sum_range_eq_val_equivFin (rippleAdd a b)
-    (fun i => fullAdderSum (if h : i < k then a ⟨i, h⟩ else false)
-      (if h : i < k then b ⟨i, h⟩ else false) (rippleCarry a b i)) fun i hik => by
-        simp only [rippleAdd, dite_eq_left hik]
-  have hs2 := sum_range_eq_val_equivFin a (fun i => if h : i < k then a ⟨i, h⟩ else false)
-    fun i hik => by simp only [dite_eq_left hik]
-  have hs3 := sum_range_eq_val_equivFin b (fun i => if h : i < k then b ⟨i, h⟩ else false)
-    fun i hik => by simp only [dite_eq_left hik]
-  rw [hs1, hs2, hs3] at haux
-  simp only [Nat.cast_add] at haux
-  have hcarry : ((if rippleCarry a b k then 2 ^ k else 0 : ℕ) : ZMod (2 ^ k)) = 0 := by
-    cases rippleCarry a b k <;> simp
-  rw [hcarry, add_zero] at haux
-  exact haux
-
-/-- The `k`-bit ripple-carry adder on bit decompositions computes addition in `ZMod (2 ^ k)`. -/
-theorem rippleAdd_equivZModPow2_symm {k : ℕ} (a b : ZMod (2 ^ k)) :
-    rippleAdd ((BitString.equivZModPow2 k).symm a) ((BitString.equivZModPow2 k).symm b) =
-      (BitString.equivZModPow2 k).symm (a + b) := by
-  apply (BitString.equivZModPow2 k).injective
-  rw [equivZModPow2_rippleAdd, Equiv.apply_symm_apply, Equiv.apply_symm_apply,
-    Equiv.apply_symm_apply]
 
 /-! ### ABY Two-Party Sharing Types (`AShare`, `BShare`, `YShare`) -/
 
