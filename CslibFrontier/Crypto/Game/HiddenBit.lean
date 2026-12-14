@@ -31,6 +31,8 @@ right with probability exactly one half.
   between `g false` and `g true` is twice the guessing advantage of the hidden-bit game.
 * `Cslib.Crypto.Game.uniform_bool_bind_map_beq_const`: a guess drawn independently of the hidden
   bit leaves the outcome uniform.
+* `Cslib.Crypto.Game.advantage_pure_true_uniformBool`: comparing certain acceptance with a fair
+  coin gives advantage `2⁻¹`.
 * `Cslib.Crypto.Experiment.eval_guessBit`,
   `Cslib.Crypto.Experiment.advantage_eq_two_mul_guessingAdvantage_guessBit`: the same facts for
   experiments.
@@ -89,6 +91,12 @@ theorem uniform_bool_bind_map_beq_const (m : PMF Bool) :
   drop_uniform with guess
   relabel_uniform (fun bit => guess == bit)
   cases guess <;> decide
+
+/-- Comparing certain acceptance with a fair coin gives advantage `2⁻¹`. -/
+theorem advantage_pure_true_uniformBool :
+    advantage (PMF.pure true) (Probability.PMF.uniformOfFintype Bool) = 2⁻¹ := by
+  rw [advantage_pure_true_left]
+  simp [failProbability, Probability.PMF.uniformOfFintype_apply, ENNReal.toNNReal_ofNat]
 
 end Game
 

@@ -25,6 +25,8 @@ also applies to binary syndrome distributions.
 
 * `Cslib.Probability.PMF.uniformOfFintype_map_parityComplete`: parity completion is uniform.
 * `Cslib.BitString.mem_support_uniformParity`: exactly the prescribed parity fiber is supported.
+* `Cslib.BitString.map_uniformParity_two_apply_zero`: coordinate `0` of `uniformParity 2 b` is a
+  fair coin.
 -/
 
 public section
@@ -71,5 +73,11 @@ theorem uniformParity_eq_map (b : Bool) (j : ℕ) :
     uniformParity (j + 1) b =
       (PMF.uniformOfFintype (BitString j)).map (parityComplete b) :=
   (PMF.uniformOfFintype_map_parityComplete b j _).symm
+
+/-- Bit `0` of a uniform `2`-bit word of either parity is a fair coin. -/
+theorem map_uniformParity_two_apply_zero (b : Bool) :
+    (uniformParity 2 b).map (fun word => word 0) = PMF.uniformOfFintype Bool := by
+  rw [uniformParity_eq_map b 1, PMF.map_comp]
+  exact Probability.PMF.uniformOfFintype_map_equiv (Equiv.funUnique (Fin 1) Bool)
 
 end Cslib.BitString

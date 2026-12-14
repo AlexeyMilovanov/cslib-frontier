@@ -7,9 +7,9 @@ Authors: Samuel Schlesinger
 module
 
 public import CslibFrontier.Crypto.Computational.HQC.DQCSD
+import CslibFrontier.Crypto.Game.HiddenBit
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF.Support
-import CslibFrontier.Probability.Product
 import CslibFrontierTests.Crypto.NativeQuantumIndistinguishability
 import Mathlib.Data.Fin.VecNotation
 
@@ -138,13 +138,6 @@ private theorem distinguishingGame_bitFamily (X : ℕ → PMF (List Bool)) (j n 
     from funext (test_bitFamily j n)]
   exact PMF.bind_pure_comp _ _
 
-/-- Bit `0` of a uniform word of either parity is a fair coin. -/
-private theorem map_uniformParity_two_apply_zero (b : Bool) :
-    (uniformParity 2 b).map (fun word => word 0) = Probability.PMF.uniformOfFintype Bool := by
-  rw [uniformParity_eq_map b 1, PMF.map_comp]
-  change (Probability.PMF.uniformOfFintype (BitString 1)).map (fun word => word 0) = _
-  rw [← Probability.PMF.pi_uniformOfFintype, Probability.PMF.pi_map_eval]
-
 /-- Block length `2` and weight `2`: both secret blocks are `11`. -/
 def fullWeightParameters : DQCSDParameters where
   blockLength := fun _ => 2
@@ -170,12 +163,6 @@ private theorem syndrome_apply_zero_of_weight_two {h x y : BitString 2} (hh : pa
     (hx : weight x = 2) (hy : weight y = 2) : syndrome h x y 0 = true := by
   revert h x y
   decide
-
-/-- Certain acceptance against a fair coin has advantage `1 / 2`. -/
-private theorem advantage_pure_true_uniformOfFintype :
-    Game.advantage (PMF.pure true) (Probability.PMF.uniformOfFintype Bool) = 2⁻¹ := by
-  rw [Game.advantage_pure_true_left]
-  simp [Game.failProbability, Probability.PMF.uniformOfFintype_apply, ENNReal.toNNReal_ofNat]
 
 private theorem distinguishingGame_twoReal_fullWeight (κ : ℕ) :
     distinguishingGame (twoRealEnsemble fullWeightParameters fun _ => false) (bitFamily 2) κ =
@@ -209,7 +196,7 @@ theorem not_nativeQuantumTwoDQCSDP_fullWeight :
       ((nativeQuantumTwoDQCSDP_iff_computationallyIndistinguishable _ _).mp h)
       (bitFamily 2)).congr fun κ => ?_)
   rw [distinguishingGame_twoReal_fullWeight, distinguishingGame_twoUniform_fullWeight,
-    advantage_pure_true_uniformOfFintype]
+    Game.advantage_pure_true_uniformBool]
 
 /-- The concrete form fails too, for every bound that is negligible along polynomial resource
 schedules (the bounds `NativeQuantumTwoDQCSDP.of_within` accepts). -/
@@ -258,7 +245,7 @@ theorem not_nativeQuantumThreeDQCSDPT_fullWeight :
       ((nativeQuantumThreeDQCSDPT_iff_computationallyIndistinguishable _ _ _).mp h)
       (bitFamily 4)).congr fun κ => ?_)
   rw [distinguishingGame_threeReal_fullWeight, distinguishingGame_threeUniform_fullWeight,
-    advantage_pure_true_uniformOfFintype]
+    Game.advantage_pure_true_uniformBool]
 
 /-- The concrete form fails too, for every bound that is negligible along polynomial resource
 schedules (the bounds `NativeQuantumThreeDQCSDPT.of_within` accepts). -/

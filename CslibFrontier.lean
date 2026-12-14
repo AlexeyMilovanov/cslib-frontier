@@ -6864,6 +6864,7 @@ public import CslibFrontier.Logics.Propositional.Frege.BoundedDepthCountTwo
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.Tabulation
 public import CslibFrontier.Foundations.Data.BitString.Sum
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Configurations
+public import CslibFrontier.Crypto.Computational.HQC.Concrete
 public import CslibFrontier.Computability.WordRAM.Multiword.Arithmetic
 public import CslibFrontier.Foundations.Data.BitString.List.Binary.Clock
 public import CslibFrontier.Foundations.RingTheory.AffineComponentDimension
