@@ -12259,6 +12259,7 @@ public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace
 public import CslibFrontier.Computability.WordRAM.CodeSize
 public import CslibFrontier.Algorithms.WordRAM.Karger.Contract
 public import CslibFrontier.GameTheory.Mechanism.FacilityLocation.GeneralCycle
+public import CslibFrontier.Probability.FlagCompletion
 public import CslibFrontier.MachineLearning.InductiveInference.Basic
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyRankWalk
 public import CslibFrontier.Logics.SecondOrder.Projection
