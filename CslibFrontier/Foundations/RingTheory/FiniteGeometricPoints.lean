@@ -10,12 +10,16 @@ module
 public import CslibFrontier.Init
 public import Mathlib.RingTheory.Nullstellensatz
 public import Mathlib.RingTheory.Jacobson.Artinian
+import Mathlib.FieldTheory.IntermediateField.Adjoin.Basic
+import Mathlib.RingTheory.Localization.FractionRing
 
 /-!
 # Finite geometric fibers and finite coordinate algebras
 
 A finite-type algebra over a field with finitely many points over an algebraically closed
-extension is finite-dimensional, including when the algebra has nilpotents.
+extension is finite-dimensional, including when the algebra has nilpotents. Conversely a
+finite-dimensional quotient has finitely many geometric points, and a proper quotient
+of finite type has at least one.
 
 ## Main results
 
@@ -23,6 +27,8 @@ extension is finite-dimensional, including when the algebra has nilpotents.
   ideals has Krull dimension zero.
 * `Module.finite_of_finite_geometric_points`: a finite-type `k`-algebra with finitely many
   `k`-algebra maps to an algebraically closed extension is finite-dimensional over `k`.
+* `Ideal.finite_geometric_fiber` and `Ideal.nonempty_geometric_fiber` give finiteness and
+  existence of points of a quotient under separate hypotheses.
 * `Ideal.finite_quotient_of_finite_geometric_fiber`: the quotient by functions with finitely many
   common zeros over such an extension is finite-dimensional.
 * `MvPolynomial.finite_quotient_of_finite_zeroLocus`: the same for an ideal of polynomials in
@@ -51,22 +57,52 @@ theorem Ring.krullDimLE_zero_of_finite_maximalSpectrum (R : Type*) [CommRing R]
   rw [nilradical, radical_eq_jacobson, Ideal.jacobson]
   exact sInf_le_sInf fun _ h => h.2
 
+/-- A maximal ideal with finite-type residue field is the kernel of a geometric point. -/
+theorem Ideal.exists_algHom_ker_eq_of_isMaximal {k K R : Type*} [Field k] [Field K]
+    [Algebra k K] [IsAlgClosed K] [CommRing R] [Algebra k R] (J : Ideal R)
+    [J.IsMaximal] [Algebra.FiniteType k (R ⧸ J)] : ∃ f : R →ₐ[k] K, RingHom.ker f = J := by
+  let := Ideal.Quotient.field J
+  have := finite_of_finite_type_of_isJacobsonRing k (R ⧸ J)
+  exact ⟨(IsAlgClosed.lift : (R ⧸ J) →ₐ[k] K).comp (Quotient.mkₐ k _),
+    (RingHom.ker_comp_of_injective _ (RingHom.injective _)).trans mk_ker⟩
+
 /-- A finite-type algebra has finite vector-space dimension when its geometric points over
 an algebraically closed extension form a finite set. -/
 theorem Module.finite_of_finite_geometric_points (k K R : Type*) [Field k] [Field K]
     [Algebra k K] [IsAlgClosed K] [CommRing R] [Algebra k R] [Algebra.FiniteType k R]
     [Finite (R →ₐ[k] K)] : Module.Finite k R := by
-  have he (m : MaximalSpectrum R) : ∃ f : R →ₐ[k] K, RingHom.ker f = m.asIdeal := by
-    let := Ideal.Quotient.field m.asIdeal
-    have := finite_of_finite_type_of_isJacobsonRing k (R ⧸ m.asIdeal)
-    exact ⟨(IsAlgClosed.lift : (R ⧸ m.asIdeal) →ₐ[k] K).comp (Quotient.mkₐ k _),
-      (RingHom.ker_comp_of_injective _ (RingHom.injective _)).trans mk_ker⟩
-  choose f hf using he
+  choose f hf using fun m : MaximalSpectrum R =>
+    m.asIdeal.exists_algHom_ker_eq_of_isMaximal (k := k) (K := K)
   have : Finite (MaximalSpectrum R) :=
     .of_injective f fun m n e => MaximalSpectrum.ext <| by rw [← hf m, ← hf n, e]
   have : IsJacobsonRing R := isJacobsonRing_of_finiteType (A := k)
   exact (Module.finite_iff_krullDimLE_zero k R).mpr
     (Ring.krullDimLE_zero_of_finite_maximalSpectrum R)
+
+/-- A module-finite quotient has only finitely many points valued in a domain. -/
+theorem Ideal.finite_geometric_fiber {k K R : Type*} [CommSemiring k] [CommRing K]
+    [IsDomain K] [Algebra k K] [CommRing R] [Algebra k R] (J : Ideal R)
+    [Module.Finite k (R ⧸ J)] :
+    {x : R →ₐ[k] K | J ≤ RingHom.ker x}.Finite := by
+  let i := IsScalarTower.toAlgHom k K (FractionRing K)
+  have : Finite ((R ⧸ J) →ₐ[k] K) :=
+    Finite.of_injective (fun f => i.comp f) fun _ _ h =>
+      AlgHom.ext fun a => IsFractionRing.injective K (FractionRing K) (DFunLike.congr_fun h a)
+  let eval (f : (R ⧸ J) →ₐ[k] K) := f.comp (Quotient.mkₐ k J)
+  exact (Set.finite_range eval).subset fun x hx =>
+    ⟨Quotient.liftₐ J x hx, Quotient.liftₐ_comp J x hx⟩
+
+/-- A proper quotient of finite type has a point over any algebraically closed extension. -/
+theorem Ideal.nonempty_geometric_fiber {k K R : Type*} [Field k] [Field K]
+    [Algebra k K] [IsAlgClosed K] [CommRing R] [Algebra k R] (J : Ideal R)
+    [Algebra.FiniteType k (R ⧸ J)] (hp : J ≠ ⊤) :
+    {x : R →ₐ[k] K | J ≤ RingHom.ker x}.Nonempty := by
+  have : Nontrivial (R ⧸ J) := Quotient.nontrivial_iff.mpr hp
+  obtain ⟨M, hM⟩ := Ideal.exists_maximal (R ⧸ J)
+  obtain ⟨f, -⟩ := M.exists_algHom_ker_eq_of_isMaximal (k := k) (K := K)
+  refine ⟨f.comp (Quotient.mkₐ k J), fun a ha => ?_⟩
+  change f (Quotient.mk J a) = 0
+  rw [Quotient.eq_zero_iff_mem.mpr ha, map_zero]
 
 /-- If functions on a finite-type algebra have finitely many common zeros over an algebraically
 closed extension, the quotient by them is finite-dimensional over `k`. -/
