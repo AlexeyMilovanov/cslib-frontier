@@ -42,13 +42,14 @@ def relabelDIMACS (g : ℕ → ℕ) (i : Int) : Int :=
   else if i < 0 then -((g (i.natAbs - 1) + 1 : ℕ) : Int)
   else 0
 
-/-- A certificate step with the literals of its clause renamed along `g`. Clause numbers and
-hints are unchanged. -/
+/-- A certificate step with the literals of its clause and its 1-indexed RAT pivot renamed
+along `g` (preserving `0`). Clause numbers and hints are unchanged. -/
 def relabelAction (g : ℕ → ℕ) : LRAT.IntAction → LRAT.IntAction
   | .addEmpty i hints => .addEmpty i hints
   | .addRup i c hints => .addRup i (c.map (relabelDIMACS g)) hints
   | .addRat i c pivot rupHints ratHints =>
-    .addRat i (c.map (relabelDIMACS g)) (Prod.map g _root_.id pivot) rupHints ratHints
+    .addRat i (c.map (relabelDIMACS g))
+      (if pivot.1 = 0 then 0 else g (pivot.1 - 1) + 1, pivot.2) rupHints ratHints
   | .del ids => .del ids
 
 theorem Literal.ofDIMACS_relabelInt (g : ℕ → ℕ) (i : Int) :

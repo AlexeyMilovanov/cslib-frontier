@@ -11,10 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.BranchingVector
 public import CslibFrontier.Logics.Propositional.CNF.ModelCount.Declared
 public import CslibFrontier.Logics.Propositional.CNF.Tautology
-import CslibFrontier.Logics.Propositional.CNF.Eval
 import CslibFrontier.Foundations.Data.List.Blocks
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Card
 
 /-!
 # Explicit SAT branching rules: covering vs. partitioning and sub-`2 ^ n` search trees
@@ -31,8 +28,8 @@ We package formula-level branching rules with their declared disposition (`CNF.B
   satisfying assignments (`CNF.partitionsModels_varSplitBranches`).
 * **Naive clause literal cover** (`CNF.clauseCoverBranches c φ` for `c ∈ φ`): branching vector
   `[1, …, 1]`, covers satisfying assignments (`CNF.coversModels_clauseCoverBranches`), and fails to
-  partition them whenever `c` has two literals on distinct variables
-  (`CNF.not_partitionsModels_clauseCoverBranches_two`).
+  partition them in general, as witnessed on the single-clause formula `φ = [[l₁, l₂]]` whenever
+  `l₁.1 ≠ l₂.1` (`CNF.not_partitionsModels_clauseCoverBranches_two`).
 * **Disjoint prefix `k`-clause branching** (`CNF.clausePrefixBranches c φ` for `c ∈ φ`, fixing
   `[l₁]`, `[¬l₁, l₂]`, …, `[¬l₁, …, ¬l_{b-1}, l_b]`): partitions satisfying assignments
   (`CNF.partitionsModels_clausePrefixBranches`).

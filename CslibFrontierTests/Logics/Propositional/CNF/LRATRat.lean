@@ -7,11 +7,12 @@ Authors: Matthew Doty
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Logics.Propositional.CNF.LRATFast
 import CslibFrontier.Logics.Propositional.CNF.LRATFile
 import CslibFrontier.Logics.Propositional.CNF.LRATKernel
+import CslibFrontier.Logics.Propositional.CNF.LRATRelabel
 meta import CslibFrontier.Logics.Propositional.CNF.LRATFast
 meta import CslibFrontier.Logics.Propositional.CNF.LRATFile
+meta import CslibFrontier.Logics.Propositional.CNF.LRATRelabel
 meta import CslibFrontier.Logics.Propositional.CNF.StdSat
 meta import Std.Tactic.BVDecide.LRAT.Checker
 
@@ -54,6 +55,31 @@ example : φ.checkLRUP cert = false := by decide
 /-- info: true -/
 #guard_msgs in
 #eval LRAT.check cert φ.toStdSat
+
+-- Relabeling a RAT certificate preserves 1-indexed DIMACS pivot variables under non-shift maps:
+-- `2 * ·` maps pivot `(3, true)` (variable `2`) to `(5, true)` (variable `4`), and swapping
+-- `0 ↔ 1` maps pivot `(1, true)` (variable `0`) to `(2, true)` rather than `(0, true)`.
+private abbrev swap01 (v : ℕ) : ℕ := if v = 0 then 1 else if v = 1 then 0 else v
+
+private abbrev swap02 (v : ℕ) : ℕ := if v = 0 then 2 else if v = 2 then 0 else v
+
+example : relabelAction swap01 (.addRat 1 #[1] (1, true) #[] #[]) =
+    .addRat 1 #[2] (2, true) #[] #[] := by
+  simp [relabelAction, relabelDIMACS, swap01]
+
+example : relabelAction (2 * ·) (.addRat 1 #[] (0, true) #[] #[]) =
+    .addRat 1 #[] (0, true) #[] #[] := by
+  simp [relabelAction]
+
+example : (φ.relabel (2 * ·)).checkLRATRat (cert.map (relabelAction (2 * ·))) = true := by
+  simp only [CNF.checkLRATRat, CNF.checkLRATRatAux, Array.toList_map, List.map_cons, List.map_nil,
+    relabelAction]
+  decide
+
+#guard LRAT.check (cert.map (relabelAction (2 * ·))) (φ.relabel (2 * ·)).toStdSat
+
+#guard LRAT.check ((cert.map (relabelAction swap02)).map (relabelAction swap01))
+  ((φ.relabel swap02).relabel swap01).toStdSat
 
 -- A RAT chain that does not refute the resolvent is rejected.
 example : φ.checkLRATRat
