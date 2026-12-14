@@ -52,11 +52,15 @@ registration is deferred):
   `Cslib.Circuits.Arithmetic.exists_n_largeField_beats_pow`, with optimality barrier
   `Cslib.Circuits.Arithmetic.exists_largeField_density_le`.
 * **Scope limits:** `linearCombGen` and `f2LowDegreeHSG` are concrete computable maps (no
-  noncomputable `Fintype.equivOfCardEq` in `f2LowDegreeHSG`), while
-  `exists_largeField_lowDegree_hsg` packages `largeFieldLinearGen` into an existential generator
-  over `Fin (largeFieldSeedExp |F| n d t) → F` using finite-field existence and
-  `Fintype.equivOfCardEq`. Machine-level `ComputableInPolyTime` or circuit evaluation complexity
-  of the generators is not certified here (tracked in `#14454`).
+  noncomputable `Fintype.equivOfCardEq` in `f2LowDegreeHSG`), and uniform multi-tape
+  Turing-machine polynomial-time evaluation of `f2LowDegreeHSG` on unary `(n, d, t)` and arbitrary
+  seed words is certified in `CslibFrontier/Computability/PolyTime/BitString/LowDegreeHSG.lean`
+  (`Cslib.BitString.f2LowDegreeHSGWord`, `Cslib.BitString.f2LowDegreeHSGWord_eq_ofFn`,
+  `Cslib.BitString.f2LowDegreeHSGWord_polyTime`). By contrast, `exists_largeField_lowDegree_hsg`
+  packages `largeFieldLinearGen` into an existential generator over
+  `Fin (largeFieldSeedExp |F| n d t) → F` using finite-field existence and
+  `Fintype.equivOfCardEq`; machine-level evaluation complexity of `LargeFieldHSG` is not yet
+  certified.
 
 ## References
 

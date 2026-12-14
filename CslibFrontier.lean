@@ -1520,6 +1520,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.IntegerSolution
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.Rotation
 public import CslibFrontier.Computability.Complexity.Classes.AWPP.Closure
 public import CslibFrontier.Crypto.Computational.MLDSA.Concrete
+public import CslibFrontier.Computability.PolyTime.BitString.LowDegreeHSG
 public import CslibFrontier.Computability.Communication.InnerProductRank
 public import CslibFrontier.Computability.Circuit.Boolean.FermatNegacyclicB2.Basic
 public import CslibFrontier.Crypto.Computational.Encryption.StronglyUnpredictable.Concrete

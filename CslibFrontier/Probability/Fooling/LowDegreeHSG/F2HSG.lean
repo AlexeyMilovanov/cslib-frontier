@@ -69,11 +69,12 @@ theorem or section locators are claimed):
   seed blocks of length `2 * f2HSGSmallBiasExp n + 1` and evaluates each `(1 / 4)`-biased
   direction in the canonical binary field `Cslib.BinaryField (f2HSGSmallBiasExp n)` via
   `Cslib.BinaryField.fieldTable` and `Cslib.BinaryField.powerWordBinary` (computable definition,
-  no noncomputable `Fintype.equivOfCardEq`). While
-  `CslibFrontier/Computability/PolyTime/BitString/SmallBias.lean` (`poweringWord_polyTime`,
-  `poweringMasks_polyTime`) already certifies polynomial-time evaluation of the underlying AGHP
-  powering small-bias generator, machine-level `ComputableInPolyTime` / `WordRAM` / circuit
-  evaluation certification of `f2LowDegreeHSG` (and `LargeFieldHSG`) remains tracked in `#14454`.
+  no noncomputable `Fintype.equivOfCardEq`). Uniform multi-tape Turing-machine polynomial-time
+  evaluation of `f2LowDegreeHSG` on unary `(n, d, t)` and arbitrary seed words is certified in
+  `CslibFrontier/Computability/PolyTime/BitString/LowDegreeHSG.lean`
+  (`Cslib.BitString.f2LowDegreeHSGWord`, `Cslib.BitString.f2LowDegreeHSGWord_eq_ofFn`,
+  `Cslib.BitString.f2LowDegreeHSGWord_polyTime`); polynomial-time evaluation of `LargeFieldHSG`
+  remains separate.
   For `t = 0`, the bound `(1 - 1) * (1 / 2) ^ d = 0` is trivial; nontrivial strictly positive
   density holds for all `t ≥ 1` (`exists_f2_lowDegree_hitting_point`).
 
@@ -806,9 +807,10 @@ canonical binary field `Cslib.BinaryField (f2HSGSmallBiasExp n)` and `k` selecto
 each `(1 / 4)`-biased direction via `Cslib.BinaryField.fieldTable` and
 `Cslib.BinaryField.powerWordBinary`, and outputs their `𝔽₂`-linear combination `linearCombGen`.
 
-This is a concrete executable Lean function (no noncomputable `Fintype.equivOfCardEq`);
-machine-level `ComputableInPolyTime` / `WordRAM` / circuit evaluation complexity is not certified
-here (tracked in `#14454`). -/
+This is a concrete executable Lean function (no noncomputable `Fintype.equivOfCardEq`); its
+uniform multi-tape Turing-machine polynomial-time evaluation on unary `(n, d, t)` and arbitrary
+seed words is certified in `CslibFrontier/Computability/PolyTime/BitString/LowDegreeHSG.lean`
+(`f2LowDegreeHSGWord`, `f2LowDegreeHSGWord_eq_ofFn`, `f2LowDegreeHSGWord_polyTime`). -/
 @[expose] def f2LowDegreeHSG (n d t : ℕ) (s : BitString (f2HSGSeedLen n d t)) : BitString n :=
   let m := f2HSGSmallBiasExp n
   let k := f2HSGNumDirs d t
@@ -1040,8 +1042,10 @@ BitString n` of seed length
 `f2HSGSeedLen n d t = (4 * d + 3 * t) * (2 * max 1 (Nat.clog 2 (4 * n)) + 1) = O((d + t) log n)`
 hits every nonzero `P ∈ lowDegree (ZMod 2) (Fin n) d` on at least a
 `(1 - (1 / 2) ^ t) * (1 / 2) ^ d` fraction of all seeds. This is a distributional density theorem
-for the concrete computable generator `f2LowDegreeHSG`; machine-level `ComputableInPolyTime` /
-`WordRAM` evaluation complexity is not certified here (tracked in `#14454`). -/
+for the concrete computable generator `f2LowDegreeHSG`; uniform multi-tape Turing-machine
+polynomial-time evaluation on unary `(n, d, t)` and arbitrary seed words is certified in
+`CslibFrontier/Computability/PolyTime/BitString/LowDegreeHSG.lean` (`f2LowDegreeHSGWord`,
+`f2LowDegreeHSGWord_eq_ofFn`, `f2LowDegreeHSGWord_polyTime`). -/
 theorem f2LowDegreeHSG_density_ge (n d t : ℕ) {P : BitString n → ZMod 2}
     (hP : P ∈ lowDegree (ZMod 2) (Fin n) d) (hP0 : P ≠ 0) :
     (1 - (1 / 2 : ℝ) ^ t) * (1 / 2 : ℝ) ^ d ≤

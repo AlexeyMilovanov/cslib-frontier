@@ -7,9 +7,12 @@ Authors: Sam Schlesinger, Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Computability.PolyTime.BitString.LowDegreeHSG
 import CslibFrontier.Probability.Fooling.LowDegreeHSG
 import CslibFrontier.Probability.Fooling.LowDegreeHSG.F2HSG
 import CslibFrontier.Probability.Fooling.LowDegreeHSG.LargeFieldHSG
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.FieldTheory.Finite.Basic
@@ -292,6 +295,20 @@ info: 'Cslib.BitString.exists_f2_lowDegree_hitting_point' depends on axioms: [pr
 #print axioms Cslib.BitString.exists_f2_lowDegree_hitting_point
 
 /--
+info: 'Cslib.BitString.f2LowDegreeHSGWord_eq_ofFn' depends on axioms: [propext, Classical.choice,
+ Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms Cslib.BitString.f2LowDegreeHSGWord_eq_ofFn
+
+/--
+info: 'Cslib.BitString.f2LowDegreeHSGWord_polyTime' depends on axioms: [propext, Classical.choice,
+ Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms Cslib.BitString.f2LowDegreeHSGWord_polyTime
+
+/--
 info: 'Cslib.Circuits.Arithmetic.exists_largeField_density_le' depends on axioms: [propext,
  Classical.choice, Quot.sound]
 -/
@@ -363,6 +380,43 @@ example :
     f2LowDegreeHSG 2 0 1 (fun i => i.val = 1 || i.val = 4 || i.val = 6) 1 = true ∧
       f2LowDegreeHSG 2 0 1 (fun i => i.val = 0 || i.val = 4 || i.val = 6) 1 = false := by
   decide
+
+/-- Concrete executable `decide` checks for `f2LowDegreeHSGWord`: exact agreement with
+`List.ofFn (f2LowDegreeHSG ...)` on `n = 1` and `n = 2` seeds (including multi-block XOR
+cancellation when blocks 0 and 1 are identical and active), plus short-seed zero padding. -/
+example :
+    f2LowDegreeHSGWord 1 0 1 (List.ofFn (fun _ : Fin (f2HSGSeedLen 1 0 1) => false)) =
+        List.ofFn (f2LowDegreeHSG 1 0 1 (fun _ => false)) ∧
+      f2LowDegreeHSGWord 1 0 1
+          (List.ofFn (fun i : Fin (f2HSGSeedLen 1 0 1) => i.val = 0 || i.val = 2 || i.val = 4)) =
+        [true] ∧
+      f2LowDegreeHSGWord 1 0 1
+          (List.ofFn (fun i : Fin (f2HSGSeedLen 1 0 1) =>
+            i.val = 0 || i.val = 2 || i.val = 4 || i.val = 5 || i.val = 7 || i.val = 9)) =
+        [false] ∧
+      f2LowDegreeHSGWord 2 0 1
+          (List.ofFn (fun i : Fin (f2HSGSeedLen 2 0 1) => i.val = 1 || i.val = 4 || i.val = 6)) =
+        List.ofFn (f2LowDegreeHSG 2 0 1 (fun i => i.val = 1 || i.val = 4 || i.val = 6)) ∧
+      f2LowDegreeHSGWord 2 0 1 [] = [false, false] := by
+  decide
+
+private structure F2HSGEvalInput where
+  n : ℕ
+  d : ℕ
+  t : ℕ
+  seed : List Bool
+
+open Turing.MultiTapeTM in
+private enc_structure encF2HSGEvalInput : F2HSGEvalInput where
+  n : encUnary, d : encUnary, t : encUnary, seed : encBits
+
+/-- Concrete `ComputableInPolyTime` client check exercising `@[fun_prop]`
+`f2LowDegreeHSGWord_polyTime` on unary `(n, d, t)` paired with a raw seed bit-string. -/
+example :
+    Turing.MultiTapeTM.ComputableInPolyTime
+      (fun inp : F2HSGEvalInput => f2LowDegreeHSGWord inp.n inp.d inp.t inp.seed)
+      encF2HSGEvalInput Turing.MultiTapeTM.encBits := by
+  polytime
 
 example : iterState (fun (n : ℕ) (b : Bool) => if b then n - 1 else n) 2 ![true, false, true] =
     0 := rfl

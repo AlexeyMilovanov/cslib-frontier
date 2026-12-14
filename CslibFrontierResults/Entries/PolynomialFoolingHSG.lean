@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
+import CslibFrontier.Computability.PolyTime.BitString.LowDegreeHSG
 import CslibFrontier.Probability.Fooling.CohenPolyPRG.ExpanderWalk
 import CslibFrontier.Probability.Fooling.LowDegreeHSG.F2HSG
 import CslibFrontier.Probability.Fooling.LowDegreeHSG.LargeFieldHSG
@@ -56,14 +57,19 @@ register_result "f2-low-degree-hsg-almost-optimal-density" where
     Cslib.BitString.f2LowDegreeHSG_density_ge,
     Cslib.BitString.exists_f2_lowDegree_hitting_point
   ]
+  corollaries := [
+    Cslib.BitString.f2LowDegreeHSGWord_eq_ofFn,
+    Cslib.BitString.f2LowDegreeHSGWord_polyTime
+  ]
   review := .recorded
   scope := "Clean-room construction inspired by the public ECCC TR26-267 abstract (Yankovitz2026; \
     primary report PDF not locally inspected, no PDF theorem/page locators claimed). Proves the \
-    Reed–Muller 2^(-d) density optimality barrier and constructs the concrete computable \
+    Reed–Muller 2^(-d) density optimality barrier, constructs the concrete computable \
     powering-backed linear-combination generator f2LowDegreeHSG hitting every nonzero n-variate \
     degree-≤ d polynomial over ZMod 2 with density ≥ (1 - 2^(-t)) * 2^(-d) and seed length \
-    f2HSGSeedLen n d t = O((d + t) log n). Machine-level polynomial-time or circuit evaluation \
-    complexity of the generator is not certified (#14454)."
+    f2HSGSeedLen n d t = O((d + t) log n), and certifies uniform multi-tape Turing-machine \
+    polynomial-time evaluation on unary (n, d, t) and arbitrary seed words via \
+    f2LowDegreeHSGWord, f2LowDegreeHSGWord_eq_ofFn, and f2LowDegreeHSGWord_polyTime."
 
 register_result "large-field-low-degree-hsg-almost-optimal-density" where
   title := "Elementary large-field low-degree polynomial HSG matching Schwartz–Zippel density"
