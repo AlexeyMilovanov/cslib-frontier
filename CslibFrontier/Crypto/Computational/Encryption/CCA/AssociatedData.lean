@@ -85,6 +85,7 @@ adversary may ask for the decryption of the challenge ciphertext under different
   `Cslib.Crypto.Encryption.INDCCA2ADOn.indcca2On`: a 1CCA-AD secure scheme agreeing in
   ciphertext law and decryption at fixed associated data `ad₀` on honest keys is 1CCA secure.
 * `Cslib.Crypto.Encryption.isPPT_adIgnoreAdversary`,
+  `Cslib.Crypto.Encryption.isQueryBounded_adIgnoreAdversary`,
   `Cslib.Crypto.Encryption.eval_cca2ADGameOn_adIgnoreAdversary`,
   `Cslib.Crypto.Encryption.advantage_cca2ADGameOn_ignoreAD_eq_one`,
   `Cslib.Crypto.Encryption.not_indcca2ADOn_ignoreAD`: a correct scheme that ignores its associated
@@ -623,6 +624,15 @@ theorem isPPT_adIgnoreAdversary {Msg AD : Type} {encMsg : Msg ↪ List Bool}
     (isPPT_maulAdversary hmsg₀ hmsg₁
       (maul := fun n pk ct => encProd encBits encBits (ct, encAD (ad₁ n pk)))
       (by realize_ppt) htarget).guess
+
+/-- `adIgnoreAdversary` makes `0` Phase 1 queries and at most `1` Phase 2 query. -/
+theorem isQueryBounded_adIgnoreAdversary {Msg AD : Type} (encAD : AD ↪ List Bool)
+    (msg₀ msg₁ : ℕ → List Bool → Msg) (ad₀ ad₁ : ℕ → List Bool → AD)
+    (target : ℕ → List Bool → List Bool) :
+    (adIgnoreAdversary encAD msg₀ msg₁ ad₀ ad₁ target).IsQueryBounded (fun _ => 0) (fun _ => 1) :=
+  ⟨fun _ _ => .pure _ 0,
+    (isQueryBounded_maulAdversary msg₀ msg₁
+      (fun n pk ct => encProd encBits encBits (ct, encAD (ad₁ n pk))) target).2⟩
 
 /-- **Changing the associated data of the challenge wins the 1CCA-AD game when decryption does not
 check it.** Suppose the challenge pair of `adIgnoreAdversary` is admissible under every honest
