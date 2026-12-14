@@ -4,8 +4,11 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: OpenAI, Andrew Barnes
 -/
 
+import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Admissibility
+import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Crossing
 import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Excess
 import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Product
+import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Readings
 import Mathlib.Combinatorics.SimpleGraph.Diam
 
 /-!
@@ -15,9 +18,8 @@ The unit square `[0, 1]^2`, given by the four inequalities `0 ≤ x i` and `-1 �
 `RationalHPolytope` with a regular presentation. The tests check that it is simple, has
 dimension `2` and four facets, that its vertices are the four corners, that its graph is connected
 with diameter `2` (opposite corners are not adjacent), and that `x 0 + x 1` is an objective whose
-extreme vertices are opposite corners, giving an `Example`. They also test products and excess
-padding on the unit square and elaborate `not_polynomialHirsch_of_main`, `main_of_cap`, and
-`excess_of_cap`.
+extreme vertices are opposite corners, giving an `Example`. They also test products, excess
+padding, blocking systems, admissibility, implicit clocks, and episode grids.
 -/
 
 namespace CslibFrontierTests.PolyhedraHirsch
@@ -277,5 +279,54 @@ example :
     Hirsch.pad_excess square isRegular (d := 5) (excess := 4)
       (by rw [square_dimension]) (by rw [square_facetCount, square_dimension]) le_rfl bottom top
   exact ⟨padded, hreg, hdim, hfac, src, dst, dist_bottom_top ▸ hdist⟩
+
+/-! ### Blocking systems, admissibility, implicit clocks, and episode grids -/
+
+/-- A one-coordinate static blocking system `0 ≤ x ()`. -/
+noncomputable def unitBlocking : Hirsch.Blocking Unit Unit where
+  coeff _ := LinearMap.proj ()
+  slope _ := 0
+  offset _ := 0
+  monotone _ _ _ h := h ()
+  positive _ := by norm_num
+  individual _ := ⟨(), 1, by norm_num, by simp⟩
+
+/-- At `(0, 0)`, the single row of `unitBlocking` is active, so `(0, 0)` is `0`-thin, admissible
+for `Set.univ`, and has a tight row; the capped system is compact and admits strict witnesses. -/
+example :
+    (0, 0) ∈ unitBlocking.thin 0 ∧
+      (0, 0) ∈ unitBlocking.admissible (fun s => s = univ) 0 ∧
+      (unitBlocking.system.active (0, 0)).Nonempty ∧
+      IsCompact (unitBlocking.capped 1 5).body ∧
+      ∃ roof vec, ∀ t ∈ Icc (0 : ℝ) 1,
+        (Hirsch.Data.ofSystem (unitBlocking.capped 1 roof)).Strict (t, vec) := by
+  have hmem : (0, 0) ∈ unitBlocking.system.body := fun _ => by
+    simp [unitBlocking, Hirsch.Blocking.system]
+  have hact : () ∈ unitBlocking.system.active (0, 0) := by
+    simp [unitBlocking, Hirsch.Blocking.system, InequalitySystem.active]
+  have hdirs : (unitBlocking.slice 0).directions (unitBlocking.system.active (0, 0)) = ⊥ := by
+    rw [eq_bot_iff]
+    intro v hv
+    ext u
+    exact (InequalitySystem.mem_directions _).mp hv () hact
+  have hthin : (0, 0) ∈ unitBlocking.thin 0 := ⟨hmem, by simp [hdirs]⟩
+  have hadm : (0, 0) ∈ unitBlocking.admissible (fun s => s = univ) 0 :=
+    unitBlocking.thin_admissible (viable := fun s => s = univ) rfl hthin
+  have htight : (unitBlocking.system.active (0, 0)).Nonempty :=
+    unitBlocking.exists_tight (fun s hs => by simp [hs]) hadm
+  exact ⟨hthin, hadm, htight, unitBlocking.compact_capped 1 5,
+    unitBlocking.strict_witnesses one_pos⟩
+
+/-- A constant early bound `1` and late bound `0` yield implicit clock `1`, and a time gap `[0, 1]`
+spans some episode of `grid 8`. -/
+example :
+    let early : Hirsch.Readings.Upper Unit := ⟨fun _ => 0, fun _ => 1, fun _ => by norm_num⟩
+    let late : Hirsch.Readings.Upper Unit := ⟨fun _ => 0, fun _ => 0, fun _ => by norm_num⟩
+    Hirsch.Readings.clock early late = 1 ∧
+      ∃ idx, Hirsch.Spans 0 1 ((Hirsch.grid 8).left idx) ((Hirsch.grid 8).right idx) := by
+  intro early late
+  refine ⟨((Hirsch.Readings.fixed_point early late 1).mpr ?_).symm,
+    Hirsch.grid_spanned (scale := 8) (by decide) (by norm_num) (by norm_num) (by norm_num)⟩
+  simp [early, late, Hirsch.Readings.Upper.bound, Hirsch.Readings.Upper.line]
 
 end CslibFrontierTests.PolyhedraHirsch
