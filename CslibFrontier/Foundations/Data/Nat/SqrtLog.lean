@@ -32,9 +32,6 @@ blocks, the cost `3 ^ (K * q) * (t + 1) ^ d * 2 ^ (e * t / √⌊log₂ t⌋)` o
 schedules, building the networks and contracting them is `2 ^ O(T / √⌊log₂ T⌋)`
 (`Nat.exists_three_pow_mul_le_two_pow_div_sqrt_log_two`).
 
-The floors cost only constant factors: the natural scale is between the real scale
-`n / √(log₂ n)` minus one and three times it, which is checked in the test suite.
-
 ## Main results
 
 * `Nat.log_two_le_div_sqrt_log_two`: `⌊log₂ n⌋ ≤ n / √⌊log₂ n⌋`.
