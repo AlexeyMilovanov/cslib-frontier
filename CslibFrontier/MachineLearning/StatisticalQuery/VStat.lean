@@ -207,7 +207,7 @@ theorem sq_vstat_lower_bound_of_signedSda {ι : Type*} [Fintype ι] [Nonempty ι
     (d : ℝ) ≤ 12 * (q : ℝ) := by
   have h := sq_lower_bound_of_ref_oracle F (by norm_num : (0 : ℝ) ≤ 4)
     (fun D f v => vstatValid D N f v)
-    (fun D => vstatValid_pmfExpect D hN.le)
+    (fun D => vstatValid_pmfExpect D N)
     (fun f => card_vstat_bad_le hN hcond (hasSignedSDA_of_le_signedSda hsda) f)
     (distinguishesVStat_iff.mp hdist) hq
   linarith
@@ -265,7 +265,7 @@ theorem sq_vstatBernoulli_lower_bound_of_signedSda {ι : Type*} [Fintype ι] [No
     (d : ℝ) ≤ 6 * (q : ℝ) := by
   have h := sq_lower_bound_of_ref_oracle F (by norm_num : (0 : ℝ) ≤ 2)
     (fun D f v => vstatBernoulliValid D N f v)
-    (fun D f => (vstatValid_pmfExpect D hN.le f).toBernoulli hN.le)
+    (fun D f => (vstatValid_pmfExpect D N f).toBernoulli)
     (fun f => card_vstatBernoulli_bad_le hN hcond (hasSignedSDA_of_le_signedSda hsda) f)
     (distinguishesVStatBernoulli_iff.mp hdist) hq
   linarith

@@ -48,19 +48,20 @@ open scoped BigOperators ENNReal
 /-! ### `MVSTAT(t, L)` oracle and deterministic decision trees -/
 
 /-- Validity of an `MVSTAT(t, L)` oracle response `v : Fin L → ℝ` for query `(h, 𝒮)` under
-distribution `D`. -/
+distribution `D`. For nonpositive sample budgets `t ≤ 0`, `vstatTol` is `⊤` so every response
+vector is valid. -/
 @[expose] def MVStatValid {X : Type*} [Fintype X] (t : ℝ) (L : ℕ) (D : PMF X) (h : X → Fin L)
     (𝒮 : Finset (Finset (Fin L))) (v : Fin L → ℝ) : Prop :=
-  ∀ Z ∈ 𝒮, |(∑ ℓ ∈ Z, v ℓ) - mvstatProb L D h Z| ≤ vstatTol (mvstatProb L D h Z) t
+  ∀ Z ∈ 𝒮, ENNReal.ofReal |(∑ ℓ ∈ Z, v ℓ) - mvstatProb L D h Z| ≤ vstatTol (mvstatProb L D h Z) t
 
 /-- The vector of exact singleton probabilities `ℓ ↦ mvstatProb L D h {ℓ}` is a valid
-`MVSTAT(t, L)` response for its own distribution `D` whenever `0 ≤ t`. -/
-theorem mvstatValid_self {X : Type*} [Fintype X] {t : ℝ} (ht : 0 ≤ t) (L : ℕ) (D : PMF X)
+`MVSTAT(t, L)` response for its own distribution `D`. -/
+theorem mvstatValid_self {X : Type*} [Fintype X] (t : ℝ) (L : ℕ) (D : PMF X)
     (h : X → Fin L) (𝒮 : Finset (Finset (Fin L))) :
     MVStatValid t L D h 𝒮 (fun ℓ ↦ mvstatProb L D h {ℓ}) := by
   intro Z _
-  rw [← mvstatProb_eq_sum_singleton L D h Z, sub_self, abs_zero]
-  exact vstatTol_nonneg ht
+  rw [← mvstatProb_eq_sum_singleton L D h Z, sub_self, abs_zero, ENNReal.ofReal_zero]
+  exact zero_le
 
 /-- An `MVSTAT(t, L)` oracle is valid for `D` if it returns a valid vector for every query
 `(h, 𝒮)`. -/
@@ -124,12 +125,8 @@ private theorem mvstatValid_ref_of_notMem_bad {X : Type*} [Fintype X] {L : ℕ}
     (h : X → Fin L) (hnot : D' ∉ queryBadSet 𝒟₀ D κ h) (𝒮 : Finset (Finset (Fin L))) :
     MVStatValid (1 / (12 * κ ^ 2 * (L : ℝ))) L D' h 𝒮 (fun ℓ ↦ mvstatProb L D h {ℓ}) := by
   rcases Nat.eq_zero_or_pos L with rfl | hL
-  · intro Z _
-    have hZ : Z = ∅ := Finset.eq_empty_of_isEmpty Z
-    subst hZ
-    simp only [Finset.sum_empty, mvstatProb, Finset.notMem_empty, ↓reduceIte, Finset.sum_const_zero,
-      sub_self, abs_zero]
-    exact vstatTol_nonneg (by positivity)
+  · obtain ⟨x, _⟩ := D.support_nonempty
+    exact (h x).elim0
   intro Z _
   have hLpos : (0 : ℝ) < (L : ℝ) := Nat.cast_pos.mpr hL
   set δ : ℝ := κ * Real.sqrt (L : ℝ)
@@ -275,12 +272,11 @@ theorem mvstat_query_lower_bound_of_statDim {X : Type*} [Fintype X] {L q d : ℕ
     support_subset_of_discNorm_le_ofReal <|
       h𝒟₀bound 𝒟₀ Finset.Subset.rfl h𝒟₀ne (div_le_self (Nat.cast_nonneg _) (by exact_mod_cast hd1))
   let t : ℝ := 1 / (12 * κ ^ 2 * (L : ℝ))
-  have ht : 0 ≤ t := by positivity
   have hO_adv_valid (D' : PMF X) (hD' : D' ∈ 𝒟₀) :
       IsValidMVStatOracle t L D' (mvstatAdvOracle 𝒟₀ D D' κ) := fun h 𝒮 ↦ by
     dsimp only [mvstatAdvOracle]
     split_ifs with hbad
-    · exact mvstatValid_self ht L D' h 𝒮
+    · exact mvstatValid_self t L D' h 𝒮
     · exact mvstatValid_ref_of_notMem_bad hκ hD' (hsupp0 D' hD') h hbad 𝒮
   have href_true_le :
       (∑ ω : Ω, if (A ω).run (mvstatRefOracle L D) = true then (μ ω).toReal else 0) ≤ 1 / 3 := by
@@ -289,7 +285,7 @@ theorem mvstat_query_lower_bound_of_statDim {X : Type*} [Fintype X] {L q d : ℕ
         (∑ ω : Ω, if (A ω).run (mvstatRefOracle L D) = false then (μ ω).toReal else 0) = 1 := by
       rw [← Finset.sum_add_distrib, ← PMF.sum_toReal_mul_const μ 1]
       exact Finset.sum_congr rfl fun ω _ ↦ by cases (A ω).run (mvstatRefOracle L D) <;> simp
-    linarith [href (mvstatRefOracle L D) (fun h 𝒮 ↦ mvstatValid_self ht L D h 𝒮)]
+    linarith [href (mvstatRefOracle L D) (fun h 𝒮 ↦ mvstatValid_self t L D h 𝒮)]
   have havg_ge : (2 / 3 : ℝ) ≤
       (∑ D' ∈ 𝒟₀, ∑ ω : Ω,
         if (A ω).run (mvstatAdvOracle 𝒟₀ D D' κ) = true then (μ ω).toReal else 0) /

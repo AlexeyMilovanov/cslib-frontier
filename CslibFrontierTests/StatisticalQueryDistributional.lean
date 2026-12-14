@@ -21,7 +21,11 @@ Checked boundary witnesses verifying that:
   both for disjoint supports and for arbitrarily small `ε`-off-support perturbations, as well as
   for negative `γ`;
 * `HasStatDimAtLeast`, `HasSDA`, and `sda` are non-vacuous on a reference distribution without
-  full support.
+  full support;
+* nonpositive sample budgets (`N = 0`, `N = -1`) give `vstatTol = ⊤` rather than collapsing
+  `VSTAT` / `MVSTAT` to an exact zero-error oracle, accept wrong answers, and prevent any algorithm
+  from distinguishing disjoint distributions, whereas positive budgets reject wrong answers and
+  admit a 1-query distinguisher.
 -/
 
 set_option linter.privateModule false
@@ -274,5 +278,148 @@ private theorem hasSDA_altFin3 : HasSDA refFin3 altFin3 (1 / 4) 2 := by
 example : sda refFin3 altFin3 (1 / 4) = 2 :=
   le_antisymm (by simpa using sda_le_card refFin3 altFin3 (1 / 4))
     (le_sda (by simp) hasSDA_altFin3)
+
+/-! ### Nonpositive sample-budget boundaries for `vstatTol`, `VSTAT`, and `MVSTAT` -/
+
+/-- Indicator query `false ↦ 0, true ↦ 1` on `Bool`. -/
+private def boolIndicatorQuery : VStatQuery Bool where
+  toFun b := if b then 1 else 0
+  mem_Icc' b := by cases b <;> norm_num
+
+/-- `vstatTol` evaluates to `⊤` at `N = 0` and `N = -1` (never collapsing to `0`), and to a finite
+positive tolerance at `N = 1`. -/
+example :
+    vstatTol (1 / 2) 0 = ⊤ ∧ vstatTol (1 / 2) (-1) = ⊤ ∧
+      vstatTol (1 / 2) 1 = ENNReal.ofReal 1 := by
+  refine ⟨vstatTol_of_nonpos le_rfl, vstatTol_of_nonpos (by norm_num), ?_⟩
+  rw [vstatTol_of_pos zero_lt_one]
+  congr 1
+  have hsq : Real.sqrt (1 / 2 * (1 - 1 / 2) / 1) ≤ 1 :=
+    Real.sqrt_le_one.mpr (by norm_num)
+  simpa using max_eq_left hsq
+
+/-- At `N = 0` and `N = -1`, `VSTAT(N)` and Bernoulli `VSTAT(N)` admit an arbitrarily wrong answer
+(`v = 2` when the true expectation is `0`), whereas `N = 1` rejects it. -/
+example :
+    vstatValid (PMF.pure false) 0 boolIndicatorQuery 2 ∧
+    vstatValid (PMF.pure false) (-1) boolIndicatorQuery 2 ∧
+    vstatBernoulliValid (PMF.pure false) 0 boolIndicatorQuery 2 ∧
+    vstatBernoulliValid (PMF.pure false) (-1) boolIndicatorQuery 2 ∧
+    ¬ vstatValid (PMF.pure false) 1 boolIndicatorQuery 2 ∧
+    ¬ vstatBernoulliValid (PMF.pure false) 1 boolIndicatorQuery 2 := by
+  have hexp : PMF.expect (PMF.pure false) boolIndicatorQuery = 0 := by
+    simp [PMF.expect, boolIndicatorQuery]
+  have hvar : PMF.variance (PMF.pure false) boolIndicatorQuery = 0 := by
+    simp [PMF.variance, PMF.expect, boolIndicatorQuery]
+  refine ⟨vstatValid_iff.mpr fun h => absurd h (lt_irrefl 0),
+    vstatValid_iff.mpr fun h => absurd h (by norm_num), ?_, ?_, ?_, ?_⟩
+  · rw [vstatBernoulliValid_iff, vstatTol_of_nonpos le_rfl]
+    exact le_top
+  · rw [vstatBernoulliValid_iff, vstatTol_of_nonpos (by norm_num)]
+    exact le_top
+  · intro hv
+    have hle := (vstatValid_iff.mp hv) zero_lt_one
+    rw [hexp, hvar] at hle
+    norm_num at hle
+  · intro hv
+    have hle := (ofReal_le_vstatTol_iff.mp (vstatBernoulliValid_iff.mp hv)) zero_lt_one
+    rw [hexp] at hle
+    norm_num at hle
+
+/-- No algorithm can distinguish even disjoint point masses `PMF.pure false` and `PMF.pure true`
+under `VSTAT(N)` or Bernoulli `VSTAT(N)` for `N = 0` or `N = -1`. -/
+example (A : VStatAlgorithm Bool) :
+    ¬ DistinguishesVStat A (PMF.pure false) (fun _ : Unit => PMF.pure true) 0 ∧
+    ¬ DistinguishesVStat A (PMF.pure false) (fun _ : Unit => PMF.pure true) (-1) ∧
+    ¬ DistinguishesVStatBernoulli A (PMF.pure false) (fun _ : Unit => PMF.pure true) 0 ∧
+    ¬ DistinguishesVStatBernoulli A (PMF.pure false) (fun _ : Unit => PMF.pure true) (-1) :=
+  ⟨not_distinguishesVStat_of_nonpos A _ _ le_rfl,
+   not_distinguishesVStat_of_nonpos A _ _ (by norm_num),
+   not_distinguishesVStatBernoulli_of_nonpos A _ _ le_rfl,
+   not_distinguishesVStatBernoulli_of_nonpos A _ _ (by norm_num)⟩
+
+/-- Positive-budget contrast: at `N = 3`, a 1-query threshold algorithm distinguishes
+`PMF.pure true` from `PMF.pure false` under both `VSTAT(3)` and Bernoulli `VSTAT(3)`. -/
+example :
+    ∃ A : VStatAlgorithm Bool,
+      DistinguishesVStat A (PMF.pure false) (fun _ : Unit => PMF.pure true) 3 ∧
+      DistinguishesVStatBernoulli A (PMF.pure false) (fun _ : Unit => PMF.pure true) 3 := by
+  classical
+  let A : Cslib.ProbOracleComp (VStatSpec Bool) Bool :=
+    Cslib.OracleComp.query (Sum.inr boolIndicatorQuery) >>= fun v => pure (decide (1 / 2 < v))
+  have hexpF : PMF.expect (PMF.pure false) boolIndicatorQuery = 0 := by
+    simp [PMF.expect, boolIndicatorQuery]
+  have hexpT : PMF.expect (PMF.pure true) boolIndicatorQuery = 1 := by
+    simp [PMF.expect, boolIndicatorQuery]
+  have hacc (ans : VStatQuery Bool → ℝ) :
+      acceptProbVStat ans A = if 1 / 2 < ans boolIndicatorQuery then 1 else 0 := by
+    dsimp only [A]
+    rw [acceptProbVStat_query_bind, acceptProbVStat_eq, Cslib.OracleComp.evalWith_pure]
+    by_cases h : 1 / 2 < ans boolIndicatorQuery
+    · rw [ite_eq_left h, decide_eq_true h]
+      simp
+    · rw [ite_eq_right h, decide_eq_false h]
+      simp
+  have hbern :
+      DistinguishesVStatBernoulli A (PMF.pure false) (fun _ : Unit => PMF.pure true) 3 := by
+    rw [distinguishesVStatBernoulli_iff]
+    refine ⟨fun ans hans => ?_, fun _ ans hans => ?_⟩
+    · have hle := (ofReal_le_vstatTol_iff.mp (vstatBernoulliValid_iff.mp (hans boolIndicatorQuery)))
+        (by norm_num)
+      rw [hexpF] at hle
+      norm_num at hle
+      rw [hacc, ite_eq_right (by linarith [(abs_le.mp hle).2])]
+      norm_num
+    · have hle := (ofReal_le_vstatTol_iff.mp (vstatBernoulliValid_iff.mp (hans boolIndicatorQuery)))
+        (by norm_num)
+      rw [hexpT] at hle
+      norm_num at hle
+      rw [hacc, ite_eq_left (by linarith [(abs_le.mp hle).1])]
+      norm_num
+  refine ⟨A, distinguishesVStat_iff.mpr ?_, hbern⟩
+  exact ⟨fun ans hans => (distinguishesVStatBernoulli_iff.mp hbern).1 ans
+      fun f => (hans f).toBernoulli,
+    fun i ans hans => (distinguishesVStatBernoulli_iff.mp hbern).2 i ans
+      fun f => (hans f).toBernoulli⟩
+
+/-- At `t = 0` and `t = -1`, `MVSTAT(t, 2)` accepts an arbitrarily wrong response vector and
+admits the constant-zero oracle for both `PMF.pure false` and `PMF.pure true`, so no randomized
+`DetMVStatAlg` can distinguish them, whereas `t = 1` rejects the wrong vector. -/
+example :
+    let h : Bool → Fin 2 := fun b => if b then 1 else 0
+    MVStatValid 0 2 (PMF.pure false) h {univ} (fun _ => 5) ∧
+    MVStatValid (-1) 2 (PMF.pure false) h {univ} (fun _ => 5) ∧
+    ¬ MVStatValid 1 2 (PMF.pure false) h {univ} (fun _ => 5) := by
+  intro h
+  refine ⟨fun Z _ => (vstatTol_of_nonpos (t := 0) le_rfl).symm ▸ le_top,
+    fun Z _ => (vstatTol_of_nonpos (t := -1) (by norm_num)).symm ▸ le_top, fun hv => ?_⟩
+  have hle := (ofReal_le_vstatTol_iff.mp (hv univ (mem_singleton_self _))) zero_lt_one
+  have hprob : mvstatProb 2 (PMF.pure false) h univ = 1 := by
+    simp [mvstatProb]
+  rw [hprob] at hle
+  simp only [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul] at hle
+  norm_num at hle
+
+/-- No randomized `DetMVStatAlg` can distinguish `PMF.pure false` from `PMF.pure true` against
+`MVSTAT(t, 2)` for `t ≤ 0` (including `t = 0` and `t = -1`). -/
+example {q : ℕ} {Ω : Type*} [Fintype Ω] (μ : PMF Ω) (A : Ω → DetMVStatAlg Bool 2 q)
+    {t : ℝ} (ht : t ≤ 0)
+    (href : ∀ O, IsValidMVStatOracle t 2 (PMF.pure false) O →
+      (2 / 3 : ℝ) ≤ ∑ ω : Ω, if (A ω).run O = false then (μ ω).toReal else 0)
+    (hplanted : ∀ O, IsValidMVStatOracle t 2 (PMF.pure true) O →
+      (2 / 3 : ℝ) ≤ ∑ ω : Ω, if (A ω).run O = true then (μ ω).toReal else 0) :
+    False := by
+  let O0 : (Bool → Fin 2) → Finset (Finset (Fin 2)) → (Fin 2 → ℝ) := fun _ _ _ => 0
+  have hvalid (D : PMF Bool) : IsValidMVStatOracle t 2 D O0 := fun _ _ _ _ => by
+    rw [vstatTol_of_nonpos ht]
+    exact le_top
+  have h1 := href O0 (hvalid (PMF.pure false))
+  have h2 := hplanted O0 (hvalid (PMF.pure true))
+  have hsum :
+      (∑ ω : Ω, if (A ω).run O0 = true then (μ ω).toReal else 0) +
+      (∑ ω : Ω, if (A ω).run O0 = false then (μ ω).toReal else 0) = 1 := by
+    rw [← Finset.sum_add_distrib, ← PMF.sum_toReal_mul_const μ 1]
+    exact Finset.sum_congr rfl fun ω _ => by cases (A ω).run O0 <;> simp
+  linarith
 
 end CslibFrontierTests.StatisticalQueryDistributional

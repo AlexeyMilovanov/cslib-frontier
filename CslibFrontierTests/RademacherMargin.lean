@@ -120,7 +120,7 @@ example : marginLoss (1 / 2) 2 = 0 :=
   marginLoss_of_ge (by norm_num) (by norm_num)
 
 example : LipschitzWith 2 (marginLoss (1 / 2)) := by
-  simpa using lipschitzWith_marginLoss_nnreal (1 / 2 : ℝ≥0)
+  simpa using lipschitzWith_marginLoss_nnreal (by norm_num : (0 : ℝ≥0) < 1 / 2)
 
 /-- On two labeled examples `(false, false)` (`y = +1`) and `(true, true)` (`y = -1`), the scorer
 `b ↦ if b then -1/4 else 1` has signed margins `1` and `1 / 4`, so its empirical `(1 / 2)`-margin

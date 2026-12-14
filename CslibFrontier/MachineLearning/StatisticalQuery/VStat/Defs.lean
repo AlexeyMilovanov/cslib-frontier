@@ -38,6 +38,15 @@ distinguishing predicates (`acceptProbVStat`, `DistinguishesVStat`, `Distinguish
   `DistinguishesVStatBernoulli`: acceptance probability and `2 / 3` distinguishing predicates (with
   unfolding lemmas `acceptProbVStat_eq`, `distinguishesVStat_iff`,
   `distinguishesVStatBernoulli_iff`).
+
+## Main results
+
+* `Cslib.MachineLearning.StatisticalQuery.vstatValid.toBernoulli`, `.vstatValid_of_le`,
+  `.vstatBernoulliValid_of_le`: comparison and sample-budget monotonicity of `VSTAT(N)` validity
+  across all `N : ℝ` (including `N ≤ 0`, where tolerance is infinite).
+* `Cslib.MachineLearning.StatisticalQuery.not_distinguishesVStat_of_nonpos`,
+  `.not_distinguishesVStatBernoulli_of_nonpos`: no algorithm can distinguish a nonempty family
+  under `VSTAT(N)` for `N ≤ 0`.
 -/
 
 public section
@@ -88,41 +97,58 @@ theorem variance_le_mul_one_sub (D : PMF X) (f : VStatQuery X) :
   PMF.variance_le_mul_one_sub D (fun x _ => f.nonneg x) (fun x _ => f.le_one x)
 
 /-- Validity of an answer `v` from the variance-based oracle `VSTAT(N)` on distribution `D`
-and query `f`. -/
+and query `f`. For `N > 0`, requires
+$|v - \mathbb{E}_D[f]| \le \max\{1 / N, \sqrt{\mathrm{Var}_D[f] / N}\}$; for nonpositive sample
+budgets `N ≤ 0`, the tolerance is infinite so every answer is valid. -/
 def vstatValid (D : PMF X) (N : ℝ) (f : VStatQuery X) (v : ℝ) : Prop :=
-  |v - PMF.expect D f| ≤ max (1 / N) (Real.sqrt (PMF.variance D f / N))
+  0 < N → |v - PMF.expect D f| ≤ max (1 / N) (Real.sqrt (PMF.variance D f / N))
 
 /-- Unfolding `vstatValid`. -/
 theorem vstatValid_iff {D : PMF X} {N : ℝ} {f : VStatQuery X} {v : ℝ} :
     vstatValid D N f v ↔
-      |v - PMF.expect D f| ≤ max (1 / N) (Real.sqrt (PMF.variance D f / N)) := by
-  rfl
+      (0 < N → |v - PMF.expect D f| ≤ max (1 / N) (Real.sqrt (PMF.variance D f / N))) :=
+  Iff.rfl
 
 /-- Validity of an answer `v` from the standard Bernoulli-variance `VSTAT(N)` oracle using
 $\mu(1 - \mu)$ in place of $\mathrm{Var}_D[f]$, built from `PMF.expect` and the shared `vstatTol`
-in `VStatValid.lean`. -/
+in `VStatValid.lean`. For `N ≤ 0`, `vstatTol` is `⊤` so every answer is valid. -/
 def vstatBernoulliValid (D : PMF X) (N : ℝ) (f : VStatQuery X) (v : ℝ) : Prop :=
-  |v - PMF.expect D f| ≤ vstatTol (PMF.expect D f) N
+  ENNReal.ofReal |v - PMF.expect D f| ≤ vstatTol (PMF.expect D f) N
 
 /-- Unfolding `vstatBernoulliValid`. -/
 theorem vstatBernoulliValid_iff {D : PMF X} {N : ℝ} {f : VStatQuery X} {v : ℝ} :
     vstatBernoulliValid D N f v ↔
-      |v - PMF.expect D f| ≤ vstatTol (PMF.expect D f) N := by
-  rfl
+      ENNReal.ofReal |v - PMF.expect D f| ≤ vstatTol (PMF.expect D f) N :=
+  Iff.rfl
 
 /-- Every valid answer for the variance-based `VSTAT(N)` oracle is valid for the
 Bernoulli-variance `VSTAT(N)` oracle. -/
-theorem vstatValid.toBernoulli {D : PMF X} {N : ℝ} (hN : 0 ≤ N) {f : VStatQuery X} {v : ℝ}
+theorem vstatValid.toBernoulli {D : PMF X} {N : ℝ} {f : VStatQuery X} {v : ℝ}
     (hv : vstatValid D N f v) : vstatBernoulliValid D N f v := by
-  rw [vstatBernoulliValid_iff]
-  refine hv.trans (max_le_max_left _ ?_)
-  exact Real.sqrt_le_sqrt (div_le_div_of_nonneg_right (variance_le_mul_one_sub D f) hN)
+  rw [vstatBernoulliValid_iff, ofReal_le_vstatTol_iff]
+  intro hN
+  refine (hv hN).trans (max_le_max_left _ ?_)
+  exact Real.sqrt_le_sqrt (div_le_div_of_nonneg_right (variance_le_mul_one_sub D f) hN.le)
 
-/-- The true expectation `PMF.expect D f` is always a valid `VSTAT(N)` answer when `0 ≤ N`. -/
-theorem vstatValid_pmfExpect (D : PMF X) {N : ℝ} (hN : 0 ≤ N) (f : VStatQuery X) :
+/-- The true expectation `PMF.expect D f` is always a valid `VSTAT(N)` answer. -/
+theorem vstatValid_pmfExpect (D : PMF X) (N : ℝ) (f : VStatQuery X) :
     vstatValid D N f (PMF.expect D f) := by
-  rw [vstatValid_iff, sub_self, abs_zero]
+  rw [vstatValid_iff]
+  intro hN
+  rw [sub_self, abs_zero]
   exact le_trans (by positivity) (le_max_left _ _)
+
+/-- Smaller sample budgets `N₁ ≤ N₂` are looser: every `VSTAT(N₂)`-valid answer is also
+`VSTAT(N₁)`-valid (including `N₁ ≤ 0`, where every answer is valid). -/
+theorem vstatValid_of_le {D : PMF X} {N₁ N₂ : ℝ} (hle : N₁ ≤ N₂) {f : VStatQuery X} {v : ℝ}
+    (hv : vstatValid D N₂ f v) : vstatValid D N₁ f v := fun hN₁ =>
+  (hv (lt_of_lt_of_le hN₁ hle)).trans
+    (max_one_div_sqrt_div_anti (PMF.variance_nonneg D f) hN₁ hle)
+
+/-- Smaller sample budgets `N₁ ≤ N₂` are looser for Bernoulli `VSTAT` (including `N₁ ≤ 0`). -/
+theorem vstatBernoulliValid_of_le {D : PMF X} {N₁ N₂ : ℝ} (hle : N₁ ≤ N₂) {f : VStatQuery X}
+    {v : ℝ} (hv : vstatBernoulliValid D N₂ f v) : vstatBernoulliValid D N₁ f v :=
+  hv.trans (vstatTol_anti (pmfExpect_mem_Icc D f).1 (pmfExpect_mem_Icc D f).2 hle)
 
 /-! ### Signed and absolute-value average pairwise correlation -/
 
@@ -449,6 +475,30 @@ theorem distinguishesVStatBernoulli_iff {ι : Type*} {A : VStatAlgorithm X} {D�
       (∀ i : ι, ∀ answer : VStatQuery X → ℝ, (∀ f, vstatBernoulliValid (F i) N f (answer f)) →
           2 / 3 ≤ acceptProbVStat answer A) := by
   rfl
+
+/-- No algorithm can distinguish a nonempty family `F` from `D₀` with a nonpositive sample
+budget `N ≤ 0`, since `VSTAT(N)` has infinite tolerance and admits the constant oracle
+`fun _ => 0` for every distribution. -/
+theorem not_distinguishesVStat_of_nonpos {ι : Type*} [Nonempty ι]
+    (A : VStatAlgorithm X) (D₀ : PMF X) (F : ι → PMF X) {N : ℝ} (hN : N ≤ 0) :
+    ¬ DistinguishesVStat A D₀ F N := by
+  intro hdist
+  obtain ⟨i⟩ := ‹Nonempty ι›
+  obtain ⟨h0, h1⟩ := distinguishesVStat_iff.mp hdist
+  have hle := h0 (fun _ => 0) fun _ hpos => absurd hpos (not_lt.mpr hN)
+  have hge := h1 i (fun _ => 0) fun _ hpos => absurd hpos (not_lt.mpr hN)
+  linarith
+
+/-- No algorithm can distinguish a nonempty family `F` from `D₀` under Bernoulli `VSTAT(N)` with
+a nonpositive sample budget `N ≤ 0`. -/
+theorem not_distinguishesVStatBernoulli_of_nonpos {ι : Type*} [Nonempty ι]
+    (A : VStatAlgorithm X) (D₀ : PMF X) (F : ι → PMF X) {N : ℝ} (hN : N ≤ 0) :
+    ¬ DistinguishesVStatBernoulli A D₀ F N := fun hdist =>
+  not_distinguishesVStat_of_nonpos A D₀ F hN
+    ⟨fun ans hans => (distinguishesVStatBernoulli_iff.mp hdist).1 ans
+        fun f => (hans f).toBernoulli,
+     fun i ans hans => (distinguishesVStatBernoulli_iff.mp hdist).2 i ans
+        fun f => (hans f).toBernoulli⟩
 
 end FiniteDomain
 

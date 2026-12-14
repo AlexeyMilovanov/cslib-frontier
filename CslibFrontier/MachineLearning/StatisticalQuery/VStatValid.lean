@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 public import CslibFrontier.Init
 public import Mathlib.Analysis.Real.Sqrt
+public import Mathlib.Basic.ENNReal.Real
 
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -15,58 +16,96 @@ import Mathlib.Tactic.Ring
 /-!
 # Shared Bernoulli `VSTAT` Tolerance
 
-Provides the shared Bernoulli-variance `VSTAT` tolerance `vstatTol` and scalar algebra lemmas
-used across `CslibFrontier.MachineLearning.StatisticalQuery.VStat.Defs`,
+Provides the shared Bernoulli-variance `VSTAT` tolerance `vstatTol` (valued in `ℝ≥0∞`, with `⊤`
+for nonpositive sample budgets) and scalar algebra lemmas used across
+`CslibFrontier.MachineLearning.StatisticalQuery.VStat.Defs`,
 `CslibFrontier.MachineLearning.StatisticalQuery.VStat.BadSet`, and
 `CslibFrontier.MachineLearning.StatisticalQuery.Distributional.MVStat`.
 
 ## Main definitions
 
 * `Cslib.MachineLearning.StatisticalQuery.vstatTol`: Bernoulli-variance `VSTAT(t)` tolerance
-  $\max\{1/t, \sqrt{p(1 - p)/t}\}$.
+  $\max\{1/t, \sqrt{p(1 - p)/t}\}$ in `ℝ≥0∞` for $t > 0$, and `⊤` for $t \le 0$.
 
 ## Main results
 
-* `Cslib.MachineLearning.StatisticalQuery.vstatTol_anti`: antitonicity of `vstatTol` in `t`.
-* `Cslib.MachineLearning.StatisticalQuery.vstatTol_nonneg`, `.vstatTol_one_sub`: nonnegativity
-  and flip symmetry `p ↦ 1 - p`.
+* `Cslib.MachineLearning.StatisticalQuery.vstatTol_of_pos`, `.vstatTol_of_nonpos`,
+  `Cslib.MachineLearning.StatisticalQuery.ofReal_le_vstatTol_iff`: evaluation and inequality
+  characterizations of `vstatTol`.
+* `Cslib.MachineLearning.StatisticalQuery.vstatTol_anti`, `.vstatTol_one_sub`: antitonicity in `t`
+  across all of `ℝ` and flip symmetry `p ↦ 1 - p`.
 * `Cslib.MachineLearning.StatisticalQuery.lt_of_max_sqrt_div_lt`: unpacking strict exceedance of
   `max (1 / N) (√(v / N))`.
 * `Cslib.MachineLearning.StatisticalQuery.abs_sub_le_vstatTol_of_le_sqrt_min`: conversion of a
   symmetric `δ √(min p (1 - p))` bound into a `vstatTol` bound at `1 / (12 δ²)`.
 * `Cslib.MachineLearning.StatisticalQuery.sqrt_div_two_lt_of_vstatTol_lt`: transferring strict
-  `vstatTol q N < q - p` exceedance to a lower bound `√(p(1 - p) / (2 N)) < q - p`.
+  `vstatTol q N < ENNReal.ofReal (q - p)` exceedance to a lower bound
+  `√(p(1 - p) / (2 N)) < q - p`.
 -/
 
 public section
 
 namespace Cslib.MachineLearning.StatisticalQuery
 
-/-- The `VSTAT(t)` / `MVSTAT(t, L)` tolerance $\tau(p, t) = \max\{1 / t, \sqrt{p(1 - p) / t}\}$. -/
-@[expose] noncomputable def vstatTol (p t : ℝ) : ℝ :=
-  max (1 / t) (Real.sqrt (p * (1 - p) / t))
+open scoped ENNReal
 
-/-- Nonnegativity of `vstatTol` for `0 ≤ t`. -/
-theorem vstatTol_nonneg {p t : ℝ} (ht : 0 ≤ t) : 0 ≤ vstatTol p t :=
-  le_trans (by positivity) (le_max_left _ _)
+/-- The `VSTAT(t)` / `MVSTAT(t, L)` tolerance
+$\tau(p, t) = \max\{1 / t, \sqrt{p(1 - p) / t}\}$ for $t > 0$, valued in `ℝ≥0∞` so that
+nonpositive sample budgets $t \le 0$ yield `⊤` (infinite tolerance) rather than collapsing to
+zero-error queries via `1 / 0 = 0` and `Real.sqrt` of nonpositive values. -/
+@[expose] noncomputable def vstatTol (p t : ℝ) : ℝ≥0∞ :=
+  if 0 < t then ENNReal.ofReal (max (1 / t) (Real.sqrt (p * (1 - p) / t))) else ⊤
+
+/-- Explicit formula for `vstatTol p t` when `0 < t`. -/
+theorem vstatTol_of_pos {p t : ℝ} (ht : 0 < t) :
+    vstatTol p t = ENNReal.ofReal (max (1 / t) (Real.sqrt (p * (1 - p) / t))) :=
+  ite_eq_left ht
+
+/-- For nonpositive sample budgets `t ≤ 0`, `vstatTol p t = ⊤` (infinite tolerance). -/
+theorem vstatTol_of_nonpos {p t : ℝ} (ht : t ≤ 0) : vstatTol p t = ⊤ :=
+  ite_eq_right (not_lt.mpr ht)
+
+/-- Characterization of `ENNReal.ofReal x ≤ vstatTol p t`: vacuous when `t ≤ 0`, and equivalent
+to `x ≤ max (1 / t) (√(p (1 - p) / t))` when `0 < t`. -/
+theorem ofReal_le_vstatTol_iff {p t x : ℝ} :
+    ENNReal.ofReal x ≤ vstatTol p t ↔
+      (0 < t → x ≤ max (1 / t) (Real.sqrt (p * (1 - p) / t))) := by
+  by_cases ht : 0 < t
+  · rw [vstatTol_of_pos ht,
+      ENNReal.ofReal_le_ofReal_iff (le_trans (by positivity) (le_max_left _ _))]
+    exact ⟨fun h _ => h, fun h => h ht⟩
+  · rw [vstatTol_of_nonpos (not_lt.mp ht)]
+    exact ⟨fun _ hpos => absurd hpos ht, fun _ => le_top⟩
 
 /-- Symmetry of `vstatTol` under flipping `p ↦ 1 - p`. -/
 theorem vstatTol_one_sub (p t : ℝ) : vstatTol (1 - p) t = vstatTol p t := by
   unfold vstatTol
-  congr 3
-  ring
+  split_ifs
+  · congr 4
+    ring
+  · rfl
 
-/-- Antitonicity of `vstatTol` in the sample-size parameter `t` for `p ∈ [0, 1]`. -/
-theorem vstatTol_anti {p t₁ t₂ : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (ht₁ : 0 < t₁) (hle : t₁ ≤ t₂) :
+/-- Antitonicity of `max (1 / t) (√(v / t))` in positive `t` for `v ≥ 0`. -/
+theorem max_one_div_sqrt_div_anti {v t₁ t₂ : ℝ} (hv : 0 ≤ v) (ht₁ : 0 < t₁) (hle : t₁ ≤ t₂) :
+    max (1 / t₂) (Real.sqrt (v / t₂)) ≤ max (1 / t₁) (Real.sqrt (v / t₁)) := by
+  have h1 : 1 / t₂ ≤ 1 / t₁ := one_div_le_one_div_of_le ht₁ hle
+  have h2 : Real.sqrt (v / t₂) ≤ Real.sqrt (v / t₁) := by
+    apply Real.sqrt_le_sqrt
+    rw [div_eq_mul_inv, div_eq_mul_inv, ← one_div, ← one_div]
+    exact mul_le_mul_of_nonneg_left h1 hv
+  exact max_le_max h1 h2
+
+/-- Antitonicity of `vstatTol` in the sample-size parameter `t` for `p ∈ [0, 1]`, across all
+`t₁ ≤ t₂` in `ℝ` (including `t₁ ≤ 0` where `vstatTol p t₁ = ⊤`). -/
+theorem vstatTol_anti {p t₁ t₂ : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (hle : t₁ ≤ t₂) :
     vstatTol p t₂ ≤ vstatTol p t₁ := by
   unfold vstatTol
-  have h1 : 1 / t₂ ≤ 1 / t₁ := one_div_le_one_div_of_le ht₁ hle
-  have h2 : Real.sqrt (p * (1 - p) / t₂) ≤ Real.sqrt (p * (1 - p) / t₁) := by
-    apply Real.sqrt_le_sqrt
-    have hnn : 0 ≤ p * (1 - p) := mul_nonneg hp0 (sub_nonneg.mpr hp1)
-    rw [div_eq_mul_inv, div_eq_mul_inv, ← one_div, ← one_div]
-    exact mul_le_mul_of_nonneg_left h1 hnn
-  exact max_le_max h1 h2
+  split_ifs with h2 h1 h1
+  · exact ENNReal.ofReal_le_ofReal
+      (max_one_div_sqrt_div_anti (mul_nonneg hp0 (sub_nonneg.mpr hp1)) h1 hle)
+  · exact le_top
+  · exact absurd (lt_of_lt_of_le h1 hle) h2
+  · exact le_rfl
 
 /-- Unpacking strict exceedance `max (1 / N) (√(v / N)) < d` for `N > 0`. -/
 theorem lt_of_max_sqrt_div_lt {v N d : ℝ} (hN : 0 < N)
@@ -98,18 +137,19 @@ private theorem min_one_sub_div_two_le_mul {x : ℝ} (hx0 : 0 ≤ x) (hx1 : x �
   exact mul_le_mul_of_nonneg_left hb_half hb0
 
 /-- If `|p - p'| ≤ δ √p` and `|p - p'| ≤ δ √(1 - p)` for `p, p' ∈ [0, 1]` and `δ > 0`, then
-`|p - p'| ≤ vstatTol p' (1 / (12 δ²))`. -/
+`ENNReal.ofReal |p - p'| ≤ vstatTol p' (1 / (12 δ²))`. -/
 theorem abs_sub_le_vstatTol_of_le_sqrt_min {p p' δ : ℝ}
     (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (hp'0 : 0 ≤ p') (hp'1 : p' ≤ 1) (hδ : 0 < δ)
     (hdiff_p : |p - p'| ≤ δ * Real.sqrt p) (hdiff_1p : |p - p'| ≤ δ * Real.sqrt (1 - p)) :
-    |p - p'| ≤ vstatTol p' (1 / (12 * δ ^ 2)) := by
+    ENNReal.ofReal |p - p'| ≤ vstatTol p' (1 / (12 * δ ^ 2)) := by
   set a : ℝ := min p (1 - p)
   have ha0 : 0 ≤ a := le_min hp0 (sub_nonneg.mpr hp1)
   have hdiff_a : |p - p'| ≤ δ * Real.sqrt a := by
     rcases le_total p (1 - p) with hle | hle
     · rwa [show a = p from min_eq_left hle]
     · rwa [show a = 1 - p from min_eq_right hle]
-  unfold vstatTol
+  rw [ofReal_le_vstatTol_iff]
+  intro _
   by_cases ha_small : a ≤ 16 * δ ^ 2
   · refine le_trans ?_ (le_max_left _ _)
     rw [one_div_one_div]
@@ -151,13 +191,22 @@ theorem abs_sub_le_vstatTol_of_le_sqrt_min {p p' δ : ℝ}
       exact h1.trans ((mul_le_mul_of_nonneg_left h2 (sq_nonneg δ)).trans_eq (by ring))
     exact (Real.sqrt_sq (abs_nonneg _)).symm.trans_le (Real.sqrt_le_sqrt hvar_ge)
 
-/-- Transferring strict Bernoulli `vstatTol` exceedance `vstatTol q N < q - p` to a strict lower
-bound `√(p(1 - p) / (2 N)) < q - p` in terms of `p`. -/
-theorem sqrt_div_two_lt_of_vstatTol_lt {p q N : ℝ} (hN : 0 < N)
+/-- Transferring strict Bernoulli `vstatTol` exceedance `vstatTol q N < ENNReal.ofReal (q - p)`
+to a strict lower bound `√(p(1 - p) / (2 N)) < q - p` in terms of `p`. Note that strict exceedance
+automatically forces `0 < N`, since `vstatTol q N = ⊤` for `N ≤ 0`. -/
+theorem sqrt_div_two_lt_of_vstatTol_lt {p q N : ℝ}
     (hp0 : 0 ≤ p) (hq1 : q ≤ 1)
-    (hlt : vstatTol q N < q - p) :
+    (hlt : vstatTol q N < ENNReal.ofReal (q - p)) :
     Real.sqrt (p * (1 - p) / (2 * N)) < q - p := by
-  have ⟨h1, h2⟩ := lt_of_max_sqrt_div_lt hN hlt
+  have hN : 0 < N := by
+    by_contra hle
+    rw [vstatTol_of_nonpos (not_lt.mp hle)] at hlt
+    exact not_top_lt hlt
+  have hlt' : max (1 / N) (Real.sqrt (q * (1 - q) / N)) < q - p := by
+    rw [vstatTol_of_pos hN] at hlt
+    exact (ENNReal.ofReal_lt_ofReal_iff_of_nonneg
+      (le_trans (by positivity) (le_max_left _ _))).mp hlt
+  have ⟨h1, h2⟩ := lt_of_max_sqrt_div_lt hN hlt'
   have hdiff_pos : 0 < q - p := lt_trans (one_div_pos.mpr hN) h1
   have hp1 : p ≤ 1 := (sub_pos.mp hdiff_pos).le.trans hq1
   have hvar_diff : p * (1 - p) - q * (1 - q) ≤ q - p := by

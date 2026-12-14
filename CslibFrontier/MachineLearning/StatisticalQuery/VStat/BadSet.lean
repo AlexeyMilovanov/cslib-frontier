@@ -271,20 +271,23 @@ theorem card_vstat_bad_le {ι : Type*} [Fintype ι]
   let tol (i : ι) (g : VStatQuery X) := max (1 / N) (Real.sqrt (PMF.variance (F i) g / N))
   have h := card_bad_le_of_one_sided D₀ F tol (fun i g => by simp only [tol, variance_flip]) f d
     (card_vstat_bad_pos_le hN hcond hsda)
-  simpa only [vstatValid_iff, ← mul_assoc, show (2 : ℝ) * 2 = 4 by norm_num] using h
+  simpa only [vstatValid_iff, hN, true_imp_iff, ← mul_assoc,
+    show (2 : ℝ) * 2 = 4 by norm_num] using h
 
 /-- Single-query one-sided bad-set bound for Bernoulli-variance `VSTAT(N)`. -/
 private theorem card_vstatBernoulli_bad_pos_le {ι : Type*} [Fintype ι]
     {D₀ : PMF X} {F : ι → PMF X} {γ N : ℝ} {d : ℕ}
     (hN : 0 < N) (hcond : 2 * N * γ ≤ 1)
     (hsda : HasSignedSDA D₀ F γ d) (g : VStatQuery X) :
-    ({i : ι | vstatTol (PMF.expect (F i) g) N <
+    ({i : ι | max (1 / N) (Real.sqrt (PMF.expect (F i) g * (1 - PMF.expect (F i) g) / N)) <
         PMF.expect (F i) g - PMF.expect D₀ g}.ncard : ℝ) * (d : ℝ) ≤
       (Fintype.card ι : ℝ) := by
   classical
   set S : Finset ι := (univ : Finset ι).filter fun i =>
-    vstatTol (PMF.expect (F i) g) N < PMF.expect (F i) g - PMF.expect D₀ g
-  have hncard : {i : ι | vstatTol (PMF.expect (F i) g) N <
+    max (1 / N) (Real.sqrt (PMF.expect (F i) g * (1 - PMF.expect (F i) g) / N)) <
+      PMF.expect (F i) g - PMF.expect D₀ g
+  have hncard : {i : ι |
+      max (1 / N) (Real.sqrt (PMF.expect (F i) g * (1 - PMF.expect (F i) g) / N)) <
       PMF.expect (F i) g - PMF.expect D₀ g}.ncard = S.card := by
     rw [← Set.ncard_coe_finset]
     congr 1
@@ -304,8 +307,11 @@ private theorem card_vstatBernoulli_bad_pos_le {ι : Type*} [Fintype ι]
     rw [lt_div_iff₀ (Nat.cast_pos.mpr hSne.card_pos), ← mul_comm (S.card : ℝ), ← nsmul_eq_mul,
       ← sum_const]
     refine sum_lt_sum_of_nonempty hSne fun i hi => ?_
-    exact sqrt_div_two_lt_of_vstatTol_lt hN hμ₀.1 (pmfExpect_mem_Icc (F i) g).2
-      (mem_filter.mp hi).2
+    have hlt : vstatTol (PMF.expect (F i) g) N < ENNReal.ofReal (PMF.expect (F i) g - μ₀) := by
+      rw [vstatTol_of_pos hN]
+      exact (ENNReal.ofReal_lt_ofReal_iff_of_nonneg
+        (le_trans (by positivity) (le_max_left _ _))).mpr (mem_filter.mp hi).2
+    exact sqrt_div_two_lt_of_vstatTol_lt hμ₀.1 (pmfExpect_mem_Icc (F i) g).2 hlt
   have hsq_lt : μ₀ * (1 - μ₀) / (2 * N) <
       ((∑ i ∈ S, (PMF.expect (F i) g - μ₀)) / (S.card : ℝ)) ^ 2 := by
     rw [← Real.sq_sqrt (div_nonneg hμ₀_prod_nn (by positivity))]
@@ -326,11 +332,15 @@ theorem card_vstatBernoulli_bad_le {ι : Type*} [Fintype ι]
     (hsda : HasSignedSDA D₀ F γ d) (f : VStatQuery X) :
     ({i : ι | ¬ vstatBernoulliValid (F i) N f (PMF.expect D₀ f)}.ncard : ℝ) * (d : ℝ) ≤
       2 * (Fintype.card ι : ℝ) := by
-  let tol (i : ι) (g : VStatQuery X) := vstatTol (PMF.expect (F i) g) N
+  let tol (i : ι) (g : VStatQuery X) :=
+    max (1 / N) (Real.sqrt (PMF.expect (F i) g * (1 - PMF.expect (F i) g) / N))
   have h := card_bad_le_of_one_sided D₀ F tol
-    (fun i g => by simp only [tol, pmfExpect_flip, vstatTol_one_sub]) f d
+    (fun i g => by
+      simp only [tol, pmfExpect_flip]
+      congr 3
+      ring) f d
     (card_vstatBernoulli_bad_pos_le hN hcond hsda)
-  simpa only [vstatBernoulliValid_iff] using h
+  simpa only [vstatBernoulliValid_iff, ofReal_le_vstatTol_iff, hN, true_imp_iff] using h
 
 end BadSet
 
