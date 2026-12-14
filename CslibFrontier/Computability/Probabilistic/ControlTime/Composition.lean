@@ -56,7 +56,8 @@ cardinalities, and halting step schedules (`#5285`).
   `Cslib.Probability.ControlTime.exists_withinControlProfile_of_isPPTOn`,
   `Cslib.Probability.ControlTime.exists_keep_ppt_controlTime`: extract finite-control
   realizations from deterministic and uniform strict PPT certificates.
-* `Cslib.Probability.ControlTime.exists_keep_controlTime`,
+* `Cslib.Probability.ControlTime.exists_keep_controlTime_of_enc`,
+  `Cslib.Probability.ControlTime.exists_keep_controlTime`,
   `Cslib.Probability.ControlTime.exists_pure_controlTime`,
   `Cslib.Probability.ControlTime.exists_prepare_controlTime`: constant-control overhead bounds for
   deterministic glue stages.
@@ -325,6 +326,33 @@ private lemma computesInControlTimeOn_prepend_tidy {α κ β : Type} {input : α
     hprep hsrc, runClosed_extendTapes, ← (hm₂ a).1, ProbComp.eval_map, PMF.map_comp, PMF.map_comp]
   simp only [Function.comp_def, Encoding.encProd_apply]
 
+/-- **Finite-control retention of polynomial-time data across encoding-preserving maps.**
+Whenever `input a = enc₀ (f a)`, pairing `keep₀ (f a)` adds only constant work-tape count
+`tapes₀`, constant control states `states₀`, and polynomial steps `gluePoly c d`, independent of
+the source type `α`, encoding `input`, and right-hand computation `program`. -/
+theorem exists_keep_controlTime_of_enc {α₀ κ : Type} {enc₀ : α₀ ↪ List Bool}
+    {keepEnc : κ ↪ List Bool} {keep₀ : α₀ → κ}
+    (hkeep : ComputableInPolyTime keep₀ enc₀ keepEnc) :
+    ∃ tapes₀ states₀ c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧ ∀ {α β : Type} {input : α ↪ List Bool}
+      {right : β ↪ List Bool} {f : α → α₀} (_hf : ∀ a, input a = enc₀ (f a))
+      {program : α → ProbComp β} {tapes₂ states₂ : ℕ} {tp : α → ℕ},
+      ComputesInControlTimeOn input right tapes₂ states₂ tp program →
+      ComputesInControlTimeOn input (encProd keepEnc right) (tapes₀ + tapes₂)
+        (states₀ + states₂) (fun a => gluePoly c d (input a).length + tp a)
+        (fun a => (fun b => (keep₀ (f a), b)) <$> program a) := by
+  have hdel : ComputableInPolyTime (fun a => delimit (keepEnc (keep₀ a))) enc₀ encBits :=
+    ComputableInPolyTime.delimit.comp (ComputableInPolyTime.of_enc_eq hkeep fun _ => rfl)
+  obtain ⟨t, s, ht, hs, hcomp⟩ := hdel.exists_bounds
+  obtain ⟨c₀, k₁, State₁, _, tm, htidy⟩ :=
+    ComputableInTimeAndSpace.exists_computableTidilyInTimeAndSpace hcomp
+  obtain ⟨c, d, hc, hd, hle⟩ := exists_le_gluePoly
+    ((((PolynomiallyBounded.const 2).mul ht).add ((PolynomiallyBounded.const 3).mul hs)).add
+      (PolynomiallyBounded.const c₀))
+  refine ⟨k₁, Nat.card State₁, c, d, hc, hd,
+    fun {α} {β} {input} {right} {f} hf {program} {tapes₂} {states₂} {tp} hprog => ?_⟩
+  exact (computesInControlTimeOn_prepend_tidy tm (fun a => hf a ▸ htidy (f a)) hprog).mono
+    le_rfl le_rfl fun a => by rw [hf a]; exact Nat.add_le_add_right (hle _) _
+
 /-- **Finite-control retention of polynomial-time data.** Pairing `keep a` adds only constant
 work-tape count `tapes₀`, constant control states `states₀`, and polynomial steps `gluePoly c d`. -/
 theorem exists_keep_controlTime {α κ : Type} {input : α ↪ List Bool} {keepEnc : κ ↪ List Bool}
@@ -335,17 +363,8 @@ theorem exists_keep_controlTime {α κ : Type} {input : α ↪ List Bool} {keepE
       ComputesInControlTimeOn input (encProd keepEnc right) (tapes₀ + tapes₂)
         (states₀ + states₂) (fun a => gluePoly c d (input a).length + tp a)
         (fun a => (fun b => (keep a, b)) <$> program a) := by
-  have hdel : ComputableInPolyTime (fun a => delimit (keepEnc (keep a))) input encBits :=
-    ComputableInPolyTime.delimit.comp (ComputableInPolyTime.of_enc_eq hkeep fun _ => rfl)
-  obtain ⟨t, s, ht, hs, hcomp⟩ := hdel.exists_bounds
-  obtain ⟨c₀, k₁, State₁, _, tm, htidy⟩ :=
-    ComputableInTimeAndSpace.exists_computableTidilyInTimeAndSpace hcomp
-  obtain ⟨c, d, hc, hd, hle⟩ := exists_le_gluePoly
-    ((((PolynomiallyBounded.const 2).mul ht).add ((PolynomiallyBounded.const 3).mul hs)).add
-      (PolynomiallyBounded.const c₀))
-  refine ⟨k₁, Nat.card State₁, c, d, hc, hd, fun hprog => ?_⟩
-  exact (computesInControlTimeOn_prepend_tidy tm (fun a => htidy a) hprog).mono le_rfl le_rfl
-    fun a => Nat.add_le_add_right (hle _) _
+  obtain ⟨tapes₀, states₀, c, d, hc, hd, h⟩ := exists_keep_controlTime_of_enc hkeep
+  exact ⟨tapes₀, states₀, c, d, hc, hd, fun hprog => h (f := id) (fun _ => rfl) hprog⟩
 
 /-- **Finite-control deterministic glue.** A polynomial-time function runs as a pure program within
 constant tapes, constant control states, and `gluePoly c d` steps. -/
