@@ -169,7 +169,8 @@ never trust `merge=union` on aggregates (`lake exe mk_all`).
 
 Deviate only when a rule worsens the case (explain in PR and propose amending it):
 
-- No `sorry`, custom `axiom`, or `native_decide`.
+- No `sorry`, custom `axiom`, or `native_decide`; no `opaque` in `CslibFrontier/`.
+- New `.lean` files ≤2000 lines; no new `Foundations/` → downstream imports.
 - `set_option maxHeartbeats` / `maxRecDepth` need a comment; >200000 / 512 or 0 also need
   `scripts/heartbeat_allowlist.txt` / `scripts/rec_depth_allowlist.txt` (`check_hygiene.py`).
 - No `[simp]` on machine step functions or transition tables.

@@ -114,6 +114,18 @@ jobs:
         run: python3 -B scripts/check_operator_manual.py
       - name: "Source hygiene"
         run: python3 -B scripts/check_hygiene.py --check-simp
+      # Cap newly added Lean files under CslibFrontier/ and CslibFrontierTests/ at 2,000 lines
+      # (renames of pre-existing files are excluded). Sources only: no Lean.
+      - name: "New-file line-count limit"
+        if: github.event_name == 'pull_request'
+        env:
+          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -e
+          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
+          BASE=${BASE:-$RECORDED_BASE}
+          git fetch --no-tags --depth=1 origin "$BASE"
+          python3 -B scripts/check_hygiene.py --added-only --base "$BASE" --max-lines 2000 --lines-only
       # Cross-index references.bib (canonical) with manual/sources.md: reject malformed entries,
       # unsorted or duplicate keys, duplicate DOIs/arXiv/IACR IDs, broken key references, and new
       # manual/sources.md literature entries without a matching references.bib entry (#9550).
@@ -157,6 +169,32 @@ jobs:
           BASE=${BASE:-$RECORDED_BASE}
           git fetch --no-tags --depth=1 origin "$BASE"
           python3 -B scripts/check_hardness_assumptions.py --check-locator-ratchet --base "$BASE"
+      # Block net-new uncertified `gap` entries (and downgrades to `gap`) in
+      # `scripts/reduction_witnesses_baseline.json` so the gap set only shrinks. Sources only:
+      # no Lean.
+      - name: "Reduction witness gap ratchet"
+        if: github.event_name == 'pull_request'
+        env:
+          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -e
+          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
+          BASE=${BASE:-$RECORDED_BASE}
+          git fetch --no-tags --depth=1 origin "$BASE"
+          python3 -B scripts/check_reduction_witnesses.py --check-gap-ratchet --base "$BASE"
+      # Prevent new reverse-layering imports from `CslibFrontier/Foundations/` into downstream
+      # domain subtrees while preserving pre-existing edges at the comparison base. Sources only:
+      # no Lean.
+      - name: "Foundations layering ratchet"
+        if: github.event_name == 'pull_request'
+        env:
+          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -e
+          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
+          BASE=${BASE:-$RECORDED_BASE}
+          git fetch --no-tags --depth=1 origin "$BASE"
+          python3 -B scripts/check_foundations_layering.py --base "$BASE"
       # The API documentation (docbuild/) and the guide (guide/) are separate Lake projects that
       # share the library's toolchain and `.lake/packages`, so their lockfiles must follow the root
       # pins. Checking here makes a root cslib or Mathlib bump without matching lockfile updates

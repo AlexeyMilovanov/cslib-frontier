@@ -284,6 +284,90 @@ class CheckHygieneTests(unittest.TestCase):
         self.assertTrue(any("non-terminal bare `simp`" in e for e in errors))
         self.assertTrue(any("forbidden `sorry`" in e for e in errors))
 
+    def test_opaque_forbidden_in_library_but_allowed_in_tests(self) -> None:
+        lib = self.write(
+            "CslibFrontier/HasOpaque.lean",
+            "module\n"
+            "-- upstream: candidate\n"
+            "opaque secret : Nat := 0\n"
+            "@[inline]\n"
+            "public noncomputable opaque secret2 : Nat := 1\n"
+            "open Nat in opaque secret3 : Nat := 2\n"
+            "set_option linter.unusedVariables false in opaque secret4 : Nat := 3\n"
+            'macro "mk" : command => `(\n'
+            "  opaque quoted : Nat := 0)\n",
+        )
+        self.assertEqual(
+            check_hygiene.check_file(lib, root=self.root),
+            [
+                "CslibFrontier/HasOpaque.lean:3: forbidden `opaque` declaration",
+                "CslibFrontier/HasOpaque.lean:5: forbidden `opaque` declaration",
+                "CslibFrontier/HasOpaque.lean:6: forbidden `opaque` declaration",
+                "CslibFrontier/HasOpaque.lean:7: forbidden `opaque` declaration",
+            ],
+        )
+        test_file = self.write(
+            "CslibFrontierTests/StuckTerm.lean",
+            "module\n"
+            "opaque unknownNat : Nat := 0\n",
+        )
+        self.assertEqual(check_hygiene.check_file(test_file, root=self.root), [])
+
+    def test_added_only_max_lines_checks_new_files_and_skips_existing_or_renamed(self) -> None:
+        def git(*args: str) -> str:
+            return subprocess.check_output(["git", *args], cwd=self.root, text=True)
+
+        long_body = "module\n-- upstream: candidate\n" + "".join(f"-- line {i}\n" for i in range(10))
+        self.write("CslibFrontier/ExistingLong.lean", long_body)
+        git("init", "-q", "-b", "main")
+        git("config", "user.name", "Fixture")
+        git("config", "user.email", "fixture@example.invalid")
+        git("add", ".")
+        git("commit", "-qm", "base")
+        base = git("rev-parse", "HEAD").strip()
+
+        def run(*argv: str) -> tuple[int, str, str]:
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = check_hygiene.main(list(argv), root=self.root)
+            return code, out.getvalue(), err.getvalue()
+
+        # No added files: passes without requiring references.bib, AGENTS.md, or ROADMAP.md.
+        code, _, err = run("--added-only", "--base", base, "--max-lines", "5", "--lines-only")
+        self.assertEqual((code, err), (0, ""))
+
+        # Renaming an existing long file is excluded by -M.
+        git("mv", "CslibFrontier/ExistingLong.lean", "CslibFrontier/RenamedLong.lean")
+        code, _, err = run("--added-only", "--base", base, "--max-lines", "5", "--lines-only")
+        self.assertEqual((code, err), (0, ""))
+
+        # --lines-only reports only line-count errors (no duplicate missing-upstream diagnostic).
+        new_long_body = "module\n" + "".join(f"-- distinct new line {i}\n" for i in range(11))
+        self.write("CslibFrontier/NewLong.lean", new_long_body)
+        code, _, err = run("--added-only", "--base", base, "--max-lines", "5", "--lines-only")
+        self.assertEqual(code, 1)
+        self.assertEqual(
+            err.strip(),
+            "ERROR: CslibFrontier/NewLong.lean: file has 12 lines (exceeds limit of 5)",
+        )
+        git("add", "CslibFrontier/NewLong.lean")
+        git("commit", "-qm", "add long file")
+        code, _, err = run("--added-only", "--base", base, "--max-lines", "5", "--lines-only")
+        self.assertEqual(code, 1)
+        self.assertIn("CslibFrontier/NewLong.lean: file has 12 lines (exceeds limit of 5)", err)
+        self.assertNotIn("RenamedLong.lean", err)
+
+        # Flag conflicts fail with argparse status 2.
+        for bad_argv in (
+            ["--base", base],
+            ["--added-only", "CslibFrontier/NewLong.lean"],
+            ["--lines-only"],
+        ):
+            with self.assertRaises(SystemExit) as raised:
+                with contextlib.redirect_stderr(io.StringIO()):
+                    check_hygiene.parse_args(bad_argv)
+            self.assertEqual(raised.exception.code, 2)
+
     def test_simp_closed_by_finishing_tactic_is_terminal(self) -> None:
         p = self.write(
             "CslibFrontier/FinishingSimp.lean",

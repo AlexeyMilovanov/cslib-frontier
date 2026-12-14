@@ -359,9 +359,13 @@ to an honestly named and documented helper, and updates its ROADMAP, maintained 
 and documented. After a build, `scripts/check_security_premises.py` points a reviewer at premises
 about a constructed object (printed as an advisory report in a pull request's changed modules
 without failing), and `scripts/check_reduction_witnesses.py` enforces the reduction-witness
-baseline in a pull request's changed modules while keeping merge groups non-blocking and printing
-the full report for `main` once a day ([details](../CONTRIBUTING.md#library-quality-standard)). A
-flagged item is a prompt to open the statement, not a debt. An entry in either baseline is a note
-that the item is known, not a clearance, and the number of entries is not a measure of progress.
+baseline in a pull request's changed modules—with `--check-gap-ratchet` in `source-checks`
+blocking net-new `gap` entries and downgrades to `gap` by exact declaration name—while keeping
+merge groups non-blocking and printing the full report for `main` once a day
+([details](../CONTRIBUTING.md#library-quality-standard)). New computational reductions must land
+with an efficiency witness (or a verified `via_certified_program` entry) rather than a new `gap`
+entry; pre-existing `gap` entries stay recorded until certified. A flagged item in the advisory
+premise scan is a prompt to open the statement, and an entry in either baseline is a note that the
+item is known, not a clearance; the number of entries alone is not a measure of progress.
 Do not open a pull request whose purpose is to move entries between kinds; the work is on the
 cited result ([The cited result is the unit of quality](#the-cited-result-is-the-unit-of-quality)).

@@ -54,10 +54,29 @@ result-entry Lean modules (excluding `CslibFrontierResults/Registry.lean`), `ref
 `prose_path` and `manual/` Markdown (`main` pushes and manual runs always run them, and
 `source-checks` always runs the non-Lean Python unit tests). Set the repository
 variable `FORCE_FULL_CI=1` to schedule full selection on every event. On `pull_request` runs,
-`source-checks` (and local `scripts/check.sh`) runs
+`source-checks` (and local `scripts/check.sh`) runs these source-only ratchets against the base
+(in addition to `scripts/check_encoding_readability.py --base REF`):
 `scripts/check_hardness_assumptions.py --check-locator-ratchet --base REF` to block net-new
 `locator not verified` entries in `scripts/hardness_assumptions_baseline.json` and
-`manual/programs-crypto-and-probability/assumptions.md`. Also on `pull_request` runs,
+`manual/programs-crypto-and-probability/assumptions.md`;
+`scripts/check_reduction_witnesses.py --check-gap-ratchet --base REF` to block net-new or
+downgraded `gap` entries (by exact declaration name) in `scripts/reduction_witnesses_baseline.json`
+(new reductions ship with a direct efficiency witness, a verified `via_certified_program` entry,
+or a justified `exempt` entry; multi-headline generic reductions beyond the single-headline
+`scope: "instance"` schema should be certified directly or extend that schema rather than adding a
+new `gap`);
+`scripts/check_foundations_layering.py --base REF` to block new imports from
+`CslibFrontier/Foundations/` into any `CslibFrontier.*` top-level prefix outside `Foundations`,
+`Init`, and `Tactic` (preserving pre-existing edges, renames within `Foundations/`, and renames of
+downstream modules already imported by that file; when splitting or narrowing a downstream module
+used by `Foundations/`, hoist the shared dependency into `Foundations/`—or import upstream `Cslib.*`
+directly—or move the consumer into the downstream domain, since submodule prefixes are not
+assumed narrower); and
+`scripts/check_hygiene.py --added-only --base REF --max-lines 2000 --lines-only` to cap newly added
+`.lean` files under `CslibFrontier/` and `CslibFrontierTests/` at 2,000 lines, excluding renames
+(split larger new modules into focused submodules; `Source hygiene` also rejects top-level `opaque`
+declarations in `CslibFrontier/`, while `CslibFrontierTests/` may still use `opaque` for
+stuck-reduction tactic tests). Also on `pull_request` runs,
 `lean-checks` (and local `scripts/check.sh` / `--quick` after building) runs
 `scripts/frontier_lint.py dead-code --base REF` against compiled `.olean`/`.ilean` outputs to catch
 newly introduced or refactor-orphaned unattributed `private` declarations under `CslibFrontier/`
