@@ -6078,6 +6078,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDra
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Tseitin
 public import CslibFrontier.Crypto.Computational.MLDSA.Hint
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Separator
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ProcessorReplay
 public import CslibFrontier.Computability.Circuit.Accumulate
 public import CslibFrontier.Computability.Complexity.FineGrained.CountingTreeBound
 public import CslibFrontier.Logics.Propositional.PropositionEncoding
