@@ -5331,6 +5331,7 @@ public import CslibFrontier.Crypto.Computational.DamgardJurik.Security
 public import CslibFrontier.Foundations.GroupTheory.SymplecticBruhat.ProjSpSimplicity
 public import CslibFrontier.Computability.WordRAM.Realization.Random
 public import CslibFrontier.Foundations.Probability.Gaussian.QuadrantMono
+public import CslibFrontier.Languages.Digital.RoutingSignature
 public import CslibFrontier.Crypto.Computational.MLDSA.CompressedKeyOnlyPolyTime
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogisticDifference
 public import CslibFrontier.GameTheory.ResourceAllocation.ProjectedEuler.CompactSelection
