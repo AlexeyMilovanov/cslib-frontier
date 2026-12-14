@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW.Protocol
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW.Simulation
 import CslibFrontier.Crypto.Protocols.UC.Norm
+import CslibFrontier.Probability.PMF.Support
 
 /-!
 # Honest-Run Completeness and Concrete Circuit Witnesses for `fAuthGMW`-Hybrid GMW
@@ -30,6 +31,10 @@ output check). The OT-hybrid realization of `fAuthGMW` remains open under `#1212
 * `Cslib.Crypto.Protocols.UC.eval_exec_maliciousGMWAuthHonestEnv`: with `C = ∅`, all parties
   submitting `x`, and full wire/opening delivery, party `target` outputs
   `MPC.circuitFunctionality n wIn wOut C x target` with probability `1`.
+* `Cslib.Crypto.Protocols.UC.maliciousGMWAuthHonestEnv_isQueryBounded`,
+  `Cslib.Crypto.Protocols.UC.eval_exec_fsfe_maliciousGMWAuthHonestEnv_ne`: concrete query budget
+  of `maliciousGMWAuthHonestEnv`, and zero-probability separation against any `fsfe g` whose honest
+  output disagrees with `MPC.circuitFunctionality n wIn wOut C` at `(x, target)`.
 -/
 
 public section
@@ -347,6 +352,129 @@ theorem eval_exec_maliciousGMWAuthHonestEnv (n wIn wOut : ℕ)
       (f := fun w => AuthGMWBackQ.deliverOpen w target)).symm
   rw [hmapW, hmapO]
   uc_norm [hrun₁, hrun₂, hfold_w, hrun₃, hfold_o, hquery]
+
+private theorem isQueryBounded_sendPartyInputs {n wIn wOut : ℕ} {AdvQ AdvR : Type}
+    (x : Fin n → BitString wIn) (L : List (Fin n)) :
+    OracleComp.IsQueryBounded
+      (sendPartyInputs (AdvQ := AdvQ) (AdvR := AdvR) (wOut := wOut) x L) L.length := by
+  induction L with
+  | nil => exact OracleComp.IsCostBounded.pure _ 0
+  | cons i rest ih =>
+    exact (OracleComp.IsCostBounded.bind (OracleComp.IsCostBounded.query _) fun _ => ih).mono
+      (by simp [Nat.add_comm])
+
+private theorem isQueryBounded_sendAdvQueries {n wIn wOut : ℕ} {AdvQ AdvR : Type}
+    (qs : List AdvQ) :
+    OracleComp.IsQueryBounded
+      (sendAdvQueries (n := n) (wIn := wIn) (wOut := wOut) (AdvR := AdvR) qs) qs.length := by
+  induction qs with
+  | nil => exact OracleComp.IsCostBounded.pure _ 0
+  | cons q rest ih =>
+    exact (OracleComp.IsCostBounded.bind (OracleComp.IsCostBounded.query _) fun _ => ih).mono
+      (by simp [Nat.add_comm])
+
+/-- Total-call budget (`IsQueryBounded`) of `maliciousGMWAuthHonestEnv n wIn wOut C x target`: `n`
+input calls, one backdoor call per entry of `gmwWireSpec` and `gmwPartyOpenWires`, and `1` final
+output poll (`0` private coin flips). -/
+theorem maliciousGMWAuthHonestEnv_isQueryBounded (n wIn wOut : ℕ)
+    (C : Circuit Boolean.signature (n * wIn) (n * wOut))
+    (x : Fin n → BitString wIn) (target : Fin n) (κ : ℕ) (z : List Bool) :
+    OracleComp.IsQueryBounded (maliciousGMWAuthHonestEnv n wIn wOut C x target κ z)
+      (n + (gmwWireSpec n wIn wOut C).length +
+        (gmwPartyOpenWires n wIn wOut C target).length + 1) := by
+  dsimp only [maliciousGMWAuthHonestEnv, queryParty]
+  refine ((isQueryBounded_sendPartyInputs x (List.finRange n)).bind fun _ =>
+    (isQueryBounded_sendAdvQueries _).bind fun _ =>
+    (isQueryBounded_sendAdvQueries _).bind fun _ =>
+    OracleComp.IsCostBounded.bind (OracleComp.IsCostBounded.query _) fun _ =>
+    OracleComp.IsCostBounded.pure _ 0).mono ?_
+  simp only [List.length_map, List.length_finRange]
+  omega
+
+private theorem runFrom_sendPartyInputs_fsfe {n wIn wOut : ℕ} {AdvQ AdvR : Type}
+    (g : (Fin n → BitString wIn) → (Fin n → BitString wOut))
+    (S : ExecAdversary n (SFEInput (BitString wIn)) (SFEOutput (BitString wOut))
+      (SFEBackdoor n) (SFEBackdoorReply n) AdvQ AdvR)
+    (κ : ℕ) (x : Fin n → BitString wIn) (L : List (Fin n)) (hnodup : L.Nodup)
+    (sA : (liftAdversary (S κ ∅)).State) (sP : SFEState n (BitString wIn))
+    (hfree : ∀ i ∈ L, sP.inputs i = none) :
+    ∃ sP' : SFEState n (BitString wIn), (execMachine (fsfe g).toProtocol S κ ∅).runFrom
+        (sendPartyInputs (AdvQ := AdvQ) (AdvR := AdvR) x L) (sA, sP) =
+        pure ((), (sA, sP')) ∧
+      (∀ i ∈ L, sP'.inputs i = some (x i)) ∧
+      (∀ i ∉ L, sP'.inputs i = sP.inputs i) := by
+  induction L generalizing sP with
+  | nil => exact ⟨sP, rfl, (fun _ h => nomatch h), fun _ _ => rfl⟩
+  | cons i rest ih =>
+    obtain ⟨hni, hnodup'⟩ := List.nodup_cons.mp hnodup
+    let sP₁ : SFEState n (BitString wIn) :=
+      { sP with inputs := Function.update sP.inputs i (some (x i)) }
+    obtain ⟨sP', hrun, hin', hout'⟩ := ih hnodup' sP₁ fun j hj =>
+      (Function.update_of_ne (fun (h : j = i) => hni (h ▸ hj)) (some (x i)) sP.inputs).trans
+        (hfree j (.tail i hj))
+    refine ⟨sP', ?_, fun j hj => ?_, fun j hj => ?_⟩
+    · dsimp only [sendPartyInputs, queryParty]
+      erw [Machine.runFrom_bind, Machine.runFrom_query,
+        execMachine_handle_inl_of_notMem _ _ _ _ (Finset.notMem_empty i)]
+      have hstep : (((fsfe g).toProtocol κ ∅).handle (.inl (i, SFEInput.input (x i)))).run sP =
+          pure (none, sP₁) := by
+        dsimp only [IdealFunctionality.toProtocol, fsfe, StateT.run, SFEState.input, sP₁]
+        rw [hfree i List.mem_cons_self]
+        rfl
+      uc_norm [hstep, hrun]
+    · rcases List.mem_cons.mp hj with rfl | hj'
+      · simp [sP₁, hout' j hni]
+      · exact hin' j hj'
+    · rw [hout' j fun h => hj (.tail _ h)]
+      exact Function.update_of_ne (fun (h : j = i) => hj (List.mem_cons.mpr (.inl h))) _ _
+
+/-- If `g x target ≠ MPC.circuitFunctionality n wIn wOut C x target`, then against `fsfe g`
+with empty corruption set `∅`, NO adversary/simulator `S` can make
+`maliciousGMWAuthHonestEnv n wIn wOut C x target` output `true` with any nonzero probability
+(`eval = PMF.pure false`). -/
+theorem eval_exec_fsfe_maliciousGMWAuthHonestEnv_ne {n wIn wOut : ℕ}
+    (C : Circuit Boolean.signature (n * wIn) (n * wOut))
+    (g : (Fin n → BitString wIn) → (Fin n → BitString wOut))
+    (S : ExecAdversary n (SFEInput (BitString wIn)) (SFEOutput (BitString wOut))
+      (SFEBackdoor n) (SFEBackdoorReply n) (GMWAuthRealQ n wIn) (GMWAuthRealR n wOut))
+    (x : Fin n → BitString wIn) (target : Fin n)
+    (hne : g x target ≠ MPC.circuitFunctionality n wIn wOut C x target)
+    (κ : ℕ) (z : List Bool) :
+    (exec (fsfe g).toProtocol S ∅ (maliciousGMWAuthHonestEnv n wIn wOut C x target) κ z).eval =
+      PMF.pure false := by
+  dsimp only [exec]
+  rw [Machine.eval_run_eq_bind_closeEval]
+  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun ⟨sA₀, sP₀⟩ hinit => ?_
+  have hsP0 := (mem_support_execMachine_init hinit).2
+  simp only [IdealFunctionality.toProtocol, fsfe, ProbComp.eval_pure] at hsP0
+  erw [PMF.mem_support_pure_iff] at hsP0
+  subst hsP0
+  refine Probability.PMF.map_eq_pure_iff.mpr fun ⟨b', st'⟩ hclose => ?_
+  obtain ⟨sP₁, hrun₁, hin₁, _⟩ := runFrom_sendPartyInputs_fsfe g S κ x
+    (List.finRange n) (List.nodup_finRange n) sA₀ {} fun _ _ => rfl
+  dsimp only [Machine.link, maliciousGMWAuthHonestEnv, queryParty] at hclose
+  erw [Machine.runFrom_bind, hrun₁, pure_bind, ← bind_assoc, Machine.runFrom_bind,
+    Machine.closeEval_bind, PMF.mem_support_bind_iff] at hclose
+  obtain ⟨⟨_, ⟨sA₃, sP₃⟩⟩, hadv, hq⟩ := hclose
+  have hin₃ : ∀ j : Fin n, sP₃.inputs j = some (x j) := fun j =>
+    (SFEState.monotone_of_mem_support_execMachine g S κ ∅ _ hadv).inputs_lock
+      j (x j) (hin₁ j (List.mem_finRange j))
+  rw [Machine.runFrom_bind, Machine.runFrom_query,
+    execMachine_handle_inl_of_notMem _ _ _ _ (Finset.notMem_empty target)] at hq
+  have hstep : (((fsfe g).toProtocol κ ∅).handle (.inl (target, SFEInput.query))).run sP₃ =
+      pure (sP₃.partyOutput g target, sP₃) := rfl
+  uc_norm [hstep] at hq
+  erw [PMF.mem_support_pure_iff] at hq
+  obtain ⟨rfl, _⟩ := hq
+  dsimp only [SFEState.partyOutput]
+  by_cases hd : sP₃.delivered target = true
+  · simp only [hd, ↓reduceIte, SFEState.eval?]
+    split_ifs with hsome
+    · simpa [show (fun j => (sP₃.inputs j).get (hsome j)) = x from
+        funext fun j => by simp [hin₃ j], SFEOutput.output.injEq] using hne
+    · exact False.elim (hsome fun j => by simp [hin₃ j])
+  · simp only [hd, Bool.false_eq_true, ↓reduceIte]
+    cases sP₃.aborted <;> simp
 
 /-! ### Concrete circuit witnesses (2-party AND and 3-party De Morgan circuit) -/
 
