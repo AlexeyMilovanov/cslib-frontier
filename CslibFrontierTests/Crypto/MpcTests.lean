@@ -1434,20 +1434,202 @@ private theorem yao_faithfulOT_garbler_composed_concrete (x₀ x₁ : Bool) :
          (transferQueries n andParams (andInput x₀ x₁) r_coins) n (D_OT n)))
      (fun _ _ _ _ _ _ _ => trivial)⟩
 
-/-- Client test instantiating `composedProtocol_evaluator_indistinguishableWithin_of_transfer` over
-adversary-family-indexed `prvSimGame` and lifting the `0 < n`-guarded `IndistinguishableWithin`
-garbler bound to asymptotic `Game.Indistinguishable` via `Filter.eventually_gt_atTop 0`. -/
+/-- 2-input `XOR` projective garbling scheme masking both input wires with a single uniform bit `r`:
+each wire encodes `false` as `[r]` and `true` as `[!r]`, so evaluation recovers `x₀ ^^ x₁` while
+`(F, X, d) = ([], [r ^^ x₀, r ^^ x₁], [])` hides `x₀` and `x₁` individually given `x₀ ^^ x₁`. -/
+private def xorGarbling : Garbling.Scheme Unit where
+  inLen _ := 2
+  outLen _ := 1
+  size _ := 1
+  ev _ x := [xor (x.getD 0 false) (x.getD 1 false)]
+  coinLen _ _ _ _ := 1
+  gb _ _ coins :=
+    let r := coins.getD 0 false
+    ⟨[], [r, !r, r, !r], []⟩
+  encode := projectiveEncode
+  evalGarbled _ X := [xor (X.getD 0 false) (X.getD 1 false)]
+  decode _ Y := some Y
+
+private theorem xorGarbling_correct : xorGarbling.Correct := by
+  intro k _ _ x hx g hg
+  rw [Scheme.mem_support_eval_garble_iff] at hg
+  rcases hg with ⟨coins, hlen, rfl⟩
+  have hc1 : coins.length = 1 := hlen
+  have hx2 : x.length = 2 := hx
+  rcases coins with _ | ⟨r, _ | _⟩ <;> simp at hc1
+  rcases x with _ | ⟨a, _ | ⟨b, _ | _⟩⟩ <;> simp at hx2
+  cases r <;> cases a <;> cases b <;>
+    exact by
+      simp only [xorGarbling]
+      decide
+
+private abbrev xorParams : Params xorGarbling :=
+  ⟨(), 1, by decide⟩
+
+private def xorInput (x₀ x₁ : Bool) : (i : Fin 2) → Input xorParams i :=
+  Fin.cases (fun _ => x₀) (fun _ _ => x₁)
+
+/-- Perfect `prv.sim` simulator for `xorGarbling`: samples a uniform masked first wire bit `u` and
+sets the second wire bit to `u ^^ y`. -/
+private noncomputable def xorPrvSim (_n : ℕ) (y : List Bool) (_ : Unit) : ProbComp PrvView := do
+  let coins ← BitString.sampleList 1
+  let u := coins.getD 0 false
+  pure ⟨[], [u, xor u (y.getD 0 false)], []⟩
+
+private theorem xorGarbling_prvView_eq_sim (n : ℕ) (q : Garbling.Query Unit)
+    (hx : q.input.length = xorGarbling.inLen q.fn) :
+    ProbComp.eval (xorGarbling.prvView n q) =
+      ProbComp.eval (xorPrvSim n (xorGarbling.ev q.fn q.input)
+        ((SideInfo.circ xorGarbling).phi q.fn)) := by
+  rcases q with ⟨⟨⟩, x⟩
+  have hx2 : x.length = 2 := hx
+  rcases x with _ | ⟨a, _ | ⟨b, _ | _⟩⟩ <;> simp at hx2
+  simp only [Scheme.prvView, xorPrvSim, ProbComp.eval_bind, Scheme.eval_garble,
+    BitString.eval_sampleList, ProbComp.eval_pure, PMF.bind_map, Function.comp_def]
+  have hcoins : xorGarbling.coins n () = 1 := rfl
+  rw [hcoins]
+  have hflip : (BitString.uniformList 1).map (List.map (xor a)) = BitString.uniformList 1 :=
+    BitString.uniformList_map_of_bijective (List.map (xor a))
+      (Function.Involutive.bijective fun w => by
+        induction w with
+        | nil => rfl
+        | cons c cs ih =>
+          simp only [List.map_cons, ih, List.cons.injEq, and_true]
+          cases a <;> cases c <;> rfl)
+      (fun w => List.length_map _) 1
+  conv_lhs => rw [← hflip, PMF.bind_map]
+  refine PMF.bind_congr_on_support _ _ _ fun w hw => ?_
+  have hw1 : w.length = 1 := BitString.length_of_mem_support_uniformList hw
+  rcases w with _ | ⟨u, _ | _⟩ <;> simp at hw1
+  cases a <;> cases b <;> cases u <;>
+    exact congrArg PMF.pure (by simp only [xorGarbling]; decide)
+
+private theorem xorGarbling_prvSim_perfect {Resource : Type*}
+    (WithinG : ℕ → Resource → (ℕ → PrvSimAdversary Unit Unit) → Prop) :
+    Game.IndistinguishableWithin
+      (prvSimGame xorGarbling (SideInfo.circ xorGarbling) xorPrvSim false)
+      (prvSimGame xorGarbling (SideInfo.circ xorGarbling) xorPrvSim true)
+      WithinG (fun _ _ => 0) := by
+  intro n _ B _
+  have heq :
+      prvSimGame xorGarbling (SideInfo.circ xorGarbling) xorPrvSim false B n =
+      prvSimGame xorGarbling (SideInfo.circ xorGarbling) xorPrvSim true B n := by
+    simp only [prvSimGame, prvSimExperiment, ProbComp.eval_bind, Bool.false_eq_true, ↓reduceIte]
+    refine PMF.bind_congr_on_support _ _ _ fun ⟨q, st⟩ _ => ?_
+    by_cases hx : q.input.length = xorGarbling.inLen q.fn
+    · simp only [hx, ↓reduceIte, ProbComp.eval_bind]
+      rw [xorGarbling_prvView_eq_sim n q hx]
+    · simp only [hx, ↓reduceIte]
+  rw [heq, Game.advantage_self]
+
+/-- Party-`1` simulator for `transparentChoiceOTProtocol`: in `transparentOTSchedule`, party `1`
+receives only its chosen OT output `ans 1` in round 2, matching the ideal `batchOTFunctionality`
+answer verbatim. -/
+private def transparentOTEvaluatorSim (_n : ℕ) (_ : Unit) (J : Finset (Fin 2)) :
+    CoalitionSimulator transparentOTSchedule ((batchOTSpec 1 (List Bool)).Query ()) (fun _ => Unit)
+      ((batchOTSpec 1 (List Bool)).Answer ()) J :=
+  fun qI ansI => pure fun i =>
+    { input := qI i
+      coins := ()
+      received := match i with
+        | ⟨0, _⟩ => ⟨fun _ _ => false, fun h => by simp at h, ()⟩
+        | ⟨1, hi⟩ => ⟨fun h => by simp at h, fun _ => ansI ⟨1, hi⟩, ()⟩ }
+
+private theorem transparentOT_evaluator_perfect
+    (q : (i : Fin 2) → (batchOTSpec 1 (List Bool)).Query () i)
+    (n : ℕ)
+    (D : ((i : Composition.subCoalition (Function.Embedding.refl (Fin 2)) {1}) →
+        PartyView ((batchOTSpec 1 (List Bool)).Query ()) (fun _ => Unit) transparentOTSchedule i) ×
+      ((i : Fin 2) → (batchOTSpec 1 (List Bool)).Answer () i) → ProbComp Bool) :
+    Game.advantage
+      (composeOuterIdealGame (fun _ => batchOTFunctionality 1 (List Bool))
+        (fun _ => Composition.subCoalition (Function.Embedding.refl (Fin 2)) {1})
+        (fun k => transparentOTEvaluatorSim k () _) (fun _ => q) (fun _ => D) n)
+      (composeOuterRealGame (fun _ => transparentChoiceOTProtocol) (fun _ => noOracleWorld)
+        (fun _ => Composition.subCoalition (Function.Embedding.refl (Fin 2)) {1})
+        (fun _ => q) (fun _ => D) n) = 0 := by
+  have heq :
+      composeOuterIdealGame (fun _ => batchOTFunctionality 1 (List Bool))
+        (fun _ => Composition.subCoalition (Function.Embedding.refl (Fin 2)) {1})
+        (fun k => transparentOTEvaluatorSim k () _) (fun _ => q) (fun _ => D) n =
+      composeOuterRealGame (fun _ => transparentChoiceOTProtocol) (fun _ => noOracleWorld)
+        (fun _ => Composition.subCoalition (Function.Embedding.refl (Fin 2)) {1})
+        (fun _ => q) (fun _ => D) n := by
+    unfold composeOuterIdealGame composeOuterRealGame
+    erw [ProbComp.eval_bind, eval_idealJoint]
+    simp only [batchOTFunctionality, transparentOTEvaluatorSim, Protocol.realJoint]
+    erw [Protocol.evalWith_eq]
+    dsimp only [transparentChoiceOTProtocol]
+    rw [ProbComp.eval_pi_pure, PMF.pure_bind]
+    erw [Steps.evalWith_message, Steps.evalWith_message, Steps.evalWith_done]
+    simp only [PMF.map, Function.comp_def]
+    repeat erw [ProbComp.eval_pure]
+    repeat erw [PMF.pure_bind]
+    refine congrArg (fun p => ProbComp.eval (D p)) ?_
+    refine Prod.ext (funext fun i => ?_) (funext fun j => ?_)
+    · have hi1 : i.val = 1 := by simpa [Composition.subCoalition] using i.property
+      ext
+      · rfl
+      · rcases i with ⟨i, hi⟩
+        dsimp only at hi1
+        subst hi1
+        refine Prod.ext (funext fun h => by simp at h)
+          (Prod.ext (funext fun _ => rfl) rfl)
+    · fin_cases j <;> rfl
+  rw [heq, Game.advantage_self]
+
+/-- Non-vacuous positive instantiation of
+`composedOneSidedProtocol_garbler_indistinguishableWithin_of_transfer`: composing `xorGarbling`
+with `faithfulOneBitOTProtocol` achieves `0` advantage against a corrupted garbler (`{0}`) for all
+`0 < n` and all distinguishers. -/
+private theorem yao_faithfulOT_oneSided_garbler_composed_concrete (x₀ x₁ : Bool) :
+    ∃ S₂ : ∀ (_n : ℕ), (_ : Unit) → (J : Finset (Fin 2)) →
+      CoalitionSimulator faithfulOTSchedule ((batchOTSpec 1 (List Bool)).Query ())
+        (fun _ => Unit) ((batchOTSpec 1 (List Bool)).Answer ()) J,
+    Game.IndistinguishableWithin
+      (composeOuterIdealGame (fun _ => oneSidedFunctionality xorGarbling xorParams) (fun _ => {0})
+        (fun n => composeSim (oneSidedProtocol xorGarbling n xorParams)
+          (oneSidedGarblerSim xorGarbling n xorParams) (S₂ n)) (fun _ => xorInput x₀ x₁))
+      (composeOuterRealGame (fun n => composedOneSidedProtocol xorGarbling n xorParams
+          faithfulOneBitOTProtocol)
+        (fun _ => noOracleWorld) (fun _ => {0}) (fun _ => xorInput x₀ x₁))
+      (fun n (_ : Unit) _ => 0 < n ∧ True) (fun _ _ => 0) :=
+  ⟨faithfulOTGarblerSim,
+   composedOneSidedProtocol_garbler_indistinguishableWithin_of_transfer rfl xorGarbling_correct
+     (fun _ => xorParams) (fun _ => faithfulOneBitOTProtocol) (fun _ => noOracleWorld)
+     faithfulOTGarblerSim (fun _ => xorInput x₀ x₁) (fun _ (_ : Unit) _ => True)
+     (fun _ (_ : Unit) _ => True) (fun _ r => r) (fun _ _ => 0)
+     (fun n _ r_coins D_OT _ _ _ =>
+       le_of_eq (faithfulOT_garbler_perfect
+         (transferQueries n xorParams (xorInput x₀ x₁) r_coins) n (D_OT n)))
+     (fun _ _ _ _ _ _ _ => trivial)⟩
+
+/-- Non-vacuous client test instantiating
+`composedProtocol_evaluator_indistinguishableWithin_of_transfer` over `prvSimGame` with genuine
+`0 + 0` advantage (composing `xorGarbling` + `xorPrvSim` with `transparentChoiceOTProtocol` +
+`transparentOTEvaluatorSim`) and lifting both the evaluator `0 + 0` bound and the garbler `0` bound
+to asymptotic `Game.Indistinguishable` via `Filter.eventually_gt_atTop 0`. -/
 private theorem yao_evaluator_prvSim_and_asymptotic_bridge (x₀ x₁ : Bool) :
     Game.IndistinguishableWithin
-      (composeOuterIdealGame (fun _ => functionality leakyAndGarbling andParams) (fun _ => {1})
-        (fun n => composeSim (protocol leakyAndGarbling n andParams)
-          (evaluatorSim leakyAndGarbling (SideInfo.circ leakyAndGarbling)
-            (fun _ _ _ => pure ⟨[], [], []⟩) n andParams) (faithfulOTGarblerSim n))
-        (fun _ => andInput x₀ x₁))
-      (composeOuterRealGame (fun n => composedProtocol leakyAndGarbling n andParams
-          faithfulOneBitOTProtocol)
-        (fun _ => noOracleWorld) (fun _ => {1}) (fun _ => andInput x₀ x₁))
-      (fun n (_ : Unit) _ => 0 < n ∧ True) (fun _ _ => (1 : ℝ≥0) + 1) ∧
+      (composeOuterIdealGame (fun _ => functionality xorGarbling xorParams) (fun _ => {1})
+        (fun n => composeSim (protocol xorGarbling n xorParams)
+          (evaluatorSim xorGarbling (SideInfo.circ xorGarbling) xorPrvSim n xorParams)
+          (transparentOTEvaluatorSim n))
+        (fun _ => xorInput x₀ x₁))
+      (composeOuterRealGame (fun n => composedProtocol xorGarbling n xorParams
+          transparentChoiceOTProtocol)
+        (fun _ => noOracleWorld) (fun _ => {1}) (fun _ => xorInput x₀ x₁))
+      (fun n (_ : Unit) _ => 0 < n ∧ True) (fun _ _ => (0 : ℝ≥0) + 0) ∧
+    Game.Indistinguishable
+      (composeOuterIdealGame (fun _ => functionality xorGarbling xorParams) (fun _ => {1})
+        (fun n => composeSim (protocol xorGarbling n xorParams)
+          (evaluatorSim xorGarbling (SideInfo.circ xorGarbling) xorPrvSim n xorParams)
+          (transparentOTEvaluatorSim n))
+        (fun _ => xorInput x₀ x₁))
+      (composeOuterRealGame (fun n => composedProtocol xorGarbling n xorParams
+          transparentChoiceOTProtocol)
+        (fun _ => noOracleWorld) (fun _ => {1}) (fun _ => xorInput x₀ x₁))
+      (fun _ => True) ∧
     ∃ S₂ : ∀ (_n : ℕ), (_ : Unit) → (J : Finset (Fin 2)) →
       CoalitionSimulator faithfulOTSchedule ((batchOTSpec 1 (List Bool)).Query ())
         (fun _ => Unit) ((batchOTSpec 1 (List Bool)).Answer ()) J,
@@ -1459,19 +1641,38 @@ private theorem yao_evaluator_prvSim_and_asymptotic_bridge (x₀ x₁ : Bool) :
           faithfulOneBitOTProtocol)
         (fun _ => noOracleWorld) (fun _ => {0}) (fun _ => andInput x₀ x₁))
       (fun _ => True) := by
-  refine ⟨composedProtocol_evaluator_indistinguishableWithin_of_transfer rfl
-    leakyAndGarbling_correct (fun _ => andParams) (SideInfo.circ leakyAndGarbling)
-    (fun _ _ _ => pure ⟨[], [], []⟩) (fun _ => faithfulOneBitOTProtocol) (fun _ => noOracleWorld)
-    faithfulOTGarblerSim (fun _ => andInput x₀ x₁) (fun _ (_ : Unit) _ => True)
-    (fun (_ : ℕ) (_ : Unit) (_ : ℕ → PrvSimAdversary Unit Unit) => True)
-    (fun _ (_ : Unit) _ => True) (fun _ r => r) (fun _ r => r) (fun _ _ => 1) (fun _ _ => 1)
-    (fun _ _ _ _ => Game.advantage_le_one _ _) (fun _ _ _ _ _ _ _ => Game.advantage_le_one _ _)
-    (fun _ _ _ _ _ => trivial) (fun _ _ _ _ _ _ _ => trivial), ?_⟩
-  obtain ⟨S₂, hconc⟩ := yao_faithfulOT_garbler_composed_concrete x₀ x₁
-  exact ⟨S₂, hconc.indistinguishable (fun (_ : ℕ → Unit) => True)
-    (fun _ _ =>
-      ⟨fun _ => (), trivial, (Filter.eventually_gt_atTop 0).mono fun _ hn => ⟨hn, trivial⟩⟩)
-    (fun _ _ => negligible_zero)⟩
+  have heval :
+      Game.IndistinguishableWithin
+        (composeOuterIdealGame (fun _ => functionality xorGarbling xorParams) (fun _ => {1})
+          (fun n => composeSim (protocol xorGarbling n xorParams)
+            (evaluatorSim xorGarbling (SideInfo.circ xorGarbling) xorPrvSim n xorParams)
+            (transparentOTEvaluatorSim n))
+          (fun _ => xorInput x₀ x₁))
+        (composeOuterRealGame (fun n => composedProtocol xorGarbling n xorParams
+            transparentChoiceOTProtocol)
+          (fun _ => noOracleWorld) (fun _ => {1}) (fun _ => xorInput x₀ x₁))
+        (fun n (_ : Unit) _ => 0 < n ∧ True) (fun _ _ => (0 : ℝ≥0) + 0) :=
+    composedProtocol_evaluator_indistinguishableWithin_of_transfer rfl xorGarbling_correct
+      (fun _ => xorParams) (SideInfo.circ xorGarbling) xorPrvSim
+      (fun _ => transparentChoiceOTProtocol) (fun _ => noOracleWorld)
+      transparentOTEvaluatorSim (fun _ => xorInput x₀ x₁) (fun _ (_ : Unit) _ => True)
+      (fun (_ : ℕ) (_ : Unit) (_ : ℕ → PrvSimAdversary Unit Unit) => True)
+      (fun _ (_ : Unit) _ => True) (fun _ r => r) (fun _ r => r) (fun _ _ => 0) (fun _ _ => 0)
+      (xorGarbling_prvSim_perfect _)
+      (fun n _ r_coins D_OT _ _ _ =>
+        le_of_eq (transparentOT_evaluator_perfect
+          (transferQueries n xorParams (xorInput x₀ x₁) r_coins) n (D_OT n)))
+      (fun _ _ _ _ _ => trivial) (fun _ _ _ _ _ _ _ => trivial)
+  refine ⟨heval, ?_, ?_⟩
+  · exact heval.indistinguishable (fun (_ : ℕ → Unit) => True)
+      (fun _ _ =>
+        ⟨fun _ => (), trivial, (Filter.eventually_gt_atTop 0).mono fun _ hn => ⟨hn, trivial⟩⟩)
+      (fun _ _ => by simpa only [add_zero] using negligible_zero)
+  · obtain ⟨S₂, hconc⟩ := yao_faithfulOT_garbler_composed_concrete x₀ x₁
+    exact ⟨S₂, hconc.indistinguishable (fun (_ : ℕ → Unit) => True)
+      (fun _ _ =>
+        ⟨fun _ => (), trivial, (Filter.eventually_gt_atTop 0).mono fun _ hn => ⟨hn, trivial⟩⟩)
+      (fun _ _ => negligible_zero)⟩
 
 private theorem yao_transparentOT_and_leakyGarbling_broken (n : ℕ) :
     leakyAndGarbling.Correct ∧
