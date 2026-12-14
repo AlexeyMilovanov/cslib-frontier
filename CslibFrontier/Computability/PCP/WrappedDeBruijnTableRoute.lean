@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.WrappedDeBruijnSwitchSchedule
 public import CslibFrontier.Computability.PolyTime.BitGateSchedule
+public import CslibFrontier.Foundations.Data.BitString.List.ZModTwo
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.List.OfFnPositions
@@ -47,6 +48,8 @@ the word, which determines the endpoint adjustment needed for a longer clock.
   the selected routes' vertices before their endpoints.
 * `Cslib.PCP.computableInPolyTime_wrappedDeBruijnTableWire`: native wire lookup
   from precomputed gate tables and a framed list of source words.
+* `Cslib.PCP.exists_color_wrappedDeBruijnSelectedWire`: the executable wires
+  carry each selected source color to its specified destination.
 -/
 
 public section
@@ -348,18 +351,19 @@ theorem wrappedDeBruijnTableWire_eq_some_iff {k m : ℕ} (rows : List (List ℕ)
     (sources : List (Fin (k + 1) → ZMod 2)) (ℓ₀ : Fin (m + 1)) (steps : ℕ)
     (hsteps : steps ≤ m + 1) (v : WrappedDeBruijnVertex k m) (b : Bool) :
     let dir := wrappedDeBruijnTableSwitch (routingIndex (k + 1)) rows ℓ₀
-    let encode (w : Fin (k + 1) → ZMod 2) := List.ofFn fun i => BitString.bitEquiv (w i)
-    wrappedDeBruijnTableWire ⟨rows, sources.map encode, steps, (v.layer - ℓ₀).val, encode v.word⟩ =
-      some b ↔
+    wrappedDeBruijnTableWire
+      ⟨rows, sources.map BitString.zmodToBits, steps, (v.layer - ℓ₀).val,
+        BitString.zmodToBits v.word⟩ = some b ↔
       (∃ w ∈ sources, ∃ s < steps, wrappedDeBruijnRoute dir ⟨w, ℓ₀⟩ s = v) ∧
       b = BitString.bitEquiv (dir v) := by
-  intro dir encode
+  intro dir
   let stage := (v.layer - ℓ₀).val
-  have hinj : Function.Injective encode := fun _ _ h => funext fun i =>
-    BitString.bitEquiv.injective (congrFun (List.ofFn_inj.mp h) i)
+  have hinj : Function.Injective (BitString.zmodToBits (k := k + 1)) :=
+    Function.LeftInverse.injective BitString.bitsToZMod_zmodToBits
   have hguard : (decide (stage < steps) &&
-      (sources.map encode).any (fun w => decide (wrappedDeBruijnTableRouteWord rows stage w =
-        encode v.word))) = true ↔
+      (sources.map BitString.zmodToBits).any
+        (fun w => decide (wrappedDeBruijnTableRouteWord rows stage w =
+          BitString.zmodToBits v.word))) = true ↔
       ∃ w ∈ sources, ∃ s < steps, wrappedDeBruijnRoute dir ⟨w, ℓ₀⟩ s = v := by
     simp only [Bool.and_eq_true, decide_eq_true_eq, List.any_eq_true]
     constructor
@@ -375,11 +379,12 @@ theorem wrappedDeBruijnTableWire_eq_some_iff {k m : ℕ} (rows : List (List ℕ)
       have hstage : stage = s := by
         change (v.layer - ℓ₀).val = s
         rw [← he, val_wrappedDeBruijnRoute_sub_start, Nat.mod_eq_of_lt (hs.trans_le hsteps)]
-      refine ⟨hstage ▸ hs, encode u, List.mem_map_of_mem hu, ?_⟩
+      refine ⟨hstage ▸ hs, BitString.zmodToBits u, List.mem_map_of_mem hu, ?_⟩
       rw [hstage]
       exact (wrappedDeBruijnTableRouteWord_eq rows ℓ₀ u s (hs.le.trans hsteps)).trans
-        (congrArg (encode ∘ WrappedDeBruijnVertex.word) he)
-  have hbit : BitString.bitEquiv (dir v) = wrappedDeBruijnTableBit rows stage (encode v.word) :=
+        (congrArg (BitString.zmodToBits ∘ WrappedDeBruijnVertex.word) he)
+  have hbit : BitString.bitEquiv (dir v) =
+      wrappedDeBruijnTableBit rows stage (BitString.zmodToBits v.word) :=
     bitEquiv_wrappedDeBruijnTableSwitch rows ℓ₀ v
   unfold wrappedDeBruijnTableWire
   split_ifs with h
@@ -410,6 +415,112 @@ theorem computableInPolyTime_wrappedDeBruijnTableWire :
       encWrappedDeBruijnTableWireQuery encBool :=
     computableInPolyTime_wrappedDeBruijnTableBit.comp hpar
   exact ite (bool_and.comp (hstage.prod hscan)) ((optionSome encBool).comp hbit) (const none)
+
+/-- Use the raw wire query as a wire assignment on typed vertices. -/
+def wrappedDeBruijnSelectedWire {k m : ℕ} (rows : List (List ℕ))
+    (sources : List (Fin (k + 1) → ZMod 2)) (ℓ₀ : Fin (m + 1)) (steps : ℕ)
+    (v : WrappedDeBruijnVertex k m) : Option (ZMod 2) :=
+  let query : WrappedDeBruijnTableWireQuery :=
+    ⟨rows, sources.map BitString.zmodToBits, steps, (v.layer - ℓ₀).val, BitString.zmodToBits v.word⟩
+  (wrappedDeBruijnTableWire query).map BitString.bitEquiv.symm
+
+/-- A typed wire is present precisely at an occupied route step and points in
+the direction of the compiled switch. -/
+theorem wrappedDeBruijnSelectedWire_eq_some_iff {k m : ℕ} (rows : List (List ℕ))
+    (sources : List (Fin (k + 1) → ZMod 2)) (ℓ₀ : Fin (m + 1)) (steps : ℕ)
+    (hsteps : steps ≤ m + 1) (v : WrappedDeBruijnVertex k m) (d : ZMod 2) :
+    let dir := wrappedDeBruijnTableSwitch (routingIndex (k + 1)) rows ℓ₀
+    wrappedDeBruijnSelectedWire rows sources ℓ₀ steps v = some d ↔
+      (∃ w ∈ sources, ∃ s < steps, wrappedDeBruijnRoute dir ⟨w, ℓ₀⟩ s = v) ∧ d = dir v := by
+  intro dir
+  rw [wrappedDeBruijnSelectedWire, Option.map_eq_some_iff]
+  constructor
+  · rintro ⟨b, hb, rfl⟩
+    obtain ⟨hr, rfl⟩ :=
+      (wrappedDeBruijnTableWire_eq_some_iff rows sources ℓ₀ steps hsteps v b).mp hb
+    exact ⟨hr, BitString.bitEquiv.symm_apply_apply _⟩
+  · rintro ⟨hr, rfl⟩
+    refine ⟨BitString.bitEquiv (dir v), ?_, BitString.bitEquiv.symm_apply_apply _⟩
+    exact (wrappedDeBruijnTableWire_eq_some_iff rows sources ℓ₀ steps hsteps v _).mpr ⟨hr, rfl⟩
+
+/-- Before a full clock cycle, the compiled wire assignment carries each selected
+starting color to its specified destination and admits a coloring satisfying every
+wire constraint. The endpoint may wrap across layer zero. The strict bound
+`steps ≤ m` keeps it off the source layer, where a permuted endpoint could
+otherwise force two different source colors to agree. -/
+theorem exists_color_wrappedDeBruijnSelectedWire {A : Type*} [Inhabited A] {k m : ℕ}
+    (perm : List ℕ) (π : Equiv.Perm (Fin (k + 1) → ZMod 2))
+    (sources : List (Fin (k + 1) → ZMod 2)) (ℓ₀ : Fin (m + 1)) (steps : ℕ)
+    (hmin : (k + 1) ^ 2 ≤ steps) (hsteps : steps ≤ m) (hlen : perm.length = 2 ^ (k + 1))
+    (hperm : ∀ w, perm.getD (routingIndex (k + 1) w).val 0 = (routingIndex (k + 1) (π w)).val)
+    (val : {w // w ∈ sources} → A) :
+    let rows := wrappedDeBruijnRoutingTables (k + 1) steps perm
+    let wire := wrappedDeBruijnSelectedWire rows sources ℓ₀ steps
+    ∃ color : WrappedDeBruijnVertex k m → A,
+      (∀ w : {w // w ∈ sources}, color ⟨w.val, ℓ₀⟩ = val w) ∧
+      (∀ v, (wrappedDeBruijnWireInstance A k m wire).Valid color v) ∧
+      ∀ w : {w // w ∈ sources}, color ⟨π w.val, ℓ₀ + Fin.ofNat (m + 1) steps⟩ = val w := by
+  intro rows wire
+  let dir := wrappedDeBruijnTableSwitch (routingIndex (k + 1)) rows ℓ₀
+  let src (w : {w // w ∈ sources}) : WrappedDeBruijnVertex k m := ⟨w.val, ℓ₀⟩
+  have hcycle := hsteps.trans (Nat.le_succ m)
+  have hroute := wrappedDeBruijnRoute_rotateTable perm π ℓ₀ steps hmin hcycle hlen hperm
+  have hon (w : {w // w ∈ sources}) (s : ℕ) (hs : s < steps) :
+      wire (wrappedDeBruijnRoute dir (src w) s) = some (dir (wrappedDeBruijnRoute dir (src w) s)) :=
+    (wrappedDeBruijnSelectedWire_eq_some_iff rows sources ℓ₀ steps hcycle _ _).mpr
+      ⟨⟨w.val, w.property, s, hs, rfl⟩, rfl⟩
+  have hoff (v : WrappedDeBruijnVertex k m) (hv : wire v ≠ none) :
+      ∃ w : {w // w ∈ sources}, ∃ s < steps, wrappedDeBruijnRoute dir (src w) s = v := by
+    cases h : wire v with
+    | none => exact (hv h).elim
+    | some d =>
+      obtain ⟨w, hw, s, hs, hr⟩ :=
+        ((wrappedDeBruijnSelectedWire_eq_some_iff rows sources ℓ₀ steps hcycle v d).mp h).1
+      exact ⟨⟨w, hw⟩, s, hs, hr⟩
+  obtain ⟨color, hsrc, hvalid⟩ := exists_color_wrappedDeBruijnWireInstance
+    hsteps (fun _ _ => rfl) (fun s hs => (hroute.2 s hs).comp Subtype.val_injective) hon hoff val
+  refine ⟨color, hsrc, hvalid, fun w => ?_⟩
+  have he : wrappedDeBruijnRoute dir (src w) steps =
+      ⟨π w.val, ℓ₀ + Fin.ofNat (m + 1) steps⟩ :=
+    WrappedDeBruijnVertex.ext (hroute.1 w.val) (wrappedDeBruijnRoute_layer dir (src w) steps)
+  rw [← he, color_wrappedDeBruijnRoute_eq (hon w) (fun s _ => hvalid _)]
+  exact hsrc w
+
+/-- Two selected words with different colors swap across the clock boundary in
+one step on a two-layer graph. -/
+private example :
+    let index := routingIndex 1
+    let sources := [index.symm 0, index.symm 1]
+    let rows := wrappedDeBruijnRoutingTables 1 1 [1, 0]
+    let wire := wrappedDeBruijnSelectedWire rows sources (1 : Fin 2) 1
+    ∃ color : WrappedDeBruijnVertex 0 1 → Bool,
+      (∀ v, (wrappedDeBruijnWireInstance Bool 0 1 wire).Valid color v) ∧
+      color ⟨index.symm 0, 1⟩ = false ∧ color ⟨index.symm 1, 0⟩ = false ∧
+      color ⟨index.symm 1, 1⟩ = true ∧ color ⟨index.symm 0, 0⟩ = true := by
+  intro index sources rows wire
+  let swap := Equiv.swap (0 : Fin 2) 1
+  let π := (index.trans swap).trans index.symm
+  let val (w : {w // w ∈ sources}) := decide (index w.val = 1)
+  have hraw : ∀ i : Fin 2, ([1, 0] : List ℕ).getD i.val 0 = (swap i).val := by
+    decide +revert
+  have hperm (w : Fin 1 → ZMod 2) :
+      ([1, 0] : List ℕ).getD (index w).val 0 = (index (π w)).val := by
+    simpa only [π, Equiv.trans_apply, Equiv.apply_symm_apply] using hraw (index w)
+  obtain ⟨color, hsrc, hvalid, hdst⟩ := exists_color_wrappedDeBruijnSelectedWire
+    [1, 0] π sources (1 : Fin 2) 1 (by decide) (by decide) (by decide) hperm val
+  let lo : {w // w ∈ sources} := ⟨index.symm 0, List.mem_cons_self⟩
+  let hi : {w // w ∈ sources} := ⟨index.symm 1, List.mem_cons_of_mem _ List.mem_cons_self⟩
+  have hlo : π lo.val = index.symm 1 := by simp [π, lo, swap]
+  have hhi : π hi.val = index.symm 0 := by simp [π, hi, swap]
+  refine ⟨color, hvalid, ?_, ?_, ?_, ?_⟩
+  · simpa [val, lo] using hsrc lo
+  · have h := hdst lo
+    rw [hlo] at h
+    simpa [val, lo] using h
+  · simpa [val, hi] using hsrc hi
+  · have h := hdst hi
+    rw [hhi] at h
+    simpa [val, hi] using h
 
 /-- The selected source reaches the query word at step one. A different word
 or a segment ending at that step has no outgoing wire. -/

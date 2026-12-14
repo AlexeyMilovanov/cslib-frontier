@@ -696,10 +696,11 @@ theorem exists_wrappedDeBruijnRoute_gatePorts {n m : ℕ} {ι : Type*} [Finite �
   have hmin : (n + 2) ^ 2 ≤ m - 1 := by omega
   obtain ⟨dir, hroute, hinj⟩ := exists_wrappedDeBruijnRoute_perm_steps (k := n + 1)
     (m := m) π 0 (m - 1) hmin (by omega)
-  refine ⟨dir, fun i => WrappedDeBruijnVertex.ext ((hroute (src i)).trans (hπ i)) ?_,
-    fun s hs => (hinj s hs).comp src.injective⟩
-  apply Fin.ext
-  rw [val_wrappedDeBruijnRoute_layer, Fin.val_ofNat, Fin.val_zero, Nat.zero_add]
+  refine ⟨dir, ?_, fun s hs => (hinj s hs).comp src.injective⟩
+  intro i
+  refine WrappedDeBruijnVertex.ext ((hroute (src i)).trans (hπ i)) ?_
+  simpa only [src, Function.Embedding.trans_apply, zero_add] using
+    wrappedDeBruijnRoute_layer dir ⟨src i, 0⟩ (m - 1)
 
 /-- With `n = ⌈log₂ g⌉` label bits, the width-`n + 2` graph with a gate layer and a routing
 segment has room for `g` gate labels. Its total vertex count is at most `8 * max g 1` times
