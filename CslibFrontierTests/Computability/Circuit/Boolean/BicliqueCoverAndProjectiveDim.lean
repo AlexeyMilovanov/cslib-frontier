@@ -8,7 +8,6 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Circuit.Boolean.BicliqueCoverAndProjectiveDim
-import Mathlib.Data.Finset.Card
 
 /-!
 # Tests for `BicliqueCoverAndProjectiveDim`
@@ -80,7 +79,7 @@ example : bicliqueCoverNumber fanoMatrix = 7 := by
   apply le_antisymm
   · exact (bicliqueCoverNumber_le_min_card fanoMatrix).trans (by decide)
   · have h := boolMatrixWeight_le_bicliqueCoverNumber_mul_max_deg fanoMatrix
-      (by decide : 2 ≤ 2) (by decide : 2 ≤ 2) isRectangleFreeMatrix_fanoMatrix
+      isRectangleFreeMatrix_fanoMatrix
     have hw : boolMatrixWeight fanoMatrix = 21 := by decide
     have hr : maxRowWeight fanoMatrix = 3 := by decide
     have hc : maxColWeight fanoMatrix = 3 := by decide
@@ -195,7 +194,7 @@ example (F : AltFormula (3 + 3) 2) (hF : ∀ x, AltFormula.eval .or F x = padded
   have hr : maxRowWeight (splitMatrix paddedFanoFn) = 3 := by decide
   have hc : maxColWeight (splitMatrix paddedFanoFn) = 3 := by decide
   have hlb := boolMatrixWeight_le_bicliqueCoverNumber_mul_max_deg (splitMatrix paddedFanoFn)
-    (by decide : 2 ≤ 2) (by decide : 2 ≤ 2) splitMatrix_paddedFanoFn_free
+    splitMatrix_paddedFanoFn_free
   rw [hwt, hr, hc] at hlb
   have hmul : 21 ≤ F.length * 3 := hlb.trans (Nat.mul_le_mul_right _ hbc)
   have hsz := length_add_one_le_altFormula_two_size F

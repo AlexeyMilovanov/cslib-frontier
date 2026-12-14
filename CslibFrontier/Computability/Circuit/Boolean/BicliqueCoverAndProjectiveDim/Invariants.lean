@@ -43,7 +43,7 @@ upper bounds, and the bipartite truth-table bridge to Boolean functions and lang
 
 ## Main results
 
-* `Cslib.card_mul_le_max_deg_of_allTrue`: elementary `K_{s,t}`-free degree bound for a single
+* `Cslib.card_mul_le_max_deg_of_allTrue`: elementary `K_{s+1,t+1}`-free degree bound for a single
   monochromatic rectangle.
 * `Cslib.boolMatrixWeight_le_three_pow_cobiclique_of_bipartiteFree` and
   `Cslib.boolMatrixWeight_le_two_pow_cobiclique_of_bipartiteFree`: the `3 ^ d` degree-aware and
@@ -161,42 +161,42 @@ theorem bicliqueCoverNumber_le_min_card [Fintype U] [Fintype V] (A : Matrix U V 
   le_min (bicliqueCoverNumber_le_of_isBicliqueCover (isBicliqueCover_rowStars A))
     (bicliqueCoverNumber_le_of_isBicliqueCover (isBicliqueCover_colStars A))
 
-/-- Core Zarankiewicz bound on a single monochromatic rectangle `X ×ˢ Y` in a `K_{s,t}`-free
+/-- Core Zarankiewicz bound on a single monochromatic rectangle `X ×ˢ Y` in a `K_{s+1,t+1}`-free
 Boolean matrix `A`. -/
 theorem card_mul_le_max_deg_of_allTrue [Fintype U] [Fintype V]
     (A : Matrix U V Bool) {s t : ℕ}
-    (hfree : ∀ (I : Finset U) (J : Finset V), #I = s → #J = t →
+    (hfree : ∀ (I : Finset U) (J : Finset V), #I = s + 1 → #J = t + 1 →
       ¬ (∀ u ∈ I, ∀ v ∈ J, A u v = true))
     (X : Finset U) (Y : Finset V) (hrect : ∀ u ∈ X, ∀ v ∈ Y, A u v = true) :
-    #X * #Y ≤ max ((s - 1) * maxRowWeight A) ((t - 1) * maxColWeight A) := by
+    #X * #Y ≤ max (s * maxRowWeight A) (t * maxColWeight A) := by
   rcases X.eq_empty_or_nonempty with rfl | ⟨u₀, hu₀⟩
   · simp
   rcases Y.eq_empty_or_nonempty with rfl | ⟨v₀, hv₀⟩
   · simp
-  by_cases hXs : #X < s
-  · -- Small left side (`#X ≤ s - 1`): bound `#Y` by the row weight of `u₀`.
-    have hXle : #X ≤ s - 1 := Nat.le_sub_one_of_lt hXs
+  by_cases hXs : #X < s + 1
+  · -- Small left side (`#X ≤ s`): bound `#Y` by the row weight of `u₀`.
+    have hXle : #X ≤ s := Nat.le_of_lt_succ hXs
     have hYsub : Y ⊆ univ.filter fun v : V => A u₀ v = true :=
       fun v hv => mem_filter.mpr ⟨mem_univ v, hrect u₀ hu₀ v hv⟩
     have hYle : #Y ≤ maxRowWeight A :=
       (card_le_card hYsub).trans
         (le_sup (f := fun u : U => #(univ.filter fun v : V => A u v = true)) (mem_univ u₀))
     exact (Nat.mul_le_mul hXle hYle).trans (le_max_left _ _)
-  · -- Large left side (`s ≤ #X`): `K_{s,t}`-freeness forces `#Y ≤ t - 1`; bound `#X` by `v₀`.
-    have hYt : #Y < t := by
+  · -- Large left side (`s + 1 ≤ #X`): `K_{s+1,t+1}`-freeness forces `#Y ≤ t`; bound `#X` by `v₀`.
+    have hYt : #Y < t + 1 := by
       by_contra hYge
       obtain ⟨I, hIX, hIs⟩ := exists_subset_card_eq (Nat.not_lt.mp hXs)
       obtain ⟨J, hJY, hJt⟩ := exists_subset_card_eq (Nat.not_lt.mp hYge)
       exact hfree I J hIs hJt fun u hu v hv => hrect u (hIX hu) v (hJY hv)
-    have hYle : #Y ≤ t - 1 := Nat.le_sub_one_of_lt hYt
+    have hYle : #Y ≤ t := Nat.le_of_lt_succ hYt
     have hXsub : X ⊆ univ.filter fun u : U => A u v₀ = true :=
       fun u hu => mem_filter.mpr ⟨mem_univ u, hrect u hu v₀ hv₀⟩
     have hXle : #X ≤ maxColWeight A :=
       (card_le_card hXsub).trans
         (le_sup (f := fun v : V => #(univ.filter fun u : U => A u v = true)) (mem_univ v₀))
-    calc #X * #Y ≤ maxColWeight A * (t - 1) := Nat.mul_le_mul hXle hYle
-      _ = (t - 1) * maxColWeight A := mul_comm _ _
-      _ ≤ max ((s - 1) * maxRowWeight A) ((t - 1) * maxColWeight A) := le_max_right _ _
+    calc #X * #Y ≤ maxColWeight A * t := Nat.mul_le_mul hXle hYle
+      _ = t * maxColWeight A := mul_comm _ _
+      _ ≤ max (s * maxRowWeight A) (t * maxColWeight A) := le_max_right _ _
 
 private lemma card_biUnion_filter_card_le {W : Type*} [DecidableEq W] {d : ℕ}
     (part : (Fin d → Bool) → Finset W) (r : ℕ) :
@@ -304,15 +304,16 @@ private theorem exists_cobiclique_atom_signatures [Finite U]
     · rw [← hbv]
       exact decide_eq_true hvy
 
-/-- Degree-aware `3 ^ d` co-biclique atom-partition bound [PudlakRodlSavicky1988], [Jukna2012]. -/
+/-- Degree-aware `3 ^ d` co-biclique atom-partition bound for `K_{s+1,t+1}`-free matrices
+[PudlakRodlSavicky1988], [Jukna2012]. -/
 theorem boolMatrixWeight_le_three_pow_cobiclique_of_bipartiteFree
     [Fintype U] [Fintype V] (A H : Matrix U V Bool) {s t d : ℕ}
     (hHA : ∀ u v, H u v = true → A u v = true)
     (hbc : bicliqueCoverNumber (H.map (!·)) ≤ d)
-    (hfree : ∀ (I : Finset U) (J : Finset V), #I = s → #J = t →
+    (hfree : ∀ (I : Finset U) (J : Finset V), #I = s + 1 → #J = t + 1 →
       ¬ (∀ u ∈ I, ∀ v ∈ J, A u v = true)) :
     boolMatrixWeight H ≤
-      3 ^ d * max ((s - 1) * maxRowWeight A) ((t - 1) * maxColWeight A) := by
+      3 ^ d * max (s * maxRowWeight A) (t * maxColWeight A) := by
   classical
   obtain ⟨atomU, atomV, hdisj_of_H, hA_of_disj⟩ := exists_cobiclique_atom_signatures A H hHA hbc
   let partU : (Fin d → Bool) → Finset U := fun a => univ.filter fun u => atomU u = a
@@ -330,58 +331,58 @@ theorem boolMatrixWeight_le_three_pow_cobiclique_of_bipartiteFree
     _ ≤ ∑ p ∈ validPairs, #(partU p.1 ×ˢ partV p.2) := card_biUnion_le
     _ = ∑ p ∈ validPairs, #(partU p.1) * #(partV p.2) :=
         sum_congr rfl fun _ _ => card_product _ _
-    _ ≤ ∑ _p ∈ validPairs, max ((s - 1) * maxRowWeight A) ((t - 1) * maxColWeight A) :=
+    _ ≤ ∑ _p ∈ validPairs, max (s * maxRowWeight A) (t * maxColWeight A) :=
         sum_le_sum fun p hp =>
           card_mul_le_max_deg_of_allTrue A hfree (partU p.1) (partV p.2)
             fun u hu v hv => hA_of_disj p.1 p.2 (mem_filter.mp hp).2 u v
               (mem_filter.mp hu).2 (mem_filter.mp hv).2
-    _ = 3 ^ d * max ((s - 1) * maxRowWeight A) ((t - 1) * maxColWeight A) := by
+    _ = 3 ^ d * max (s * maxRowWeight A) (t * maxColWeight A) := by
         rw [sum_const, card_disjointBoolFunPairs d, smul_eq_mul]
 
-/-- Global-cardinality `2 ^ d` co-biclique atom-partition bound [PudlakRodlSavicky1988],
-[Jukna2012]. -/
+/-- Global-cardinality `2 ^ d` co-biclique atom-partition bound for `K_{s+1,t+1}`-free matrices
+[PudlakRodlSavicky1988], [Jukna2012]. -/
 theorem boolMatrixWeight_le_two_pow_cobiclique_of_bipartiteFree
     [Fintype U] [Fintype V] (A H : Matrix U V Bool) {s t d : ℕ}
     (hHA : ∀ u v, H u v = true → A u v = true)
     (hbc : bicliqueCoverNumber (H.map (!·)) ≤ d)
-    (hfree : ∀ (I : Finset U) (J : Finset V), #I = s → #J = t →
+    (hfree : ∀ (I : Finset U) (J : Finset V), #I = s + 1 → #J = t + 1 →
       ¬ (∀ u ∈ I, ∀ v ∈ J, A u v = true)) :
     boolMatrixWeight H ≤
-      2 ^ d * ((s - 1) * Fintype.card V + (t - 1) * Fintype.card U) := by
+      2 ^ d * (s * Fintype.card V + t * Fintype.card U) := by
   classical
   obtain ⟨atomU, atomV, hdisj_of_H, hA_of_disj⟩ := exists_cobiclique_atom_signatures A H hHA hbc
   let partU : (Fin d → Bool) → Finset U := fun a => univ.filter fun u => atomU u = a
   let partV : (Fin d → Bool) → Finset V := fun b => univ.filter fun v => atomV v = b
   let smallU : Finset U :=
-    (univ.filter fun a : Fin d → Bool => #(partU a) ≤ s - 1).biUnion partU
+    (univ.filter fun a : Fin d → Bool => #(partU a) ≤ s).biUnion partU
   let smallV : Finset V :=
-    (univ.filter fun b : Fin d → Bool => #(partV b) ≤ t - 1).biUnion partV
+    (univ.filter fun b : Fin d → Bool => #(partV b) ≤ t).biUnion partV
   have hcover : (univ.filter fun p : U × V => H p.1 p.2 = true) ⊆
       (smallU ×ˢ univ) ∪ (univ ×ˢ smallV) := by
     rintro ⟨u, v⟩ hp
     have hdisj := hdisj_of_H u v (mem_filter.mp hp).2
-    by_cases hUs : #(partU (atomU u)) < s
+    by_cases hUs : #(partU (atomU u)) < s + 1
     · refine mem_union_left _ (mem_product.mpr ⟨mem_biUnion.mpr ⟨atomU u,
-        mem_filter.mpr ⟨mem_univ _, Nat.le_pred_of_lt hUs⟩,
+        mem_filter.mpr ⟨mem_univ _, Nat.le_of_lt_succ hUs⟩,
         mem_filter.mpr ⟨mem_univ u, rfl⟩⟩, mem_univ v⟩)
-    · have hVt : #(partV (atomV v)) < t := by
+    · have hVt : #(partV (atomV v)) < t + 1 := by
         by_contra hVge
         obtain ⟨I, hIU, hIs⟩ := exists_subset_card_eq (Nat.not_lt.mp hUs)
         obtain ⟨J, hJV, hJt⟩ := exists_subset_card_eq (Nat.not_lt.mp hVge)
         exact hfree I J hIs hJt fun u' hu' v' hv' =>
           hA_of_disj _ _ hdisj u' v' (mem_filter.mp (hIU hu')).2 (mem_filter.mp (hJV hv')).2
       exact mem_union_right _ (mem_product.mpr ⟨mem_univ u, mem_biUnion.mpr ⟨atomV v,
-        mem_filter.mpr ⟨mem_univ _, Nat.le_pred_of_lt hVt⟩,
+        mem_filter.mpr ⟨mem_univ _, Nat.le_of_lt_succ hVt⟩,
         mem_filter.mpr ⟨mem_univ v, rfl⟩⟩⟩)
   calc boolMatrixWeight H
       ≤ #((smallU ×ˢ (univ : Finset V)) ∪ ((univ : Finset U) ×ˢ smallV)) := card_le_card hcover
     _ ≤ #(smallU ×ˢ (univ : Finset V)) + #((univ : Finset U) ×ˢ smallV) := card_union_le _ _
     _ = #smallU * Fintype.card V + Fintype.card U * #smallV := by
         rw [card_product, card_product, card_univ, card_univ]
-    _ ≤ (2 ^ d * (s - 1)) * Fintype.card V + Fintype.card U * (2 ^ d * (t - 1)) :=
-        Nat.add_le_add (Nat.mul_le_mul_right _ (card_biUnion_filter_card_le partU (s - 1)))
-          (Nat.mul_le_mul_left _ (card_biUnion_filter_card_le partV (t - 1)))
-    _ = 2 ^ d * ((s - 1) * Fintype.card V + (t - 1) * Fintype.card U) := by ring
+    _ ≤ (2 ^ d * s) * Fintype.card V + Fintype.card U * (2 ^ d * t) :=
+        Nat.add_le_add (Nat.mul_le_mul_right _ (card_biUnion_filter_card_le partU s))
+          (Nat.mul_le_mul_left _ (card_biUnion_filter_card_le partV t))
+    _ = 2 ^ d * (s * Fintype.card V + t * Fintype.card U) := by ring
 
 end BicliqueCovers
 
