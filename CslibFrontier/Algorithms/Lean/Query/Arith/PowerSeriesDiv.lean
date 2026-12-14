@@ -13,7 +13,9 @@ public import CslibFrontier.Algorithms.Lean.Query.Arith.Karatsuba.Defs
 public import CslibFrontier.Init
 public import Mathlib.RingTheory.PowerSeries.Inverse
 
+import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Correctness
 import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Cost
+import CslibFrontier.Algorithms.Lean.Query.Arith.Karatsuba.Correctness
 import CslibFrontier.Algorithms.Lean.Query.Arith.Karatsuba.Cost
 import CslibFrontier.Algorithms.Lean.Query.FreeM.MOfFn
 import Mathlib.Tactic.Linarith
@@ -23,17 +25,21 @@ import Mathlib.Tactic.Ring
 # Newton–Raphson Power Series Inversion and Division in the Arithmetic Query Model
 
 This module formalizes representation-polymorphic Newton–Raphson formal power series inversion and
-truncated power series division
-in `Cslib`'s arithmetic query monad `Cslib.FreeM (Cslib.Query.ArithQuery α)` under standard Lean
-axioms, together with query-count bounds for concrete instantiations via `Cslib.Query.fftMul`
-and `Cslib.Query.Karatsuba.mulFit`. Note that the concrete FFT and Karatsuba theorems below
-bound query counts only; connecting `fftTruncMul` (via `FFT.eval_fftMul_coeff` under
-primitive root and inverse-length hypotheses) and `karatsubaTruncMul` (via
-`Karatsuba.ofCoeffList_eval_mulFit`) to `IsTruncMulProg` is not proved in this module.
+truncated power series division in `Cslib`'s arithmetic query monad
+`Cslib.FreeM (Cslib.Query.ArithQuery α)` under standard Lean axioms, together with end-to-end
+correctness and query-count bounds for concrete instantiations via `Cslib.Query.fftMul` and
+`Cslib.Query.Karatsuba.mulFit`.
+
+The truncated multiplication specification `Cslib.Query.IsTruncMulProg K` quantifies only over
+dyadic exponents `k ≤ K` actually invoked by `newtonInvProg` and `divSeriesProg` at precision
+`2 ^ K`, so finite-ring NTT instantiations (such as `ZMod p`, where principal `2 ^ (k + 1)`-th
+roots of unity exist only up to a finite power of two) satisfy the specification without requiring
+roots of unity of unbounded order.
 
 ## Main definitions
 
-* `Cslib.Query.IsTruncMulProg`: specification of a dyadic truncated polynomial multiplier.
+* `Cslib.Query.IsTruncMulProg`: precision-bounded (`k ≤ K`) specification of a dyadic truncated
+  polynomial multiplier.
 * `Cslib.Query.newtonInvProg`: Newton–Raphson power series inversion to precision `2 ^ K`
   using only `[Zero α] [One α]`.
 * `Cslib.Query.divSeriesProg`: truncated power series division `ψ / φ mod X ^ (2 ^ K)`.
@@ -44,15 +50,22 @@ primitive root and inverse-length hypotheses) and `karatsubaTruncMul` (via
 ## Main results
 
 * `Cslib.Query.eval_newtonInvProg_eq`, `Cslib.Query.eval_divSeriesProg_eq`:
-  correctness of `newtonInvProg` and `divSeriesProg` under `Cslib.Query.ArithQuery.honest`.
+  correctness of `newtonInvProg` and `divSeriesProg` under `Cslib.Query.ArithQuery.honest`
+  for any multiplier satisfying `IsTruncMulProg K`.
+* `Cslib.Query.isTruncMulProg_fftTruncMul`, `Cslib.Query.isTruncMulProg_karatsubaTruncMul`:
+  `fftTruncMul` (under finite-precision root and length-inverse hypotheses for `k ≤ K`) and
+  `karatsubaTruncMul` (over every commutative ring) satisfy `IsTruncMulProg K`.
+* `Cslib.Query.eval_divSeriesFFT_eq`, `Cslib.Query.eval_divSeriesKaratsuba_eq`:
+  end-to-end correctness of `divSeriesProg` instantiated with `fftTruncMul` and
+  `karatsubaTruncMul`.
 * `Cslib.Query.countQueries_newtonInvProg_le`: `newtonInvProg` makes at most
   `3 * m K + (2 ^ K - 1)` queries under *every* oracle whenever `2 * m k ≤ m (k + 1)`.
 * `Cslib.Query.countQueries_divSeriesProg_le`: **von zur Gathen–Gerhard** —
   `divSeriesProg` makes at most `4 * m K + 2 ^ K` queries under *every* oracle.
 * `Cslib.Query.countQueries_divSeriesFFT_le`: query-count bound (`≤ 56 * 2 ^ K * (K + 1) + 2 ^ K`)
-  for the `fftTruncMul` instantiation (query count only; does not prove `IsTruncMulProg`).
+  for `divSeriesProg (fftTruncMul ω nInv)` under every oracle.
 * `Cslib.Query.countQueries_divSeriesKaratsuba_le`: query-count bound (`≤ 36 * 3 ^ K + 2 ^ K`)
-  for the `karatsubaTruncMul` instantiation (query count only; does not prove `IsTruncMulProg`).
+  for `divSeriesProg karatsubaTruncMul` under every oracle.
 -/
 
 public section
@@ -60,11 +73,14 @@ public section
 namespace Cslib.Query
 
 /-- Specification that a family of arithmetic-query programs `mulPow2 k` computes the low `2 ^ k`
-coefficients of the Cauchy product of two inputs under `Cslib.Query.ArithQuery.honest`. -/
-@[expose] def IsTruncMulProg {α : Type} [CommRing α]
+coefficients of the Cauchy product of two inputs under `Cslib.Query.ArithQuery.honest` for every
+dyadic exponent `k ≤ K`. Restricting to `k ≤ K` allows finite-ring NTT instantiations (such as
+`ZMod p`), where principal `2 ^ (k + 1)`-th roots of unity exist only up to a finite power of
+two. -/
+@[expose] def IsTruncMulProg {α : Type} [CommRing α] (K : ℕ)
     (mulPow2 : (k : ℕ) → (Fin (2 ^ k) → α) → (Fin (2 ^ k) → α) →
       Cslib.FreeM (Cslib.Query.ArithQuery α) (Fin (2 ^ k) → α)) : Prop :=
-  ∀ (k : ℕ) (a b : Fin (2 ^ k) → α) (i : Fin (2 ^ k)),
+  ∀ (k : ℕ), k ≤ K → ∀ (a b : Fin (2 ^ k) → α) (i : Fin (2 ^ k)),
     ((mulPow2 k a b).eval Cslib.Query.ArithQuery.honest) i =
       ∑ j : Fin (i.val + 1),
         a ⟨j.val, by have := j.isLt; have := i.isLt; omega⟩ *
@@ -72,7 +88,7 @@ coefficients of the Cauchy product of two inputs under `Cslib.Query.ArithQuery.h
 
 /-- Constructive Newton–Raphson power series inversion in `Cslib.FreeM (ArithQuery α)`, using only
 `[Zero α] [One α]`. -/
-def newtonInvProg {α : Type} [Zero α] [One α]
+@[expose] def newtonInvProg {α : Type} [Zero α] [One α]
     (mulPow2 : (k : ℕ) → (Fin (2 ^ k) → α) → (Fin (2 ^ k) → α) →
       Cslib.FreeM (Cslib.Query.ArithQuery α) (Fin (2 ^ k) → α)) :
     (k : ℕ) → (Fin (2 ^ k) → α) →
@@ -101,7 +117,7 @@ def newtonInvProg {α : Type} [Zero α] [One α]
 
 /-- Constructive truncated power series division `ψ / φ mod X ^ (2 ^ K)` in
 `Cslib.FreeM (ArithQuery α)`. -/
-def divSeriesProg {α : Type} [Zero α] [One α]
+@[expose] def divSeriesProg {α : Type} [Zero α] [One α]
     (mulPow2 : (k : ℕ) → (Fin (2 ^ k) → α) → (Fin (2 ^ k) → α) →
       Cslib.FreeM (Cslib.Query.ArithQuery α) (Fin (2 ^ k) → α))
     (K : ℕ) (ψ φ : Fin (2 ^ K) → α) :
@@ -123,19 +139,20 @@ coefficients `< 2 ^ K` whenever `constantCoeff φSeries = 1`. -/
 theorem eval_newtonInvProg_eq {α : Type} [CommRing α]
     {mulPow2 : (k : ℕ) → (Fin (2 ^ k) → α) → (Fin (2 ^ k) → α) →
       Cslib.FreeM (Cslib.Query.ArithQuery α) (Fin (2 ^ k) → α)}
-    (hmul : IsTruncMulProg mulPow2) {φSeries : _root_.PowerSeries α}
-    (hφ₀ : _root_.PowerSeries.constantCoeff φSeries = 1) :
-    ∀ (K : ℕ) (φ : Fin (2 ^ K) → α),
-      (∀ i : Fin (2 ^ K), φ i = _root_.PowerSeries.coeff i.val φSeries) →
-      ∀ i : Fin (2 ^ K),
-        ((newtonInvProg mulPow2 K φ).eval Cslib.Query.ArithQuery.honest) i =
-          _root_.PowerSeries.coeff i.val (_root_.PowerSeries.invOfUnit φSeries 1)
-  | 0, φ, _, i => by
+    {K : ℕ} (hmul : IsTruncMulProg K mulPow2) {φSeries : _root_.PowerSeries α}
+    (hφ₀ : _root_.PowerSeries.constantCoeff φSeries = 1)
+    (φ : Fin (2 ^ K) → α)
+    (hφ : ∀ i : Fin (2 ^ K), φ i = _root_.PowerSeries.coeff i.val φSeries)
+    (i : Fin (2 ^ K)) :
+    ((newtonInvProg mulPow2 K φ).eval Cslib.Query.ArithQuery.honest) i =
+      _root_.PowerSeries.coeff i.val (_root_.PowerSeries.invOfUnit φSeries 1) := by
+  induction K with
+  | zero =>
     have hi0 : i.val = 0 := by have := i.isLt; omega
     simp only [newtonInvProg, Cslib.FreeM.eval_pure, hi0,
       _root_.PowerSeries.coeff_zero_eq_constantCoeff_apply,
       _root_.PowerSeries.constantCoeff_invOfUnit, inv_one, Units.val_one]
-  | k + 1, φ, hφ, i => by
+  | succ k ih =>
     have hφ_unit : _root_.PowerSeries.constantCoeff φSeries = ↑(1 : αˣ) := hφ₀
     have hlt_pow : ∀ n < 2 ^ k, n < 2 ^ (k + 1) := fun n hn ↦
       lt_trans hn (Nat.pow_lt_pow_right Nat.one_lt_two (Nat.lt_succ_self k))
@@ -145,7 +162,7 @@ theorem eval_newtonInvProg_eq {α : Type} [CommRing α]
     set g := (newtonInvProg mulPow2 k φLow).eval Cslib.Query.ArithQuery.honest
     have hg_ih : ∀ j : Fin (2 ^ k),
         g j = _root_.PowerSeries.coeff j.val (_root_.PowerSeries.invOfUnit φSeries 1) :=
-      eval_newtonInvProg_eq hmul hφ₀ k φLow hφLow
+      ih (fun m hm ↦ hmul m (Nat.le_succ_of_le hm)) φLow hφLow
     set G : _root_.PowerSeries α :=
       _root_.PowerSeries.mk fun n ↦ if h : n < 2 ^ k then g ⟨n, h⟩ else 0
     have hG_coeff : ∀ n, _root_.PowerSeries.coeff n G =
@@ -199,7 +216,7 @@ theorem eval_newtonInvProg_eq {α : Type} [CommRing α]
         p m = _root_.PowerSeries.coeff m.val (φSeries * G) := by
       intro m
       dsimp only [p]
-      rw [hmul (k + 1) φ gPad m, _root_.PowerSeries.coeff_mul,
+      rw [hmul (k + 1) le_rfl φ gPad m, _root_.PowerSeries.coeff_mul,
         Finset.Nat.sum_antidiagonal_eq_sum_range_succ
           (fun a b ↦ _root_.PowerSeries.coeff a φSeries * _root_.PowerSeries.coeff b G),
         ← Fin.sum_univ_eq_sum_range]
@@ -238,7 +255,7 @@ theorem eval_newtonInvProg_eq {α : Type} [CommRing α]
             (if h : a < 2 ^ k then g ⟨a, h⟩ else 0) *
               (if h : r - a < 2 ^ k then pHigh ⟨r - a, h⟩ else 0) := by
         dsimp only [qHigh]
-        rw [hmul k g pHigh ⟨r, hr_lt⟩, ← Fin.sum_univ_eq_sum_range]
+        rw [hmul k (Nat.le_succ k) g pHigh ⟨r, hr_lt⟩, ← Fin.sum_univ_eq_sum_range]
         refine Finset.sum_congr rfl fun a _ ↦ ?_
         have ha1 : a.val < 2 ^ k := by have := a.isLt; omega
         have ha2 : r - a.val < 2 ^ k := by omega
@@ -273,23 +290,23 @@ theorem eval_newtonInvProg_eq {α : Type} [CommRing α]
 theorem eval_divSeriesProg_eq {α : Type} [CommRing α]
     {mulPow2 : (k : ℕ) → (Fin (2 ^ k) → α) → (Fin (2 ^ k) → α) →
       Cslib.FreeM (Cslib.Query.ArithQuery α) (Fin (2 ^ k) → α)}
-    (hmul : IsTruncMulProg mulPow2) {ψSeries φSeries : _root_.PowerSeries α}
+    {K : ℕ} (hmul : IsTruncMulProg K mulPow2) {ψSeries φSeries : _root_.PowerSeries α}
     (hφ₀ : _root_.PowerSeries.constantCoeff φSeries = 1)
-    (K : ℕ) (ψ φ : Fin (2 ^ K) → α)
+    (ψ φ : Fin (2 ^ K) → α)
     (hψ : ∀ i : Fin (2 ^ K), ψ i = _root_.PowerSeries.coeff i.val ψSeries)
     (hφ : ∀ i : Fin (2 ^ K), φ i = _root_.PowerSeries.coeff i.val φSeries)
     (i : Fin (2 ^ K)) :
     ((divSeriesProg mulPow2 K ψ φ).eval Cslib.Query.ArithQuery.honest) i =
       _root_.PowerSeries.coeff i.val (ψSeries * _root_.PowerSeries.invOfUnit φSeries 1) := by
   simp only [divSeriesProg, Cslib.FreeM.eval_bind]
-  rw [hmul K ψ _ i, _root_.PowerSeries.coeff_mul,
+  rw [hmul K le_rfl ψ _ i, _root_.PowerSeries.coeff_mul,
     Finset.Nat.sum_antidiagonal_eq_sum_range_succ
       (fun a b ↦ _root_.PowerSeries.coeff a ψSeries *
         _root_.PowerSeries.coeff b (_root_.PowerSeries.invOfUnit φSeries 1)),
     ← Fin.sum_univ_eq_sum_range]
   refine Finset.sum_congr rfl fun j _ ↦ ?_
   rw [hψ ⟨j.val, by have := j.isLt; have := i.isLt; omega⟩,
-    eval_newtonInvProg_eq hmul hφ₀ K φ hφ ⟨i.val - j.val, by have := i.isLt; omega⟩]
+    eval_newtonInvProg_eq hmul hφ₀ φ hφ ⟨i.val - j.val, by have := i.isLt; omega⟩]
 
 /-- **Von zur Gathen & Gerhard (Inversion Query Bound)**: at most
 `3 * m K + (2 ^ K - 1)` queries under every oracle.
@@ -373,9 +390,101 @@ theorem countQueries_divSeriesProg_le {α : Type} [Zero α] [One α]
   let prod ← Cslib.Query.Karatsuba.mulFit (2 ^ k) (List.ofFn a) (List.ofFn b)
   return fun i : Fin (2 ^ k) ↦ prod.getD i.val 0
 
+private lemma coeff_ofCoeffList_ofFn {α : Type} [CommRing α] {n : ℕ} (a : Fin n → α) (m : ℕ) :
+    (Polynomial.ofCoeffList (List.ofFn a)).coeff m =
+      if h : m < n then a ⟨m, h⟩ else 0 := by
+  rw [Polynomial.coeff_ofCoeffList, List.getD_eq_getElem?_getD]
+  split_ifs with hm
+  · rw [List.getElem?_eq_getElem (by simpa only [List.length_ofFn]), Option.getD_some,
+      List.getElem_ofFn]
+  · rw [List.getElem?_eq_none (by simp only [List.length_ofFn]; omega), Option.getD_none]
+
+private lemma coeff_mul_ofCoeffList_ofFn {α : Type} [CommRing α] {k : ℕ}
+    (a b : Fin (2 ^ k) → α) (i : Fin (2 ^ k)) :
+    (Polynomial.ofCoeffList (List.ofFn a) * Polynomial.ofCoeffList (List.ofFn b)).coeff i.val =
+      ∑ j : Fin (i.val + 1),
+        a ⟨j.val, by have := j.isLt; have := i.isLt; omega⟩ *
+          b ⟨i.val - j.val, by have := i.isLt; omega⟩ := by
+  rw [Polynomial.coeff_mul,
+    Finset.Nat.sum_antidiagonal_eq_sum_range_succ
+      (fun r s ↦ (Polynomial.ofCoeffList (List.ofFn a)).coeff r *
+        (Polynomial.ofCoeffList (List.ofFn b)).coeff s),
+    ← Fin.sum_univ_eq_sum_range]
+  refine Finset.sum_congr rfl fun j _ ↦ ?_
+  have hj : j.val < 2 ^ k := by have := j.isLt; have := i.isLt; omega
+  have hij : i.val - j.val < 2 ^ k := by have := i.isLt; omega
+  rw [coeff_ofCoeffList_ofFn, dite_eq_left hj, coeff_ofCoeffList_ofFn, dite_eq_left hij]
+
+/-- `fftTruncMul ω nInv` satisfies `IsTruncMulProg K` over any commutative ring supplying
+principal `2 ^ (k + 1)`-th roots of unity and length inverses for all `k ≤ K`. -/
+theorem isTruncMulProg_fftTruncMul {α : Type} [CommRing α] {K : ℕ} {ω nInv : ℕ → α}
+    (hω : ∀ k ≤ K, (ω k) ^ 2 ^ k = -1)
+    (hnInv : ∀ k ≤ K, nInv k * 2 ^ (k + 1) = 1) :
+    IsTruncMulProg K (fftTruncMul ω nInv) := by
+  intro k hk a b i
+  simp only [fftTruncMul, Cslib.FreeM.eval_bind, Cslib.FreeM.eval_pure]
+  let p : Polynomial α := Polynomial.ofCoeffList (List.ofFn a)
+  let q : Polynomial α := Polynomial.ofCoeffList (List.ofFn b)
+  have hp_pad : (fun j : Fin (2 ^ (k + 1)) ↦ if h : j.val < 2 ^ k then a ⟨j.val, h⟩ else 0) =
+      fun j : Fin (2 ^ (k + 1)) ↦ p.coeff j.val :=
+    funext fun j ↦ (coeff_ofCoeffList_ofFn a j.val).symm
+  have hq_pad : (fun j : Fin (2 ^ (k + 1)) ↦ if h : j.val < 2 ^ k then b ⟨j.val, h⟩ else 0) =
+      fun j : Fin (2 ^ (k + 1)) ↦ q.coeff j.val :=
+    funext fun j ↦ (coeff_ofCoeffList_ofFn b j.val).symm
+  have hpq : p.natDegree + q.natDegree < 2 ^ (k + 1) := by
+    have hp : p.natDegree ≤ 2 ^ k - 1 := by
+      simpa only [p, List.length_ofFn] using Polynomial.natDegree_ofCoeffList_le (List.ofFn a)
+    have hq : q.natDegree ≤ 2 ^ k - 1 := by
+      simpa only [q, List.length_ofFn] using Polynomial.natDegree_ofCoeffList_le (List.ofFn b)
+    have h1 : 1 ≤ 2 ^ k := Nat.one_le_two_pow
+    have h2 : 2 ^ (k + 1) = 2 * 2 ^ k := pow_succ' 2 k
+    omega
+  rw [hp_pad, hq_pad, eval_fftMul_coeff (hω k hk) (hnInv k hk) hpq]
+  exact coeff_mul_ofCoeffList_ofFn a b i
+
+/-- `karatsubaTruncMul` satisfies `IsTruncMulProg K` over every commutative ring and every
+precision `K`. -/
+theorem isTruncMulProg_karatsubaTruncMul {α : Type} [CommRing α] (K : ℕ) :
+    IsTruncMulProg K (karatsubaTruncMul (α := α)) := by
+  intro k _ a b i
+  simp only [karatsubaTruncMul, Cslib.FreeM.eval_bind, Cslib.FreeM.eval_pure]
+  rw [← Polynomial.coeff_ofCoeffList, Karatsuba.ofCoeffList_eval_mulFit,
+    Polynomial.ofCoeffList_takeD_of_length_le (by simp only [List.length_ofFn, le_refl]),
+    Polynomial.ofCoeffList_takeD_of_length_le (by simp only [List.length_ofFn, le_refl])]
+  exact coeff_mul_ofCoeffList_ofFn a b i
+
+/-- End-to-end correctness of `divSeriesProg (fftTruncMul ω nInv)` under `ArithQuery.honest` over
+any commutative ring with principal `2 ^ (k + 1)`-th roots of unity and length inverses for
+`k ≤ K`. -/
+theorem eval_divSeriesFFT_eq {α : Type} [CommRing α] {ω nInv : ℕ → α}
+    {ψSeries φSeries : _root_.PowerSeries α}
+    (hφ₀ : _root_.PowerSeries.constantCoeff φSeries = 1)
+    (K : ℕ)
+    (hω : ∀ k ≤ K, (ω k) ^ 2 ^ k = -1)
+    (hnInv : ∀ k ≤ K, nInv k * 2 ^ (k + 1) = 1)
+    (ψ φ : Fin (2 ^ K) → α)
+    (hψ : ∀ i : Fin (2 ^ K), ψ i = _root_.PowerSeries.coeff i.val ψSeries)
+    (hφ : ∀ i : Fin (2 ^ K), φ i = _root_.PowerSeries.coeff i.val φSeries)
+    (i : Fin (2 ^ K)) :
+    ((divSeriesProg (fftTruncMul ω nInv) K ψ φ).eval Cslib.Query.ArithQuery.honest) i =
+      _root_.PowerSeries.coeff i.val (ψSeries * _root_.PowerSeries.invOfUnit φSeries 1) :=
+  eval_divSeriesProg_eq (isTruncMulProg_fftTruncMul hω hnInv) hφ₀ ψ φ hψ hφ i
+
+/-- End-to-end correctness of `divSeriesProg karatsubaTruncMul` under `ArithQuery.honest` over
+every commutative ring. -/
+theorem eval_divSeriesKaratsuba_eq {α : Type} [CommRing α]
+    {ψSeries φSeries : _root_.PowerSeries α}
+    (hφ₀ : _root_.PowerSeries.constantCoeff φSeries = 1)
+    (K : ℕ) (ψ φ : Fin (2 ^ K) → α)
+    (hψ : ∀ i : Fin (2 ^ K), ψ i = _root_.PowerSeries.coeff i.val ψSeries)
+    (hφ : ∀ i : Fin (2 ^ K), φ i = _root_.PowerSeries.coeff i.val φSeries)
+    (i : Fin (2 ^ K)) :
+    ((divSeriesProg karatsubaTruncMul K ψ φ).eval Cslib.Query.ArithQuery.honest) i =
+      _root_.PowerSeries.coeff i.val (ψSeries * _root_.PowerSeries.invOfUnit φSeries 1) :=
+  eval_divSeriesProg_eq (isTruncMulProg_karatsubaTruncMul K) hφ₀ ψ φ hψ hφ i
+
 /-- Query-count bound for `divSeriesProg (fftTruncMul ω nInv)`: at most
-`56 * 2 ^ K * (K + 1) + 2 ^ K` (`O(N log N)`) queries under every oracle. This bounds query
-counts for arbitrary `ω`, `nInv` and does not connect `fftTruncMul` to `IsTruncMulProg`. -/
+`56 * 2 ^ K * (K + 1) + 2 ^ K` (`O(N log N)`) queries under every oracle. -/
 theorem countQueries_divSeriesFFT_le {α : Type} [Zero α] [One α]
     (oracle : {ι : Type} → Cslib.Query.ArithQuery α ι → ι)
     (ω nInv : ℕ → α) (K : ℕ) (ψ φ : Fin (2 ^ K) → α) :
@@ -408,8 +517,7 @@ theorem countQueries_divSeriesFFT_le {α : Type} [Zero α] [One α]
   nlinarith
 
 /-- Query-count bound for `divSeriesProg karatsubaTruncMul`: at most `36 * 3 ^ K + 2 ^ K`
-(`O(N ^ (log₂ 3))`) queries under every oracle. This bounds query counts only and does not
-connect `karatsubaTruncMul` to `IsTruncMulProg`. -/
+(`O(N ^ (log₂ 3))`) queries under every oracle. -/
 theorem countQueries_divSeriesKaratsuba_le {α : Type} [Zero α] [One α]
     (oracle : {ι : Type} → Cslib.Query.ArithQuery α ι → ι)
     (K : ℕ) (ψ φ : Fin (2 ^ K) → α) :

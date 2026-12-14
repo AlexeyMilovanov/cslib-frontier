@@ -253,47 +253,122 @@ private theorem zmod3_inv_example :
 end CslibFrontierTests.FastHalfGCD
 end Section_FastHalfGCD
 
-/-! ## Ordinary-module unfolding and instantiation witnesses for `PowerSeriesDiv` -/
+/-! ## Ordinary-module tests and concrete witnesses for `PowerSeriesDiv` -/
 namespace Section_PowerSeriesDiv
 namespace CslibFrontierTests.PowerSeriesDiv
 
 open Cslib Cslib.Query
 
-/-- External `module` clients can unfold `IsTruncMulProg`, `fftTruncMul`, and
-`karatsubaTruncMul`, and discharge `IsTruncMulProg` to instantiate `eval_newtonInvProg_eq` and
-`eval_divSeriesProg_eq`. -/
-example {α : Type} [CommRing α] (ω nInv : ℕ → α) (k : ℕ) (a b : Fin (2 ^ k) → α)
+/-- Principal `2 ^ (k + 1)`-th roots of unity in `ZMod 17` for `k ≤ 3`, obtained by repeatedly
+squaring the primitive 16th root `3` (`3 ^ 8 = -1`). -/
+private def nttOmega17 (k : ℕ) : ZMod 17 :=
+  (3 : ZMod 17) ^ (2 ^ (3 - k))
+
+/-- Multiplicative inverse of `2 ^ (k + 1)` in `ZMod 17` (`9 * 2 = 1`). -/
+private def nttNInv17 (k : ℕ) : ZMod 17 :=
+  (9 : ZMod 17) ^ (k + 1)
+
+private theorem nttOmega17_pow {k : ℕ} (hk : k ≤ 3) :
+    (nttOmega17 k) ^ 2 ^ k = -1 := by
+  rcases (show k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 by omega) with rfl | rfl | rfl | rfl <;> decide
+
+private theorem nttNInv17_mul (k : ℕ) :
+    nttNInv17 k * 2 ^ (k + 1) = 1 := by
+  rw [nttNInv17, ← mul_pow, show (9 : ZMod 17) * 2 = 1 by decide, one_pow]
+
+/-- Over `ZMod 17`, no element satisfies `ω ^ 2 ^ 4 = -1`, so `IsTruncMulProg` must be bounded to
+a finite precision `K` (at most `K = 3` over `ZMod 17`). -/
+example : ¬ ∃ ω : ZMod 17, ω ^ 2 ^ 4 = -1 := by
+  decide
+
+/-- External `module` clients can unfold `fftTruncMul` and `karatsubaTruncMul`, discharge
+`IsTruncMulProg K` via `isTruncMulProg_karatsubaTruncMul`, and instantiate
+`eval_divSeriesProg_eq` and `eval_newtonInvProg_eq` without cheating the query model. -/
+example {α : Type} [CommRing α] (ω nInv : ℕ → α) (K : ℕ) (a b : Fin (2 ^ K) → α)
     {ψSeries φSeries : _root_.PowerSeries α} (hφ₀ : _root_.PowerSeries.constantCoeff φSeries = 1)
-    (i : Fin (2 ^ k)) :
-    let pureTruncMul : (m : ℕ) → (Fin (2 ^ m) → α) → (Fin (2 ^ m) → α) →
-        Cslib.FreeM (Cslib.Query.ArithQuery α) (Fin (2 ^ m) → α) :=
-      fun _ x y => pure fun j =>
-        ∑ l : Fin (j.val + 1),
-          x ⟨l.val, by have := l.isLt; have := j.isLt; omega⟩ *
-            y ⟨j.val - l.val, by have := j.isLt; omega⟩
-    (IsTruncMulProg pureTruncMul) ∧
-      ((divSeriesProg pureTruncMul k
+    (i : Fin (2 ^ K)) :
+    IsTruncMulProg K (karatsubaTruncMul (α := α)) ∧
+      ((divSeriesProg karatsubaTruncMul K
           (fun j => _root_.PowerSeries.coeff j.val ψSeries)
           (fun j => _root_.PowerSeries.coeff j.val φSeries)).eval
             Cslib.Query.ArithQuery.honest) i =
         _root_.PowerSeries.coeff i.val (ψSeries * _root_.PowerSeries.invOfUnit φSeries 1) ∧
-      fftTruncMul ω nInv k a b =
+      fftTruncMul ω nInv K a b =
         (do
-          let aPad : Fin (2 ^ (k + 1)) → α :=
-            fun j => if h : j.val < 2 ^ k then a ⟨j.val, h⟩ else 0
-          let bPad : Fin (2 ^ (k + 1)) → α :=
-            fun j => if h : j.val < 2 ^ k then b ⟨j.val, h⟩ else 0
-          let prod ← Cslib.Query.fftMul k (ω k) (nInv k) aPad bPad
-          return fun j : Fin (2 ^ k) =>
+          let aPad : Fin (2 ^ (K + 1)) → α :=
+            fun j => if h : j.val < 2 ^ K then a ⟨j.val, h⟩ else 0
+          let bPad : Fin (2 ^ (K + 1)) → α :=
+            fun j => if h : j.val < 2 ^ K then b ⟨j.val, h⟩ else 0
+          let prod ← Cslib.Query.fftMul K (ω K) (nInv K) aPad bPad
+          return fun j : Fin (2 ^ K) =>
             prod ⟨j.val,
-              lt_trans j.isLt (Nat.pow_lt_pow_right Nat.one_lt_two (Nat.lt_succ_self k))⟩) ∧
-      karatsubaTruncMul k a b =
+              lt_trans j.isLt (Nat.pow_lt_pow_right Nat.one_lt_two (Nat.lt_succ_self K))⟩) ∧
+      karatsubaTruncMul K a b =
         (do
-          let prod ← Cslib.Query.Karatsuba.mulFit (2 ^ k) (List.ofFn a) (List.ofFn b)
-          return fun j : Fin (2 ^ k) => prod.getD j.val 0) := by
-  intro pureTruncMul
-  have hmul : IsTruncMulProg pureTruncMul := fun _ _ _ _ => rfl
-  exact ⟨hmul, eval_divSeriesProg_eq hmul hφ₀ k _ _ (fun _ => rfl) (fun _ => rfl) i, rfl, rfl⟩
+          let prod ← Cslib.Query.Karatsuba.mulFit (2 ^ K) (List.ofFn a) (List.ofFn b)
+          return fun j : Fin (2 ^ K) => prod.getD j.val 0) :=
+  ⟨isTruncMulProg_karatsubaTruncMul K,
+    eval_divSeriesProg_eq (isTruncMulProg_karatsubaTruncMul K) hφ₀ _ _
+      (fun _ => rfl) (fun _ => rfl) i,
+    rfl, rfl⟩
+
+/-- Concrete Karatsuba power series division `(1 + 2X) / (1 - X) = 1 + 3X + 3X² + 3X³` over `ℤ`
+at `K = 2`, together with a strictly positive `ArithQuery` count satisfying
+`countQueries_divSeriesKaratsuba_le`. -/
+example :
+    ((divSeriesProg karatsubaTruncMul 2 (![1, 2, 0, 0] : Fin 4 → ℤ) ![1, -1, 0, 0]).eval
+        ArithQuery.honest) = ![1, 3, 3, 3] ∧
+      0 < (divSeriesProg karatsubaTruncMul 2 (![1, 2, 0, 0] : Fin 4 → ℤ)
+        ![1, -1, 0, 0]).countQueries ArithQuery.honest ∧
+      (divSeriesProg karatsubaTruncMul 2 (![1, 2, 0, 0] : Fin 4 → ℤ)
+        ![1, -1, 0, 0]).countQueries ArithQuery.honest ≤ 36 * 3 ^ 2 + 2 ^ 2 :=
+  ⟨by decide +kernel, by decide +kernel,
+    countQueries_divSeriesKaratsuba_le ArithQuery.honest 2 _ _⟩
+
+/-- Over the finite NTT field `ZMod 17`, `fftTruncMul nttOmega17 nttNInv17` satisfies
+`IsTruncMulProg 3` and instantiates both `eval_divSeriesFFT_eq` and `countQueries_divSeriesFFT_le`
+at precision `2 ^ 3 = 8`. -/
+example {ψSeries φSeries : _root_.PowerSeries (ZMod 17)}
+    (hφ₀ : _root_.PowerSeries.constantCoeff φSeries = 1) (i : Fin (2 ^ 3)) :
+    IsTruncMulProg 3 (fftTruncMul nttOmega17 nttNInv17) ∧
+      ((divSeriesProg (fftTruncMul nttOmega17 nttNInv17) 3
+          (fun j => _root_.PowerSeries.coeff j.val ψSeries)
+          (fun j => _root_.PowerSeries.coeff j.val φSeries)).eval ArithQuery.honest) i =
+        _root_.PowerSeries.coeff i.val (ψSeries * _root_.PowerSeries.invOfUnit φSeries 1) ∧
+      (divSeriesProg (fftTruncMul nttOmega17 nttNInv17) 3
+          (fun j => _root_.PowerSeries.coeff j.val ψSeries)
+          (fun j => _root_.PowerSeries.coeff j.val φSeries)).countQueries ArithQuery.honest ≤
+        56 * 2 ^ 3 * (3 + 1) + 2 ^ 3 :=
+  ⟨isTruncMulProg_fftTruncMul (fun _ hk => nttOmega17_pow hk) (fun k _ => nttNInv17_mul k),
+    eval_divSeriesFFT_eq hφ₀ 3 (fun _ hk => nttOmega17_pow hk) (fun k _ => nttNInv17_mul k)
+      _ _ (fun _ => rfl) (fun _ => rfl) i,
+    countQueries_divSeriesFFT_le ArithQuery.honest nttOmega17 nttNInv17 3 _ _⟩
+
+/-- Concrete NTT execution of `divSeriesProg (fftTruncMul nttOmega17 nttNInv17)` over `ZMod 17`
+at `K = 2` (`(1 + 2X) / (1 - X) = 1 + 3X + 3X² + 3X³`), with strictly positive `ArithQuery`
+count satisfying `countQueries_divSeriesFFT_le`. -/
+example :
+    ((divSeriesProg (fftTruncMul nttOmega17 nttNInv17) 2
+        (![1, 2, 0, 0] : Fin 4 → ZMod 17) ![1, 16, 0, 0]).eval ArithQuery.honest) = ![1, 3, 3, 3] ∧
+      0 < (divSeriesProg (fftTruncMul nttOmega17 nttNInv17) 2
+        (![1, 2, 0, 0] : Fin 4 → ZMod 17) ![1, 16, 0, 0]).countQueries ArithQuery.honest ∧
+      (divSeriesProg (fftTruncMul nttOmega17 nttNInv17) 2
+        (![1, 2, 0, 0] : Fin 4 → ZMod 17) ![1, 16, 0, 0]).countQueries ArithQuery.honest ≤
+        56 * 2 ^ 2 * (2 + 1) + 2 ^ 2 :=
+  ⟨by decide +kernel, by decide +kernel,
+    countQueries_divSeriesFFT_le ArithQuery.honest nttOmega17 nttNInv17 2 _ _⟩
+
+/-- Over `ℂ`, `complexRootPowTwo` supplies roots of unity for every precision `K : ℕ`,
+instantiating `eval_divSeriesFFT_eq` at arbitrary `K`. -/
+example {ψSeries φSeries : _root_.PowerSeries ℂ}
+    (hφ₀ : _root_.PowerSeries.constantCoeff φSeries = 1) (K : ℕ) (i : Fin (2 ^ K)) :
+    ((divSeriesProg (fftTruncMul complexRootPowTwo (fun k => ((2 : ℂ) ^ (k + 1))⁻¹)) K
+        (fun j => _root_.PowerSeries.coeff j.val ψSeries)
+        (fun j => _root_.PowerSeries.coeff j.val φSeries)).eval ArithQuery.honest) i =
+      _root_.PowerSeries.coeff i.val (ψSeries * _root_.PowerSeries.invOfUnit φSeries 1) :=
+  eval_divSeriesFFT_eq hφ₀ K (fun k _ => complexRootPowTwo_pow_eq_neg_one k)
+    (fun _ _ => inv_mul_cancel₀ (pow_ne_zero _ two_ne_zero))
+    _ _ (fun _ => rfl) (fun _ => rfl) i
 
 end CslibFrontierTests.PowerSeriesDiv
 end Section_PowerSeriesDiv
