@@ -924,25 +924,12 @@ theorem exists_wrappedDeBruijnCNF_gatePorts {n m : ℕ}
   let vertices : List Vertex := Finset.univ.toList
   let out : Vertex := ⟨wrappedDeBruijnGateWord n output, Fin.last _⟩
   obtain ⟨wire, gateAt, hcolor⟩ := exists_wrappedDeBruijnWireGateInstance_gatePorts gate supply hm
-  let gates := wrappedDeBruijnWireGateClauses vertices wire gateAt
-  let forceTrue (_ : Vertex) : Option (Bool → Bool → Bool) := some (fun _ _ => true)
-  let pin := wrappedDeBruijnWireGateClauses [out] (fun _ => none) forceTrue
-  have hlen := length_wrappedDeBruijnWireGateClauses_le vertices wire gateAt
-  have hpinLen := length_wrappedDeBruijnWireGateClauses_le [out] (fun _ => none) forceTrue
-  refine ⟨gates ++ pin, ?_, fun val => ?_⟩
-  · rw [List.length_append, Nat.add_mul]
-    exact Nat.add_le_add (by simpa [vertices] using hlen) hpinLen
-  have heval (color : Vertex → Bool) :
-      (wrappedDeBruijnCNFOfClauses (gates ++ pin)).eval color = true ↔
-        (∀ v, (wrappedDeBruijnWireGateInstance _ _ wire gateAt).Valid color v) ∧
-          color out = true := by
-    rw [show wrappedDeBruijnCNFOfClauses (gates ++ pin) =
-      wrappedDeBruijnCNFOfClauses gates ++ wrappedDeBruijnCNFOfClauses pin from List.map_append,
-      Cslib.Logic.PL.CNF.eval_append, Bool.and_eq_true]
-    dsimp only [gates, pin]
-    rw [eval_wrappedDeBruijnWireGateClauses_iff, eval_wrappedDeBruijnWireGateClauses_iff]
-    simp [vertices, forceTrue, wrappedDeBruijnWireGateInstance,
-      WrappedDeBruijnColoringInstance.Valid, wrappedDeBruijnWireAccepts]
+  refine ⟨wrappedDeBruijnWireGateClausesWithOutput vertices wire gateAt out, ?_, fun val => ?_⟩
+  · simpa [vertices] using
+      length_wrappedDeBruijnWireGateClausesWithOutput_le vertices wire gateAt out
+  have heval (color : Vertex → Bool) :=
+    eval_wrappedDeBruijnWireGateClausesWithOutput_iff vertices wire gateAt out color
+  simp only [vertices, Finset.mem_toList, Finset.mem_univ, true_implies] at heval
   constructor
   · rintro ⟨color, hlabels, hworks⟩
     obtain ⟨hvalid, hout⟩ := (heval color).mp hworks

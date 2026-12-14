@@ -29,8 +29,8 @@ local view. Source colors extend to a valid coloring of the wires and the gates 
 they extend to an assignment that stays constant on each wired route and equals the gate on the
 two successor colors. The vertex color is the output, and the zero-successor and one-successor
 colors are the inputs, in that order. `WrappedDeBruijnCopyChainPlacement` constructs these
-constraints from a copy-chain circuit. Native runtime certification and integration with the
-local clauses and gap reduction remain under #8457.
+constraints from a copy-chain circuit and compiles them to local clauses with a designated
+true output. Native runtime certification and the gap reduction remain under #8457.
 
 ## Main definitions
 
@@ -43,6 +43,8 @@ local clauses and gap reduction remain under #8457.
   at every vertex.
 * `Cslib.PCP.wrappedDeBruijnWireGateClauses`: successor-triple clauses for the wires and gates
   at a supplied list of vertices.
+* `Cslib.PCP.wrappedDeBruijnWireGateClausesWithOutput`: the same clauses with a designated
+  vertex required to be true.
 
 ## Main results
 
@@ -63,6 +65,8 @@ local clauses and gap reduction remain under #8457.
   constant on each wired route and equals each gate on the two successor colors.
 * `Cslib.PCP.eval_wrappedDeBruijnWireGateClauses_iff`: the emitted CNF evaluates to true
   exactly on colorings that satisfy every listed vertex.
+* `Cslib.PCP.eval_wrappedDeBruijnWireGateClausesWithOutput_iff`: the CNF with a designated
+  output also requires that vertex to have color `true`.
 
 ## References
 
@@ -394,5 +398,48 @@ theorem eval_wrappedDeBruijnWireGateClauses_iff {k m : ℕ}
       (congrArg (wireGateAcceptsBool (wire v) (gate v)) hsame).symm.trans hpass
     have hreject := (List.mem_filter.mp hcolors).2
     simp [hpass'] at hreject
+
+/-- Compile the listed wires and gates, then require the designated vertex to be true. -/
+def wrappedDeBruijnWireGateClausesWithOutput {k m : ℕ}
+    (vertices : List (WrappedDeBruijnVertex k m))
+    (wire : WrappedDeBruijnVertex k m → Option (ZMod 2))
+    (gate : WrappedDeBruijnVertex k m → Option (Bool → Bool → Bool))
+    (output : WrappedDeBruijnVertex k m) : List (WrappedDeBruijnClause k m) :=
+  wrappedDeBruijnWireGateClauses vertices wire gate ++
+    wrappedDeBruijnWireGateClauses [output] (fun _ => none) (fun _ => some (fun _ _ => true))
+
+/-- A designated output costs at most eight additional clauses. -/
+theorem length_wrappedDeBruijnWireGateClausesWithOutput_le {k m : ℕ}
+    (vertices : List (WrappedDeBruijnVertex k m))
+    (wire : WrappedDeBruijnVertex k m → Option (ZMod 2))
+    (gate : WrappedDeBruijnVertex k m → Option (Bool → Bool → Bool))
+    (output : WrappedDeBruijnVertex k m) :
+    (wrappedDeBruijnWireGateClausesWithOutput vertices wire gate output).length ≤
+      (vertices.length + 1) * 8 := by
+  rw [wrappedDeBruijnWireGateClausesWithOutput, List.length_append, Nat.add_mul]
+  exact Nat.add_le_add (length_wrappedDeBruijnWireGateClauses_le vertices wire gate)
+    (length_wrappedDeBruijnWireGateClauses_le [output] _ _)
+
+/-- The compiled CNF requires the listed constraints and a true designated output. -/
+theorem eval_wrappedDeBruijnWireGateClausesWithOutput_iff {k m : ℕ}
+    (vertices : List (WrappedDeBruijnVertex k m))
+    (wire : WrappedDeBruijnVertex k m → Option (ZMod 2))
+    (gate : WrappedDeBruijnVertex k m → Option (Bool → Bool → Bool))
+    (output : WrappedDeBruijnVertex k m) (color : WrappedDeBruijnVertex k m → Bool) :
+    (wrappedDeBruijnCNFOfClauses
+      (wrappedDeBruijnWireGateClausesWithOutput vertices wire gate output)).eval color = true ↔
+      (∀ v ∈ vertices, (wrappedDeBruijnWireGateInstance k m wire gate).Valid color v) ∧
+        color output = true := by
+  let gates := wrappedDeBruijnWireGateClauses vertices wire gate
+  let pin := wrappedDeBruijnWireGateClauses [output] (fun _ => none)
+    (fun _ => some (fun _ _ => true))
+  change (wrappedDeBruijnCNFOfClauses (gates ++ pin)).eval color = true ↔ _
+  rw [show wrappedDeBruijnCNFOfClauses (gates ++ pin) =
+    wrappedDeBruijnCNFOfClauses gates ++ wrappedDeBruijnCNFOfClauses pin from List.map_append,
+    Cslib.Logic.PL.CNF.eval_append, Bool.and_eq_true]
+  dsimp only [gates, pin]
+  rw [eval_wrappedDeBruijnWireGateClauses_iff, eval_wrappedDeBruijnWireGateClauses_iff]
+  simp [wrappedDeBruijnWireGateInstance, WrappedDeBruijnColoringInstance.Valid,
+    wrappedDeBruijnWireAccepts]
 
 end Cslib.PCP

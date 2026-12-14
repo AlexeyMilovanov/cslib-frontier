@@ -16,6 +16,8 @@ public import CslibFrontier.Computability.PCP.WrappedDeBruijnTableRoute
 The completed copy-chain port table determines the routing switches, and its
 source column selects exactly the routes needed by occupied input pins. These
 wires run from layer zero to layer `m - 1`, leaving the last layer for gates.
+The clause compiler also checks that the designated original wire is true on
+that last layer. Native runtime certification remains under #8457.
 
 ## Main definitions
 
@@ -23,6 +25,8 @@ wires run from layer zero to layer `m - 1`, leaving the last layer for gates.
   on the circuit's three queried colors.
 * `Cslib.PCP.wrappedDeBruijnCopyChainColoring`: the compiled coloring
   instance with copy-chain gates and wires to their suppliers.
+* `Cslib.PCP.wrappedDeBruijnCopyChainClauses`: the local clauses of the compiled gate code,
+  with a designated label required to be true.
 
 ## Main results
 
@@ -33,6 +37,10 @@ wires run from layer zero to layer `m - 1`, leaving the last layer for gates.
   gate equations.
 * `Cslib.PCP.exists_color_wrappedDeBruijnCopyChainProgram_iff`: restricting a
   valid coloring to the original wire labels recovers the program trace.
+* `Cslib.PCP.satisfiable_wrappedDeBruijnCopyChainClauses_iff`: the compiled clauses are
+  satisfiable exactly when some input makes the designated wire true.
+* `Cslib.PCP.length_wrappedDeBruijnCopyChainClauses_le`: at most eight clauses per vertex,
+  plus eight for the designated output.
 -/
 
 public section
@@ -311,6 +319,92 @@ theorem exists_color_wrappedDeBruijnCopyChainProgram_iff {n k m : ℕ}
     obtain ⟨val, hlabels, hgates⟩ := ht.mpr htrace
     obtain ⟨color, hcolor, hvalid⟩ := (hc val).mpr hgates
     exact ⟨color, fun i => (hcolor (word i)).trans (hlabels i), hvalid⟩
+
+private def copyChainClauseVertices (k m : ℕ) : List (WrappedDeBruijnVertex k m) :=
+  List.ofFn fun i : Fin (2 ^ (k + 1) * (m + 1)) =>
+    let (word, layer) := finProdFinEquiv.symm i
+    ⟨(BitString.zmodEquivFin (k + 1)).symm word, layer⟩
+
+private theorem mem_copyChainClauseVertices {k m : ℕ} (v : WrappedDeBruijnVertex k m) :
+    v ∈ copyChainClauseVertices k m := by
+  unfold copyChainClauseVertices
+  exact List.mem_ofFn.mpr ⟨finProdFinEquiv ((BitString.zmodEquivFin (k + 1)) v.word, v.layer),
+    by simp⟩
+
+/-- Compile the copy-chain wires and gates to successor-supported clauses. Require the
+last-layer color of the designated label to be true. The label is read modulo `2 ^ width`.
+Vertices are listed in word-index order, with layers varying within each word. -/
+def wrappedDeBruijnCopyChainClauses (inputs : ℕ) (gates : List (Op × List ℕ)) (output m : ℕ) :
+    List (WrappedDeBruijnClause (wrappedDeBruijnCopyChainWidth inputs gates.length + 1) m) :=
+  let width := wrappedDeBruijnCopyChainWidth inputs gates.length
+  let index := BitString.zmodEquivFin width
+  let word := index.symm (Fin.ofNat _ output)
+  let rows := copyChainGateRows inputs gates
+  let gate := wrappedDeBruijnGateAt (copyChainWordGate index inputs rows)
+  let out := ⟨wrappedDeBruijnGateWord width word, Fin.last m⟩
+  wrappedDeBruijnWireGateClausesWithOutput (copyChainClauseVertices (width + 1) m)
+    (wrappedDeBruijnCopyChainWire inputs gates) gate out
+
+/-- Compiling a copy-chain program uses at most eight clauses per vertex plus eight for
+the output. -/
+theorem length_wrappedDeBruijnCopyChainClauses_le (inputs : ℕ) (gates : List (Op × List ℕ))
+    (output m : ℕ) :
+    let width := wrappedDeBruijnCopyChainWidth inputs gates.length
+    (wrappedDeBruijnCopyChainClauses inputs gates output m).length ≤
+      (Fintype.card (WrappedDeBruijnVertex (width + 1) m) + 1) * 8 := by
+  intro width
+  unfold wrappedDeBruijnCopyChainClauses
+  exact (length_wrappedDeBruijnWireGateClausesWithOutput_le _ _ _ _).trans_eq
+    (by simp [copyChainClauseVertices, width])
+
+/-- With enough routing layers, the compiled clauses are satisfiable exactly when the
+program makes its designated wire true on some input. -/
+theorem satisfiable_wrappedDeBruijnCopyChainClauses_iff {n k m : ℕ} (p : Program signature n k)
+    (output : Wire n k)
+    (hclock : (wrappedDeBruijnCopyChainWidth n p.code.length + 2) ^ 2 + 1 ≤ m) :
+    (wrappedDeBruijnCNFOfClauses
+      (wrappedDeBruijnCopyChainClauses n p.code output.toNat m)).Satisfiable ↔
+      ∃ x : BitString n, p.trace interpretation x output = true := by
+  let width := wrappedDeBruijnCopyChainWidth n p.code.length
+  let index := BitString.zmodEquivFin width
+  let room := p.copyChainWordRoom (wrappedDeBruijnCopyChainWidth_spec n p.code.length).1
+  let label (i : Wire n k) : WrappedDeBruijnVertex (width + 1) m :=
+    ⟨wrappedDeBruijnGateWord width (index.symm ((Wire.equivFin n k i).castLE room)), Fin.last m⟩
+  have heval (color : WrappedDeBruijnVertex (width + 1) m → Bool) :
+      (wrappedDeBruijnCNFOfClauses
+        (wrappedDeBruijnCopyChainClauses n p.code output.toNat m)).eval color = true ↔
+        (∀ v, (wrappedDeBruijnCopyChainColoring n p.code m).Valid color v) ∧
+          color (label output) = true := by
+    have hout : Fin.ofNat (2 ^ width) output.toNat = (Wire.equivFin n k output).castLE room :=
+      Fin.ext (Nat.mod_eq_of_lt (output.toNat_lt.trans_le room))
+    unfold wrappedDeBruijnCopyChainClauses label
+    rw [eval_wrappedDeBruijnWireGateClausesWithOutput_iff, hout]
+    simp only [mem_copyChainClauseVertices, true_implies]
+    rfl
+  constructor
+  · rintro ⟨color, hcolor⟩
+    obtain ⟨hvalid, hout⟩ := (heval color).mp hcolor
+    have htrace := (exists_color_wrappedDeBruijnCopyChainProgram_iff p hclock (color ∘ label)).mp
+      ⟨color, fun _ => rfl, hvalid⟩
+    exact ⟨fun i => color (label (.input i)), (congrFun htrace output).symm.trans hout⟩
+  · rintro ⟨x, hx⟩
+    obtain ⟨color, hlabels, hvalid⟩ := (exists_color_wrappedDeBruijnCopyChainProgram_iff
+      p hclock (p.trace interpretation x)).mpr (by simp only [Program.trace_input])
+    exact ⟨color, (heval color).mpr ⟨hvalid, (hlabels output).trans hx⟩⟩
+
+/-- At its minimum clock, a compiled constant program is satisfiable for `true` and
+unsatisfiable for `false` when its only gate is the designated output. -/
+private example (b : Bool) :
+    let p : Program signature 0 1 := Program.empty.gate ⟨.const b, Fin.elim0⟩
+    (wrappedDeBruijnCNFOfClauses (wrappedDeBruijnCopyChainClauses 0 p.code 0 26)).Satisfiable ↔
+      b = true := by
+  intro p
+  have hclock : (wrappedDeBruijnCopyChainWidth 0 p.code.length + 2) ^ 2 + 1 ≤ 26 := by
+    rw [p.length_code]
+    decide
+  have hsat := satisfiable_wrappedDeBruijnCopyChainClauses_iff p (.gate 0) hclock
+  simp only [Wire.toNat_gate, Nat.zero_add, Fin.val_zero] at hsat
+  exact hsat.trans ⟨fun ⟨_, h⟩ => h, fun h => ⟨Fin.elim0, h⟩⟩
 
 /-- With inputs `true` and `false`, the compiled AND circuit admits the false
 output and rejects the true output at the minimum routing clock. -/
