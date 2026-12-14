@@ -26,6 +26,8 @@ signature ROM reduction must still implement its query encodings, cache, signing
 ## Main results
 
 * `Turing.MultiTapePTM.isOraclePPTOn_runCoins`: efficient replay from the full encoded input pair.
+* `Turing.MultiTapePTM.runOracle_eq_bind_runCoins`: equivalence between running `machine.runOracle`
+  under a stateful handler and averaging `machine.runCoins` over uniform saved coins.
 * `Cslib.Probability.IsOraclePPTOn.exists_savedCoins`: an actual oracle-PPT program has efficient
   polynomial-coin replay with equality of its full stateful semantics.
 
@@ -59,6 +61,26 @@ open Cslib Cslib.Probability MultiTapeTM
     (PMF.uniformOfFintype Bool)
     (fun _ => by simp only [ProbOracleComp.run_interpret_sample, ProbComp.eval_uniform]) s).1.symm
 
+/-- Running `machine.runOracle fuel input` under any stateful handler equals pre-sampling `fuel`
+uniform coins and running `machine.runCoins` under the same handler. -/
+theorem runOracle_eq_bind_runCoins {k : ℕ} {Control Operation OracleState : Type}
+    [DecidableEq Operation] (machine : MultiTapePTM k Bool Control Operation)
+    (oracle : Operation × List Bool → StateT OracleState PMF (List Bool))
+    (fuel : ℕ) (input : List Bool) (s : OracleState) :
+    ProbOracleComp.runWith oracle (machine.runOracle fuel input) s =
+      (BitString.uniformList fuel).bind (fun coins =>
+        ProbOracleComp.runWith oracle
+          (machine.runCoins (fun op word => ProbOracleComp.query (op, word)) coins input) s) := by
+  have hc := machine.run_interpret_runConfigFrom_eq_coins
+    (ProbOracleComp.sample (ProbComp.uniform Bool))
+    (fun op word => ProbOracleComp.query (op, word))
+    (OracleComp.sumHandler (fun n => StateT.lift (ProbComp.unifOracle n)) oracle)
+    (fun _ => by simp only [ProbOracleComp.run_interpret_sample, ProbComp.eval_uniform])
+    fuel (machine.initialConfig input) s
+  have hout := congrArg (PMF.map (fun result => (result.1.tapes.output, result.2))) hc
+  simpa only [ProbOracleComp.runWith_eq_run_interpret, MultiTapePTM.runOracle, MultiTapePTM.run,
+    MultiTapePTM.runFrom, runCoins, runFromCoins, interp_norm, pmf_norm] using hout
+
 end Turing.MultiTapePTM
 
 namespace Cslib.Probability
@@ -88,14 +110,6 @@ theorem IsOraclePPTOn.exists_savedCoins {Operation α β : Type} [DecidableEq Op
   refine ⟨k, Control, inferInstance, machine, c, d, machine.isOraclePPTOn_runCoins, ?_⟩
   intro a Store oracle s
   rw [hrun a Store oracle s]
-  have hc := machine.run_interpret_runConfigFrom_eq_coins
-    (ProbOracleComp.sample (ProbComp.uniform Bool))
-    (fun op word => ProbOracleComp.query (op, word))
-    (OracleComp.sumHandler (fun n => StateT.lift (ProbComp.unifOracle n)) oracle)
-    (fun _ => by simp only [ProbOracleComp.run_interpret_sample, ProbComp.eval_uniform])
-    (c * ((input a).length + 1) ^ d) (machine.initialConfig (input a)) s
-  have hout := congrArg (PMF.map (fun result => (result.1.tapes.output, result.2))) hc
-  simpa only [ProbOracleComp.runWith_eq_run_interpret, MultiTapePTM.runOracle, MultiTapePTM.run,
-    MultiTapePTM.runFrom, runCoins, runFromCoins, interp_norm, pmf_norm] using hout
+  exact machine.runOracle_eq_bind_runCoins oracle (c * ((input a).length + 1) ^ d) (input a) s
 
 end Cslib.Probability

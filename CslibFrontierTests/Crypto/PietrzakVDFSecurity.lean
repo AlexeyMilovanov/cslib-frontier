@@ -7,7 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (test)
 
-import CslibFrontier.Crypto.Computational.PietrzakVDF.Security
+import CslibFrontier.Crypto.Computational.PietrzakVDF.Concrete
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Tactic.RealizePPT
 
@@ -15,8 +15,9 @@ import CslibFrontier.Tactic.RealizePPT
 # Word-level Pietrzak VDF over `(ZMod N)ˣ ⧸ {±1}`: unit, boundary, and soundness tests
 
 Client and regression checks for
-[Scheme.lean](../../CslibFrontier/Crypto/Computational/PietrzakVDF/Scheme.lean) and
-[Security.lean](../../CslibFrontier/Crypto/Computational/PietrzakVDF/Security.lean):
+[Scheme.lean](../../CslibFrontier/Crypto/Computational/PietrzakVDF/Scheme.lean),
+[Security.lean](../../CslibFrontier/Crypto/Computational/PietrzakVDF/Security.lean), and
+[Concrete.lean](../../CslibFrontier/Crypto/Computational/PietrzakVDF/Concrete.lean):
 
 * Signed-unit quotient (`SignedUnit N := (ZMod N)ˣ ⧸ {±1}`) arithmetic, `wordProve`, and
   `wordVerify` on `N = 15, 21`.
@@ -26,6 +27,10 @@ Client and regression checks for
 * Concrete instantiation of `SignedLowOrderHard.pietrzakFSSoundness_step_of_signedLowOrderHard` with
   `rounds := fun _ => 2`, `challengeBits := id`, and an adaptive PPT adversary, plus the
   unconditional degenerate instantiation at `setup := fun _ => PMF.pure 3` (`N ≤ 3`).
+* Concrete `< 1` Fiat–Shamir error regime (`pietrzakFSConcreteError_lt_one`), concrete
+  `WithinSignedLowOrderControl` witness/refutation instantiation
+  (`not_signedLowOrder_succWithin_of_witness`), and `0`-query modulus-`15` sharpness
+  (`pietrzakZeroQueryMod15Forger`, `not_pietrzakFSSoundness_const_15`).
 -/
 
 set_option linter.privateModule false
@@ -33,6 +38,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.Crypto.PietrzakVDFSecurity
 
 open Cslib Cslib.Crypto Cslib.Crypto.PietrzakVDF Cslib.Probability Turing.MultiTapeTM
+open scoped NNReal
 
 /-! ### Signed-unit arithmetic and VDF completeness checks -/
 
@@ -130,5 +136,35 @@ example : PietrzakFSSoundness (fun _ => PMF.pure 3) (fun _ => 2) id := by
   intro n N hN
   obtain rfl : N = 3 := by simpa using hN
   simp
+
+/-! ### Concrete regimes, finite-control witness refutations, and modulus-15 sharpness -/
+
+example : pietrzakFSConcreteError 3 4 (1 / 16 : ℝ≥0) < 1 :=
+  pietrzakFSConcreteError_lt_one (by norm_num) (by norm_num)
+
+example :
+    ∃ B : Probability.ControlTime.ControlProfile, PolynomiallyBounded B.profile ∧
+      (∀ n, WithinSignedLowOrderControl n B (fun _ _ => pure (4, 2))) ∧
+      ¬ Game.SuccWithin (signedLowOrderGame (fun _ => PMF.pure 15))
+          WithinSignedLowOrderControl (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  obtain ⟨B, hBpoly, hB⟩ := Probability.ControlTime.exists_withinControlProfile_of_isPPTOn
+    ((ComputableInPolyTime.const (4, 2) :
+      ComputableInPolyTime _ (encProd encUnary encNat) (encProd encNat encNat)).isPPTOn)
+  exact ⟨B, hBpoly, hB, not_signedLowOrder_succWithin_of_witness (fun _ => PMF.pure 15)
+    (by decide : isSignedLowOrderSolution 15 (4, 2) = true) (hB 0) (by norm_num)⟩
+
+example (n : ℕ) :
+    (1 / 2 : ℝ≥0) ≤
+      Game.succProbability (pietrzakFSGame (fun _ => PMF.pure 15) (fun _ => 2) (fun _ => 1)
+        (pietrzakZeroQueryMod15Forger (fun _ => 2)) n) ∧
+    (∀ N, (pietrzakZeroQueryMod15Forger (fun _ => 2) n N).IsQueryBounded 0) ∧
+    (pietrzakZeroQueryMod15Forger (fun _ => 2)).IsOraclePPT ∧
+    ¬ PietrzakFSSoundness (fun _ => PMF.pure 15) (fun _ => 2) (fun _ => 1) := by
+  refine ⟨?_, isQueryBounded_pietrzakZeroQueryMod15Forger _ n,
+    isPPT_pietrzakZeroQueryMod15Forger (ComputableInPolyTime.const 2),
+    not_pietrzakFSSoundness_const_15 (ComputableInPolyTime.const 2)
+      (Filter.Eventually.of_forall fun _ => ⟨by decide, by decide⟩)⟩
+  simpa using succProbability_pietrzakFSGame_zeroQueryMod15_ge
+    (fun _ => PMF.pure 15) (fun _ => 2) (fun _ => 1) n (by decide) (by decide)
 
 end CslibFrontierTests.Crypto.PietrzakVDFSecurity
