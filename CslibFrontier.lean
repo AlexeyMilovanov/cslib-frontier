@@ -4509,6 +4509,7 @@ public import CslibFrontier.Logics.Propositional.Resolution.LRATLog
 public import CslibFrontier.Foundations.BooleanAnalysis.TransitiveSymmetric
 public import CslibFrontier.DataStructure.PrefixSums.WordRAM.Query
 public import CslibFrontier.Crypto.Computational.TreeSignature.LazyToIndexed
+public import CslibFrontier.Crypto.Computational.Lattice.GaussianTrials
 public import CslibFrontier.Crypto.Primitives.PRG.Circuit
 public import CslibFrontier.Crypto.Computational.MLDSA.SecretRowServices
 public import CslibFrontier.Computability.PCP.Encoded.GapTheorem
