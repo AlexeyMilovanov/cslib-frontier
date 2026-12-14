@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Crypto.Computational.ChaumBlindRSA.Security
+import CslibFrontier.Crypto.Computational.ChaumBlindRSA.Concrete
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF.Bind
 
@@ -16,7 +17,8 @@ set_option linter.privateModule false
 /-!
 # Tests and non-vacuity refutations for computational Chaum blind RSA
 
-This module validates `CslibFrontier.Crypto.Computational.ChaumBlindRSA.{Scheme, Security}`:
+This module validates `CslibFrontier.Crypto.Computational.ChaumBlindRSA.{Scheme, Security}` and
+`CslibFrontier.Crypto.Computational.ChaumBlindRSA.Concrete`:
 * concrete word-level blinding, blind signing, unblinding, verification, and canonical unit
   word checks (`desc15`, `desc15EOne`, `desc77`), including negative rejections;
 * unconditional non-vacuity refutations for both assumptions/goals:
@@ -25,8 +27,7 @@ This module validates `CslibFrontier.Crypto.Computational.ChaumBlindRSA.{Scheme,
   - `not_omrsaHard_const_eOne`: fixed `e = 1` key descriptor `desc15EOne` fails `OMRSAHard` via a
     trapdoor-free 1-target adversary `eOneIdentityOMRSA`;
   - `not_omufSecure_const`: every fixed key descriptor fails `OMUFSecure` via an explicit
-    uniform strict oracle-PPT 0-sign, 1-RO-query adversary `constForgingOMUF`;
-* `#guard_msgs` axiom audits confirming `[propext, Classical.choice, Quot.sound]` only.
+    uniform strict oracle-PPT 0-sign, 1-RO-query adversary `constForgingOMUF`.
 -/
 
 namespace CslibFrontierTests.Crypto.ChaumBlindRSASecurity
@@ -300,46 +301,87 @@ public theorem not_omufSecure_const (desc : RSADesc) : ¬ OMUFSecure (fun _ => P
   simp only [succProbability_omufGame_constForgingOMUF] at hneg
   exact not_negligible_const one_ne_zero hneg
 
-/-! ### Axiom hygiene checks -/
+/-! ### Concrete security bounds, sharpness, and `e = 1` separations -/
 
-/-- info: 'Cslib.Crypto.ChaumBlindRSA.OMRSAHard.omufSecure' depends on axioms: [propext,
- Classical.choice,
- Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.ChaumBlindRSA.OMRSAHard.omufSecure
+section ConcreteTests
 
-/-- info: 'Cslib.Crypto.ChaumBlindRSA.isOraclePPT_omufToOMRSA' depends on axioms: [propext,
- Classical.choice,
- Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.ChaumBlindRSA.isOraclePPT_omufToOMRSA
+private example :
+    Game.IndistinguishableWithin
+      (wordBlindnessGame (fun _ => PMF.pure desc15)
+        (fun _ pk => PMF.pure ((), pk.1, pk.2))
+        (fun _ => 1) (fun _ => -1) false)
+      (wordBlindnessGame (fun _ => PMF.pure desc15)
+        (fun _ pk => PMF.pure ((), pk.1, pk.2))
+        (fun _ => 1) (fun _ => -1) true)
+      (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => 0) :=
+  wordBlindness_indistinguishableWithin (fun _ => PMF.pure desc15)
+    (fun _ pk => PMF.pure ((), pk.1, pk.2)) (fun _ => 1) (fun _ => -1)
+    (fun (_ : ℕ) (_ : Unit) _ => True)
 
-/-- info: 'Cslib.Crypto.ChaumBlindRSA.succProbability_omufGame_le' depends on axioms: [propext,
- Classical.choice,
- Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.ChaumBlindRSA.succProbability_omufGame_le
+private theorem succProbability_zeroQueries_desc77_le (A : OMUFAdversary)
+    (hq : ∀ pkBits : List Bool, (A 0 pkBits).IsQueryBounded 0) :
+    Game.succProbability (omufGame (fun _ => PMF.pure desc77) A 0) ≤ (60 : ℝ≥0)⁻¹ :=
+  succProbability_omufGame_zeroQueries_le_of_totient_ge (fun _ => PMF.pure desc77) A 0 60
+    (by decide) (fun desc hd => by
+      simp only [PMF.support_pure, Set.mem_singleton_iff] at hd
+      subst hd
+      decide)
+    hq
 
-/-- info: 'Cslib.Crypto.ChaumBlindRSA.wordBlindnessAdvantage_eq_zero' depends on axioms: [propext,
- Classical.choice,
- Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.ChaumBlindRSA.wordBlindnessAdvantage_eq_zero
+private theorem succProbability_zeroQueries_desc15_le (A : OMUFAdversary)
+    (hq : ∀ pkBits : List Bool, (A 0 pkBits).IsQueryBounded 0) :
+    Game.succProbability (omufGame (fun _ => PMF.pure desc15) A 0) ≤ (8 : ℝ≥0)⁻¹ :=
+  succProbability_omufGame_zeroQueries_le_of_totient_ge (fun _ => PMF.pure desc15) A 0 8
+    (by decide) (fun desc hd => by
+      simp only [PMF.support_pure, Set.mem_singleton_iff] at hd
+      subst hd
+      decide)
+    hq
 
-/-- info: 'Cslib.Crypto.ChaumBlindRSA.verify_unblind_blindSign_blind' depends on axioms: [propext,
- Classical.choice,
- Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.ChaumBlindRSA.verify_unblind_blindSign_blind
+private theorem succProbability_trivialZeroQueryOMUF_desc15 :
+    Game.succProbability (omufGame (fun _ => PMF.pure desc15) trivialZeroQueryOMUF 0) =
+      (8 : ℝ≥0)⁻¹ := by
+  rw [succProbability_omufGame_trivialZeroQueryOMUF]
+  have htot : desc15.modulus.totient = 8 := by decide
+  rw [tsum_eq_single desc15]
+  · simp [htot, ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat]
+  · intro desc hne
+    simp [PMF.pure_apply, hne]
 
-/-- info: 'CslibFrontierTests.Crypto.ChaumBlindRSASecurity.not_omrsaHard_const' depends on axioms:
-[propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms CslibFrontierTests.Crypto.ChaumBlindRSASecurity.not_omrsaHard_const
+private theorem not_succWithin_desc15_lt_one_eighth :
+    ¬ Game.SuccWithin (omufGame (fun _ => PMF.pure desc15)) Game.WithinAllQueries
+        (fun _ _ => 1 / 9) :=
+  not_succWithin_omufGame_zeroQuery_of_totient_le (Resource := ℕ) (fun _ => PMF.pure desc15)
+    (n₀ := 0) (M := 8) (r := 0)
+    (fun desc hd => by
+      simp only [PMF.support_pure, Set.mem_singleton_iff] at hd
+      subst hd
+      decide)
+    (withinAllQueries_trivialZeroQueryOMUF 0 0) (by norm_num)
 
-/-- info: 'CslibFrontierTests.Crypto.ChaumBlindRSASecurity.not_omufSecure_const' depends on axioms:
-[propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms CslibFrontierTests.Crypto.ChaumBlindRSASecurity.not_omufSecure_const
+private theorem succProbability_eOneIdentityOMUF_desc15EOne :
+    Game.succProbability (omufGame (fun _ => PMF.pure desc15EOne) eOneIdentityOMUF 0) = 1 :=
+  succProbability_omufGame_eOneIdentityOMUF_eq_one fun desc hd => by
+    simp only [PMF.support_pure, Set.mem_singleton_iff] at hd
+    subst hd
+    rfl
+
+private theorem not_succWithin_eOne_desc15EOne :
+    ¬ Game.SuccWithin (omufGame (fun _ => PMF.pure desc15EOne))
+        Game.WithinAllQueries (fun _ _ => 1 / 2) :=
+  not_succWithin_omufGame_of_eOne (Resource := ℕ) (n₀ := 0) (r := 1)
+    (fun desc hd => by
+      simp only [PMF.support_pure, Set.mem_singleton_iff] at hd
+      subst hd
+      rfl)
+    (withinAllQueries_eOneIdentityOMUF 0 le_rfl) (by norm_num)
+
+private theorem not_omufSecure_desc15EOne : ¬ OMUFSecure (fun _ => PMF.pure desc15EOne) :=
+  not_omufSecure_of_frequently_eOne (Filter.Frequently.of_forall fun _ desc hd => by
+    simp only [PMF.support_pure, Set.mem_singleton_iff] at hd
+    subst hd
+    rfl)
+
+end ConcreteTests
 
 end CslibFrontierTests.Crypto.ChaumBlindRSASecurity

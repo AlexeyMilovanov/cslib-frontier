@@ -62,6 +62,8 @@ problem and Chaum blind RSA security reduction of Bellare–Namprempre–Pointch
 
 * `Cslib.Crypto.ChaumBlindRSA.isOraclePPT_omufToOMRSA`: `omufToOMRSA A` is strict oracle-PPT
   whenever `A` is.
+* `Cslib.Crypto.ChaumBlindRSA.isQueryBounded_omufToOMRSA`: query-and-claim-count bound `q + m`
+  for `omufToOMRSA A`.
 * `Cslib.Crypto.ChaumBlindRSA.succProbability_omufGame_le`: per-parameter bound
   `Pr[omufGame gen A n] ≤ Pr[omrsaGame gen (omufToOMRSA A) n]`.
 * `Cslib.Crypto.ChaumBlindRSA.OMRSAHard.omufSecure`: `OMRSAHard gen → OMUFSecure gen`.
@@ -415,6 +417,109 @@ theorem isOraclePPT_omufToOMRSA {A : OMUFAdversary} (hA : IsOraclePPT (encList e
     rw [heq]
     exact ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.idxOf encBits)
   realize_ppt [omufToOMRSA]
+
+private theorem isQueryBounded_simStep (caller : ℕ × List Bool) (req : Bool × List Bool)
+    (cache : SimCache) : ProbOracleComp.IsQueryBounded (simStep caller req cache) 1 := by
+  unfold simStep
+  split_ifs
+  · exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr
+      (ProbOracleComp.IsQueryBounded.query (true, req.2))).bind fun _ => .pure _ 0
+  · unfold memoize
+    cases cache.lookup req.2 with
+    | some _ => exact .pure _ 1
+    | none =>
+      exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr
+        (ProbOracleComp.IsQueryBounded.query (false, []))).bind fun _ => .pure _ 0
+
+private theorem isQueryBounded_resolveStep (caller : ℕ × List Bool) (st : List Claim × SimCache) :
+    ProbOracleComp.IsQueryBounded (resolveStep caller st) 1 := by
+  unfold resolveStep
+  split_ifs
+  · exact .pure _ 1
+  · exact (isQueryBounded_simStep caller (true, (st.1.headD ⟨[], 0⟩).message) st.2).bind
+      fun _ => .pure _ 0
+
+private theorem isQueryBounded_resolveClaimsPhase (caller : ℕ × List Bool) :
+    ∀ (k : ℕ) (st : List Claim × SimCache),
+      ProbOracleComp.IsQueryBounded (OracleComp.iterate k (resolveStep caller) st) k
+  | 0, st => by
+    rw [OracleComp.iterate_zero]
+    exact .pure st 0
+  | k + 1, st => by
+    rw [OracleComp.iterate_succ_bind, Nat.add_comm k 1]
+    exact (isQueryBounded_resolveStep caller st).bind fun st' =>
+      isQueryBounded_resolveClaimsPhase caller k st'
+
+private def omufToOMRSAFrom (caller : ℕ × List Bool) (p : FunctionOracleComp Bool (List Claim))
+    (cache : SimCache) : FunctionOracleComp Bool (List OMRSAClaim) := do
+  let res ← (OracleComp.interpret
+    (OracleComp.sumHandler (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
+      (simStep caller))
+    p).run cache
+  let resolved ← resolveClaimsPhase caller res
+  let keys := resolved.2.reverse.map Prod.fst
+  return res.1.map fun c => ⟨keys.idxOf c.message, c.signature⟩
+
+private theorem isQueryBounded_runSim_then_resolve (caller : ℕ × List Bool)
+    {p : FunctionOracleComp Bool (List Claim)} {q m : ℕ}
+    (hq : ProbOracleComp.IsQueryBounded p q)
+    (hm : ∀ claims ∈ OracleComp.support p, claims.length ≤ m) :
+    ∀ cache : SimCache, ProbOracleComp.IsQueryBounded (omufToOMRSAFrom caller p cache) (q + m) := by
+  induction hq with
+  | pure claims q =>
+    intro cache
+    have hcl : claims.length ≤ m := hm claims (by simp)
+    simp only [omufToOMRSAFrom, OracleComp.interpret_pure, StateT.run_pure, pure_bind]
+    have hres : ProbOracleComp.IsQueryBounded (resolveClaimsPhase caller (claims, cache)) m :=
+      (isQueryBounded_resolveClaimsPhase caller claims.length (claims, cache)).mono hcl
+    exact (hres.bind fun _ => .pure _ 0).mono (Nat.le_add_left m q)
+  | liftBind req cont q hq ih =>
+    intro cache
+    have hsub : ∀ a claims, claims ∈ OracleComp.support (cont a) → claims.length ≤ m :=
+      fun a claims hc => hm claims (OracleComp.mem_supportWith_freeMBind_iff.mpr ⟨a, by simp, hc⟩)
+    cases req with
+    | inl k =>
+      have heq : omufToOMRSAFrom caller (OracleComp.query (Sum.inl k) >>= cont) cache =
+          ProbOracleComp.sample (ProbComp.unifFin k) >>= fun a =>
+            omufToOMRSAFrom caller (cont a) cache := by
+        dsimp only [omufToOMRSAFrom]
+        rw [OracleComp.interpret_bind, OracleComp.interpret_query]
+        dsimp only [OracleComp.sumHandler]
+        rw [StateT.run_bind]
+        dsimp only [StateT.run, StateT.lift]
+        rw [bind_assoc, bind_assoc]
+        simp only [pure_bind]
+      rw [heq]
+      have h0 : ProbOracleComp.IsQueryBounded
+          (ProbOracleComp.sample (ProbComp.unifFin k) >>= fun a =>
+            omufToOMRSAFrom caller (cont a) cache) (0 + (q + m)) :=
+        (ProbOracleComp.IsQueryBounded.sample (ProbComp.unifFin k)).bind fun a =>
+          ih a (hsub a) cache
+      simpa only [Sum.elim_inl, Nat.add_zero, Nat.zero_add] using h0
+    | inr op =>
+      have heq : omufToOMRSAFrom caller (OracleComp.query (Sum.inr op) >>= cont) cache =
+          simStep caller op cache >>= fun res => omufToOMRSAFrom caller (cont res.1) res.2 := by
+        dsimp only [omufToOMRSAFrom]
+        rw [OracleComp.interpret_bind, OracleComp.interpret_query]
+        dsimp only [OracleComp.sumHandler]
+        rw [StateT.run_bind]
+        dsimp only [StateT.run]
+        rw [bind_assoc]
+      rw [heq]
+      have h1 : ProbOracleComp.IsQueryBounded
+          (simStep caller op cache >>= fun res => omufToOMRSAFrom caller (cont res.1) res.2)
+          (1 + (q + m)) :=
+        (isQueryBounded_simStep caller op cache).bind fun res => ih res.1 (hsub res.1) res.2
+      simpa only [Sum.elim_inr, Nat.add_comm 1, Nat.add_assoc] using h1
+
+/-- Exact query-and-claim-count bound for `omufToOMRSA`: if `A n pkBits` makes at most `q` oracle
+queries and returns claim lists of length at most `m`, then `omufToOMRSA A n pkBits` makes at most
+`q + m` external queries. -/
+theorem isQueryBounded_omufToOMRSA {A : OMUFAdversary} {n : ℕ} {pkBits : List Bool} {q m : ℕ}
+    (hq : ProbOracleComp.IsQueryBounded (A n pkBits) q)
+    (hm : ∀ claims ∈ OracleComp.support (A n pkBits), claims.length ≤ m) :
+    ProbOracleComp.IsQueryBounded (omufToOMRSA A n pkBits) (q + m) :=
+  isQueryBounded_runSim_then_resolve (n, pkBits) hq hm []
 
 /-! ### Exact lockstep correspondence between `omufGame` and `omrsaGame` -/
 
