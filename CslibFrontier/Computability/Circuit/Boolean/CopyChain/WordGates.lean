@@ -11,6 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.CopyChain.GateRows
 public import CslibFrontier.Computability.Circuit.Encoding.ArgumentBounds
 public import CslibFrontier.Foundations.Data.BitString.ZModTwo
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Foundations.Data.BitString.ZModTwo.EquivFin
 import CslibFrontier.Computability.Circuit.Program
 import CslibFrontier.Foundations.Data.List.Lookup
@@ -27,6 +29,8 @@ row and retains both its label and its port bit.
 
 * `Cslib.Circuits.Boolean.copyChainWordGate_at`: the word at an occupied label
   implements that row's operation.
+* `Cslib.Circuits.Boolean.computableInPolyTime_copyChainGateRowAt`: native lookup at
+  a binary label amongst the occupied rows.
 * `Cslib.Circuits.Boolean.copyChainActiveWordEquiv`: occupied words are indexed
   by the finite row positions. `copyChainActiveWordEquiv_index` recovers the numeric label.
 * `Cslib.Circuits.Boolean.copyChainWordSupply_at`: decoding the injective word supplier
@@ -41,19 +45,39 @@ public section
 
 namespace Cslib.Circuits.Boolean
 
+/-- Look up a row at its numeric label. The gate rows follow the inputs. -/
+@[expose] def copyChainGateRowAt (inputs : ℕ) (rows : List CopyChainGateRow) (label : ℕ) :
+    Option CopyChainGateRow :=
+  if inputs ≤ label then rows[label - inputs]? else none
+
+open Turing.MultiTapeTM ComputableInPolyTime in
+/-- Lookup is polynomial time in the encoded input count, rows, and binary label. -/
+theorem computableInPolyTime_copyChainGateRowAt :
+    ComputableInPolyTime (fun q => copyChainGateRowAt q.1 q.2.1 q.2.2)
+      (encProd encNat (encProd (encList encCopyChainGateRow) encNat))
+      (encSilentOption encCopyChainGateRow) := by
+  let encRows := encList encCopyChainGateRow
+  let encQuery := encProd encRows encNat
+  have hinputs := fst encNat encQuery
+  have hquery := snd encNat encQuery
+  have hlabel := hquery.snd'
+  have hrow := listGetElem?_binary_with hquery.fst' (binary_sub' hlabel hinputs)
+  unfold copyChainGateRowAt
+  simpa only [decide_eq_true_eq] using
+    (ite (binary_le' hinputs hlabel) hrow (const none))
+
 /-- Interpret the row at the word's label, when the label lies in the occupied interval. -/
 @[expose] def copyChainWordGate {w : ℕ} (index : (Fin w → ZMod 2) ≃ Fin (2 ^ w))
     (inputs : ℕ) (rows : List CopyChainGateRow) (word : Fin w → ZMod 2) :
     Option (Bool → Bool → Bool) :=
-  if inputs ≤ (index word).val then rows[(index word).val - inputs]?.map CopyChainGateRow.eval
-  else none
+  (copyChainGateRowAt inputs rows (index word).val).map CopyChainGateRow.eval
 
 /-- A word names an occupied gate exactly when its label is in the row interval. -/
 theorem copyChainWordGate_isSome_iff {w : ℕ} (index : (Fin w → ZMod 2) ≃ Fin (2 ^ w))
     (inputs : ℕ) (rows : List CopyChainGateRow) (word : Fin w → ZMod 2) :
     (copyChainWordGate index inputs rows word).isSome ↔
       inputs ≤ (index word).val ∧ (index word).val - inputs < rows.length := by
-  by_cases h : inputs ≤ (index word).val <;> simp [copyChainWordGate, h]
+  by_cases h : inputs ≤ (index word).val <;> simp [copyChainWordGate, copyChainGateRowAt, h]
 
 /-- At an occupied label the word gate is the corresponding row operation. -/
 theorem copyChainWordGate_at {w : ℕ} (index : (Fin w → ZMod 2) ≃ Fin (2 ^ w))
@@ -61,7 +85,7 @@ theorem copyChainWordGate_at {w : ℕ} (index : (Fin w → ZMod 2) ≃ Fin (2 ^ 
     (row : Fin rows.length) :
     copyChainWordGate index inputs rows (index.symm ((Fin.natAdd inputs row).castLE hroom)) =
       some rows[row.val].eval := by
-  simp [copyChainWordGate]
+  simp [copyChainWordGate, copyChainGateRowAt]
 
 /-- With room for all rows, row positions correspond exactly to words carrying gates. -/
 @[expose] def copyChainActiveWordEquiv {w : ℕ} (index : (Fin w → ZMod 2) ≃ Fin (2 ^ w))
@@ -202,7 +226,7 @@ private example :
     (gate (index.symm 0)).isNone ∧ (gate (index.symm 3)).isNone ∧
       (gate (index.symm 1)).map (fun f => f true false) = some false ∧
       (gate (index.symm 2)).map (fun f => f true false) = some true := by
-  simp only [copyChainWordGate, Equiv.apply_symm_apply]
+  simp only [copyChainWordGate, copyChainGateRowAt, Equiv.apply_symm_apply]
   decide
 
 end Cslib.Circuits.Boolean
