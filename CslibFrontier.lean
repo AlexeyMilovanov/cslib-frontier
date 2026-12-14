@@ -12080,6 +12080,7 @@ public import CslibFrontier.Computability.GenericRAM.Native.PolynomialOverhead
 public import CslibFrontier.MachineLearning.PACLearning.RealizableSample
 public import CslibFrontier.DataStructure.StateTransition.Randomized
 public import CslibFrontier.Foundations.Data.Nat.SqrtLog.Linear
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.RefreshRawIndex
 public import CslibFrontier.Computability.Probabilistic.LinearHash
 public import CslibFrontier.Crypto.Computational.LinearHomomorphicSig.Security
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding
