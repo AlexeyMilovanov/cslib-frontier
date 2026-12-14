@@ -8,7 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.BitString.List
-public import CslibFrontier.Foundations.Data.BitString.ZModTwo
+public import CslibFrontier.Foundations.Data.BitString.List.Binary
+public import CslibFrontier.Foundations.Data.BitString.ZModTwo.EquivFin
+import CslibFrontier.Foundations.Data.BitString.Binary
 
 /-!
 # Fixed-width conversions between `List Bool` and `Fin k → ZMod 2`
@@ -30,6 +32,8 @@ rank and finrank imports or rebuild `ZModSpace`'s importers.
 * `Cslib.BitString.length_zmodToBits`: `zmodToBits v` always has length `k`.
 * `Cslib.BitString.bitsToZMod_zmodToBits`: `bitsToZMod` is a left inverse of `zmodToBits`.
 * `Cslib.BitString.zmodToBits_bitsToZMod`: `zmodToBits` is a left inverse on lists of length `k`.
+* `Cslib.BitString.zmodToBits_zmodEquivFin_symm`: serializing a little-endian index gives its
+  fixed-width low bits.
 * `Cslib.BitString.zmodToBits_bitsToZMod_eq_listRow`: normalizing via `ZMod 2` equals `listRow`.
 * `Cslib.BitString.bitsToZMod_replicate_false`: `List.replicate k false` maps to `0`.
 -/
@@ -50,6 +54,12 @@ namespace Cslib.BitString
 @[simp] theorem length_zmodToBits {k : ℕ} (v : Fin k → ZMod 2) :
     (zmodToBits v).length = k := by
   simp [zmodToBits]
+
+/-- Serializing the word at a little-endian index gives its fixed-width low bits. -/
+theorem zmodToBits_zmodEquivFin_symm {k : ℕ} (i : Fin (2 ^ k)) :
+    zmodToBits ((zmodEquivFin k).symm i) = lowBits k i.val := by
+  rw [lowBits_eq_ofFn_equivFin_symm]
+  exact congrArg List.ofFn (funext fun _ => bitEquiv.apply_symm_apply _)
 
 /-- Decoding a serialized vector in `Fin k → ZMod 2` recovers the original vector. -/
 @[simp] theorem bitsToZMod_zmodToBits {k : ℕ} (v : Fin k → ZMod 2) :

@@ -232,12 +232,9 @@ theorem wrappedDeBruijnRoute_rotateTable {k m : ℕ} (perm : List ℕ)
     rw [List.getD_map_of_lt _ _ 0 0 hi, hperm]
     calc
       _ = ofBits ((List.ofFn fun j => BitString.bitEquiv (π w j)).rotate t) := by
-        have hbits : BitString.lowBits (k + 1) (index (π w)).val =
-            List.ofFn (fun j => BitString.bitEquiv (π w j)) := by
-          change BitString.lowBits (k + 1)
-            (BitString.equivFin _ (fun j => BitString.bitEquiv (π w j))).val = _
-          rw [BitString.lowBits_eq_ofFn_equivFin_symm, Equiv.symm_apply_apply]
-        exact congrArg (fun bits : List Bool => ofBits (bits.rotate t)) hbits
+        have hbits := BitString.zmodToBits_zmodEquivFin_symm (index (π w))
+        rw [Equiv.symm_apply_apply] at hbits
+        exact congrArg (fun bits : List Bool => ofBits (bits.rotate t)) hbits.symm
       _ = _ := by
         rw [List.rotate_ofFn, ofBits_ofFn]
         rfl
@@ -414,6 +411,16 @@ def wrappedDeBruijnSelectedWire {k m : ℕ} (rows : List (List ℕ))
     ⟨rows, sources.map BitString.zmodToBits, steps, (v.layer - ℓ₀).val, BitString.zmodToBits v.word⟩
   (wrappedDeBruijnTableWire query).map BitString.bitEquiv.symm
 
+/-- A typed selected-wire lookup reads the serialized vertex at its offset from the start. -/
+theorem wrappedDeBruijnSelectedWire_apply {k m : ℕ} (rows : List (List ℕ))
+    (sources : List (Fin (k + 1) → ZMod 2)) (ℓ₀ : Fin (m + 1)) (steps : ℕ)
+    (v : WrappedDeBruijnVertex k m) :
+    wrappedDeBruijnSelectedWire rows sources ℓ₀ steps v =
+      (wrappedDeBruijnTableWire ⟨rows, sources.map BitString.zmodToBits, steps,
+        (v.layer - ℓ₀).val, BitString.zmodToBits v.word⟩).map BitString.bitEquiv.symm := by
+  unfold wrappedDeBruijnSelectedWire
+  rfl
+
 /-- A typed wire is present precisely at an occupied route step and points in
 the direction of the compiled switch. -/
 theorem wrappedDeBruijnSelectedWire_eq_some_iff {k m : ℕ} (rows : List (List ℕ))
@@ -571,11 +578,10 @@ private example :
       change index.symm (swap (index (index.symm 0))) = index.symm 1
       rw [Equiv.apply_symm_apply]
       rfl
-    have hbits (i : Fin 4) :
-        (List.ofFn fun j => BitString.bitEquiv (index.symm i j)) = BitString.lowBits 2 i.val := by
-      rw [BitString.lowBits_eq_ofFn_equivFin_symm]
-      exact congrArg List.ofFn (funext fun _ => BitString.bitEquiv.apply_symm_apply _)
-    rw [hv, hbits, hbits] at h
+    change wrappedDeBruijnRoutingEndpoint 5 [1, 0, 2, 3] (BitString.zmodToBits (index.symm 0)) =
+      BitString.zmodToBits (π (index.symm 0)) at h
+    rw [hv, BitString.zmodToBits_zmodEquivFin_symm (k := 2) 0,
+      BitString.zmodToBits_zmodEquivFin_symm (k := 2) 1] at h
     exact h
 
 end Cslib.PCP

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.PCP.WrappedDeBruijnCopyChainPorts
 public import CslibFrontier.Computability.PCP.WrappedDeBruijnTableRoute
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Placing copy-chain wires on a wrapped de Bruijn graph
@@ -27,6 +28,8 @@ that last layer. Native runtime certification remains under #8457.
   instance with copy-chain gates and wires to their suppliers.
 * `Cslib.PCP.wrappedDeBruijnCopyChainClauses`: the local clauses of the compiled gate code,
   with a designated label required to be true.
+* `Cslib.PCP.wrappedDeBruijnCopyChainSegmentWire`: the native query for outgoing wires
+  inside the routing segment.
 
 ## Main results
 
@@ -41,6 +44,8 @@ that last layer. Native runtime certification remains under #8457.
   satisfiable exactly when some input makes the designated wire true.
 * `Cslib.PCP.length_wrappedDeBruijnCopyChainClauses_le`: at most eight clauses per vertex,
   plus eight for the designated output.
+* `Cslib.PCP.computableInPolyTime_wrappedDeBruijnCopyChainSegmentWire`: native polynomial
+  time for querying the compiled routing segment.
 -/
 
 public section
@@ -48,6 +53,7 @@ public section
 namespace Cslib.PCP
 
 open Cslib.Circuits Cslib.Circuits.Boolean
+open Turing.MultiTapeTM ComputableInPolyTime
 
 private def copyChainSourceWord {width : ℕ}
     (gate : (Fin width → ZMod 2) → Option (Bool → Bool → Bool)) :
@@ -168,6 +174,71 @@ private theorem copyChainReturnWire_eq_some_iff {width : ℕ} (inputs : ℕ)
     · rintro ⟨p, hp, _⟩
       exact (h (htest.mpr ⟨p, hp⟩)).elim
 
+/-- A raw wire query for the copy-chain routing segment starting at layer zero. -/
+structure WrappedDeBruijnCopyChainWireQuery where
+  /-- The input count of the Boolean program. -/
+  inputs : ℕ
+  /-- The gate code, with binary wire indices. -/
+  gates : List (Op × List ℕ)
+  /-- The number of steps in the routing segment. -/
+  steps : ℕ
+  /-- The layer at the queried vertex. -/
+  stage : ℕ
+  /-- The physical word at the queried vertex, least significant bit first. -/
+  word : List Bool
+
+/-- Frame the unary input count, gate code, unary segment length and stage, and queried bits. -/
+enc_structure encWrappedDeBruijnCopyChainWireQuery : WrappedDeBruijnCopyChainWireQuery where
+  inputs : encUnary, gates : (encList encGate), steps : encUnary, stage : encUnary, word : encBits
+
+/-- Query the outgoing wire on a selected route, strictly before the segment endpoint. -/
+def wrappedDeBruijnCopyChainSegmentWire (inputs : ℕ) (gates : List (Op × List ℕ)) (steps : ℕ) :
+    ℕ → List Bool → Option Bool :=
+  let width := wrappedDeBruijnCopyChainWidth inputs gates.length
+  let rows := copyChainGateRows inputs gates
+  let table := wrappedDeBruijnCopyChainCircuitTable inputs gates
+  let switches := wrappedDeBruijnRoutingTables (width + 2) steps table
+  let sources := (wrappedDeBruijnCopyChainSources width inputs rows).map BitString.zmodToBits
+  fun stage word => wrappedDeBruijnTableWire ⟨switches, sources, steps, stage, word⟩
+
+/-- The raw query on a serialized vertex is the selected-route wire lookup starting at zero. -/
+theorem wrappedDeBruijnCopyChainSegmentWire_eq {m : ℕ} (inputs : ℕ) (gates : List (Op × List ℕ))
+    (steps : ℕ)
+    (v : WrappedDeBruijnVertex (wrappedDeBruijnCopyChainWidth inputs gates.length + 1) m) :
+    let width := wrappedDeBruijnCopyChainWidth inputs gates.length
+    let table := wrappedDeBruijnCopyChainCircuitTable inputs gates
+    let sources := wrappedDeBruijnCopyChainSources width inputs (copyChainGateRows inputs gates)
+    (wrappedDeBruijnCopyChainSegmentWire inputs gates steps v.layer.val
+      (BitString.zmodToBits v.word)).map BitString.bitEquiv.symm =
+      wrappedDeBruijnSelectedWire (wrappedDeBruijnRoutingTables (width + 2) steps table)
+        sources 0 steps v := by
+  simp [wrappedDeBruijnCopyChainSegmentWire, wrappedDeBruijnSelectedWire_apply]
+
+/-- Compile the routing tables and query a segment wire in native polynomial time. The
+certificate also covers raw gate codes and stages outside the segment. -/
+theorem computableInPolyTime_wrappedDeBruijnCopyChainSegmentWire :
+    ComputableInPolyTime
+      (fun q => wrappedDeBruijnCopyChainSegmentWire q.inputs q.gates q.steps q.stage q.word)
+      encWrappedDeBruijnCopyChainWireQuery (encOption encBool) := by
+  let encQ := encWrappedDeBruijnCopyChainWireQuery
+  have hparams : ComputableInPolyTime (fun q => (q.inputs, q.gates)) encQ
+      (encProd encUnary (encList encGate)) := by polytime [encQ]
+  have hwidth := computableInPolyTime_wrappedDeBruijnCopyChainWidth.comp
+    (by polytime [encQ] : ComputableInPolyTime (fun q => (q.inputs, q.gates.length)) encQ
+      (encProd encUnary encUnary))
+  have hsteps := encWrappedDeBruijnCopyChainWireQuery_steps_polyTime id'
+  have hstage := encWrappedDeBruijnCopyChainWireQuery_stage_polyTime id'
+  have hword := encWrappedDeBruijnCopyChainWireQuery_word_polyTime id'
+  have htable := computableInPolyTime_wrappedDeBruijnCopyChainCircuitTable.comp hparams
+  have hrows := computableInPolyTime_copyChainGateRows.comp hparams
+  have hinputs := unary_to_binary.comp (encWrappedDeBruijnCopyChainWireQuery_inputs_polyTime id')
+  have hsources := computableInPolyTime_wrappedDeBruijnCopyChainSources.comp
+    (hwidth.prod (hinputs.prod hrows))
+  have hrouting := computableInPolyTime_wrappedDeBruijnRoutingTables.comp
+    (((unary_add' hwidth (const 2)).prod hsteps).prod htable)
+  exact computableInPolyTime_wrappedDeBruijnTableWire.comp
+    ((hrouting.prod (hsources.prod (hsteps.prod (hstage.prod hword)))).of_enc_eq fun _ => rfl)
+
 /-- Wire the occupied input pins along their compiled routes, then connect the
 selected output ports on layer `m - 1` to their supplying gates. -/
 private def wrappedDeBruijnCopyChainWire {m : ℕ} (inputs : ℕ) (gates : List (Op × List ℕ)) :
@@ -176,11 +247,9 @@ private def wrappedDeBruijnCopyChainWire {m : ℕ} (inputs : ℕ) (gates : List 
   let width := wrappedDeBruijnCopyChainWidth inputs gates.length
   let rows := copyChainGateRows inputs gates
   let pairs := wrappedDeBruijnCopyChainPairs width inputs rows
-  let sources := wrappedDeBruijnCopyChainSources width inputs rows
-  let table := wrappedDeBruijnCopyChainCircuitTable inputs gates
-  let switches := wrappedDeBruijnRoutingTables (width + 2) (m - 1) table
+  let segmentWire := wrappedDeBruijnCopyChainSegmentWire inputs gates (m - 1)
   fun v => if v.layer.val = m - 1 then copyChainReturnWire pairs v.word
-    else wrappedDeBruijnSelectedWire switches sources 0 (m - 1) v
+    else (segmentWire v.layer.val (BitString.zmodToBits v.word)).map BitString.bitEquiv.symm
 
 /-- Check the compiled wire and gate at the queried vertex. -/
 def wrappedDeBruijnCopyChainAccepts (inputs : ℕ) (gates : List (Op × List ℕ))
@@ -275,8 +344,11 @@ theorem exists_color_wrappedDeBruijnCopyChainColoring_iff {m : ℕ}
         hb.symm.trans (ite_eq_right (Nat.lt_irrefl _))⟩
   · have hselected := wrappedDeBruijnSelectedWire_eq_some_iff switches sources 0 d hcycle v b
     dsimp only at hselected
-    rw [show wire v = wrappedDeBruijnSelectedWire switches sources 0 d v from ite_eq_right hv,
-      hselected]
+    have hwire : wire v = wrappedDeBruijnSelectedWire switches sources 0 d v := by
+      dsimp only [wire, wrappedDeBruijnCopyChainWire]
+      rw [ite_eq_right hv]
+      exact wrappedDeBruijnCopyChainSegmentWire_eq inputs gates d v
+    rw [hwire, hselected]
     have hsource := mem_copyChainSourceWord_iff inputs gates hargs hroom
     constructor
     · rintro ⟨⟨w, hw, s, hs, hp⟩, rfl⟩
