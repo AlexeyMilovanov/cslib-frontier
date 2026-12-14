@@ -7,6 +7,7 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Languages.ContextPumping
 public import CslibFrontier.Computability.Languages.RegularityConditions
 
 /-!
@@ -126,11 +127,8 @@ theorem IsRegular.of_hashPad {L : Language α} (h : L.hashPad.IsRegular) : L.IsR
 /-- `L#` for `L = {aⁿ bⁿ}` violates the pumping-in-context condition of Lemma 4.2
 [Yu1997, §4.1, p. 85]: take the context `#` before and `bᵏ` after the factor `aᵏ`. -/
 theorem not_pumping_in_context_hashPad_anbn {a b : α} (hab : a ≠ b) :
-    ¬ ∃ k : ℕ, ∀ u v w : List (Option α), k ≤ w.length → ∃ x y z : List (Option α),
-      w = x ++ y ++ z ∧ y ≠ [] ∧ ∀ t : ℕ, u ++ x ++ (List.replicate t y).flatten ++ z ++ v ∈
-        hashPad ({w | ∃ n, w = List.replicate n a ++ List.replicate n b} : Language α) ↔
-        u ++ w ++ v ∈
-        hashPad ({w | ∃ n, w = List.replicate n a ++ List.replicate n b} : Language α) := by
+    ¬ HasContextPumpingProperty
+      (hashPad {w | ∃ n, w = List.replicate n a ++ List.replicate n b}) := by
   classical
   rintro ⟨k, hk⟩
   obtain ⟨x, y, z, hw, hy, ht⟩ := hk [none] ((List.replicate k b).map some)

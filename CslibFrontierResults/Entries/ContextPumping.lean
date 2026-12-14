@@ -20,7 +20,7 @@ register_result "regular-pumping-in-context" where
       locator := "Vol. 1, Ch. 2, §4.1, p. 85" }
   ]
   theorems := [
-    Language.IsRegular.exists_pumping_in_context
+    Language.IsRegular.hasContextPumpingProperty
   ]
   review := .externalAgentReviewed
   reviewNote := "Independent agent primary-source check by rev-ext-16623-4ec9b3 at commit \
@@ -30,8 +30,6 @@ register_result "regular-pumping-in-context" where
   scope := "For a regular language L (Mathlib's Language.IsRegular, over any alphabet type) \
     there is k such that for all words u, v, w with |w| ≥ k there are x, y, z with w = xyz and y \
     ≠ [] such that u x yᵗ z v ∈ L iff u w v ∈ L for all t ≥ 0, where yᵗ is the t-fold catenation \
-    (List.replicate t y).flatten. The chapter omits the proof (p. 83); ours is the standard DFA \
+    (List.replicate t y).flatten. The chapter omits the proof (p. 85); ours is the standard DFA \
     state-repetition argument of its proofs of Lemmas 4.1 and 4.3, with k the number of states \
-    of a DFA for L. The two examples after Lemma 4.2 on p. 85 (L_#, showing it is strictly \
-    stronger than Lemma 4.1, and L_$ in Example 4.3, showing it does not imply regularity) are \
-    not formalized here."
+    of a DFA for L."

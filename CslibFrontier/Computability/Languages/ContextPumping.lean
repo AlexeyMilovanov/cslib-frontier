@@ -19,13 +19,17 @@ Yu's second pumping lemma [Yu1997, §4.1, Lemma 4.2] strengthens the classical o
 in the language. Unlike the classical lemma it holds inside an arbitrary context `u, v` and
 whether or not `u w v` lies in the language.
 
+## Main definitions
+
+* `Language.HasContextPumpingProperty`: the pumping condition of Yu's Lemma 4.2.
+
 ## Main results
 
-* `Language.IsRegular.exists_pumping_in_context` [Yu1997, §4.1, Lemma 4.2].
+* `Language.IsRegular.hasContextPumpingProperty` [Yu1997, §4.1, Lemma 4.2].
 
 ## Implementation notes
 
-The chapter omits the proof of Lemma 4.2 (p. 83). We use the standard state-repetition argument
+The chapter states Lemma 4.2 (p. 85) without proof. We use the standard state-repetition argument
 of its proofs of Lemmas 4.1 and 4.3: for a DFA with `k` states the run on `w` from the state
 reached after `u` repeats a state within its first `k` steps (Mathlib's `DFA.evalFrom_split`).
 Pumping the loop does not change the state after `w`, hence not the state after `u w v`.
@@ -41,12 +45,17 @@ namespace Language
 
 variable {α : Type*}
 
-/-- **Pumping in context** [Yu1997, §4.1, Lemma 4.2]: for a regular language `L` there is a
-constant `k` such that for all words `u, v, w` with `|w| ≥ k` there is a factorization
-`w = x y z` with `y` nonempty such that `u x yᵗ z v ∈ L ↔ u w v ∈ L` for every `t ≥ 0`. -/
-theorem IsRegular.exists_pumping_in_context {L : Language α} (h : L.IsRegular) :
-    ∃ k : ℕ, ∀ u v w : List α, k ≤ w.length → ∃ x y z : List α, w = x ++ y ++ z ∧ y ≠ [] ∧
-      ∀ t : ℕ, u ++ x ++ (List.replicate t y).flatten ++ z ++ v ∈ L ↔ u ++ w ++ v ∈ L := by
+/-- A language `L` has the **context pumping property** if there is a threshold `k` such that
+for all words `u, v, w` with `|w| ≥ k`, there is a factorization `w = x y z` with `y` nonempty
+such that `u x yᵗ z v ∈ L ↔ u w v ∈ L` for every `t ≥ 0`. -/
+@[expose] def HasContextPumpingProperty (L : Language α) : Prop :=
+  ∃ k : ℕ, ∀ u v w : List α, k ≤ w.length → ∃ x y z : List α, w = x ++ y ++ z ∧ y ≠ [] ∧
+    ∀ t : ℕ, u ++ x ++ (List.replicate t y).flatten ++ z ++ v ∈ L ↔ u ++ w ++ v ∈ L
+
+/-- **Pumping in context** [Yu1997, §4.1, Lemma 4.2, p. 85]: every regular language satisfies
+the context pumping property, using the number of DFA states as the pumping threshold. -/
+theorem IsRegular.hasContextPumpingProperty {L : Language α} (h : L.IsRegular) :
+    L.HasContextPumpingProperty := by
   obtain ⟨σ, _, M, rfl⟩ := h
   refine ⟨Fintype.card σ, fun u v w hw => ?_⟩
   obtain ⟨q, x, y, z, rfl, -, hy, hx, hq, hz⟩ := M.evalFrom_split (s := M.eval u) hw rfl

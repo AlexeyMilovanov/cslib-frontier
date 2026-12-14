@@ -38,6 +38,6 @@ register_result "dollar-pad-example-fails" where
     Example 4.3 claims that for every nonregular L, L$ is nonregular and satisfies Lemma 4.2's \
     pumping-in-context condition (with k = 3). The nonregularity holds (L$ regular implies L \
     regular, via a DFA reading $a₁$⋯$aₘ$). The pumping claim fails: for the nonregular unary \
-    language L₀ of words of nonprime length, L₀$ violates Lemma 4.2's condition (stated \
-    inline) for every constant. Yu only argues the implication from u w v ∈ L$; the converse \
-    fails on $a$a⋯$a$ with a prime number of letters."
+    nonprime-length language L₀, its padding L₀$ fails the context pumping property. \
+    Yu only argues the implication from u w v ∈ L$; the converse fails on $a$a⋯$a$ with a prime \
+    number of letters."

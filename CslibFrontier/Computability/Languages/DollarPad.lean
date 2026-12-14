@@ -7,8 +7,7 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
-public import Mathlib.Computability.DFA
+public import CslibFrontier.Computability.Languages.ContextPumping
 public import Mathlib.Data.Nat.Prime.Defs
 import CslibFrontier.Computability.Languages.RegularityConditions
 import Mathlib.Data.Nat.Prime.Basic
@@ -27,7 +26,7 @@ pumping-in-context condition of Lemma 4.2 with constant `3`.
 
 The nonregularity is correct (`Language.IsRegular.of_dollarPad`), but the pumping claim is not.
 Lemma 4.2 asks that `u x yᵗ z v ∈ L$ ↔ u w v ∈ L$` for all `t`, and Yu only argues the direction
-from `u w v ∈ L$`. For the nonregular unary language `L₀` of words of composite or unit length
+from `u w v ∈ L$`. For the nonregular unary language `L₀` of words of nonprime length
 (`Language.nonPrimeLength`), `L₀$` violates Lemma 4.2 for every constant
 (`Language.not_pumping_in_context_dollarPad_nonPrimeLength`): in the word `$a$a ⋯ $a$` with a
 prime number `p` of letters, which is not in `L₀$`, every nonempty factor `y` either creates two
@@ -329,9 +328,7 @@ theorem not_isRegular_nonPrimeLength : ¬ nonPrimeLength.IsRegular := by
 of nonprime length, `L₀$` violates the pumping-in-context condition of Lemma 4.2 for every
 constant `k`. -/
 theorem not_pumping_in_context_dollarPad_nonPrimeLength :
-    ¬ ∃ k : ℕ, ∀ u v w : List (Option Unit), k ≤ w.length → ∃ x y z : List (Option Unit),
-      w = x ++ y ++ z ∧ y ≠ [] ∧ ∀ t : ℕ, u ++ x ++ (List.replicate t y).flatten ++ z ++ v ∈
-        dollarPad nonPrimeLength ↔ u ++ w ++ v ∈ dollarPad nonPrimeLength := by
+    ¬ (dollarPad nonPrimeLength).HasContextPumpingProperty := by
   rintro ⟨k, hk⟩
   obtain ⟨p, hkp, hp⟩ := Nat.exists_infinite_primes (k + 2)
   set W : List (Option Unit) := (List.replicate (p - 1) [some (), none]).flatten with hW
