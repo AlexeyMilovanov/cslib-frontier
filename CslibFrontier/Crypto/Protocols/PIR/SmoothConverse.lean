@@ -130,7 +130,7 @@ draws is certified here.
 
 public section
 
-open scoped ENNReal BigOperators
+open scoped NNReal ENNReal BigOperators
 
 namespace Cslib.Crypto.Protocols.PIR
 
@@ -577,10 +577,10 @@ in total variation (`CloseTo`) to those at the reference index `i₀` (in partic
 `δ`-closeness) and `P` recovers `x i` with probability at least `1 / 2 + ε`, `smoothDecoder P i₀`
 recovers `x i` from `smoothCode P i₀ x` with probability at least `1 / 2 + ε - |S| · δ / 2`. -/
 theorem toReal_decodeLaw_smoothDecoder_ge (P : Scheme ι S R Q A) [Fintype S]
-    [Fintype Q] [DecidableEq Q] (i₀ : ι) {δ ε : ℝ} (hδ : 0 ≤ δ)
+    [Fintype Q] [DecidableEq Q] (i₀ : ι) {δ : ℝ≥0} {ε : ℝ}
     (hpriv : P.IsStatPrivateAt i₀ δ) (hrec : P.Recovers ε)
     (x : ι → Bool) (i : ι) :
-    1 / 2 + (ε - Fintype.card S * δ / 2) ≤
+    1 / 2 + (ε - Fintype.card S * (δ : ℝ) / 2) ≤
       (decodeLaw (smoothDecoder P i₀ i) (smoothCode P i₀ x) (x i)).toReal := by
   classical
   let eS := Fintype.equivFin S
@@ -629,7 +629,7 @@ theorem toReal_decodeLaw_smoothDecoder_ge (P : Scheme ι S R Q A) [Fintype S]
   -- Bound each server's failure probability by `δ` via `CloseTo`:
   have hfail_le (k : Fin (Fintype.card S)) :
       (((ProbComp.eval (P.serverQuery (eS.symm k) i)).bind
-        fun q => ProbComp.eval (smoothSlotCoins P i₀ i (eS.symm k) q)) none).toReal ≤ δ := by
+        fun q => ProbComp.eval (smoothSlotCoins P i₀ i (eS.symm k) q)) none).toReal ≤ (δ : ℝ) := by
     set s := eS.symm k
     rw [PMF.bind_apply_toReal]
     simp only [eval_smoothSlotCoins_none]
@@ -653,7 +653,7 @@ theorem toReal_decodeLaw_smoothDecoder_ge (P : Scheme ι S R Q A) [Fintype S]
       (∑ k : Fin (Fintype.card S),
         (((ProbComp.eval (P.serverQuery (eS.symm k) i)).bind
           fun q => ProbComp.eval (smoothSlotCoins P i₀ i (eS.symm k) q)) none).toReal) ≤
-        Fintype.card S * δ := by
+        Fintype.card S * (δ : ℝ) := by
     simpa [Finset.sum_const, nsmul_eq_mul] using
       Finset.sum_le_sum (s := Finset.univ) fun k _ => hfail_le k
   linarith [hrec x i]
@@ -665,24 +665,24 @@ pairwise `δ`-close) and which recovers each bit with probability at least `1 / 
 `≤ (|S| + 1) · |S| · |Q|`)
 [GKST, Section 7.1, Lemma 7.1][GoldreichKarloffSchulmanTrevisan2006]. -/
 theorem isSmoothDecoder_smoothDecoder (P : Scheme ι S R Q A) [Fintype S] [DecidableEq S]
-    [Fintype Q] [DecidableEq Q] (i₀ : ι) {δ ε : ℝ} (hδ : 0 ≤ δ)
+    [Fintype Q] [DecidableEq Q] (i₀ : ι) {δ : ℝ≥0} {ε : ℝ}
     (hpriv : P.IsStatPrivateAt i₀ δ) (hrec : P.Recovers ε) :
     IsSmoothDecoder (smoothCode P i₀) (Fintype.card S) (Fintype.card S + 1)
-      (ε - Fintype.card S * δ / 2) (smoothDecoder P i₀) where
+      (ε - Fintype.card S * (δ : ℝ) / 2) (smoothDecoder P i₀) where
   isQueryBounded := isQueryBounded_smoothDecoder P i₀
   isNonadaptive := isNonadaptive_smoothDecoder P i₀
-  correct := toReal_decodeLaw_smoothDecoder_ge P i₀ hδ hpriv hrec
+  correct := toReal_decodeLaw_smoothDecoder_ge P i₀ hpriv hrec
   smooth x i j := expectedReads_smoothDecoder_le P i₀ (smoothCode P i₀ x) i j
 
 /-- **GKST Lemma 7.1 (two servers)**: a `(1 - δ)`-statistically-private two-server PIR scheme with
 recovery probability at least `1 / 2 + ε` yields a `(2, 3, ε - δ)`-smooth code of length at most
 `6 · |Q|` [GKST, Section 7.1, Lemma 7.1][GoldreichKarloffSchulmanTrevisan2006]. -/
 theorem isSmoothDecoder_smoothDecoder_two (P : Scheme ι S R Q A) [Fintype S] [DecidableEq S]
-    [Fintype Q] [DecidableEq Q] (hS : Fintype.card S = 2) (i₀ : ι) {δ ε : ℝ} (hδ : 0 ≤ δ)
+    [Fintype Q] [DecidableEq Q] (hS : Fintype.card S = 2) (i₀ : ι) {δ : ℝ≥0} {ε : ℝ}
     (hpriv : P.IsStatPrivateAt i₀ δ) (hrec : P.Recovers ε) :
-    IsSmoothDecoder (smoothCode P i₀) 2 3 (ε - δ) (smoothDecoder P i₀) := by
-  simpa [hS, mul_div_cancel_left₀ δ two_ne_zero, two_add_one_eq_three] using
-    isSmoothDecoder_smoothDecoder P i₀ hδ hpriv hrec
+    IsSmoothDecoder (smoothCode P i₀) 2 3 (ε - (δ : ℝ)) (smoothDecoder P i₀) := by
+  simpa [hS, mul_div_cancel_left₀ (δ : ℝ) two_ne_zero, two_add_one_eq_three] using
+    isSmoothDecoder_smoothDecoder P i₀ hpriv hrec
 
 /-! ### Perfect-privacy specializations (`δ = 0`) -/
 
@@ -719,7 +719,7 @@ theorem isSmoothDecoder_smoothDecoder_of_isPrivate (P : Scheme ι S R Q A)
     IsSmoothDecoder (smoothCode P i₀) (Fintype.card S) (Fintype.card S + 1) ε
       (smoothDecoder P i₀) := by
   simpa using
-    isSmoothDecoder_smoothDecoder P i₀ le_rfl (hpriv.isStatPrivate_zero.isStatPrivateAt i₀) hrec
+    isSmoothDecoder_smoothDecoder P i₀ (hpriv.isStatPrivate_zero.isStatPrivateAt i₀) hrec
 
 /-- Perfectly correct and perfectly private `k`-server PIR yields a `(|S|, |S| + 1, 1 / 2)`-smooth
 code of length at most `(|S| + 1) · |S| · |Q|`
@@ -769,13 +769,13 @@ theorem smoothDecoder_eq_of_predetermined {κ γ : Type} [DecidableEq κ]
 /-- **Noisy / statistically-private single-server PIR answer-size lower bound** (combining GKST
 Lemma 7.1 at `|S| = 1` with `Code.IsSmoothDecoder.four_mul_card_mul_sq_le` from `OneQuery.lean`):
 any one-server PIR scheme over a finite query set whose query distributions are pairwise `δ`-close
-(`0 ≤ δ`) and which recovers each database bit with probability at least `1 / 2 + ε` (`δ / 2 ≤ ε`)
+and which recovers each database bit with probability at least `1 / 2 + ε` (`δ / 2 ≤ ε`)
 has answer alphabet size satisfying `|ι| · (ε - δ / 2)² ≤ |A| - 1`. -/
 theorem card_mul_sq_le_card_answer_sub_one_of_statPrivate (P : Scheme ι S R Q A)
-    [Fintype ι] [Unique S] [Finite Q] [Fintype A] [Nonempty A] {δ ε : ℝ}
-    (hδ : 0 ≤ δ) (hε : δ / 2 ≤ ε)
+    [Fintype ι] [Unique S] [Finite Q] [Fintype A] [Nonempty A] {δ : ℝ≥0} {ε : ℝ}
+    (hε : (δ : ℝ) / 2 ≤ ε)
     (hpriv : P.IsStatPrivate δ) (hrec : P.Recovers ε) :
-    (Fintype.card ι : ℝ) * (ε - δ / 2) ^ 2 ≤ Fintype.card A - 1 := by
+    (Fintype.card ι : ℝ) * (ε - (δ : ℝ) / 2) ^ 2 ≤ Fintype.card A - 1 := by
   classical
   let _ : Fintype S := Unique.fintype
   cases nonempty_fintype Q
@@ -783,7 +783,7 @@ theorem card_mul_sq_le_card_answer_sub_one_of_statPrivate (P : Scheme ι S R Q A
   · simp only [Fintype.card_eq_zero, Nat.cast_zero, zero_mul, sub_nonneg, Nat.one_le_cast]
     exact Fintype.card_pos
   · obtain ⟨i₀⟩ := hne
-    have hsm := isSmoothDecoder_smoothDecoder P i₀ hδ (hpriv.isStatPrivateAt i₀) hrec
+    have hsm := isSmoothDecoder_smoothDecoder P i₀ (hpriv.isStatPrivateAt i₀) hrec
     simp only [Fintype.card_unique, Nat.cast_one, one_add_one_eq_two, one_mul] at hsm
     linarith [hsm.four_mul_card_mul_sq_le (sub_nonneg.mpr hε)]
 
@@ -795,8 +795,8 @@ theorem card_mul_sq_le_card_answer_sub_one_of_isPrivate (P : Scheme ι S R Q A)
     [Fintype ι] [Unique S] [Finite Q] [Fintype A] [Nonempty A] (hpriv : P.IsPrivate) {ε : ℝ}
     (hε : 0 ≤ ε) (hrec : P.Recovers ε) :
     (Fintype.card ι : ℝ) * ε ^ 2 ≤ Fintype.card A - 1 := by
-  simpa using card_mul_sq_le_card_answer_sub_one_of_statPrivate P le_rfl ((zero_div 2).trans_le hε)
-    hpriv.isStatPrivate_zero hrec
+  simpa using card_mul_sq_le_card_answer_sub_one_of_statPrivate P
+    (by simpa using hε) hpriv.isStatPrivate_zero hrec
 
 end SmoothDecoder
 

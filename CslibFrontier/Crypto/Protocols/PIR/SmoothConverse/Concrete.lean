@@ -72,7 +72,7 @@ theorem isSmoothDecoder_of_indistinguishableWithin [Fintype S] [DecidableEq S]
     (hrec : P.Recovers ε) :
     IsSmoothDecoder (smoothCode P i₀) (Fintype.card S) (Fintype.card S + 1)
       (ε - Fintype.card S * (δ n r : ℝ) / 2) (smoothDecoder P i₀) :=
-  isSmoothDecoder_smoothDecoder P i₀ (δ n r).coe_nonneg
+  isSmoothDecoder_smoothDecoder P i₀
     (isStatPrivateAt_of_indistinguishableWithin hadm hsec) hrec
 
 end ConcreteBounds
@@ -98,7 +98,7 @@ theorem not_serverPrivacyGame_indistinguishableWithin_of_card_lt {ι S R Q A : T
     ¬ ∀ s i₀ i₁, Game.IndistinguishableWithin (serverPrivacyGame P s i₀)
         (serverPrivacyGame P s i₁) Within δ :=
   fun hsec => not_le_of_gt hbelow
-    (card_mul_sq_le_card_answer_sub_one_of_statPrivate P (δ n r).coe_nonneg hε
+    (card_mul_sq_le_card_answer_sub_one_of_statPrivate P hε
       (isStatPrivate_of_indistinguishableWithin hadm hsec) hrec)
 
 end ThresholdAttacks
