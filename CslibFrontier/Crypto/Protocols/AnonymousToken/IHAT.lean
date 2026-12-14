@@ -11,6 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Game.Experiment
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 public import CslibFrontier.Languages.Probabilistic.Vector
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Abstract syntax and game-based security for Issuer-Hiding Anonymous Tokens (IHAT)
@@ -69,6 +71,8 @@ specifications for the MOLE protocol family (tracked under #7068); concrete redu
   adversary records at most `q` successful issuances in its final oracle state.
 * `Cslib.Crypto.AnonymousToken.IHAT.succProbability_omufExperiment_eq_zero_of_no_verify`: if
   redemption verification never accepts, the OMUF success probability is zero.
+* `Cslib.Crypto.AnonymousToken.IHAT.chalBindState_logged_validAnchorSet`: every honest redemption
+  logged by `chalBindOracle` carries a valid (non-empty, duplicate-free) Anchor Set.
 * `Cslib.Crypto.AnonymousToken.IHAT.advantage_unlinkExperiment_eq_zero_of_redeemDistIndep`: if
   `redeemReq` has identical output distributions on every admissible token and show index, every
   adversary has zero distinguishing advantage in `unlinkExperiment`.
@@ -536,8 +540,10 @@ structure ChalBindState (T : Types) where
   `chalBindAccept`). -/
   logged : List (ChalBindEntry T)
 
-/-- Stateful challenger oracle for `IHAT-ChalBind`. -/
-def chalBindOracle (S : Scheme T) {N : ℕ} (keys : Fin N → KeyPair T.PK T.SK)
+/-- Stateful challenger oracle for `IHAT-ChalBind`. Rejects `.clientRedeem` queries whose Anchor
+Set fails `validAnchorSet` (empty or containing duplicates) so every logged entry carries a
+duplicate-free Anchor Set consistent with `chalBindAccept`'s `List.Perm` comparison. -/
+def chalBindOracle [DecidableEq T.PK] (S : Scheme T) {N : ℕ} (keys : Fin N → KeyPair T.PK T.SK)
     (q : ChalBindQuery T N) :
     StateT (ChalBindState T) ProbComp (chalBindReply T q) :=
   match q with
@@ -553,6 +559,8 @@ def chalBindOracle (S : Scheme T) {N : ℕ} (keys : Fin N → KeyPair T.PK T.SK)
     set { st with tokens := st.tokens ++ [HonestToken.mk kp.pk ctxIss tok] }
     return some ⟨tid, req, resp⟩
   | .clientRedeem tid anchors ctxRed chal showIndex maxShows => do
+    if !validAnchorSet anchors then
+      return none
     let st ← get
     let some ht := st.tokens[tid]? | return none
     let params : RedeemParams T := ⟨anchors, ht.ctxIss, ctxRed, chal, maxShows⟩
@@ -607,6 +615,68 @@ def ChallengeBinding {T : ℕ → Types}
     (fun A n => ProbComp.eval (chalBindExperiment (F n) (N n) (toAdv A n)))
     (fun _ _ => PMF.pure false)
     Admissible
+
+/-- Every honest redemption logged by `chalBindOracle` carries a valid (non-empty, duplicate-free)
+Anchor Set in every supported execution. -/
+theorem chalBindState_logged_validAnchorSet [DecidableEq T.PK]
+    (S : Scheme T) {N : ℕ} (keys : Fin N → KeyPair T.PK T.SK)
+    (A : ChalBindAdversary T N) {out : ChalBindOutput T} {st : ChalBindState T}
+    (hmem : (out, st) ∈ (ProbComp.eval
+      (((A fun k => (keys k).pk).runState (chalBindOracle S keys)).run ⟨[], [], []⟩)).support) :
+    ∀ e ∈ st.logged, validAnchorSet e.params.anchors = true := by
+  rw [ProbOracleComp.eval_runState] at hmem
+  refine ProbOracleComp.runWith_invariant
+    (fun q s => ProbComp.eval ((chalBindOracle S keys q).run s))
+    (fun s : ChalBindState T => ∀ e ∈ s.logged, validAnchorSet e.params.anchors = true)
+    ?_ (A fun k => (keys k).pk) ⟨[], [], []⟩ (by simp) out st hmem
+  intro q s hs a s' hstep
+  cases q with
+  | issue anchor req ctxIss =>
+    supp_cases hstep [chalBindOracle, StateT.run_lift]
+    exact hs
+  | clientIssue anchor ctxIss =>
+    supp_cases hstep [chalBindOracle, StateT.run_bind_lift] with
+      ⟨⟨pending, req⟩, -, resp?, -, hstep⟩
+    cases resp? with
+    | none =>
+      supp_cases hstep [StateT.run_pure]
+      exact hs
+    | some resp =>
+      cases hfin : S.finalizeIssue pending (keys anchor).pk ctxIss resp with
+      | none =>
+        supp_cases hstep [hfin, StateT.run_pure]
+        exact hs
+      | some tok =>
+        supp_cases hstep [hfin, StateT.run_bind, StateT.run_get, StateT.run_set, StateT.run_pure]
+        exact hs
+  | clientRedeem tid anchors ctxRed chal showIndex maxShows =>
+    by_cases hval : validAnchorSet anchors = true
+    · simp only [chalBindOracle, hval, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
+        StateT.run_bind, StateT.run_get, pure_bind] at hstep
+      cases htok : s.tokens[tid]? with
+      | none =>
+        supp_cases hstep [htok, StateT.run_pure]
+        exact hs
+      | some ht =>
+        supp_cases hstep [htok, StateT.run_bind_lift] with ⟨rreq?, -, hstep⟩
+        cases rreq? with
+        | none =>
+          supp_cases hstep [StateT.run_pure]
+          exact hs
+        | some rreq =>
+          cases hver : S.verifyRedeem ⟨anchors, ht.ctxIss, ctxRed, chal, maxShows⟩ rreq with
+          | none =>
+            supp_cases hstep [hver, StateT.run_pure]
+            exact hs
+          | some nf =>
+            supp_cases hstep [hver, StateT.run_bind, StateT.run_set, StateT.run_pure]
+            intro e he
+            cases he with
+            | head => exact hval
+            | tail _ he => exact hs e he
+    · supp_cases hstep [chalBindOracle, Bool.eq_false_iff.mpr hval, Bool.not_false,
+        StateT.run_pure]
+      exact hs
 
 end ChalBind
 
