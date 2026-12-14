@@ -8932,6 +8932,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle.BQP.SimonCir
 public import CslibFrontier.Foundations.GroupTheory.IcosahedralRep
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedSwapAuxCode
 public import CslibFrontier.Computability.TreeEval.Ary.PackingParameters
+public import CslibFrontier.Foundations.Probability.Gaussian.SublatticeStein
 public import CslibFrontier.Computability.QueryComplexity.BernsteinVazirani
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.OraclePartrec
 public import CslibFrontier.Computability.Circuit.Boolean.XorLemma

@@ -30,6 +30,9 @@ Lemma 2.11) lives in `CslibFrontier.Foundations.Probability.IndependentSumNorm`.
 * `ZLattice.summable_discreteGaussian_mul_inner_sub`,
   `ZLattice.summable_discreteGaussian_mul_inner_sub_sq`: summability of directional first and
   second moments for any discrete `ℤ`-submodule at positive width.
+* `ZLattice.tsum_discreteGaussian_mul_inner_sub_eq_dual`,
+  `ZLattice.tsum_discreteGaussian_mul_inner_sub_sq_sub_eq_dual`: exact dual-lattice Fourier
+  series for the directional first and centered second moments of a full-rank discrete Gaussian.
 * `ZLattice.abs_tsum_discreteGaussian_mul_inner_sub_le`,
   `ZLattice.abs_tsum_discreteGaussian_mul_inner_sub_sq_sub_le`,
   `ZLattice.abs_tsum_discreteGaussian_mul_inner_sub_le_of_smoothingParameter_le`,
@@ -588,6 +591,83 @@ private theorem tsum_mul_gaussianWeight_eq
     have hm := (gaussianMass_pos L s hs c).ne'
     rw [discreteGaussian_apply_toReal]; field_simp
 
+/-- Exact dual-lattice sine series for the directional first moment of a shifted full-rank
+discrete Gaussian `D_{L, s, c}`, obtained by differentiating Poisson summation once. -/
+theorem tsum_discreteGaussian_mul_inner_sub_eq_dual [MeasurableSpace E] [BorelSpace E]
+    (L : Submodule ℤ E) [DiscreteTopology L] [IsZLattice ℝ L]
+    (s : ℝ) (hs : 0 < s) (c u : E) :
+    (∑' z : L, (discreteGaussian L s hs c z).toReal * ⟪(z : E) - c, u⟫) =
+      (s ^ finrank ℝ E / covolume L / gaussianMass L s c) *
+        ∑' w : LinearMap.BilinForm.dualSubmodule (innerₗ E) L,
+          -(s ^ 2 * ⟪u, (w : E)⟫ * gaussianWeight (1 / s) (w : E) *
+            Real.sin (2 * Real.pi * ⟪c, (w : E)⟫)) := by
+  have h0 := primal_eq_dual_first_deriv L s hs c u (show (0 : ℝ) ∈ Set.Ioo (-1 : ℝ) 1 by norm_num)
+  simp only [zero_smul, sub_zero, mul_zero, add_zero] at h0
+  set α : ℝ := s ^ finrank ℝ E / covolume L
+  set m : ℝ := gaussianMass L s c
+  have hm := (gaussianMass_pos L s hs c).ne'
+  have hlhs :
+      (∑' z : L, 2 * Real.pi / s ^ 2 * ⟪(z : E) - c, u⟫ * gaussianWeight s ((z : E) - c)) =
+        2 * Real.pi / s ^ 2 * m *
+          ∑' z : L, (discreteGaussian L s hs c z).toReal * ⟪(z : E) - c, u⟫ := by
+    simp_rw [mul_assoc, tsum_mul_left, tsum_mul_gaussianWeight_eq L s hs c]
+    ring
+  rw [hlhs] at h0
+  have hdiv := congrArg (· / (2 * Real.pi / s ^ 2 * m)) h0
+  rw [mul_div_cancel_left₀ _ (mul_ne_zero (by positivity) hm)] at hdiv
+  rw [hdiv, show ∀ T : ℝ, α * T / (2 * Real.pi / s ^ 2 * m) =
+      (α / m) * (T * (2 * Real.pi / s ^ 2)⁻¹) from fun T ↦ by ring, ← tsum_mul_right]
+  congr 1
+  exact tsum_congr fun w ↦ by
+    have hpi := Real.pi_pos.ne'
+    have hs0 := hs.ne'
+    field_simp
+
+/-- Exact dual-lattice cosine series for the centered directional second moment of a shifted
+full-rank discrete Gaussian `D_{L, s, c}`, obtained by differentiating Poisson summation twice. -/
+theorem tsum_discreteGaussian_mul_inner_sub_sq_sub_eq_dual [MeasurableSpace E] [BorelSpace E]
+    (L : Submodule ℤ E) [DiscreteTopology L] [IsZLattice ℝ L]
+    (s : ℝ) (hs : 0 < s) (c u : E) :
+    (∑' z : L, (discreteGaussian L s hs c z).toReal * ⟪(z : E) - c, u⟫ ^ 2) -
+        ‖u‖ ^ 2 * s ^ 2 / (2 * Real.pi) =
+      (s ^ finrank ℝ E / covolume L / gaussianMass L s c) *
+        ∑' w : LinearMap.BilinForm.dualSubmodule (innerₗ E) L,
+          -(s ^ 4 * ⟪u, (w : E)⟫ ^ 2 * gaussianWeight (1 / s) (w : E) *
+            Real.cos (2 * Real.pi * ⟪c, (w : E)⟫)) := by
+  have h0 := primal_eq_dual_second_deriv L s hs c u
+  set α : ℝ := s ^ finrank ℝ E / covolume L
+  set m : ℝ := gaussianMass L s c
+  have hm := (gaussianMass_pos L s hs c).ne'
+  have hsum_sq : Summable fun z : L ↦ ⟪(z : E) - c, u⟫ ^ 2 * gaussianWeight s ((z : E) - c) :=
+    ((summable_discreteGaussian_mul_inner_sub_sq L s hs c u).mul_left m).congr fun z ↦ by
+      rw [discreteGaussian_apply_toReal]
+      dsimp only [m] at hm ⊢
+      field_simp
+  have hlhs :
+      (∑' z : L, ((2 * Real.pi / s ^ 2) ^ 2 * ⟪(z : E) - c, u⟫ ^ 2 -
+          2 * Real.pi / s ^ 2 * ‖u‖ ^ 2) * gaussianWeight s ((z : E) - c)) =
+        (2 * Real.pi / s ^ 2) ^ 2 * m *
+          ((∑' z : L, (discreteGaussian L s hs c z).toReal * ⟪(z : E) - c, u⟫ ^ 2) -
+            ‖u‖ ^ 2 * s ^ 2 / (2 * Real.pi)) := by
+    simp_rw [sub_mul, mul_assoc]
+    rw [(hsum_sq.mul_left _).tsum_sub
+        (((summable_gaussianWeight L s hs c).mul_left (‖u‖ ^ 2)).mul_left _),
+      tsum_mul_left, tsum_mul_left, tsum_mul_left, tsum_mul_gaussianWeight_eq L s hs c]
+    change (2 * Real.pi / s ^ 2) ^ 2 * (m * _) - 2 * Real.pi / s ^ 2 * (‖u‖ ^ 2 * m) = _
+    have hpi := Real.pi_pos.ne'
+    have hs0 := hs.ne'
+    field_simp
+  rw [hlhs] at h0
+  have hdiv := congrArg (· / ((2 * Real.pi / s ^ 2) ^ 2 * m)) h0
+  rw [mul_div_cancel_left₀ _ (mul_ne_zero (by positivity) hm)] at hdiv
+  rw [hdiv, show ∀ T : ℝ, α * T / ((2 * Real.pi / s ^ 2) ^ 2 * m) =
+      (α / m) * (T * ((2 * Real.pi / s ^ 2) ^ 2)⁻¹) from fun T ↦ by ring, ← tsum_mul_right]
+  congr 1
+  exact tsum_congr fun w ↦ by
+    have hpi := Real.pi_pos.ne'
+    have hs0 := hs.ne'
+    field_simp
+
 /-- Dual-mass step toward [MicciancioRegev2007], Lemma 4.2 (first moment, pp. 13–14 of the
 December 27, 2005 author version), stated directly under `ρ_{2/s}(L* \ {0}) ≤ ε < 1` rather than
 the `2 * η_ε(L) ≤ s` endpoint: for any full-rank discrete lattice `L`, width `s > 0`, center `c`,
@@ -602,29 +682,7 @@ theorem abs_tsum_discreteGaussian_mul_inner_sub_le
       ε / (1 - ε) * s := by
   let _ : MeasurableSpace E := borel E
   have _ : BorelSpace E := ⟨rfl⟩
-  let D := LinearMap.BilinForm.dualSubmodule (innerₗ E) L
-  have _ : DiscreteTopology D := discreteTopology_dualSubmodule L
-  have h0 := primal_eq_dual_first_deriv L s hs c u (show (0 : ℝ) ∈ Set.Ioo (-1 : ℝ) 1 by norm_num)
-  simp only [zero_smul, sub_zero, mul_zero, add_zero] at h0
-  set α : ℝ := s ^ finrank ℝ E / covolume L
-  set m : ℝ := gaussianMass L s c
-  have hm := (gaussianMass_pos L s hs c).ne'
-  have hlhs :
-      (∑' z : L, 2 * Real.pi / s ^ 2 * ⟪(z : E) - c, u⟫ * gaussianWeight s ((z : E) - c)) =
-        2 * Real.pi / s ^ 2 * m *
-          ∑' z : L, (discreteGaussian L s hs c z).toReal * ⟪(z : E) - c, u⟫ := by
-    simp_rw [mul_assoc, tsum_mul_left, tsum_mul_gaussianWeight_eq L s hs c]; ring
-  rw [hlhs] at h0
-  have hval :
-      (∑' z : L, (discreteGaussian L s hs c z).toReal * ⟪(z : E) - c, u⟫) =
-        (α / m) * ∑' w : D, -(s ^ 2 * ⟪u, (w : E)⟫ * gaussianWeight (1 / s) (w : E) *
-          Real.sin (2 * Real.pi * ⟪c, (w : E)⟫)) := by
-    have hdiv := congrArg (· / (2 * Real.pi / s ^ 2 * m)) h0
-    rw [mul_div_cancel_left₀ _ (mul_ne_zero (by positivity) hm)] at hdiv
-    rw [hdiv, show ∀ T : ℝ, α * T / (2 * Real.pi / s ^ 2 * m) =
-        (α / m) * (T * (2 * Real.pi / s ^ 2)⁻¹) from fun T ↦ by ring, ← tsum_mul_right]
-    congr 1; exact tsum_congr fun w ↦ by have hpi := Real.pi_pos.ne'; have hs0 := hs.ne'; field_simp
-  rw [hval]
+  rw [tsum_discreteGaussian_mul_inner_sub_eq_dual L s hs c u]
   refine abs_tsum_dual_le_of_bound L s hs c ε hε hdual hs.le _ (by simp) fun w ↦ ?_
   have hdom := norm_mul_gaussianWeight_le (1 / s) (one_div_pos.mpr hs) (w : E)
   rw [show 2 * (1 / s) = 2 / s by ring] at hdom
@@ -649,38 +707,8 @@ theorem abs_tsum_discreteGaussian_mul_inner_sub_sq_sub_le
       ε / (1 - ε) * s ^ 2 := by
   let _ : MeasurableSpace E := borel E
   have _ : BorelSpace E := ⟨rfl⟩
-  let D := LinearMap.BilinForm.dualSubmodule (innerₗ E) L
-  have _ : DiscreteTopology D := discreteTopology_dualSubmodule L
-  have h0 := primal_eq_dual_second_deriv L s hs c u
-  rw [hu, one_pow, mul_one] at h0
-  set α : ℝ := s ^ finrank ℝ E / covolume L
-  set m : ℝ := gaussianMass L s c
-  have hm := (gaussianMass_pos L s hs c).ne'
-  have hsum_sq : Summable fun z : L ↦ ⟪(z : E) - c, u⟫ ^ 2 * gaussianWeight s ((z : E) - c) :=
-    ((summable_discreteGaussian_mul_inner_sub_sq L s hs c u).mul_left m).congr fun z ↦ by
-      rw [discreteGaussian_apply_toReal]; dsimp only [m] at hm ⊢; field_simp
-  have hlhs :
-      (∑' z : L, ((2 * Real.pi / s ^ 2) ^ 2 * ⟪(z : E) - c, u⟫ ^ 2 - 2 * Real.pi / s ^ 2) *
-          gaussianWeight s ((z : E) - c)) =
-        (2 * Real.pi / s ^ 2) ^ 2 * m *
-          ((∑' z : L, (discreteGaussian L s hs c z).toReal * ⟪(z : E) - c, u⟫ ^ 2) -
-            s ^ 2 / (2 * Real.pi)) := by
-    simp_rw [sub_mul, mul_assoc]
-    rw [(hsum_sq.mul_left _).tsum_sub ((summable_gaussianWeight L s hs c).mul_left _),
-      tsum_mul_left, tsum_mul_left, tsum_mul_gaussianWeight_eq L s hs c]
-    change (2 * Real.pi / s ^ 2) ^ 2 * (m * _) - 2 * Real.pi / s ^ 2 * m = _
-    have hpi := Real.pi_pos.ne'; have hs0 := hs.ne'; field_simp
-  rw [hlhs] at h0
-  have hval :
-      (∑' z : L, (discreteGaussian L s hs c z).toReal * ⟪(z : E) - c, u⟫ ^ 2) -
-          s ^ 2 / (2 * Real.pi) =
-        (α / m) * ∑' w : D, -(s ^ 4 * ⟪u, (w : E)⟫ ^ 2 * gaussianWeight (1 / s) (w : E) *
-          Real.cos (2 * Real.pi * ⟪c, (w : E)⟫)) := by
-    have hdiv := congrArg (· / ((2 * Real.pi / s ^ 2) ^ 2 * m)) h0
-    rw [mul_div_cancel_left₀ _ (mul_ne_zero (by positivity) hm)] at hdiv
-    rw [hdiv, show ∀ T : ℝ, α * T / ((2 * Real.pi / s ^ 2) ^ 2 * m) =
-        (α / m) * (T * ((2 * Real.pi / s ^ 2) ^ 2)⁻¹) from fun T ↦ by ring, ← tsum_mul_right]
-    congr 1; exact tsum_congr fun w ↦ by have hpi := Real.pi_pos.ne'; have hs0 := hs.ne'; field_simp
+  have hval := tsum_discreteGaussian_mul_inner_sub_sq_sub_eq_dual L s hs c u
+  rw [hu, one_pow, one_mul] at hval
   rw [hval]
   refine abs_tsum_dual_le_of_bound L s hs c ε hε hdual (sq_nonneg s) _ (by simp) fun w ↦ ?_
   have hdom := norm_sq_mul_gaussianWeight_le (1 / s) (one_div_pos.mpr hs) (w : E)

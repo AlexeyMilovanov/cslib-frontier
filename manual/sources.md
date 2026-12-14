@@ -744,6 +744,16 @@ Anurag Anshu, Nikolas P. Breuckmann and Chinmay Nirkhe.
 Bibliographic metadata and section-level overview (Sections 2–3 on small-set boundary expansion and clustering of low-energy CSS distributions) were checked against arXiv/publisher records on 2026-12-07 UTC; the full published PDF was not inspected locally in this pass.
 Cited by [CSSCode.lean](../CslibFrontier/Foundations/Quantum/CSSCode.lean) and [SmallSetExpansion.lean](../CslibFrontier/Foundations/Quantum/SmallSetExpansion.lean).
 
+<a id="anthropiclattices2026p02"></a>
+## anthropiclattices2026p02
+
+Anthropic.
+*Approximate search SVP reduces to SIS and SIVP and, quantumly, to LWE and GapSVP*.
+November 2026 (bibliography key `AnthropicLattices2026P02`), Paper 2 of the `lattices` formalization at https://github.com/anthropics/formal-math/tree/6bb031d7ecd6f25331359cd20e5d4333f389da9b/lattices (Apache-2.0); PDF `lattices/papers/02-search-svp-to-sis-and-lwe.pdf` (SHA-256 `98374475fc7853a167716b524bef3ac093ca60a5c93b27e9af8b3974aaa78eb3`).
+The repository README states that the results were discovered by an internal AI research model and that the formalization was written by AI models; it is a research artifact that is not maintained.
+Read firsthand on 2026-12-13: Section 5 (*Gaussian samples modulo a lattice*, printed pp. 29–31), covering Definition 5.1 (Gaussian distribution on a closed subgroup and mixtures of discrete Gaussians on cosets of a sublattice, p. 29), Lemma 5.2 (conditional distribution given the coset, p. 29), Lemma 5.3 (mean, trace-norm second moment, and affine-subspace anti-concentration under `ρ_{√2}(Λ* \ {0}) ≤ ε̄`, pp. 29–30), Lemma 5.5 (approximate Stein identity for coset-Gaussian mixtures, pp. 30–31), and Lemma 5.6 (subspace avoidance for linear maps, p. 31).
+Cited in [SublatticeStein.lean](../CslibFrontier/Foundations/Probability/Gaussian/SublatticeStein.lean); integration is tracked in [#16720](https://github.com/cslib-community/cslib-frontier/issues/16720).
+
 <a id="anthropiclattices2026p03"></a>
 ## anthropiclattices2026p03
 

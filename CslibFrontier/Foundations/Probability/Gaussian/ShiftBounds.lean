@@ -151,35 +151,20 @@ theorem gaussianMass_le_gaussianMass_zero {E : Type*} [NormedAddCommGroup E]
     refine Real.exp_le_exp.mpr ?_
     simp only [neg_mul, neg_div]
     gcongr
-  let LV : Submodule ℤ V := L.comap (V.subtype.restrictScalars ℤ)
-  let e : LV ≃ₜ L := {
-    toFun := fun x ↦ ⟨(x.val : E), x.property⟩
-    invFun := fun z ↦ ⟨⟨(z : E), Submodule.subset_span z.property⟩, z.property⟩
-    left_inv := fun _ ↦ rfl
-    right_inv := fun _ ↦ rfl
-    continuous_toFun := (continuous_subtypeVal.comp continuous_subtypeVal).subtype_mk _
-    continuous_invFun := (continuous_subtypeVal.subtype_mk _).subtype_mk _
-  }
-  have hLV_disc : DiscreteTopology LV := e.discreteTopology_iff.mpr inferInstance
-  have hLV_lat : IsZLattice ℝ LV := ⟨by
-    apply Submodule.map_injective_of_injective V.injective_subtype
-    have himg : (V.subtype '' (LV : Set V)) = (L : Set E) := by
-      ext y
-      refine ⟨?_, fun hy ↦ ⟨⟨y, Submodule.subset_span hy⟩, hy, rfl⟩⟩
-      rintro ⟨_, hx, rfl⟩
-      exact hx
-    rw [Submodule.map_span, Submodule.map_top, Submodule.range_subtype, himg]⟩
-  have hmass_eq (y : V) : gaussianMass LV s y = gaussianMass L s (y : E) := by
+  have hLV_disc : DiscreteTopology (restrictToSpan L) := discreteTopology_restrictToSpan L
+  have hLV_lat : IsZLattice ℝ (restrictToSpan L) := isZLattice_restrictToSpan L
+  have hmass_eq (y : V) : gaussianMass (restrictToSpan L) s y = gaussianMass L s (y : E) := by
     unfold gaussianMass
-    rw [← e.toEquiv.tsum_eq (fun z : L ↦ gaussianWeight s ((z : E) - (y : E)))]
+    rw [← (restrictToSpanHomeomorph L).toEquiv.tsum_eq
+      (fun z : L ↦ gaussianWeight s ((z : E) - (y : E)))]
     exact tsum_congr fun _ ↦ rfl
   have hborel : @BorelSpace V _ (borel V) := @BorelSpace.mk V _ (borel V) rfl
   calc
     gaussianMass L s c ≤ gaussianMass L s (cPar : E) := hproj
-    _ = gaussianMass LV s cPar := (hmass_eq cPar).symm
-    _ ≤ gaussianMass LV s 0 :=
+    _ = gaussianMass (restrictToSpan L) s cPar := (hmass_eq cPar).symm
+    _ ≤ gaussianMass (restrictToSpan L) s 0 :=
       @gaussianMass_le_gaussianMass_zero_of_isZLattice V _ _ _ (borel V) hborel
-        LV hLV_disc hLV_lat s hs cPar
+        (restrictToSpan L) hLV_disc hLV_lat s hs cPar
     _ = gaussianMass L s 0 := hmass_eq 0
 
 end ShiftedMassMax
