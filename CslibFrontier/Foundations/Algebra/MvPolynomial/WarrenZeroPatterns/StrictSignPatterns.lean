@@ -37,7 +37,7 @@ total degree at most `d` in `n` variables, following H. E. Warren (*Trans. AMS* 
 
 * `MvPolynomial.card_strictSignPatterns_mvPoly_le`: exact truncated binomial bound
   `#𝒮 ≤ 1 + 2 * (2 * max d 2 + 1) ^ n * ∑ k ∈ Icc 1 (min n m), 2 ^ k * m.choose k`
-  for `n, m, d ≥ 1`.
+  for all `n, m, d : ℕ`.
 * `MvPolynomial.card_strictSignPatterns_mvPoly_closed_le`: closed-form zero-log bound
   `(#𝒮 : ℝ) ≤ 2 * (2 * exp 1 * (2 * d + 1) * m / n) ^ n` for `1 ≤ n ≤ m` and `2 ≤ d`.
 
@@ -1121,20 +1121,20 @@ private lemma compBound_warren_pascal {n m d : ℕ}
   exact hraw
 
 /-- **4. Zero-log Warren real polynomial strict sign-pattern theorem**
-(*Trans. AMS* 1968), exact truncated binomial form for all `n, m, d ≥ 1`, proved via regular
+(*Trans. AMS* 1968), exact truncated binomial form for all `n, m, d : ℕ`, proved via regular
 constant shifts (`MvPolynomial.exists_regular_shift`), double-tube Mayer–Vietoris induction, and
 `card_components_mvPolyZero_le`. -/
-theorem card_strictSignPatterns_mvPoly_le {n m d : ℕ} (_hn : 1 ≤ n) (hm : 1 ≤ m) (_hd₁ : 1 ≤ d)
+theorem card_strictSignPatterns_mvPoly_le {n m d : ℕ}
     (P : Fin m → MvPolynomial (Fin n) ℝ) (hd : ∀ i, (P i).totalDegree ≤ d)
     (𝒮 : Finset (Fin m → Bool))
     (h𝒮 : ∀ σ ∈ 𝒮, ∃ x : Fin n → ℝ, ∀ i : Fin m,
       eval x (P i) ≠ 0 ∧ (σ i = true ↔ 0 < eval x (P i))) :
     #𝒮 ≤ 1 + 2 * (2 * max d 2 + 1) ^ n * ∑ k ∈ Icc 1 (min n m), 2 ^ k * m.choose k := by
   classical
-  by_cases h𝒮0 : 𝒮 = ∅
-  · subst h𝒮0
-    simp
-  have h𝒮_ne : 𝒮.Nonempty := Finset.ne_empty_iff_nonempty.mp h𝒮0
+  rcases 𝒮.eq_empty_or_nonempty with rfl | h𝒮_ne
+  · simp
+  rcases Nat.eq_zero_or_pos m with rfl | hm
+  · exact (Finset.card_le_univ 𝒮).trans (by simp)
   -- Step 1: Choose witness points `aWit σ`, a positive margin `δ`, and a bounding radius `R₀`.
   let aWit : {σ // σ ∈ 𝒮} → (Fin n → ℝ) := fun σ => (h𝒮 σ.val σ.property).choose
   have haWit : ∀ σ : {σ // σ ∈ 𝒮}, ∀ i : Fin m,
@@ -1142,7 +1142,7 @@ theorem card_strictSignPatterns_mvPoly_le {n m d : ℕ} (_hn : 1 ≤ n) (hm : 1 
     fun σ => (h𝒮 σ.val σ.property).choose_spec
   let δ : ℝ :=
     (Finset.univ : Finset ({σ // σ ∈ 𝒮} × Fin m)).inf'
-      (Finset.univ_nonempty_iff.mpr ⟨(⟨h𝒮_ne.choose, h𝒮_ne.choose_spec⟩, ⟨0, by omega⟩)⟩)
+      (Finset.univ_nonempty_iff.mpr ⟨(⟨h𝒮_ne.choose, h𝒮_ne.choose_spec⟩, ⟨0, hm⟩)⟩)
       fun p => |eval (aWit p.1) (P p.2)|
   have hδ_pos : 0 < δ := by
     rw [Finset.lt_inf'_iff]
@@ -1359,15 +1359,13 @@ theorem card_strictSignPatterns_mvPoly_le {n m d : ℕ} (_hn : 1 ≤ n) (hm : 1 
 /-- **5. Closed-form zero-log Warren real polynomial strict sign-pattern bound**
 (*Trans. AMS* 1968): for `1 ≤ n ≤ m` and `2 ≤ d`, the number of strict sign patterns is at most
 `2 * (2 * e * (2 * d + 1) * m / n) ^ n`. -/
-theorem card_strictSignPatterns_mvPoly_closed_le {n m d : ℕ} (hn : 1 ≤ n) (hnm : n ≤ m)
+theorem card_strictSignPatterns_mvPoly_closed_le {n m d : ℕ} (_hn : 1 ≤ n) (hnm : n ≤ m)
     (hd₂ : 2 ≤ d) (P : Fin m → MvPolynomial (Fin n) ℝ) (hd : ∀ i, (P i).totalDegree ≤ d)
     (𝒮 : Finset (Fin m → Bool))
     (h𝒮 : ∀ σ ∈ 𝒮, ∃ x : Fin n → ℝ, ∀ i : Fin m,
       eval x (P i) ≠ 0 ∧ (σ i = true ↔ 0 < eval x (P i))) :
     (#𝒮 : ℝ) ≤ 2 * (2 * Real.exp 1 * ((2 * d + 1 : ℕ) : ℝ) * (m : ℝ) / (n : ℝ)) ^ n := by
-  have hm : 1 ≤ m := le_trans hn hnm
-  have hd₁ : 1 ≤ d := le_trans (by omega) hd₂
-  have hbase := card_strictSignPatterns_mvPoly_le hn hm hd₁ P hd 𝒮 h𝒮
+  have hbase := card_strictSignPatterns_mvPoly_le P hd 𝒮 h𝒮
   rw [max_eq_left hd₂, min_eq_left hnm] at hbase
   have h1_le : 1 ≤ 2 * (2 * d + 1) ^ n := by
     have hpow : 1 ≤ (2 * d + 1) ^ n := Nat.one_le_pow n (2 * d + 1) (by omega)

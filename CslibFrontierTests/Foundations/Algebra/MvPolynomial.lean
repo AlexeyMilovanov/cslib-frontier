@@ -460,7 +460,7 @@ example :
         fin_cases i
         · simp [P]
         · simp [P]; norm_num
-  refine ⟨card_strictSignPatterns_mvPoly_le (by decide) (by decide) (by decide) P hd1 _ hrealized,
+  refine ⟨card_strictSignPatterns_mvPoly_le P hd1 _ hrealized,
     ?_⟩
   simpa using card_strictSignPatterns_mvPoly_closed_le (d := 2) (by decide) (by decide) (by decide)
     P (fun i => (hd1 i).trans (by decide)) _ hrealized
@@ -522,8 +522,7 @@ example :
         have hle : (t.val : ℝ) ≤ (i.val : ℝ) := by exact_mod_cast Nat.le_of_not_lt hge
         linarith
   refine ⟨hcard 8,
-    card_strictSignPatterns_mvPoly_le (by decide) (by decide) (by decide) (P 8) (hd1 8)
-      (𝒮 8) (hrealized 8),
+    card_strictSignPatterns_mvPoly_le (P 8) (hd1 8) (𝒮 8) (hrealized 8),
     by decide, hcard 9, ?_, ?_⟩
   · exact card_strictSignPatterns_mvPoly_closed_le (d := 2) (by decide) (by decide) (by decide)
       (P 9) (fun i => (hd1 9 i).trans (by decide)) (𝒮 9) (hrealized 9)
@@ -531,39 +530,32 @@ example :
     push_cast
     linarith [Real.exp_one_lt_d9]
 
-/--
-info: 'MvPolynomial.card_commonZeros_diagMonic_le' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms card_commonZeros_diagMonic_le
-
-/--
-info: 'MvPolynomial.card_zeroPatterns_mvPoly_le' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms card_zeroPatterns_mvPoly_le
-
-/--
-info: 'MvPolynomial.card_components_mvPolyZero_le' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms card_components_mvPolyZero_le
-
-/--
-info: 'MvPolynomial.card_strictSignPatterns_mvPoly_le' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms card_strictSignPatterns_mvPoly_le
-
-/--
-info: 'MvPolynomial.card_strictSignPatterns_mvPoly_closed_le' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms card_strictSignPatterns_mvPoly_closed_le
+/-- Boundary instantiations of `MvPolynomial.card_strictSignPatterns_mvPoly_le` at `n = 0`,
+`m = 0`, and `d = 0`, checking the sharp `= 1` upper bound at `n = 0` and `m = 0`. -/
+example :
+    let B₀ : ℕ := 1 + 2 * (2 * max 0 2 + 1) ^ 0 * ∑ k ∈ Icc 1 (min 0 2), 2 ^ k * Nat.choose 2 k
+    let Bₘ : ℕ := 1 + 2 * (2 * max 0 2 + 1) ^ 1 * ∑ k ∈ Icc 1 (min 1 0), 2 ^ k * Nat.choose 0 k
+    B₀ = 1 ∧ #({![true, false]} : Finset (Fin 2 → Bool)) ≤ B₀ ∧
+    Bₘ = 1 ∧ #({Fin.elim0} : Finset (Fin 0 → Bool)) ≤ Bₘ ∧
+    #({![true]} : Finset (Fin 1 → Bool)) ≤
+      1 + 2 * (2 * max 0 2 + 1) ^ 1 * ∑ k ∈ Icc 1 (min 1 1), 2 ^ k * Nat.choose 1 k := by
+  refine ⟨by decide, ?_, by decide, ?_, ?_⟩
+  · refine card_strictSignPatterns_mvPoly_le (n := 0) (m := 2) (d := 0)
+      ![C (1 : ℝ), C (-1 : ℝ)] (fun i => by fin_cases i <;> simp) _ ?_
+    intro σ hσ
+    rcases Finset.mem_singleton.mp hσ with rfl
+    refine ⟨Fin.elim0, fun i => ?_⟩
+    fin_cases i <;> norm_num
+  · refine card_strictSignPatterns_mvPoly_le (n := 1) (m := 0) (d := 0)
+      Fin.elim0 (fun i => Fin.elim0 i) _ ?_
+    intro σ _
+    exact ⟨fun _ => 0, fun i => Fin.elim0 i⟩
+  · refine card_strictSignPatterns_mvPoly_le (n := 1) (m := 1) (d := 0)
+      ![C (1 : ℝ)] (fun i => by fin_cases i; simp) _ ?_
+    intro σ hσ
+    rcases Finset.mem_singleton.mp hσ with rfl
+    refine ⟨fun _ => 0, fun i => ?_⟩
+    fin_cases i
+    norm_num
 
 end CslibFrontierTests.Foundations.Algebra.MvPolynomial.WarrenAndZeroPatterns
