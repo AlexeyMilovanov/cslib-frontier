@@ -11472,7 +11472,7 @@ Cited in [PolyDesignNW.lean](../CslibFrontier/Computability/Complexity/Classes/B
 Salil Vadhan.
 "The Complexity of Differential Privacy."
 Tutorial manuscript, August 9, 2016, https://privacytools.seas.harvard.edu/files/privacytools/files/complexityprivacy_1.pdf ; published in *Tutorials on the Foundations of Cryptography*, edited by Yehuda Lindell, Information Security and Cryptography, Springer, 2017, pp. 347–450, https://doi.org/10.1007/978-3-319-57048-8_7 (bibliography key `Vadhan2016`).
-Cited in [RandomizedResponse.lean](../CslibFrontier/Privacy/DifferentialPrivacy/RandomizedResponse.lean) (§1.5, p. 6, randomized response with general bias `(1 ± ε) / 2` and `O(1 / (√n · ε))` additive accuracy).
+Cited in [RandomizedResponse.lean](../CslibFrontier/Privacy/DifferentialPrivacy/RandomizedResponse.lean) (§1.5, p. 6, randomized response with general bias `(1 ± ε) / 2` and `O(1 / (√n · ε))` additive accuracy) and [BayesianPrivacy.lean](../CslibFrontier/Privacy/DifferentialPrivacy/BayesianPrivacy.lean) (§1.6, pp. 8–11, Propositions 1.6 and 1.7, forward and converse Bayesian characterizations of pure differential privacy).
 
 <a id="valiant1976"></a>
 ## valiant1976

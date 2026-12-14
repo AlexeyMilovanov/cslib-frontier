@@ -15841,6 +15841,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.Circ
 public import CslibFrontier.Foundations.BooleanAnalysis.HarmonicTransform
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.SparseDisplacement
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.UnaryCursorRead
+public import CslibFrontier.Privacy.DifferentialPrivacy.BayesianPrivacy
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeRefreshScatterSlab
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.ChebotarevDFT.PositiveChar
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Complex
