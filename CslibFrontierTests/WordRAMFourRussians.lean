@@ -19,7 +19,7 @@ import CslibFrontier.Tactic.UpdateSimp
 
 Covers `extendBitOps` per-op caps, `prefixIndex`, `StorageBackend.wordAligned` equations +
 `Tabulatable.ofStep` initialization triples, `LookupEmitter.wordAligned`, non-vacuous execution
-checks for `compileCode`, `compileCodeReloc`, `compileRCodeReloc`, `buildPrefixTableCode`, and
+checks for `compileCode`, `compileCodeReloc`, `buildPrefixTableCode`, and
 `buildBankCode`, `AlgoReduce` regression witnesses for `clipData`, `projMixed`, `capMixedCode`,
 `elimMixed_execBounded_of_lowering`, `elimMixed_execCodeDist_of_lowering`, and
 `elimMixed_execBounded`, and shared non-vacuity witnesses for deterministic and randomized
@@ -214,30 +214,6 @@ example :
   · simp [y, Data.set]
   · simp [memInsert, y, Data.set, x]
 
-example :
-    let E := LookupEmitter.wordAligned
-    let c : RCode (extendBitOps .standard oneOps oneCaps?) 1 := .grow 0
-    let z : RData 1 := ⟨![0], fun _ => 0, 1⟩
-    ¬(compileRCodeReloc E 1 c).ReadsWidth ∧
-      RDemonicExec 8 6 (compileRCodeReloc E 1 c) (relocEmbR E oneBank 4 oneTabMem z)
-        (max 5 (E.cost + max 1 E.nScr) * 1)
-        (fun y' => ∃ y : RData 1, y' = relocEmbR E oneBank 4 oneTabMem y ∧
-          (y.frontier = 2 ∧ y.regs 0 = 1) ∧ y.Bounded 8) ∧
-      (relocEmbR E oneBank 4 oneTabMem ⟨![1], fun _ => 0, 2⟩).frontier = 6 := by
-  intro E c z
-  have hz : z.Bounded 8 := ⟨⟨fun i => by
-      fin_cases i
-      simp [z],
-    fun _ => by simp [z]⟩, by decide, fun _ _ => rfl⟩
-  have hd : RDemonicExec 8 2 c z 1 (fun y => y.frontier = 2 ∧ y.regs 0 = 1) :=
-    RDemonicExec.grow (by decide) (by decide) fun _ _ =>
-      ⟨rfl, by simp [z, Function.update_self]⟩
-  have hr := compileRCodeReloc_demonicExec (len := 4) E oneBank rfl oneBank_hcaps
-    oneBank_ok oneTabMem (oneBank_rep _ fun _ _ => rfl)
-    (fun a _ => oneTabMem_bounded a) (by decide) (by decide) hz hd
-  refine ⟨compileRCodeReloc_not_readsWidth _ _ _ id, hr, ?_⟩
-  simp
-
 example {S : StorageBackend} (E : LookupEmitter S) {q r : ℕ} (bank : TableBank S q)
     (base len : ℕ) (tabMem : ℕ → ℕ) (x : Data r) (v : Fin (4 * q + 1))
     (j : Fin (max 1 E.nScr)) :
@@ -258,28 +234,6 @@ example {S : StorageBackend} (E : LookupEmitter S) {q r : ℕ} (bank : TableBank
   intro d
   refine ⟨Data.ext (funext (Fin.addCases (fun i => by simp [d]) (fun u => by simp [d])))
       (by simp [d]),
-    by simp, by simp, by simp, by simp⟩
-
-example {S : StorageBackend} (E : LookupEmitter S) {q r : ℕ} (bank : TableBank S q)
-    (len : ℕ) (tabMem : ℕ → ℕ) (z : RData r) (v : Fin (4 * q + 1))
-    (j : Fin (max 1 E.nScr)) :
-    let d : RData (r + (4 * q + 3 + max 1 E.nScr)) :=
-      ⟨Fin.append z.regs
-          (Fin.append (Fin.append (m := 4 * q + 1) (n := 2) bank.env ![0, len]) (fun _ => 0)),
-        memInsert 0 len tabMem z.mem, z.frontier + len⟩
-    d = relocEmbR E bank len tabMem z ∧
-      (relocEmbR E bank len tabMem z).regs
-        (Fin.natAdd r (Fin.castAdd (max 1 E.nScr) (Fin.castAdd 2 v))) = bank.env v ∧
-      (relocEmbR E bank len tabMem z).regs
-        (Fin.natAdd r (Fin.castAdd (max 1 E.nScr) (Fin.natAdd (4 * q + 1) (0 : Fin 2)))) =
-        0 ∧
-      (relocEmbR E bank len tabMem z).regs
-        (Fin.natAdd r (Fin.castAdd (max 1 E.nScr) (Fin.natAdd (4 * q + 1) (1 : Fin 2)))) =
-        len ∧
-      (relocEmbR E bank len tabMem z).regs (Fin.natAdd r (Fin.natAdd (4 * q + 3) j)) = 0 := by
-  intro d
-  refine ⟨RData.ext (funext (Fin.addCases (fun i => by simp [d]) (fun u => by simp [d])))
-      (by simp [d]) (by simp [d]),
     by simp, by simp, by simp, by simp⟩
 
 /-! ## `buildPrefixTableCode` -/

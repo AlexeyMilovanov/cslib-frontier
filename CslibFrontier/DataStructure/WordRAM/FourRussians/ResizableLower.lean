@@ -8,6 +8,7 @@ module
 
 -- upstream: candidate
 
+public import CslibFrontier.Computability.WordRAM.FourRussians.ExpandResizable
 public import CslibFrontier.Computability.WordRAM.Resizable.Randomized
 public import CslibFrontier.Computability.WordRAM.Resizable.Rename
 public import CslibFrontier.DataStructure.WordRAM.FourRussians.Common

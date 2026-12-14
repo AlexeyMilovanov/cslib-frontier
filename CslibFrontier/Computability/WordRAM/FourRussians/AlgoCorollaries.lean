@@ -51,7 +51,7 @@ public section
 
 namespace Cslib.WordRAM.FourRussians
 
-open Cslib.WordRAM Cslib.WordRAM.Resizable Cslib.Probability
+open Cslib.WordRAM Cslib.Probability
 open scoped ENNReal
 
 /-! ## §1. Friendly `L = w` & Log-Space Corollaries -/

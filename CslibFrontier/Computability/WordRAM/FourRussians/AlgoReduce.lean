@@ -50,7 +50,7 @@ public section
 
 namespace Cslib.WordRAM.FourRussians
 
-open Cslib.WordRAM Cslib.WordRAM.Resizable
+open Cslib.WordRAM
 open Cslib.DataStructure Cslib.Probability
 open scoped ENNReal
 

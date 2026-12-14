@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.WordRAM.RegisterReduce
 public import CslibFrontier.Computability.WordRAM.Resizable.Randomized
-public import CslibFrontier.Computability.WordRAM.FourRussians.Expand
+public import CslibFrontier.Computability.WordRAM.FourRussians.ExpandResizable
 import CslibFrontier.Probability.PMF.SupportTsum
 
 /-!
@@ -20,7 +20,7 @@ maximum arity at most `2` simulating `exactAdditive` (`add` and exact non-underf
 to `3` physical registers (`Fin 3`), reusing the unified split-point layout (`embMem`, `r0`, `r1`,
 `rBase`, `dilation = 14`) from `Cslib.WordRAM.RegisterReduce` and the memory-insertion resize lemmas
 (`memInsert_clear_top`, `demonicGrow_memInsert`, `RCode.IsShrinkFree`) from
-`Cslib.WordRAM.FourRussians.Expand`.
+`Cslib.WordRAM.FourRussians` (`Expand` and `ExpandResizable`).
 
 Every virtual state `x : RData r` with `base ≤ x.frontier` is represented at hardware frontier
 `x.frontier + slots` with virtual registers parked in `[base + off, base + off + r)`, caller prefix

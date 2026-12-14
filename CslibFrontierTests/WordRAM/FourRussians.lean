@@ -7,7 +7,7 @@ Authors: Renfei Zhou
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.WordRAM.FourRussians.Expand
+import CslibFrontier.Computability.WordRAM.FourRussians.ExpandResizable
 import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
 import CslibFrontier.DataStructure.WordRAM.FourRussians.PackedTable
 import CslibFrontier.Init
@@ -18,7 +18,7 @@ set_option linter.privateModule false
 section WordRAMFourRussiansExpandSection
 
 /-!
-# Four-Russians `Expand` Regression & Concrete Execution Tests
+# Four-Russians `Expand` and `ExpandResizable` Regression & Concrete Execution Tests
 
 Non-vacuous unit tests exercising `expandCode` macro expansion (`ExecBounded` with `y ≠ x`),
 `clearRangeCode` / `clearScratchCode` register zeroing with live-register preservation,
