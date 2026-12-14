@@ -6895,6 +6895,7 @@ public import CslibFrontier.Foundations.RingTheory.AffineComponentDimension
 public import CslibFrontier.Computability.Complexity.Classes.FPAUS.OfFPRAS
 public import CslibFrontier.Computability.Circuit.Boolean.Modular.Multiply
 public import CslibFrontier.GameTheory.Mechanism.MyersonSatterthwaite
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RecordLeafProcessor
 public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 public import CslibFrontier.Crypto.Protocols.Threshold.DKGConcrete
 public import CslibFrontier.Computability.Circuit.Monotone.MatchingDepth
