@@ -82,7 +82,8 @@ private theorem emitGraph_destinationRows (g : SlotGraph (Fin k)) :
   simp only [arcs, List.map_flatMap, List.flatMap_map, List.map_map, Function.comp_def,
     destinationRows, List.length_map, List.length_finRange, ← List.map_coe_finRange_eq_range]
 
-private theorem mem_listed_arc {g : SlotGraph (Fin k)} {u v : Fin k} :
+/-- The listed edge between two ordinal labels exists exactly when a slot joins them. -/
+theorem mem_listed_arc {g : SlotGraph (Fin k)} {u v : Fin k} :
     (u.val, v.val) ∈ (listed g).edges ↔ g.adj u v := by
   constructor
   · intro h

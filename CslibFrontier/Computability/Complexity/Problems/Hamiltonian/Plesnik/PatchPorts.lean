@@ -435,6 +435,36 @@ theorem installPortMap_boundary [DecidableEq V] (g : SlotGraph V) (op : Patch V)
       M.bit v b = t.2 ∧ (M.valid (v, b) ↔ i.val % 2 = 0 ∧ b = false) := by
   cases op <;> exact ⟨rfl, rfl, Iff.rfl⟩
 
+/-- An internal template vertex is the only template vertex with its installed image. -/
+theorem installPortMap_point_eq_internal {W : Type} [DecidableEq W]
+    (g : SlotGraph W) (num : Numbering W) (p : Patch W) (unique : Function.Injective p.port)
+    {x y : p.template.Vertex}
+    (hy : Layout.patchTerminalCount p ≤ (p.templateNumbering.encode y).val)
+    (eq : (installPortMap g p unique).point x = (installPortMap g p unique).point y) : x = y := by
+  let M := installPortMap g p unique
+  obtain ⟨vy, by', labelY⟩ := installPortMap_fresh g num p unique y false hy
+  by_cases hx : Layout.patchTerminalCount p ≤ (p.templateNumbering.encode x).val
+  · obtain ⟨vx, bx, _⟩ := installPortMap_fresh g num p unique x false hx
+    exact congrArg Prod.fst (M.inject (x, false) (y, false) vx vy
+      (Prod.ext eq (bx.trans by'.symm)))
+  · let i : Fin (2 * p.portCount) :=
+      ⟨(p.templateNumbering.encode x).val, Nat.lt_of_not_ge hx⟩
+    have hencode : p.templateNumbering.encode (p.template.original i) =
+        p.templateNumbering.encode x := Fin.ext (p.templateNumbering_original i)
+    have same : p.template.original i = x := by
+      simpa only [p.templateNumbering.left] using congrArg p.templateNumbering.decode hencode
+    obtain ⟨point, _, _⟩ := installPortMap_boundary g p unique i false
+    obtain ⟨z, hz⟩ : ∃ z, M.point x = (install g p).original z :=
+      ⟨_, (congrArg M.point same).symm.trans point⟩
+    have hlabel := Numbering.installNumbering_old_val g num p z
+    have old := (num.encode z).isLt
+    have e := congrArg (fun w => ((Numbering.installNumbering g num p).encode w).val)
+      (hz.symm.trans eq)
+    change ((Numbering.installNumbering g num p).encode ((install g p).original z)).val =
+      ((Numbering.installNumbering g num p).encode (M.point y)).val at e
+    rw [hlabel, labelY] at e
+    omega
+
 private theorem template_enabled_original (op : Patch V) (i : Fin (2 * op.portCount))
     (b : Bool) :
     op.template.graph.enabled (op.template.original i) b = (!b && i.val % 2 == 0) := by
