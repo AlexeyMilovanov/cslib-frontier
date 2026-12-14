@@ -65,7 +65,7 @@ def coinBits (p M : ℕ) : ℕ :=
   2 * (Nat.log 2 p + 1) + (Nat.log 2 (M + 1) + 1)
 
 /-- Binary bit width `Nat.log 2 p + 1` of one residue modulo `p`. -/
-private def elemWidth (p : ℕ) : ℕ :=
+@[expose] def elemWidth (p : ℕ) : ℕ :=
   Nat.log 2 p + 1
 
 /-- Bit-length limit `(D + 1) * elemWidth p` read from each prover message of degree at most `D`. -/
@@ -85,7 +85,7 @@ def decodeResidues (p D : ℕ) (word : List Bool) : List ℕ :=
   else (listRows (D + 1) (elemWidth p) word).map fun row => binaryValue row % p
 
 /-- Encode a list of residues `< p` into concatenated `elemWidth p`-bit big-endian words. -/
-private def encodeResidues (p : ℕ) (l : List ℕ) : List Bool :=
+@[expose] def encodeResidues (p : ℕ) (l : List ℕ) : List Bool :=
   l.flatMap (binaryWord (elemWidth p))
 
 /-- `lineMod p k y w t` has length `k`. -/
@@ -139,7 +139,9 @@ private theorem listRow_encodeResidues {p : ℕ} (l : List ℕ) (hl : ∀ a ∈ 
         List.nil_append, hi]
       simp
 
-private theorem decodeResidues_encodeResidues {p : ℕ} (hp : 0 < p) (D : ℕ) {l : List ℕ}
+/-- Decoding the truncated `encodeResidues p l` recovers `l` padded with zeros to `D + 1`
+entries. -/
+theorem decodeResidues_encodeResidues {p : ℕ} (hp : 0 < p) (D : ℕ) {l : List ℕ}
     (hl : ∀ a ∈ l, a < p) (hlen : l.length ≤ D + 1) :
     decodeResidues p D ((encodeResidues p l).take (polyLimit p D)) =
       (List.range (D + 1)).map fun i => l.getD i 0 := by
@@ -518,7 +520,8 @@ theorem runWith_map_bind_eq {α β γ₁ γ₂ δ State : Type}
   rw [hleft, ← hp, PMF.bind_map]
   rfl
 
-private theorem vecOfList_append_singleton {p j : ℕ} {xs : List ℕ}
+/-- Appending a single residue `r` to a length-`j` list extends `vecOfList` by `Fin.snoc`. -/
+theorem vecOfList_append_singleton {p j : ℕ} {xs : List ℕ}
     (hlen : xs.length = j) (r : ℕ) :
     vecOfList p (j + 1) (xs ++ [r]) = Fin.snoc (vecOfList p j xs) (r : ZMod p) := by
   funext k

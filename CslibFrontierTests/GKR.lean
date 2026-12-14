@@ -7,10 +7,12 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Computability.Interactive.GKR.CoreProver
 import CslibFrontier.Computability.Interactive.GKR.MatrixPowerIP
 import CslibFrontier.Computability.Interactive.GKR.Verifier
 import CslibFrontier.Computability.Interactive.GKR.WiringSpace
 meta import CslibFrontier.Computability.Interactive.GKR.ConfigEval
+meta import CslibFrontier.Computability.Interactive.GKR.CoreProver
 meta import CslibFrontier.Computability.Interactive.GKR.TableEvaluation
 meta import CslibFrontier.Computability.Interactive.GKR.Uniform
 meta import CslibFrontier.Computability.Interactive.GKR.WiringEvaluation
@@ -39,6 +41,7 @@ Consolidated `module`-client executable and boundary witnesses for `Cslib.Intera
 * A concrete repeated-squaring family (the `2 × 2` identity with `n` squarings) satisfying
   `MatrixPower.Family.IsPolyTime` and the row-sum bound, with a true and a false entry claim of
   valid length, discharging `MatrixPower.mem_IP`.
+* Executable and runtime-certified core GKR honest prover witnesses (`CoreProver`).
 -/
 
 set_option linter.privateModule false
@@ -884,5 +887,126 @@ example (n : ℕ) :
   exists_acceptProb_wordVerifier_eq_one idFamily _ (idFamily_holds n).1
 
 end MatrixPowerWitness
+
+/-! ### 5. Core GKR honest prover witnesses -/
+
+section CoreProverWitnesses
+
+#guard evalLayerTable gates wiring () 7 [3, 5] 0 == [3, 5]
+#guard evalLayerTable gates wiring () 7 [3, 5] 1 == [6, 4]
+
+run_cmd do
+  let cs := sumcheckRoundCoeffs gates wiring () 0 7 [3, 5] [2] []
+  let target := evalTableMLEMod 7 1 [6, 4] [2]
+  let g0 := cs.getD 0 0
+  let g1 := (cs.getD 0 0 + cs.getD 1 0 + cs.getD 2 0) % 7
+  unless cs.length == 3 && cs.all (· < 7) && (g0 + g1) % 7 == target do
+    throwError "unexpected sumcheck round 0 polynomial: {cs}, target {target}"
+  let ls := linePolyCoeffs 7 1 [3, 5] [2] [4]
+  let at0 := evalTableMLEMod 7 1 [3, 5] [2]
+  let at1 := evalTableMLEMod 7 1 [3, 5] [4]
+  unless ls.length == 2 && ls.all (· < 7) &&
+      ls.getD 0 0 == at0 && (ls.getD 0 0 + ls.getD 1 0) % 7 == at1 do
+    throwError "unexpected line restriction polynomial: {ls}, endpoints ({at0}, {at1})"
+  let inst : Instance Unit := ⟨(), 7, [3, 5], [6, 4]⟩
+  let reply := coreHistoryReply gates wiring inst [(encNatList [2], [])] []
+  let expected := encodeResidues 7 cs
+  unless reply == expected do
+    throwError "unexpected coreHistoryReply: {reply} vs {expected}"
+
+example :
+    ∃ (time : Instance ℕ × (Interaction.History × List Bool) → ℕ) (P P_tot : ℕ → ℕ),
+      PolynomiallyBounded P ∧ Monotone P ∧
+      PolynomiallyBounded P_tot ∧ Monotone P_tot ∧
+      ComputableInO
+        (fun ⟨inst, h, msg⟩ => coreHistoryReply depthCircuit depthWiring inst h msg)
+        (Interaction.encReplyInput (encInstance ℕ encNat)) encBits time time ∧
+      (∀ (inst : Instance ℕ) (h : Interaction.History) (msg : List Bool),
+        time (inst, h, msg) ≤ P (2 * depthSize inst.index +
+          (Interaction.encReplyInput (encInstance ℕ encNat) (inst, h, msg)).length) ∧
+        (coreHistoryReply depthCircuit depthWiring inst h msg).length ≤
+          (depthSize inst.index + 3) * elemWidth inst.modulus) ∧
+      (∀ (check : LineEquation ℕ → Bool) (suffix : List Bool),
+        let w := true :: suffix
+        let inst := Instance.ofBooleanWord (depthPrime w.length) w
+        ∀ (out : Bool × Interaction.History),
+          out ∈ ((coreHistoryProver depthCircuit depthWiring inst).run
+            (verifierWithLineCheck depthCircuit (fun q => pure (check q)) inst) []).support →
+          out.2.length ≤ 1 + depthSize w.length * (4 * depthSize w.length + 2) ∧
+          (∑ k : Fin out.2.length, time (inst, out.2.take k.val, (out.2[k.val]).1)) ≤
+            P_tot (2 * depthSize w.length + (encInstance ℕ encNat inst).length)) ∧
+      (∀ (check : LineEquation ℕ → Bool),
+        (∀ q : LineEquation ℕ, q.Correct depthCircuit → check q = true) →
+        ∀ suffix : List Bool,
+          let w := true :: suffix
+          let inst := Instance.ofBooleanWord (depthPrime w.length) w
+          acceptProb (verifierWithLineCheck depthCircuit (fun q => pure (check q)) inst)
+            (coreHistoryProver depthCircuit depthWiring inst) = 1) := by
+  open ComputableInPolyTime in
+  have hd : ComputableInPolyTime (fun n => (depthCircuit n).depth) encNat encNat :=
+    binary_add' id' (const 1)
+  have hw : ComputableInPolyTime (fun q : ℕ × ℕ => (depthCircuit q.1).width q.2)
+      (encProd encNat encNat) encUnary :=
+    ite_decide (decide_eq' (snd _ _) (const 0)) (binary_size.comp (fst _ _)) (const 0)
+  obtain ⟨time, P, P_tot, hP, hmP, hPt, hmPt, hcomp, hbound, htot, hacc⟩ :=
+    exists_polyTimeCoreProver_of_paddedWiring depthCircuit hd hw
+      depthWiring_space.computableInPolyTime depthWiring_correct
+  have hdepthS (n : ℕ) :
+      n ≤ depthSize n ∧ (depthCircuit n).depth ≤ depthSize n ∧
+      ∀ i ≤ (depthCircuit n).depth, 2 ^ (depthCircuit n).width i ≤ depthSize n := by
+    have hpow := Nat.zero_le (2 ^ n.size)
+    refine ⟨by dsimp [depthSize]; omega, by dsimp [depthCircuit, depthSize]; omega, fun i _ => ?_⟩
+    dsimp only [depthCircuit, depthSize]
+    split_ifs <;> omega
+  refine ⟨time, P, P_tot, hP, hmP, hPt, hmPt, hcomp, fun inst h msg => ?_,
+    fun check suffix out hout => ?_, fun check hcheck suffix => ?_⟩
+  · obtain ⟨h1, h2, h3⟩ := hdepthS inst.index
+    exact hbound inst h msg (depthSize inst.index) h1 h2 h3
+  · obtain ⟨h1, h2, h3⟩ := hdepthS (true :: suffix).length
+    exact htot check _ (depthSize (true :: suffix).length) h1 h2 h3 out hout
+  · have hmin : minModulus (depthCircuit (true :: suffix).length) ≤
+        depthPrime (true :: suffix).length := by
+      have hbudget : minModulus (depthCircuit (true :: suffix).length) =
+          3 * (1 + 5 * (true :: suffix).length.size) := by
+        simp [minModulus, layerCost, depthCircuit, List.range_succ_eq_map, Function.comp_def]
+      rw [hbudget]
+      have h := (depthPrime_range (true :: suffix).length).2.1
+      have hs : (true :: suffix).length.size ≤ (true :: suffix).length :=
+        Nat.size_le.mpr Nat.lt_two_pow_self
+      omega
+    exact hacc check hcheck _ (depthPrime_range _).1 hmin (true_first_correct _ suffix)
+
+example :
+    ∃ (wiring : WiringQuery Unit → Bool)
+      (time : Instance Unit × (Interaction.History × List Bool) → ℕ) (P P_tot : ℕ → ℕ),
+      PolynomiallyBounded P ∧ Monotone P ∧
+      PolynomiallyBounded P_tot ∧ Monotone P_tot ∧
+      ComputableInO
+        (fun ⟨inst, h, msg⟩ => coreHistoryReply (fun _ => mixedCircuit) wiring inst h msg)
+        (Interaction.encReplyInput (encInstance Unit encUnitIdx)) encBits time time ∧
+      (∀ (check : LineEquation Unit → Bool),
+        ∀ (out : Bool × Interaction.History),
+          out ∈ ((coreHistoryProver (fun _ => mixedCircuit) wiring mixedGoodInst).run
+            (verifierWithLineCheck (fun _ => mixedCircuit) (fun q => pure (check q))
+              mixedGoodInst) []).support →
+          out.2.length ≤ 1 + mixedCircuit.depth * (4 * mixedCircuit.sizeBound + 2) ∧
+          (∑ k : Fin out.2.length, time (mixedGoodInst, out.2.take k.val, (out.2[k.val]).1)) ≤
+            P_tot (mixedCircuit.sizeBound +
+              (encInstance Unit encUnitIdx mixedGoodInst).length)) ∧
+      (∀ (check : LineEquation Unit → Bool),
+        (∀ q : LineEquation Unit, q.Correct (fun _ => mixedCircuit) → check q = true) →
+        acceptProb (verifierWithLineCheck (fun _ => mixedCircuit) (fun q => pure (check q))
+            mixedGoodInst)
+          (coreHistoryProver (fun _ => mixedCircuit) wiring mixedGoodInst) = 1) := by
+  obtain ⟨w, hw, hcorr⟩ := isLogSpaceUniform_mixedCircuit.wiring
+  obtain ⟨time, P, P_tot, hP, hmP, hPt, hmPt, hcomp, _, htot, hacc⟩ :=
+    exists_polyTimeCoreProver_of_isLogSpaceUniform isLogSpaceUniform_mixedCircuit
+      hw.computableInPolyTime hcorr
+  exact ⟨w, time, P, P_tot, hP, hmP, hPt, hmPt, hcomp,
+    fun check out hout => htot check mixedGoodInst out hout,
+    fun check hcheck => hacc check hcheck mixedGoodInst (by unfold mixedGoodInst; norm_num)
+      (by decide) mixedGoodInst_correct⟩
+
+end CoreProverWitnesses
 
 end CslibFrontierTests.GKR
