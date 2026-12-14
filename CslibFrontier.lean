@@ -2961,6 +2961,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Bin
 public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Certificate
 public import CslibFrontier.Foundations.Data.Polynomial.SignQueries
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.StarFrontier
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SixPartyBatchConversion
 public import CslibFrontier.Logics.FirstOrder.Trakhtenbrot.Binary
 public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.PolyTime
 public import CslibFrontier.Computability.Machines.Turing.SingleTape.Decision
