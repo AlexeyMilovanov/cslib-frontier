@@ -1386,6 +1386,7 @@ public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelStep
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ROABPGenerator
 public import CslibFrontier.Computability.Machines.ReadMachine.VirtualWord.Generate
 public import CslibFrontier.Computability.WordRAM.Multiword.Circuit
+public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.TaggedVolume
 public import CslibFrontier.Logics.FirstOrder.Ordered.Division
 public import CslibFrontier.Computability.PCP.Approximation.BinPacking
 public import CslibFrontier.Computability.Circuit.Arithmetic.EncodingSize
@@ -12487,6 +12488,7 @@ public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem
 public import CslibFrontier.DataStructure.ListUpdate.BitAndRandomizedLowerBound
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.Active
 public import CslibFrontier.Foundations.Data.Fin.OfNat
+public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.DictionaryLookup
 public import CslibFrontier.Foundations.GroupTheory.SLTower.Base
 public import CslibFrontier.Algorithms.Lean.Query.Arith.Karatsuba.Correctness
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.NoCheck

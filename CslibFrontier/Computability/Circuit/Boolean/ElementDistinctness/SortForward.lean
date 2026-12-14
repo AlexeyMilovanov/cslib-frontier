@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.ColumnSort
+import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.PayloadSlicing
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.StateTransfer
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Substitution
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.RoutingNetwork
@@ -431,5 +432,32 @@ public theorem hasGraphNetwork_sort_of_tagged {R B V E : Type} [CommSemiring R] 
           (rfl : Tuple.sort (toLex ∘ fun q c => x (i, q, c)) = _))
       simp only [hf', Fintype.prod_boole, batchSortRecordBits, sortRecordBits, funext_iff,
         Prod.forall, hsort]
+
+open scoped Classical in
+/-- A single tagged verifier with payload width `w` gives a sorter for records of
+width `2 * w`. Three slices suffice to verify the decorated records used by the sorter. -/
+public theorem hasGraphNetwork_sort_of_single_tagged {R V E : Type} [CommSemiring R]
+    [Fintype V] [Fintype E] [DecidableEq E] {w : ℕ}
+    (N : OpenBitNetwork R (RoutingBit w) V E) (hN : N.Trivalent)
+    (hval : ∀ z, N.contraction z = if TaggedPermutation z then 1 else 0) :
+    HasGraphNetwork R (@sortRecordBits (2 ^ w) (w + w) (lexOrder _)) (6897 * N.volume) := by
+  classical
+  let e := Equiv.uniqueProd (β := Fin 1) (α := RoutingBit w)
+  obtain ⟨A, hA, hAv, hAval⟩ := N.exists_reindex hN e
+  have hAc (z : Fin 1 × RoutingBit w → Bool) : A.contraction z = ∏ i : Fin 1,
+      if TaggedPermutation (fun q => z (i, q)) then 1 else 0 := by
+    rw [hAval, hval, Fintype.prod_unique]
+    rfl
+  obtain ⟨U, G, _, _, _, B, hB, hBv, hBc⟩ := exists_slicedTaggedPermutationNetwork
+    (r := 3) (l := w + w + w) (by decide) (by omega) A hA hAc
+  have he : Nat.card (Fin 1 × RoutingBit w) ≤ A.volume := by unfold OpenBitNetwork.volume; omega
+  have hbudget : 121 * B.volume ≤ 6897 * N.volume := by omega
+  let output := (Equiv.uniqueProd (β := Fin 1) (α := Fin (2 ^ w) × Fin (w + w))).symm
+  have hs := (hasGraphNetwork_sort_of_tagged B hB hBc).reindex output output
+  have hs' : HasGraphNetwork R (@sortRecordBits (2 ^ w) (w + w) (lexOrder _)) (121 * B.volume) := by
+    simpa only [batchSortRecordBits, output, Function.comp_def, Equiv.symm_symm,
+      Equiv.uniqueProd_apply, Equiv.uniqueProd_symm_apply] using hs
+  exact hs'.mono hbudget
+
 
 end Cslib.Circuits.Boolean.ElementDistinctness

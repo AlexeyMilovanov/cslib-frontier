@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.BatchVolume
-public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.RoutingNetwork
+public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.TaggedVolume
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.PayloadSlicing
 import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.SortBack
@@ -88,16 +88,11 @@ private theorem exists_taggedPermutationNetwork_of_distinctness_batch {R V E : T
     _ ≤ 6 * (16 * (121 * (114 * N.volume))) := by gcongr
     _ = 1324224 * N.volume := by ring
 
-open scoped Classical in
 /-- A power-of-logarithm volume lower bound for a single tagged-permutation test transfers
 to joint element-distinctness batches with at most `2^n` lists at width `n`.
 The transfer can halve the exponent. -/
 public theorem exists_batchVolume_lower_of_taggedPermutation_lower {R : Type} [CommRing R]
-    (hard : ∃ σ : ℝ, 0 < σ ∧ ∀ᶠ h : ℕ in Filter.atTop,
-      ∀ (V E : Type) [Fintype V] [Fintype E] [DecidableEq E]
-        (M : OpenBitNetwork R (RoutingBit h) V E), M.Trivalent →
-        (∀ z, M.contraction z = if TaggedPermutation z then 1 else 0) →
-        (2 ^ h * h : ℕ) * (h : ℝ) ^ σ ≤ M.volume) :
+    (hard : TaggedPermutationHard R) :
     ∃ η : ℝ, 0 < η ∧ ∀ᶠ n : ℕ in Filter.atTop, ∀ t : ℕ, 0 < t → t ≤ 2 ^ n →
       (t * listBits n : ℕ) * (n : ℝ) ^ η < batchVolume R n t := by
   obtain ⟨σ, hσ, hhard⟩ := hard
