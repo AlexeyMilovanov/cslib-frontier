@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.WordRAM.AddressSpace.Bridge
 public import CslibFrontier.Computability.WordRAM.AddressSpace.CodeDist
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.Exec.Registers
 public import CslibFrontier.Probability.PMF.Uniform
@@ -19,7 +18,7 @@ import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migratio
 # Empty-to-Active First-Epoch Initialization (`initFirstEpochCode`)
 
 Compiles the empty-to-active transition (`n = 0 → n' = 1`, `N₁ = targetCap U 1`) on `insert u v`
-into the parameter-free (`¬ReadsWidth`) native `RCode .exact rResize` subroutine
+into the parameter-free (`¬ReadsWidth`) native `SCode rResize` subroutine
 `initFirstEpochCode`, proving its distributional `O(1)` execution bound
 `initFirstEpochCode_codeExecDist`.
 
@@ -28,7 +27,7 @@ into the parameter-free (`¬ReadsWidth`) native `RCode .exact rResize` subroutin
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct.initFirstCharge`: parameter-free `O(1)`
   expected amortized instruction charge for `0 → 1` first-epoch creation.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct.initFirstEpochCode`: parameter-free
-  `RCode .exact rResize` empty-to-active transition (`n = 0 → n' = 1`).
+  `SCode rResize` empty-to-active transition (`n = 0 → n' = 1`).
 
 ## Main results
 
@@ -42,8 +41,8 @@ public section
 
 namespace Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
 
-open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.WordRAM.Resizable
-open Cslib.WordRAM.AddressSpace (CodeExecDist liftRCode ofRData)
+open Cslib.WordRAM Cslib.WordRAM.Realization
+open Cslib.WordRAM.AddressSpace (CodeExecDist)
 open Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.Dictionary
 open Cslib.DataStructure.Dictionary.Dynamic
@@ -62,36 +61,36 @@ open scoped BigOperators ENNReal
 noncomputable def initFirstCharge : ℕ :=
   50000 * migFactor + 10000
 
-private noncomputable def initFirstFinishCleanCode : RCode .exact rResize :=
+private noncomputable def initFirstFinishCleanCode : SCode rResize :=
   .seq (.op (.copy mTmpA mBase)) <|
-  .seq (RCode.ofCode (wInitNewMeta.code mFr srcInitNewMeta tmpInitNewMeta))
-       (RCode.ofCode (wStreamIns.code mFr srcStreamIns tmpStreamIns))
+  .seq (AddressSpace.Code.ofCode () sCanWrite (wInitNewMeta.code mFr srcInitNewMeta tmpInitNewMeta))
+       (AddressSpace.Code.ofCode () sCanWrite (wStreamIns.code mFr srcStreamIns tmpStreamIns))
 
-private noncomputable def initFirstFinishCode : RCode .exact rResize :=
+private noncomputable def initFirstFinishCode : SCode rResize :=
   .seq zeroResampleRegsCode initFirstFinishCleanCode
 
 /-- Empty-to-active epoch transition (`n = 0 → n' = 1`, `N₁ = targetCap U 1`) on `insert u v`:
 grows `[base + 8, base + compactedEpochWords U V w N₁ 1)`, writes epoch parameters, samples a
 uniform `QuotHashSeed U N₁`, initializes metadata, and inserts `(u, v)` (`¬ReadsWidth`). -/
-noncomputable def initFirstEpochCode : RCode .exact rResize :=
+noncomputable def initFirstEpochCode : SCode rResize :=
   .seq initFirstSetupCode <|
-  .seq (resampleHashCode mHashBase (mNewHp ⟨3, by decide⟩) (mNewHp ⟨2, by decide⟩)
+  .seq (resampleHashCode () sCanWrite mHashBase (mNewHp ⟨3, by decide⟩) (mNewHp ⟨2, by decide⟩)
         (mNewHp ⟨10, by decide⟩) mCur mIdx mK mOne mRes)
        initFirstFinishCode
 
 private theorem not_readsWidth_initFirstFinishCode : ¬initFirstFinishCode.ReadsWidth := by
-  simp [initFirstFinishCode, initFirstFinishCleanCode, RCode.ReadsWidth, Op.ReadsWidth]
+  simp [initFirstFinishCode, initFirstFinishCleanCode, AddressSpace.Op.ReadsWidth]
 
 /-- `initFirstEpochCode` does not inspect the ambient word width `w` (`¬ReadsWidth`). -/
 theorem not_readsWidth_initFirstEpochCode : ¬initFirstEpochCode.ReadsWidth := by
-  simp [initFirstEpochCode, RCode.ReadsWidth, not_readsWidth_initFirstSetupCode,
+  simp [initFirstEpochCode, not_readsWidth_initFirstSetupCode,
     not_readsWidth_resampleHashCode, not_readsWidth_initFirstFinishCode]
 
 private theorem initFirstFinishCode_exec {U V w base : ℕ} (u : Fin U) (v : ℕ)
-    {θ : QuotHashSeed U (targetCap U 1)} {x y_set y_rs : RData rResize}
+    {θ : QuotHashSeed U (targetCap U 1)} {x y_set y_rs : SData rResize}
     (hv_lt : v < V)
     (hfit_peak : Fits w (base + compactedEpochWords U V w (targetCap U 1) 1))
-    (hy_set_b : y_set.Bounded w)
+    (hy_set_b : SingleBounded w y_set)
     (hy_set_fr : y_set.frontier = base + compactedEpochWords U V w (targetCap U 1) 1)
     (habi_set : abiPreserved x y_set)
     (hbelow_set : ∀ addr < base, y_set.mem addr = x.mem addr)
@@ -106,7 +105,7 @@ private theorem initFirstFinishCode_exec {U V w base : ℕ} (u : Fin U) (v : ℕ
       mkHashParams w (epochQBits U (targetCap U 1)) (epochHashB (targetCap U 1))
         (totalMicroBits (targetCap U 1)) 3 i)
     (hr_ncp : ∀ i : Fin 36, y_set.regs (mNewCp i) = mkCompParams U V w (targetCap U 1) i)
-    (hrs_fr : y_rs.frontier = y_set.frontier)
+    (hrs_fr : y_rs.frontier = y_set.frontier) (hrs_b : SingleBounded w y_rs)
     (hrs_seed : ReducedKWise.SeedRep (base + epochHdrWords) (qBits U (targetCap U 1))
       (hashB (targetCap U 1)) (totalMicroBits (targetCap U 1)) 3 θ y_rs.mem)
     (hrs_mem : ∀ a,
@@ -120,9 +119,9 @@ private theorem initFirstFinishCode_exec {U V w base : ℕ} (u : Fin U) (v : ℕ
     let N₁ := targetCap U 1
     let fr₁ := base + compactedEpochWords U V w N₁ 1
     let z₀ := (((((y_rs.set mCur 0).set mIdx 0).set mK 0).set mOne 0).set mRes 0)
-    ∃ (z : RData rResize) (steps_clean : ℕ),
-      RDemonicExec w fr₁ initFirstFinishCleanCode z₀ steps_clean (· = z) ∧
-      z.Bounded w ∧
+    ∃ (z : SData rResize) (steps_clean : ℕ),
+      SingleExec w fr₁ initFirstFinishCleanCode z₀ steps_clean (· = z) ∧
+      SingleBounded w z ∧
       z.frontier = fr₁ ∧
       CompactedSplitRep base (base + offCompItems U w N₁) U V w N₁ 1 1 θ
         (Function.update (Dictionary.empty U) u (some v)) ⟨z.mem, z.frontier⟩ ∧
@@ -141,8 +140,8 @@ private theorem initFirstFinishCode_exec {U V w base : ℕ} (u : Fin U) (v : ℕ
   obtain ⟨z₁, z₂, hex_c1, hex_im, hc_im, _, hz₂b, hz₂f_eq, hz₂_fr_reg, hz₂_mem_eq,
       hrep_im, htot_im, hpot_im, ⟨s_fix₀, hinv₀, hcpl₀⟩, hf_2, hz₂_not_im⟩ :=
     exec_postResample_initMeta mBase (by simp)
-      hw hU hN₁_pos hN₁U hhdr_set.fits_U hV hy_set_b hy_set_fr hnm_le_fr₁ hfit_off
-      hr_base hr_fr hr_nhp hr_ncp hrs_fr hrs_seed hrs_mem hrs_reg
+      hw hU hN₁_pos hN₁U hhdr_set.fits_U hV hy_set_fr hnm_le_fr₁ hfit_off
+      hr_base hr_fr hr_nhp hr_ncp hrs_fr hrs_b hrs_seed hrs_mem hrs_reg
   let d_si := (((mkHashParams w (qBits U N₁) (hashB N₁) (totalMicroBits N₁) 3,
     mkCompParams U V w N₁), (base, base + off₁)), (u.val, v))
   have hin_si : z₂.regs ∘ srcStreamIns = WordEncoding.encode d_si :=
@@ -219,8 +218,8 @@ From the 8-word empty dictionary state (`n = 0`, `N = 0`) at `base`, `initFirstE
 the first active epoch `(N₁, 1, 1)` (`N₁ = targetCap U 1`) containing `(u, v)` under a fresh
 uniform `QuotHashSeed U N₁`, never exceeding `base + compactedEpochWords U V w N₁ 1` and bounding
 expected instructions plus post-step `inEpochPotential` by `initFirstCharge`. -/
-theorem initFirstEpochCode_codeExecDist {U V w base : ℕ} (u : Fin U) (v : ℕ) {x : RData rResize}
-    (hx : x.Bounded w)
+theorem initFirstEpochCode_codeExecDist {U V w base : ℕ} (u : Fin U) (v : ℕ) {x : SData rResize}
+    (hx : SingleBounded w x)
     (hfr : x.frontier = base + 8)
     (hhdr : RootHeaderValid U V w 0 0 0 base x.mem)
     (hv_lt : v < V)
@@ -230,11 +229,11 @@ theorem initFirstEpochCode_codeExecDist {U V w base : ℕ} (u : Fin U) (v : ℕ)
     (hv_reg : x.regs mArgV = v) :
     let N₁ := targetCap U 1
     let fr₁ := base + compactedEpochWords U V w N₁ 1
-    ∃ (zOf : QuotHashSeed U N₁ → RData rResize) (T_init : ℝ≥0∞),
-      CodeExecDist w (liftRCode initFirstEpochCode) (ofRData w x) (fun _ => fr₁) T_init
-        (((PMF.uniformOfFintype (QuotHashSeed U N₁)).map zOf).map (ofRData w)) ∧
+    ∃ (zOf : QuotHashSeed U N₁ → SData rResize) (T_init : ℝ≥0∞),
+      CodeExecDist w initFirstEpochCode x (fun _ => fr₁) T_init
+        ((PMF.uniformOfFintype (QuotHashSeed U N₁)).map zOf) ∧
       (∀ θ,
-        (zOf θ).Bounded w ∧
+        SingleBounded w (zOf θ) ∧
         (zOf θ).frontier = fr₁ ∧
         CompactedSplitRep base (base + offCompItems U w N₁) U V w N₁ 1 1 θ
           (Function.update (Dictionary.empty U) u (some v))
@@ -257,20 +256,20 @@ theorem initFirstEpochCode_codeExecDist {U V w base : ℕ} (u : Fin U) (v : ℕ)
       (finBound := 46350 * migFactor + 6)
       (finishCleanCode := initFirstFinishCleanCode)
       (P := fun θ z =>
-        z.Bounded w ∧
+        SingleBounded w z ∧
         z.frontier = fr₁ ∧
         CompactedSplitRep base (base + offCompItems U w N₁) U V w N₁ 1 1 θ
           (Function.update (Dictionary.empty U) u (some v))
           ⟨z.mem, z.frontier⟩ ∧
         z.regs mBase = base ∧
         (∀ addr < base, z.mem addr = x.mem addr))
-      hw hU hN₁U hx
+      hw hU hN₁U
       hex_set hy_set_b hy_set_fr (hfit_peak.of_le hnm_le) hnm_le hr_hb hr_nhp
-      (fun θ y_rs hfr_y hseed_y hmem_y hreg_y => by
+      (fun θ y_rs hfr_y hy_rs_b hseed_y hmem_y hreg_y => by
         obtain ⟨z, stepsClean, hex_cl, hzb, hzf, hsp, habi, hbel, hbd⟩ :=
           initFirstFinishCode_exec u v hv_lt hfit_peak hy_set_b hy_set_fr habi_set hbelow_set
             hhdr_set hpar_set hr_base hr_fr hr_ib hu_reg hv_reg hr_nhp hr_ncp
-            hfr_y hseed_y hmem_y hreg_y
+            hfr_y hy_rs_b hseed_y hmem_y hreg_y
         exact ⟨z, stepsClean, hex_cl, ⟨hzb, hzf, hsp, habi.1.trans hbase, hbel⟩, hbd⟩)
   refine ⟨zOf, T_init, hex_full, hpost, hcost.trans ((Nat.cast_le (α := ℝ≥0∞)).mpr ?_)⟩
   unfold initFirstCharge

@@ -201,6 +201,44 @@ namespace Code
 instance decidableReadsWidth (c : Code σ B r) : Decidable c.ReadsWidth :=
   inferInstanceAs (Decidable (∃ a ∈ c.ops, a.ReadsWidth))
 
+/-- `Code.skip` does not read the CPU word width. -/
+@[simp] theorem readsWidth_skip : ¬(skip : Code σ B r).ReadsWidth := by
+  simp [ReadsWidth]
+
+/-- `Code.op o` reads the CPU word width iff `o` does. -/
+@[simp] theorem readsWidth_op (o : Op σ B r) : (op o).ReadsWidth ↔ o.ReadsWidth := by
+  simp [ReadsWidth, Atom.ReadsWidth]
+
+/-- `Code.grow` does not read the CPU word width. -/
+@[simp] theorem readsWidth_grow (d : Fin r) (t : ι) (ht : (σ t).canGrow = true) :
+    ¬(grow (B := B) d t ht).ReadsWidth := by
+  simp [ReadsWidth, Atom.ReadsWidth]
+
+/-- `Code.rand` does not read the CPU word width. -/
+@[simp] theorem readsWidth_rand (dst src : Fin r) :
+    ¬(rand (σ := σ) (B := B) dst src).ReadsWidth := by
+  simp [ReadsWidth, Atom.ReadsWidth]
+
+/-- `Code.seq c₁ c₂` reads the CPU word width iff `c₁` or `c₂` does. -/
+@[simp] theorem readsWidth_seq (c₁ c₂ : Code σ B r) :
+    (seq c₁ c₂).ReadsWidth ↔ c₁.ReadsWidth ∨ c₂.ReadsWidth := by
+  simp [ReadsWidth, or_and_right, exists_or]
+
+/-- `Code.branch cond pos neg` reads the CPU word width iff `pos` or `neg` does. -/
+@[simp] theorem readsWidth_branch (cond : Cond r) (pos neg : Code σ B r) :
+    (branch cond pos neg).ReadsWidth ↔ pos.ReadsWidth ∨ neg.ReadsWidth := by
+  simp [ReadsWidth, or_and_right, exists_or]
+
+/-- `Code.loop cond body` reads the CPU word width iff `body` does. -/
+@[simp] theorem readsWidth_loop (cond : Cond r) (body : Code σ B r) :
+    (loop cond body).ReadsWidth ↔ body.ReadsWidth :=
+  Iff.rfl
+
+/-- `Code.loopUntil cond body` reads the CPU word width iff `body` does. -/
+@[simp] theorem readsWidth_loopUntil (cond : Cond r) (body : Code σ B r) :
+    (loopUntil cond body).ReadsWidth ↔ body.ReadsWidth :=
+  Iff.rfl
+
 /-- Reindex the address space ports referenced by a structured program along `f`. -/
 @[expose] def mapPort {ι₁ : Type*} {ι₂ : Type*}
     {σ₁ : AddressSpaceSig ι₁} {σ₂ : AddressSpaceSig ι₂}

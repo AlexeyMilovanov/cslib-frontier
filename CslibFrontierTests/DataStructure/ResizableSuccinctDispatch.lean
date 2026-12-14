@@ -12,7 +12,8 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.D
 public section
 
 open Cslib
-open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.WordRAM.Resizable
+open Cslib.WordRAM Cslib.WordRAM.Realization
+open Cslib.WordRAM.AddressSpace (CodeExecDist PeakFrontierLe)
 open Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.Dictionary
 open Cslib.DataStructure.Dictionary.Dynamic
@@ -27,7 +28,7 @@ open Cslib.Probability
 This test suite covers:
 1. Register layout and distinctness for parameter-free operational dispatch (Test 1).
 2. Width-independence (`¬inEpochOpCode.ReadsWidth`) and exchange-factor positivity (Test 2).
-3. Concrete non-vacuous execution (`inEpochOpCode_execRCodeDist`, `inEpochOpCode_peakFrontierLe`)
+3. Concrete non-vacuous execution (`inEpochOpCode_codeExecDist`, `inEpochOpCode_peakFrontierLe`)
    across sequential `init → query → delete` transitions and active-epoch `InEpochValid` instances
    for `query`, `insert`, and `delete` (Test 3).
 4. `.halt` / no-op rejection soundness tests verifying that a no-op stub cannot preserve
@@ -46,7 +47,7 @@ theorem test_registers_distinct :
 
 theorem test_grow_shrink_nodup :
     ([rK, rRes, rCur, rIdx, rZero, rOne] : List (Fin rEpoch)).Nodup ∧
-    ([rK, rIdx, rZero, rOne] : List (Fin rEpoch)).Nodup :=
+    ([rK, rIdx, rOne] : List (Fin rEpoch)).Nodup :=
   ⟨rGrow_nodup, rShrink_nodup⟩
 
 /-! ### Test 2: Parameter-free `¬ReadsWidth` and factor positivity -/
@@ -71,13 +72,13 @@ def testEmptyMem (a : ℕ) : ℕ :=
 
 /-- Empty initial machine state encoded for `o : Dynamic.Op 64` at `base = 0`. -/
 @[expose]
-noncomputable def testEmptyStateFor (o : Dynamic.Op 64) : RData rEpoch :=
-  ⟨encode o, testEmptyMem, 8⟩
+noncomputable def testEmptyStateFor (o : Dynamic.Op 64) : SData rEpoch :=
+  ⟨encode o, fun () => ⟨64, 8, testEmptyMem⟩⟩
 
 theorem testEmptyStateFor_bounded (o : Dynamic.Op 64)
-    (ho : ∀ r, Fits 64 (encode o r)) : (testEmptyStateFor o).Bounded 64 := by
-  refine ⟨⟨ho, ?_⟩, show Fits 64 8 by decide, ?_⟩
-  · intro a
+    (ho : ∀ r, Fits 64 (encode o r)) : SingleBounded 64 (testEmptyStateFor o) := by
+  refine ⟨⟨ho, fun () => ⟨?_, ?_⟩⟩, rfl, show Fits 64 8 by decide⟩
+  · intro a _
     change testEmptyMem a < 2 ^ 64
     unfold testEmptyMem
     split_ifs <;> decide
@@ -94,7 +95,7 @@ theorem testEmptyStateFor_bounded (o : Dynamic.Op 64)
 
 theorem test_rootHeader_empty (o : Dynamic.Op 64) :
     RootHeaderValid 64 (2 ^ 64) 64 0 0 0 0 (testEmptyStateFor o).mem := by
-  dsimp only [testEmptyStateFor, testEmptyMem]
+  dsimp only [SData.mem, testEmptyStateFor, testEmptyMem]
   refine ⟨by decide, by decide, by decide, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   all_goals decide
 
@@ -102,24 +103,22 @@ theorem test_compactedRep_empty (o : Dynamic.Op 64) (ho : ∀ r, Fits 64 (encode
     CompactedRep 64 (2 ^ 64) 64 0 0 0 0 (Dictionary.empty 64) (testEmptyStateFor o) :=
   compactedRep_empty (testEmptyStateFor_bounded o ho) rfl (test_rootHeader_empty o)
 
-/-- Test 3a: Sequential execution `init → query → delete` on the Resizable Word RAM via
-`inEpochOpCode_execRCodeDist` and `inEpochOpCode_peakFrontierLe`. -/
+/-- Test 3a: Sequential execution `init → query → delete` on a single resizable address space via
+`inEpochOpCode_codeExecDist` and `inEpochOpCode_peakFrontierLe`. -/
 theorem test_sequential_query_then_delete :
     let k5 : Fin 64 := ⟨5, by decide⟩
     let o_q : Dynamic.Op 64 := .query k5
     let o_d : Dynamic.Op 64 := .delete k5
     let x₀ := testEmptyStateFor o_q
-    PeakFrontierLe 64 (0 + Dynamic.succinctWords 1355 441 64 (2 ^ 64) 64 0)
-      (inEpochOpCode.program rOutTag) ⟨0, x₀⟩ ∧
-    ∃ (y₁ y₂ : RData rEpoch) (steps₁ steps₂ : ℕ),
-      ExecRCodeDist 64 inEpochOpCode x₀ (PMF.pure y₁) steps₁
-        (0 + Dynamic.succinctWords 1355 441 64 (2 ^ 64) 64 0) ∧
+    PeakFrontierLe 64 inEpochOpCode.program ⟨0, x₀⟩
+      (fun _ => 0 + Dynamic.succinctWords 1355 441 64 (2 ^ 64) 64 0) ∧
+    ∃ (y₁ y₂ : SData rEpoch) (steps₁ steps₂ : ℕ),
+      CodeExecDist 64 inEpochOpCode x₀
+        (fun _ => 0 + Dynamic.succinctWords 1355 441 64 (2 ^ 64) 64 0) steps₁ (PMF.pure y₁) ∧
       decode o_q y₁.regs = some none ∧
       CompactedRep 64 (2 ^ 64) 64 0 0 0 0 (Dictionary.empty 64) y₁ ∧
-      ExecRCodeDist 64 inEpochOpCode
-        { regs := encode o_d, mem := y₁.mem, frontier := y₁.frontier }
-        (PMF.pure y₂) steps₂
-        (0 + Dynamic.succinctWords 1355 441 64 (2 ^ 64) 64 0) ∧
+      CodeExecDist 64 inEpochOpCode ⟨encode o_d, y₁.addressSpaces⟩
+        (fun _ => 0 + Dynamic.succinctWords 1355 441 64 (2 ^ 64) 64 0) steps₂ (PMF.pure y₂) ∧
       decode o_d y₂.regs = some () ∧
       CompactedRep 64 (2 ^ 64) 64 0 0 0 0 (Dictionary.empty 64) y₂ := by
   intro k5 o_q o_d x₀
@@ -140,23 +139,22 @@ theorem test_sequential_query_then_delete :
     decide
   have hpf := inEpochOpCode_peakFrontierLe o_q hrep₀ hval_q hbase_q (argMatch_encode o_q) hpeak_q
   obtain ⟨y₁, steps₁, hex₁, hdec₁, hrep₁, _, _⟩ :=
-    inEpochOpCode_execRCodeDist o_q hrep₀ hval_q hbase_q (argMatch_encode o_q) hpeak_q
-  change PeakFrontierLe 64
-    (0 + Dynamic.succinctWords 1355 441 64 (2 ^ 64) 64
-      (max 0 (Dictionary.dom (Dictionary.empty 64)).card)) _ _ at hpf
-  change ExecRCodeDist 64 inEpochOpCode x₀ (PMF.pure y₁) steps₁
-    (0 + Dynamic.succinctWords 1355 441 64 (2 ^ 64) 64
-      (max 0 (Dictionary.dom (Dictionary.empty 64)).card)) at hex₁
+    inEpochOpCode_codeExecDist o_q hrep₀ hval_q hbase_q (argMatch_encode o_q) hpeak_q
+  change PeakFrontierLe 64 _ _
+    (fun _ => 0 + Dynamic.succinctWords 1355 441 64 (2 ^ 64) 64
+      (max 0 (Dictionary.dom (Dictionary.empty 64)).card)) at hpf
+  change CodeExecDist 64 inEpochOpCode x₀
+    (fun _ => 0 + Dynamic.succinctWords 1355 441 64 (2 ^ 64) 64
+      (max 0 (Dictionary.dom (Dictionary.empty 64)).card)) steps₁ (PMF.pure y₁) at hex₁
   change CompactedRep 64 (2 ^ 64) 64 0 (Dictionary.dom (Dictionary.empty 64)).card 0 0
     (Dictionary.empty 64) y₁ at hrep₁
   rw [hcard_empty, max_self] at hpf hex₁
   rw [hcard_empty] at hrep₁
   have hfit_d : ∀ r, Fits 64 (encode o_d r) := fun r => by
     dsimp only [o_d, encode, Fits]; split_ifs <;> decide
-  set x₁' : RData rEpoch := { regs := encode o_d, mem := y₁.mem, frontier := y₁.frontier }
-  have hx₁'_bdd : x₁'.Bounded 64 :=
-    ⟨⟨hfit_d, hrep₁.bounded.mem_fits⟩, hrep₁.bounded.frontier_fits,
-      fun a ha => hrep₁.bounded.zero_above ha⟩
+  set x₁' : SData rEpoch := ⟨encode o_d, y₁.addressSpaces⟩
+  have hx₁'_bdd : SingleBounded 64 x₁' :=
+    ⟨⟨hfit_d, hrep₁.bounded.bdd.2⟩, hrep₁.bounded.width_eq, hrep₁.bounded.frontier_fits⟩
   have hrep₁' : CompactedRep 64 (2 ^ 64) 64 0 0 0 0 (Dictionary.empty 64) x₁' :=
     compactedRep_empty hx₁'_bdd hrep₁.frontier_eq hrep₁.root_hdr
   have hempty : Function.update (Dictionary.empty 64) k5 none = Dictionary.empty 64 := by
@@ -174,13 +172,14 @@ theorem test_sequential_query_then_delete :
     rw [hempty, hcard_empty, max_self]
     decide
   obtain ⟨y₂, steps₂, hex₂, hdec₂, hrep₂, _, _⟩ :=
-    inEpochOpCode_execRCodeDist o_d hrep₁' hval_d hbase_d (argMatch_encode o_d) hpeak_d
+    inEpochOpCode_codeExecDist o_d hrep₁' hval_d hbase_d (argMatch_encode o_d) hpeak_d
   change CompactedRep 64 (2 ^ 64) 64 0
     (Dictionary.dom (Function.update (Dictionary.empty 64) k5 none)).card 0 0
     (Function.update (Dictionary.empty 64) k5 none) y₂ at hrep₂
-  change ExecRCodeDist 64 inEpochOpCode x₁' (PMF.pure y₂) steps₂
-    (0 + Dynamic.succinctWords 1355 441 64 (2 ^ 64) 64
-      (max 0 (Dictionary.dom (Function.update (Dictionary.empty 64) k5 none)).card)) at hex₂
+  change CodeExecDist 64 inEpochOpCode x₁'
+    (fun _ => 0 + Dynamic.succinctWords 1355 441 64 (2 ^ 64) 64
+      (max 0 (Dictionary.dom (Function.update (Dictionary.empty 64) k5 none)).card))
+    steps₂ (PMF.pure y₂) at hex₂
   rw [hempty, hcard_empty, max_self] at hex₂
   rw [hempty, hcard_empty] at hrep₂
   exact ⟨hpf, y₁, y₂, steps₁, steps₂, hex₁, hdec₁, hrep₁, hex₂, hdec₂, hrep₂⟩
@@ -233,15 +232,15 @@ theorem test_active_inEpochValid_all_ops :
 /-! ### Test 4: `.halt` / no-op rejection soundness tests -/
 
 /-- Test 4a: Updating only a register leaves `frontier` unchanged and cannot grow memory. -/
-theorem test_halt_cannot_grow {r : ℕ} (dst : Fin r) (x : RData r)
+theorem test_halt_cannot_grow {r : ℕ} (dst : Fin r) (x : SData r)
     (h_frontier : x.frontier + 1 ≠ x.frontier) :
-    x.frontier + 1 ≠ (x.set dst x.frontier).frontier := by
-  rw [RData.set_frontier]
+    x.frontier + 1 ≠ SData.frontier (x.set dst x.frontier) := by
+  rw [SData.set_frontier]
   exact h_frontier
 
 /-- Test 4b: A `.halt` / no-op program leaving `x.frontier` unchanged is rejected by `CompactedRep`
 across an active miss insertion `(N = 4, n = 2 → 3)` because `compactedEpochWords` grows. -/
-theorem test_noop_rejected_by_active_insert (x y : RData rEpoch)
+theorem test_noop_rejected_by_active_insert (x y : SData rEpoch)
     (s_abs s_abs' : Dictionary.State 64) (n_init base : ℕ)
     (hrep : CompactedRep 64 (2 ^ 64) 64 4 2 n_init base s_abs x)
     (hnoop : y.frontier = x.frontier) :

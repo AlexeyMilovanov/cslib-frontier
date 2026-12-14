@@ -28,7 +28,8 @@ public section
 
 namespace Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
 
-open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.WordRAM.Resizable
+open Cslib.WordRAM Cslib.WordRAM.Realization
+open Cslib.WordRAM.AddressSpace (growZeroCode growZeroPost shrinkCode shrinkPost)
 open Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.Dictionary
 open Cslib.DataStructure.Dictionary.Dynamic
@@ -126,9 +127,9 @@ theorem mNewCp_ne_mReg (i : Fin 36) {c : Fin 160} (hc : c.val < 110 ∨ 146 ≤ 
     mNewCp i ≠ mReg c := fun h => by
   have hv := congrArg Fin.val h; rw [val_mNewCp, val_mReg] at hv; omega
 
-private theorem mShrink_nodup : ([mK, mIdx, mZero, mOne] : List (Fin rResize)).Nodup := by
+private theorem mShrink_nodup : ([mK, mIdx, mOne] : List (Fin rResize)).Nodup := by
   simp only [List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, List.nodup_nil, and_true,
-    mK, mIdx, mZero, mOne, mReg_inj]
+    mK, mIdx, mOne, mReg_inj]
   decide
 
 theorem mResample_nodup :
@@ -456,9 +457,9 @@ theorem srcStreamAll_ne_mFr : ∀ i, srcStreamAll i ≠ mFr :=
   (wStreamAll.code_spec mFr srcStreamAll tmpStreamAll
     tmpStreamAll_inj srcStreamAll_ne_tmp tmpStreamAll_ne_mFr srcStreamAll_ne_mFr).1
 
-private theorem growZeroPost_regs_of_not_mem {s : RData rResize} {reg : Fin rResize}
+private theorem growZeroPost_regs_of_not_mem {s : SData rResize} {reg : Fin rResize}
     (hreg : reg ∉ ([mRes, mCur, mIdx, mZero, mOne] : List (Fin rResize))) :
-    (growZeroPost mK mRes mCur mIdx mZero mOne s).regs reg = s.regs reg := by
+    (growZeroPost () mK mRes mCur mIdx mZero mOne s).regs reg = s.regs reg := by
   simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hreg
   update_simp [growZeroPost, hreg.1, hreg.2.1, hreg.2.2.1, hreg.2.2.2.1, hreg.2.2.2.2]
 
@@ -478,13 +479,13 @@ theorem fixedCoupled_of_shift {metaBase srcItemBase dstItemBase U V w N n : ℕ}
   exact ⟨hcpl.of_views_eq htot hlm_eq hgm_eq htd_eq hdt_eq hq_eq hv_eq, hgm_eq⟩
 
 /-- Agreement on the caller-supplied ABI input registers `(mBase, mTag, mArgU, mArgV)`. -/
-@[expose] def abiPreserved (x y : RData rResize) : Prop :=
+@[expose] def abiPreserved (x y : SData rResize) : Prop :=
   y.regs mBase = x.regs mBase ∧
   y.regs mTag = x.regs mTag ∧
   y.regs mArgU = x.regs mArgU ∧
   y.regs mArgV = x.regs mArgV
 
-theorem abiPreserved_trans {x y z : RData rResize}
+theorem abiPreserved_trans {x y z : SData rResize}
     (h₁ : abiPreserved x y) (h₂ : abiPreserved y z) : abiPreserved x z :=
   ⟨h₂.1.trans h₁.1, h₂.2.1.trans h₁.2.1, h₂.2.2.1.trans h₁.2.2.1, h₂.2.2.2.trans h₁.2.2.2⟩
 
@@ -536,63 +537,63 @@ theorem hashSpace_bounds_of_fits_offCompItems {U w N metaBase : ℕ}
 
 /-- `x` and `y` agree on every fixed migration register `mReg c` (`c : Fin 160`) whose index
 is not marked clobbered by `cl`. -/
-@[expose] def MigFrame (cl : Fin 160 → Bool) (x y : RData rResize) : Prop :=
+@[expose] def MigFrame (cl : Fin 160 → Bool) (x y : SData rResize) : Prop :=
   ∀ c : Fin 160, cl c = false → y.regs (mReg c) = x.regs (mReg c)
 
-theorem MigFrame.trans {cl₁ cl₂ : Fin 160 → Bool} {x y z : RData rResize}
+theorem MigFrame.trans {cl₁ cl₂ : Fin 160 → Bool} {x y z : SData rResize}
     (h₁ : MigFrame cl₁ x y) (h₂ : MigFrame cl₂ y z) :
     MigFrame (fun c => cl₁ c || cl₂ c) x z := fun c hc => by
   have ⟨h1, h2⟩ := Bool.or_eq_false_iff.mp hc
   exact (h₂ c h2).trans (h₁ c h1)
 
-theorem MigFrame.of_set {c : Fin 160} {v : ℕ} {x : RData rResize} :
+theorem MigFrame.of_set {c : Fin 160} {v : ℕ} {x : SData rResize} :
     MigFrame (fun k => k == c) x (x.set (mReg c) v) := fun _ hk =>
   Function.update_of_ne (mReg_ne (beq_eq_false_iff_ne.mp hk)) _ _
 
-theorem MigFrame.set_right {cl : Fin 160 → Bool} {x y : RData rResize}
+theorem MigFrame.set_right {cl : Fin 160 → Bool} {x y : SData rResize}
     (h : MigFrame cl x y) {c : Fin 160} {v : ℕ} :
     MigFrame (fun k => cl k || (k == c)) x (y.set (mReg c) v) :=
   h.trans MigFrame.of_set
 
-theorem MigFrame.abi {cl : Fin 160 → Bool} {x y : RData rResize}
+theorem MigFrame.abi {cl : Fin 160 → Bool} {x y : SData rResize}
     (h : MigFrame cl x y) (hab : (cl 0 || cl 2 || cl 3 || cl 4) = false) :
     abiPreserved x y := by
   simp only [Bool.or_eq_false_iff] at hab
   exact ⟨h 0 hab.1.1.1, h 2 hab.1.1.2, h 3 hab.1.2, h 4 hab.2⟩
 
-private theorem MigFrame.bank {cl : Fin 160 → Bool} {x y : RData rResize}
+private theorem MigFrame.bank {cl : Fin 160 → Bool} {x y : SData rResize}
     (h : MigFrame cl x y) {lo len : ℕ} (hlen : lo + len ≤ 160)
     (hcl : (List.finRange len).all (fun i => !cl ⟨lo + i.val, by omega⟩) = true)
     (i : Fin len) :
     y.regs (mReg ⟨lo + i.val, by omega⟩) = x.regs (mReg ⟨lo + i.val, by omega⟩) :=
   h ⟨lo + i.val, by omega⟩ (by simpa using List.all_eq_true.mp hcl i (List.mem_finRange i))
 
-theorem MigFrame.oldHp {cl : Fin 160 → Bool} {x y : RData rResize}
+theorem MigFrame.oldHp {cl : Fin 160 → Bool} {x y : SData rResize}
     (h : MigFrame cl x y)
     (hcl : (List.finRange 19).all (fun i => !cl ⟨32 + i.val, by omega⟩) = true)
     (i : Fin 19) : y.regs (mOldHp i) = x.regs (mOldHp i) :=
   h.bank (by decide) hcl i
 
-theorem MigFrame.oldCp {cl : Fin 160 → Bool} {x y : RData rResize}
+theorem MigFrame.oldCp {cl : Fin 160 → Bool} {x y : SData rResize}
     (h : MigFrame cl x y)
     (hcl : (List.finRange 36).all (fun i => !cl ⟨52 + i.val, by omega⟩) = true)
     (i : Fin 36) : y.regs (mOldCp i) = x.regs (mOldCp i) :=
   h.bank (by decide) hcl i
 
-theorem MigFrame.newHp {cl : Fin 160 → Bool} {x y : RData rResize}
+theorem MigFrame.newHp {cl : Fin 160 → Bool} {x y : SData rResize}
     (h : MigFrame cl x y)
     (hcl : (List.finRange 19).all (fun i => !cl ⟨90 + i.val, by omega⟩) = true)
     (i : Fin 19) : y.regs (mNewHp i) = x.regs (mNewHp i) :=
   h.bank (by decide) hcl i
 
-theorem MigFrame.newCp {cl : Fin 160 → Bool} {x y : RData rResize}
+theorem MigFrame.newCp {cl : Fin 160 → Bool} {x y : SData rResize}
     (h : MigFrame cl x y)
     (hcl : (List.finRange 36).all (fun i => !cl ⟨110 + i.val, by omega⟩) = true)
     (i : Fin 36) : y.regs (mNewCp i) = x.regs (mNewCp i) :=
   h.bank (by decide) hcl i
 
 /-- Execute a frontier-preserving `RealizesBounded` witness on `rResize` with scratch above `160`,
-rewriting `memoryState mFr x.toData` to `⟨x.mem, fr⟩`, projecting output registers via
+rewriting `memoryState mFr (x.toWordRAMData ())` to `⟨x.mem, fr⟩`, projecting output registers via
 `mkTmp_castAdd`, and producing a `MigFrame` over all fixed registers `< 160` outside `mFr` and
 `outIdx`. -/
 theorem execWitness_mig {k l w L_peak fr : ℕ} {δ α : Type}
@@ -609,17 +610,18 @@ theorem execWitness_mig {k l w L_peak fr : ℕ} {δ α : Type}
     (hd : ∀ i j, src i ≠ mkTmp (baseOff := 160) outs hb j)
     (hf : ∀ j, mkTmp (baseOff := 160) outs hb j ≠ mFr)
     (hs : ∀ i, src i ≠ mFr)
-    (d : δ) {x : RData rResize} (hx : x.Bounded w) (hL : fr ≤ L_peak)
+    (d : δ) {x : SData rResize} (hx : SingleBounded w x) (hL : fr ≤ L_peak)
     (hxf : x.frontier = fr) (hfr : x.regs mFr = fr)
     (hin : x.regs ∘ src = input d)
     (hsafe : safe w d ⟨x.mem, fr⟩)
     (hv : (Memory.spec w).ValidHistory ⟨x.mem, fr⟩
       ((Memory.spec w).clientHistory ⟨x.mem, fr⟩ (p d)))
     (hfr_eq : ((Memory.spec 0).clientState ⟨x.mem, fr⟩ (p d)).frontier = fr) :
-    ∃ y : RData rResize,
-      RDemonicExec w L_peak (RCode.ofCode (W.code mFr src (mkTmp (baseOff := 160) outs hb))) x
+    ∃ y : SData rResize,
+      SingleExec w L_peak
+        (AddressSpace.Code.ofCode () sCanWrite (W.code mFr src (mkTmp (baseOff := 160) outs hb))) x
         (migFactor * (memoryCost (p d) ⟨x.mem, fr⟩ + 1)) (· = y) ∧
-      y.Bounded w ∧
+      SingleBounded w y ∧
       y.frontier = fr ∧
       y.regs mFr = fr ∧
       y.mem = ((Memory.spec 0).clientState ⟨x.mem, fr⟩ (p d)).mem ∧
@@ -627,7 +629,7 @@ theorem execWitness_mig {k l w L_peak fr : ℕ} {δ α : Type}
       (∀ i : Fin l, y.regs (outs i) =
         output ((Memory.spec 0).clientResult ⟨x.mem, fr⟩ (p d)) i) ∧
       MigFrame (fun c => c == 1 || (List.finRange l).any (fun i => c == outIdx i)) x y := by
-  have hms : memoryState mFr x.toData = ⟨x.mem, fr⟩ := Memory.State.ext rfl hfr
+  have hms : memoryState mFr (x.toWordRAMData ()) = ⟨x.mem, fr⟩ := Memory.State.ext rfl hfr
   obtain ⟨y, hex, hyb, hyf, hm, hout, hframe⟩ :=
     execWitness W hfac mFr src (mkTmp (baseOff := 160) outs hb) hi hd hf hs d hx (hxf.le.trans hL)
       hin (hms ▸ hsafe) (hms ▸ hv) (by rw [hms, hfr_eq]; exact hxf.symm.le)
@@ -651,26 +653,29 @@ private theorem exec_wItemWords_aux {U V w N n L_peak : ℕ}
       mkTmp (baseOff := 160) ![mReg outIdx] (migTmpHb scratch_wItemWords_le) j)
     (hf : ∀ j, mkTmp (baseOff := 160) ![mReg outIdx] (migTmpHb scratch_wItemWords_le) j ≠ mFr)
     (hs : ∀ i, pairSrc cpDst (reg1 mCnt) i ≠ mFr)
-    {x : RData rResize} (hx : x.Bounded w) (hL : x.frontier ≤ L_peak)
+    {x : SData rResize} (hx : SingleBounded w x) (hL : x.frontier ≤ L_peak)
     (hfr_le : x.regs mFr ≤ x.frontier)
     (hw : 0 < w) (hNU : N ≤ U) (hU : U < 2 ^ w) (hV : V ≤ 2 ^ w)
     (hfit_iw4 : Fits w (4 + compactedItemWords U V w N n))
     (hcp : ∀ i : Fin 36, x.regs (cpDst i) = mkCompParams U V w N i)
     (hcnt : x.regs mCnt = n) :
-    ∃ y : RData rResize,
-      RDemonicExec w L_peak (RCode.ofCode (wItemWords.code mFr (pairSrc cpDst (reg1 mCnt))
+    ∃ y : SData rResize,
+      SingleExec w L_peak
+        (AddressSpace.Code.ofCode () sCanWrite (wItemWords.code mFr (pairSrc cpDst (reg1 mCnt))
         (mkTmp (baseOff := 160) ![mReg outIdx] (migTmpHb scratch_wItemWords_le)))) x migFactor
         (· = y) ∧
-      y.Bounded w ∧ y.mem = x.mem ∧ y.frontier = x.frontier ∧ y.regs mFr = x.regs mFr ∧
+      SingleBounded w y ∧ y.mem = x.mem ∧ y.frontier = x.frontier ∧ y.regs mFr = x.regs mFr ∧
       y.regs (mReg outIdx) = compactedItemWords U V w N n ∧
       MigFrame (fun c => c == 1 || c == outIdx) x y := by
   have hin : x.regs ∘ pairSrc cpDst (reg1 mCnt) =
       WordEncoding.encode (mkCompParams U V w N, n) :=
     (regs_pairSrc (regs_cp_eq hcp) (regs_reg1_eq mCnt hcnt)).eq
-  have hsafe : CompItemWordsPre w (mkCompParams U V w N, n) (memoryState mFr x.toData) :=
+  have hsafe :
+      CompItemWordsPre w (mkCompParams U V w N, n) (memoryState mFr (x.toWordRAMData ())) :=
     ⟨U, V, N, hw, hNU, hU, hV, rfl, fits_wOffQ_add_three_of_itemWords hw hfit_iw4⟩
-  have hv := validProg_compItemWordsGen (mkCompParams U V w N, n) (memoryState mFr x.toData)
-    ⟨wellFormed_memoryState hx.1, Nat.zero_le _⟩
+  have hv := validProg_compItemWordsGen (mkCompParams U V w N, n)
+    (memoryState mFr (x.toWordRAMData ()))
+    ⟨wellFormed_memoryState (hx.bdd.toWordRAMData hx.width_eq.le), Nat.zero_le _⟩
   obtain ⟨y, hex, hyb, hyf, hm, hout, hframe⟩ :=
     execWitness wItemWords factor_mItemWords_le mFr (pairSrc cpDst (reg1 mCnt))
       (mkTmp (baseOff := 160) ![mReg outIdx] (migTmpHb scratch_wItemWords_le))
@@ -687,47 +692,50 @@ private theorem exec_wItemWords_aux {U V w N n L_peak : ℕ}
       (mkTmp_ne_reg _ (mReg_lt_160 c) fun a => by fin_cases a; exact mReg_ne hc.2.symm)
 
 /-- Execute `wItemWords` on the old-epoch parameter bank `(mOldCp, mCnt) → mIwOld`. -/
-theorem exec_wOldItemWords {U V w N n L_peak : ℕ} {x : RData rResize}
-    (hx : x.Bounded w) (hL : x.frontier ≤ L_peak) (hfr_le : x.regs mFr ≤ x.frontier)
+theorem exec_wOldItemWords {U V w N n L_peak : ℕ} {x : SData rResize}
+    (hx : SingleBounded w x) (hL : x.frontier ≤ L_peak) (hfr_le : x.regs mFr ≤ x.frontier)
     (hw : 0 < w) (hNU : N ≤ U) (hU : U < 2 ^ w) (hV : V ≤ 2 ^ w)
     (hfit_iw4 : Fits w (4 + compactedItemWords U V w N n))
     (hcp : ∀ i : Fin 36, x.regs (mOldCp i) = mkCompParams U V w N i)
     (hcnt : x.regs mCnt = n) :
-    ∃ y : RData rResize,
-      RDemonicExec w L_peak (RCode.ofCode (wItemWords.code mFr srcOldIw tmpOldIw)) x migFactor
+    ∃ y : SData rResize,
+      SingleExec w L_peak
+        (AddressSpace.Code.ofCode () sCanWrite (wItemWords.code mFr srcOldIw tmpOldIw)) x migFactor
         (· = y) ∧
-      y.Bounded w ∧ y.mem = x.mem ∧ y.frontier = x.frontier ∧ y.regs mFr = x.regs mFr ∧
+      SingleBounded w y ∧ y.mem = x.mem ∧ y.frontier = x.frontier ∧ y.regs mFr = x.regs mFr ∧
       y.regs mIwOld = compactedItemWords U V w N n ∧
       MigFrame (fun c => c == 1 || c == 152) x y :=
   exec_wItemWords_aux mOldCp 152 tmpOldIw_inj srcOldIw_ne_tmp tmpOldIw_ne_mFr srcOldIw_ne_mFr
     hx hL hfr_le hw hNU hU hV hfit_iw4 hcp hcnt
 
 /-- Execute `wItemWords` on the new-epoch parameter bank `(mNewCp, mCnt) → mIwNew`. -/
-theorem exec_wNewItemWords {U V w N n L_peak : ℕ} {x : RData rResize}
-    (hx : x.Bounded w) (hL : x.frontier ≤ L_peak) (hfr_le : x.regs mFr ≤ x.frontier)
+theorem exec_wNewItemWords {U V w N n L_peak : ℕ} {x : SData rResize}
+    (hx : SingleBounded w x) (hL : x.frontier ≤ L_peak) (hfr_le : x.regs mFr ≤ x.frontier)
     (hw : 0 < w) (hNU : N ≤ U) (hU : U < 2 ^ w) (hV : V ≤ 2 ^ w)
     (hfit_iw4 : Fits w (4 + compactedItemWords U V w N n))
     (hcp : ∀ i : Fin 36, x.regs (mNewCp i) = mkCompParams U V w N i)
     (hcnt : x.regs mCnt = n) :
-    ∃ y : RData rResize,
-      RDemonicExec w L_peak (RCode.ofCode (wItemWords.code mFr srcNewIw tmpNewIw)) x migFactor
+    ∃ y : SData rResize,
+      SingleExec w L_peak
+        (AddressSpace.Code.ofCode () sCanWrite (wItemWords.code mFr srcNewIw tmpNewIw)) x migFactor
         (· = y) ∧
-      y.Bounded w ∧ y.mem = x.mem ∧ y.frontier = x.frontier ∧ y.regs mFr = x.regs mFr ∧
+      SingleBounded w y ∧ y.mem = x.mem ∧ y.frontier = x.frontier ∧ y.regs mFr = x.regs mFr ∧
       y.regs mIwNew = compactedItemWords U V w N n ∧
       MigFrame (fun c => c == 1 || c == 153) x y :=
   exec_wItemWords_aux mNewCp 153 tmpNewIw_inj srcNewIw_ne_tmp tmpNewIw_ne_mFr srcNewIw_ne_mFr
     hx hL hfr_le hw hNU hU hV hfit_iw4 hcp hcnt
 
 /-- Execute `wTargetCap` on `(mBase, mCnt) → mNNew` within `2 * migFactor` steps. -/
-theorem exec_wTargetCap {U V w N_old n_hdr n_init_hdr base n L_peak fr : ℕ} {x : RData rResize}
-    (hx : x.Bounded w) (hL : fr ≤ L_peak) (hxf : x.frontier = fr) (hfr : x.regs mFr = fr)
+theorem exec_wTargetCap {U V w N_old n_hdr n_init_hdr base n L_peak fr : ℕ} {x : SData rResize}
+    (hx : SingleBounded w x) (hL : fr ≤ L_peak) (hxf : x.frontier = fr) (hfr : x.regs mFr = fr)
     (hhdr : RootHeaderValid U V w N_old n_hdr n_init_hdr base x.mem)
     (hbase_lt : base < fr) (hnU : n ≤ U)
     (hbase : x.regs mBase = base) (hcnt : x.regs mCnt = n) :
-    ∃ y : RData rResize,
-      RDemonicExec w L_peak (RCode.ofCode (wTargetCap.code mFr srcTargetCap tmpTargetCap)) x
+    ∃ y : SData rResize,
+      SingleExec w L_peak
+        (AddressSpace.Code.ofCode () sCanWrite (wTargetCap.code mFr srcTargetCap tmpTargetCap)) x
         (2 * migFactor) (· = y) ∧
-      y.Bounded w ∧ y.mem = x.mem ∧ y.frontier = fr ∧ y.regs mFr = fr ∧
+      SingleBounded w y ∧ y.mem = x.mem ∧ y.frontier = fr ∧ y.regs mFr = fr ∧
       y.regs mNNew = targetCap U n ∧
       MigFrame (fun c => c == 1 || c == 149) x y := by
   have hfit1 : Fits w 1 := (hxf ▸ hx.frontier_fits).of_le (by omega)
@@ -748,18 +756,20 @@ theorem exec_wTargetCap {U V w N_old n_hdr n_init_hdr base n L_peak fr : ℕ} {x
 /-- Execute `wWriteParams` on `(mBase, mTmpA, mNNew, mCnt, mCnt) → (mOffNew, mHSpaceNew)`
 within `migFactor * (11 * N + 101)` steps. -/
 theorem exec_wWriteParams {U V w N_old n_old n_init_old base N n_cur L_peak fr : ℕ}
-    (dstMetaBase : ℕ) {x : RData rResize}
-    (hx : x.Bounded w) (hL : fr ≤ L_peak) (hxf : x.frontier = fr) (hfr : x.regs mFr = fr)
+    (dstMetaBase : ℕ) {x : SData rResize}
+    (hx : SingleBounded w x) (hL : fr ≤ L_peak) (hxf : x.frontier = fr) (hfr : x.regs mFr = fr)
     (hw : 0 < w) (hN : 1 ≤ N) (hNU : N ≤ U) (hV : V ≤ 2 ^ w) (hfit_n : Fits w n_cur)
     (hhdr : RootHeaderValid U V w N_old n_old n_init_old base x.mem)
     (hsrc_fr : base + 5 ≤ fr) (hdst_fr : dstMetaBase + 63 ≤ fr)
     (hfit_dst : Fits w (dstMetaBase + offCompItems U w N))
     (hbase : x.regs mBase = base) (hdst : x.regs mTmpA = dstMetaBase)
     (hnn : x.regs mNNew = N) (hcnt : x.regs mCnt = n_cur) :
-    ∃ y : RData rResize,
-      RDemonicExec w L_peak (RCode.ofCode (wWriteParams.code mFr srcWriteParams tmpWriteParams)) x
+    ∃ y : SData rResize,
+      SingleExec w L_peak
+        (AddressSpace.Code.ofCode () sCanWrite
+          (wWriteParams.code mFr srcWriteParams tmpWriteParams)) x
         (migFactor * (11 * N + 101)) (· = y) ∧
-      y.Bounded w ∧ y.frontier = fr ∧ y.regs mFr = fr ∧
+      SingleBounded w y ∧ y.frontier = fr ∧ y.regs mFr = fr ∧
       y.regs mOffNew = offCompItems U w N ∧
       RootHeaderValid U V w N n_cur n_cur dstMetaBase y.mem ∧
       EpochParamsStored U V w N dstMetaBase y.mem ∧
@@ -793,21 +803,21 @@ private theorem loadParamsPair_exec {U V w N base metaBase startHp startCp L_pea
     (hhp_ne_base : ∀ i, hpDst i ≠ mBase) (hhp_ne_cur : ∀ i, hpDst i ≠ mCur)
     (hcp_ne_base : ∀ i, cpDst i ≠ mBase) (hcp_ne_cur : ∀ i, cpDst i ≠ mCur)
     (hdisj : hpLo + 19 ≤ cpLo)
-    {x : RData rResize} (hx : x.Bounded w) (hL : x.frontier ≤ L_peak)
+    {x : SData rResize} (hx : SingleBounded w x) (hL : x.frontier ≤ L_peak)
     (hbase : x.regs mBase = base)
     (hpar : EpochParamsStored U V w N metaBase x.mem)
     (hstartHp : base + startHp = metaBase + offHashParams)
     (hstartCp : base + startCp = metaBase + offCompParams)
     (hboundHp : base + startHp + 19 ≤ x.frontier)
     (hboundCp : base + startCp + 36 ≤ x.frontier) :
-    ∃ y : RData rResize,
-      (∀ {rest : RCode .exact rResize} {T : ℕ} {z : RData rResize},
-        RDemonicExec w L_peak rest y T (· = z) →
-        RDemonicExec w L_peak
+    ∃ y : SData rResize,
+      (∀ {rest : SCode rResize} {T : ℕ} {z : SData rResize},
+        SingleExec w L_peak rest y T (· = z) →
+        SingleExec w L_peak
           (.seq (loadBlockUpTo mBase mCur hpDst startHp 18 (by decide)) <|
            .seq (loadBlockUpTo mBase mCur cpDst startCp 35 (by decide)) rest) x
           (165 + T) (· = z)) ∧
-      y.Bounded w ∧ y.mem = x.mem ∧ y.frontier = x.frontier ∧
+      SingleBounded w y ∧ y.mem = x.mem ∧ y.frontier = x.frontier ∧
       (∀ i : Fin 19, y.regs (hpDst i) =
         mkHashParams w (epochQBits U N) (epochHashB N) (totalMicroBits N) 3 i) ∧
       (∀ i : Fin 36, y.regs (cpDst i) = mkCompParams U V w N i) ∧
@@ -836,18 +846,18 @@ private theorem loadParamsPair_exec {U V w N base metaBase startHp startCp L_pea
         have hv := congrArg Fin.val h; rw [hhp_val j, val_mReg] at hv; omega)]
 
 /-- Load old-epoch `(HashParams, CompParams)` from `base` into `(mOldHp, mOldCp)` in `165` steps. -/
-theorem loadOldParams_exec {U V w N base L_peak : ℕ} {x : RData rResize}
-    (hx : x.Bounded w) (hL : x.frontier ≤ L_peak)
+theorem loadOldParams_exec {U V w N base L_peak : ℕ} {x : SData rResize}
+    (hx : SingleBounded w x) (hL : x.frontier ≤ L_peak)
     (hbase : x.regs mBase = base) (hpar : EpochParamsStored U V w N base x.mem)
     (hbound : base + 63 ≤ x.frontier) :
-    ∃ y : RData rResize,
-      (∀ {rest : RCode .exact rResize} {T : ℕ} {z : RData rResize},
-        RDemonicExec w L_peak rest y T (· = z) →
-        RDemonicExec w L_peak
+    ∃ y : SData rResize,
+      (∀ {rest : SCode rResize} {T : ℕ} {z : SData rResize},
+        SingleExec w L_peak rest y T (· = z) →
+        SingleExec w L_peak
           (.seq (loadBlockUpTo mBase mCur mOldHp offHashParams 18 (by decide)) <|
            .seq (loadBlockUpTo mBase mCur mOldCp offCompParams 35 (by decide)) rest) x
           (165 + T) (· = z)) ∧
-      y.Bounded w ∧ y.mem = x.mem ∧ y.frontier = x.frontier ∧
+      SingleBounded w y ∧ y.mem = x.mem ∧ y.frontier = x.frontier ∧
       (∀ i : Fin 19, y.regs (mOldHp i) =
         mkHashParams w (epochQBits U N) (epochHashB N) (totalMicroBits N) 3 i) ∧
       (∀ i : Fin 36, y.regs (mOldCp i) = mkCompParams U V w N i) ∧
@@ -861,20 +871,20 @@ theorem loadOldParams_exec {U V w N base L_peak : ℕ} {x : RData rResize}
 
 /-- Load new-epoch `(HashParams, CompParams)` from `metaBase` into `(mNewHp, mNewCp)` in `165`
 steps. -/
-theorem loadNewParams_exec {U V w N base metaBase startHp startCp L_peak : ℕ} {x : RData rResize}
-    (hx : x.Bounded w) (hL : x.frontier ≤ L_peak)
+theorem loadNewParams_exec {U V w N base metaBase startHp startCp L_peak : ℕ} {x : SData rResize}
+    (hx : SingleBounded w x) (hL : x.frontier ≤ L_peak)
     (hbase : x.regs mBase = base) (hpar : EpochParamsStored U V w N metaBase x.mem)
     (hstartHp : base + startHp = metaBase + offHashParams)
     (hstartCp : base + startCp = metaBase + offCompParams)
     (hbound : metaBase + 63 ≤ x.frontier) :
-    ∃ y : RData rResize,
-      (∀ {rest : RCode .exact rResize} {T : ℕ} {z : RData rResize},
-        RDemonicExec w L_peak rest y T (· = z) →
-        RDemonicExec w L_peak
+    ∃ y : SData rResize,
+      (∀ {rest : SCode rResize} {T : ℕ} {z : SData rResize},
+        SingleExec w L_peak rest y T (· = z) →
+        SingleExec w L_peak
           (.seq (loadBlockUpTo mBase mCur mNewHp startHp 18 (by decide)) <|
            .seq (loadBlockUpTo mBase mCur mNewCp startCp 35 (by decide)) rest) x
           (165 + T) (· = z)) ∧
-      y.Bounded w ∧ y.mem = x.mem ∧ y.frontier = x.frontier ∧
+      SingleBounded w y ∧ y.mem = x.mem ∧ y.frontier = x.frontier ∧
       (∀ i : Fin 19, y.regs (mNewHp i) =
         mkHashParams w (epochQBits U N) (epochHashB N) (totalMicroBits N) 3 i) ∧
       (∀ i : Fin 36, y.regs (mNewCp i) = mkCompParams U V w N i) ∧
@@ -890,43 +900,43 @@ theorem loadNewParams_exec {U V w N base metaBase startHp startCp L_peak : ℕ} 
 
 /-- Execute `growZeroCode` on migration scratch registers `(mK, mRes, mCur, mIdx, mZero, mOne)`,
 returning boundedness, updated frontier, unchanged memory, and `MigFrame`. -/
-theorem exec_growZero {w L_peak fr' : ℕ} (Δ : ℕ) {x : RData rResize}
-    (hx : x.Bounded w) (hfit1 : Fits w 1)
+theorem exec_growZero {w L_peak fr' : ℕ} (Δ : ℕ) {x : SData rResize}
+    (hx : SingleBounded w x) (hfit1 : Fits w 1)
     (hk : x.regs mK = Δ) (hsum : x.frontier + Δ = fr')
     (hL : fr' ≤ L_peak) (hfit_fr' : Fits w fr') :
-    let y := growZeroPost mK mRes mCur mIdx mZero mOne x
-    RDemonicExec w L_peak (growZeroCode mK mRes mCur mIdx mZero mOne) x (5 * Δ + 6) (· = y) ∧
-      y.Bounded w ∧ y.mem = x.mem ∧ y.frontier = fr' ∧
+    let y : SData _ := growZeroPost () mK mRes mCur mIdx mZero mOne x
+    SingleExec w L_peak (growZeroCode () sCanGrow mK mRes mCur mIdx mZero mOne) x
+        (5 * Δ + 7) (· = y) ∧
+      SingleBounded w y ∧ y.mem = x.mem ∧ y.frontier = fr' ∧
       MigFrame (fun c => 8 ≤ c.val && c.val ≤ 12) x y := by
   have hsum' : x.frontier + x.regs mK = fr' := by rw [hk, hsum]
-  refine ⟨hk ▸ growZeroCode_exec hx mGrow_nodup hfit1 (hsum'.le.trans hL) (hsum' ▸ hfit_fr'),
-    growZeroPost_bounded hx hfit1 (hsum' ▸ hfit_fr'), rfl, hsum', fun c hc => ?_⟩
+  refine ⟨hk ▸ SingleExec.growZero hx mGrow_nodup hfit1 (hsum'.le.trans hL) (hsum' ▸ hfit_fr'),
+    hx.growZeroPost hfit1 (hsum' ▸ hfit_fr'), rfl, hsum', fun c hc => ?_⟩
   refine growZeroPost_regs_of_not_mem ?_
   simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not] at hc
   simp only [List.mem_cons, List.not_mem_nil, or_false, not_or, mRes, mCur, mIdx, mZero, mOne,
     mReg_inj]
   refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> intro heq <;> subst heq <;> omega
 
-/-- Execute `shrinkCode` on migration scratch registers `(mK, mIdx, mZero, mOne)`,
+/-- Execute `shrinkCode` on migration scratch registers `(mK, mIdx, mOne)`,
 returning boundedness, shrunk frontier, preserved memory below `fr'`, and `MigFrame`. -/
-theorem exec_shrink {w L_peak fr fr' : ℕ} {x : RData rResize}
-    (hx : x.Bounded w) (hfit1 : Fits w 1) (hxf : x.frontier = fr) (hL : fr ≤ L_peak)
+theorem exec_shrink {w L_peak fr fr' : ℕ} {x : SData rResize}
+    (hx : SingleBounded w x) (hfit1 : Fits w 1) (hxf : x.frontier = fr) (hL : fr ≤ L_peak)
     (hle : fr' ≤ fr) (hk : x.regs mK = fr - fr') :
-    let y := shrinkPost mK mIdx mZero mOne x
-    RDemonicExec w L_peak (shrinkCode mK mIdx mZero mOne) x (4 * (fr - fr') + 5) (· = y) ∧
-      y.Bounded w ∧ y.frontier = fr' ∧
+    let y : SData _ := shrinkPost () mK mIdx mOne x
+    SingleExec w L_peak (shrinkCode () sCanShrink mK mIdx mOne) x (4 * (fr - fr') + 4) (· = y) ∧
+      SingleBounded w y ∧ y.frontier = fr' ∧
       (∀ a < fr', y.mem a = x.mem a) ∧
       MigFrame (fun c => 10 ≤ c.val && c.val ≤ 12) x y := by
   have hk_le : x.regs mK ≤ x.frontier := by rw [hk, hxf]; exact Nat.sub_le _ _
   have hsub : x.frontier - x.regs mK = fr' := by rw [hxf, hk]; exact Nat.sub_sub_self hle
-  refine ⟨hk ▸ shrinkCode_exec hx mShrink_nodup hfit1 (hxf.le.trans hL) hk_le,
-    shrinkPost_bounded hx hfit1 hk_le, hsub, fun a ha => ?_, fun c hc => ?_⟩
+  refine ⟨hk ▸ SingleExec.shrink hx mShrink_nodup hfit1 (hxf.le.trans hL) hk_le,
+    hx.shrinkPost hfit1, hsub, fun a ha => ?_, fun c hc => ?_⟩
   · change clear x.mem (x.frontier - x.regs mK) (x.regs mK) a = x.mem a
     rw [hsub]
     exact clear_of_not_owns fun h => ha.not_ge h.1
   · simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not] at hc
     have h10 : mReg c ≠ mIdx := mReg_ne fun h => by subst h; omega
-    have h11 : mReg c ≠ mZero := mReg_ne fun h => by subst h; omega
     have h12 : mReg c ≠ mOne := mReg_ne fun h => by subst h; omega
     update_simp [shrinkPost]
 

@@ -23,7 +23,8 @@ public section
 
 namespace Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
 
-open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.WordRAM.Resizable
+open Cslib.WordRAM Cslib.WordRAM.Realization
+open Cslib.WordRAM.AddressSpace (shrinkCode shrinkCode_not_readsWidth shrinkPost)
 open Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.Dictionary
 open Cslib.DataStructure.Dictionary.Dynamic
@@ -39,58 +40,59 @@ open scoped BigOperators ENNReal
 
 /-- Second half of `migrateFinishCleanCode`: copies `(mNewMeta, mArena)` leftward to
 `(base, base + offNew)` and shrinks `[frNew, peakF)`. -/
-noncomputable def migrateCompactBackCode : RCode .exact rResize :=
+noncomputable def migrateCompactBackCode : SCode rResize :=
   .seq (.op (.copy mTmpA mNewMeta)) <|
   .seq (.op (.copy mTmpB mBase)) <|
   .seq (.op (.copy mCur mOffNew)) <|
-  .seq (RCode.ofCode (wCopyLeft.code mFr srcCopyLeft tmpCopyLeft)) <|
+  .seq (AddressSpace.Code.ofCode () sCanWrite (wCopyLeft.code mFr srcCopyLeft tmpCopyLeft)) <|
   .seq (.op (.exactBin .add mItemBase mBase mOffNew)) <|
   .seq (.op (.copy mTmpA mArena)) <|
   .seq (.op (.copy mTmpB mItemBase)) <|
   .seq (.op (.copy mCur mIwNew)) <|
-  .seq (RCode.ofCode (wCopyLeft.code mFr srcCopyLeft tmpCopyLeft)) <|
+  .seq (AddressSpace.Code.ofCode () sCanWrite (wCopyLeft.code mFr srcCopyLeft tmpCopyLeft)) <|
   .seq (.op (.exactBin .add mCur mItemBase mIwNew)) <|
   .seq (.op (.exactBin .sub mK mPeakFront mCur))
-       (shrinkCode mK mIdx mZero mOne)
+       (shrinkCode () sCanShrink mK mIdx mOne)
 
 theorem not_readsWidth_migrateCompactBackCode : ¬migrateCompactBackCode.ReadsWidth := by
-  simp [migrateCompactBackCode, RCode.ReadsWidth, Op.ReadsWidth, Op.exactBin,
+  simp [migrateCompactBackCode, AddressSpace.Op.ReadsWidth, AddressSpace.Op.exactBin,
     shrinkCode_not_readsWidth]
 
 private theorem copyLeftStep_exec {w peakF src dst len C : ℕ}
-    (rSrc rDst rLen : Fin rResize) {x : RData rResize}
-    (hx : x.Bounded w) (hxf : x.frontier = peakF) (hfr : x.regs mFr = peakF)
+    (rSrc rDst rLen : Fin rResize) {x : SData rResize}
+    (hx : SingleBounded w x) (hxf : x.frontier = peakF) (hfr : x.regs mFr = peakF)
     (hsrc : x.regs rSrc = src) (hdst : x.regs rDst = dst) (hlen : x.regs rLen = len)
     (hrDst_ne : rDst ≠ mTmpA) (hrLen_neA : rLen ≠ mTmpA) (hrLen_neB : rLen ≠ mTmpB)
     (hle : dst ≤ src) (hend : src + len ≤ peakF) (hfit1 : Fits w 1)
     (hC : 2 * len + 1 ≤ C) :
-    ∃ y : RData rResize,
-      (∀ {rest : RCode .exact rResize} {T : ℕ} {z : RData rResize},
-        RDemonicExec w peakF rest y T (· = z) →
-        RDemonicExec w peakF
+    ∃ y : SData rResize,
+      (∀ {rest : SCode rResize} {T : ℕ} {z : SData rResize},
+        SingleExec w peakF rest y T (· = z) →
+        SingleExec w peakF
           (.seq (.op (.copy mTmpA rSrc)) <|
            .seq (.op (.copy mTmpB rDst)) <|
            .seq (.op (.copy mCur rLen)) <|
-           .seq (RCode.ofCode (wCopyLeft.code mFr srcCopyLeft tmpCopyLeft)) rest) x
+           .seq (AddressSpace.Code.ofCode () sCanWrite
+             (wCopyLeft.code mFr srcCopyLeft tmpCopyLeft)) rest) x
           (3 + migFactor * C + T) (· = z)) ∧
-      y.Bounded w ∧ y.frontier = peakF ∧ y.regs mFr = peakF ∧
+      SingleBounded w y ∧ y.frontier = peakF ∧ y.regs mFr = peakF ∧
       (∀ j < len, y.mem (dst + j) = x.mem (src + j)) ∧
       (∀ a, ¬(dst ≤ a ∧ a < dst + len) → y.mem a = x.mem a) ∧
       MigFrame (fun c => c == 156 || c == 157 || c == 9 || c == 1) x y := by
-  obtain ⟨hex₁, hx₁b⟩ := RDemonicExec.copy_bdd mTmpA rSrc src hx hxf.le hsrc
+  obtain ⟨hex₁, hx₁b⟩ := SingleExec.copy_bdd mTmpA rSrc src hx hxf.le hsrc
   set x₁ := x.set mTmpA src
-  obtain ⟨hex₂, hx₂b⟩ := RDemonicExec.copy_bdd mTmpB rDst dst hx₁b hxf.le
-    (by simp [x₁, RData.set, hrDst_ne, hdst])
+  obtain ⟨hex₂, hx₂b⟩ := SingleExec.copy_bdd mTmpB rDst dst hx₁b hxf.le
+    (by simp [x₁, hrDst_ne, hdst])
   set x₂ := x₁.set mTmpB dst
-  obtain ⟨hex₃, hx₃b⟩ := RDemonicExec.copy_bdd mCur rLen len hx₂b hxf.le
-    (by simp [x₂, x₁, RData.set, hrLen_neA, hrLen_neB, hlen])
+  obtain ⟨hex₃, hx₃b⟩ := SingleExec.copy_bdd mCur rLen len hx₂b hxf.le
+    (by simp [x₂, x₁, hrLen_neA, hrLen_neB, hlen])
   set x₃ := x₂.set mCur len
   have hf₃ : MigFrame _ x x₃ := MigFrame.of_set.set_right.set_right
   have hin : x₃.regs ∘ srcCopyLeft = WordEncoding.encode ((src, dst), len) :=
     (regs_pairSrc
-      (regs_pairSrc (regs_reg1_eq mTmpA (by simp [x₃, x₂, x₁, RData.set]))
-        (regs_reg1_eq mTmpB (by simp [x₃, x₂, RData.set])))
-      (regs_reg1_eq mCur (by simp [x₃, RData.set]))).eq
+      (regs_pairSrc (regs_reg1_eq mTmpA (by simp [x₃, x₂, x₁]))
+        (regs_reg1_eq mTmpB (by simp [x₃, x₂])))
+      (regs_reg1_eq mCur (by simp [x₃]))).eq
   obtain ⟨hpre, hv, hc, hfr_cl, hcp, hout⟩ :=
     copyLeftwardProg_spec (w := w) (srcBase := src) (dstBase := dst) (len := len)
       (s₀ := ⟨x.mem, peakF⟩) (fun a _ => hx.mem_fits a) hle hend hfit1
@@ -109,7 +111,7 @@ private theorem copyLeftStep_exec {w peakF src dst len C : ℕ}
       exact ⟨hc.1, hc.2, fun i => i.elim0⟩)⟩
 
 theorem migrateCompactBackCode_exec {U V w N_old N_new n base : ℕ}
-    {θ_new : QuotHashSeed U N_new} {s_abs : Dictionary.State U} {z₄ : RData rResize}
+    {θ_new : QuotHashSeed U N_new} {s_abs : Dictionary.State U} {z₄ : SData rResize}
     (hw : 0 < w) (hn : 1 ≤ n) (hev : EpochValid U n N_old)
     (hNU_new : N_new ≤ U) (hN_new_2n : N_new ≤ 2 * n)
     (hcard : (Dictionary.dom s_abs).card = n)
@@ -118,7 +120,7 @@ theorem migrateCompactBackCode_exec {U V w N_old N_new n base : ℕ}
     (hpeak_eq : base + migratePeakWords U V w N_old n =
       base + offCompItems U w N_old + offCompItems U w N_new +
         migrateArenaWords U V w N_old N_new n)
-    (hz₄b : z₄.Bounded w)
+    (hz₄b : SingleBounded w z₄)
     (hz₄f_eq : z₄.frontier = base + migratePeakWords U V w N_old n)
     (hz₄_fr_reg : z₄.regs mFr = base + migratePeakWords U V w N_old n)
     (hz₄_nm : z₄.regs mNewMeta = base + offCompItems U w N_old)
@@ -137,10 +139,10 @@ theorem migrateCompactBackCode_exec {U V w N_old N_new n base : ℕ}
         (base + offCompItems U w N_old + offCompItems U w N_new)
         U V w N_new s_fix' ⟨z₄.mem, base + migratePeakWords U V w N_old n⟩) :
     let peakF := base + migratePeakWords U V w N_old n
-    ∃ (z : RData rResize) (steps_back : ℕ),
-      RDemonicExec w peakF migrateCompactBackCode z₄ steps_back (· = z) ∧
+    ∃ (z : SData rResize) (steps_back : ℕ),
+      SingleExec w peakF migrateCompactBackCode z₄ steps_back (· = z) ∧
       steps_back ≤ (1900 * migFactor + 9620) * n ∧
-      z.Bounded w ∧
+      SingleBounded w z ∧
       z.frontier = base + compactedEpochWords U V w N_new n ∧
       CompactedSplitRep base (base + offCompItems U w N_new) U V w N_new n n θ_new s_abs
         ⟨z.mem, z.frontier⟩ ∧
@@ -166,13 +168,13 @@ theorem migrateCompactBackCode_exec {U V w N_old N_new n base : ℕ}
       (Nat.le_add_right _ _) ((Nat.le_add_right arenaB arenaW).trans_eq hpeak_eq.symm) (by fits)
       (by wram_omega [offCompItems_le_linear hw hNU_new hhdr_z₄.fits_U])
   -- Leftward copy #2: `[arenaB, arenaB + iwNew)` -> `[base + offNew, base + offNew + iwNew)`
-  obtain ⟨hex_ib, hz₉b⟩ := RDemonicExec.add_bdd mItemBase mBase mOffNew (base + offNew) hz₈b hz₈f.le
+  obtain ⟨hex_ib, hz₉b⟩ := SingleExec.add_bdd mItemBase mBase mOffNew (base + offNew) hz₈b hz₈f.le
     (by rw [(hf₈ _ rfl).trans hz₄_base, (hf₈ _ rfl).trans hz₄_off]) (by fits)
   set z₉ := z₈.set mItemBase (base + offNew)
   have hf_4_9 : MigFrame _ z₄ z₉ := hf₈.set_right
   obtain ⟨z₁₃, hcont_cl2, hz₁₃b, hz₁₃f, -, hcp_cl2, hout_cl2, hf₁₃⟩ :=
     copyLeftStep_exec (C := 4 * n + 5) (dst := base + offNew) mArena mItemBase mIwNew hz₉b hz₈f
-      (by simp [z₉, RData.set, hz₈_fr]) ((hf_4_9 _ rfl).trans hz₄_ar) (by simp [z₉, RData.set])
+      (by simp [z₉, hz₈_fr]) ((hf_4_9 _ rfl).trans hz₄_ar) (by simp [z₉])
       ((hf_4_9 _ rfl).trans hz₄_iwn) (mReg_ne (by decide)) (mReg_ne (by decide))
       (mReg_ne (by decide)) (by wram_omega)
       ((Nat.add_le_add_left hiwn_le_aw arenaB).trans_eq hpeak_eq.symm) (by fits)
@@ -182,18 +184,18 @@ theorem migrateCompactBackCode_exec {U V w N_old N_new n base : ℕ}
   -- Shrink `[frNew, peakF)`
   let frNew := base + offNew + iwNew
   have hfrNew_le : frNew ≤ peakF := by wram_omega
-  obtain ⟨hex_c14, hz₁₄b⟩ := RDemonicExec.add_bdd mCur mItemBase mIwNew frNew hz₁₃b hz₁₃f.le
-    (by rw [(hf₁₃ _ rfl).trans (show z₉.regs mItemBase = base + offNew by simp [z₉, RData.set]),
+  obtain ⟨hex_c14, hz₁₄b⟩ := SingleExec.add_bdd mCur mItemBase mIwNew frNew hz₁₃b hz₁₃f.le
+    (by rw [(hf₁₃ _ rfl).trans (show z₉.regs mItemBase = base + offNew by simp [z₉]),
       (hf_4_13 _ rfl).trans hz₄_iwn])
     (hfit_peak.of_le hfrNew_le)
   set z₁₄ := z₁₃.set mCur frNew
-  obtain ⟨hex_c15, hz₁₅b⟩ := RDemonicExec.sub_bdd mK mPeakFront mCur (peakF - frNew) hz₁₄b hz₁₃f.le
-    (by simpa [z₁₄, RData.set, (hf_4_13 _ rfl).trans hz₄_pf] using hfrNew_le)
-    (by simp [z₁₄, RData.set, (hf_4_13 _ rfl).trans hz₄_pf, peakF, frNew])
+  obtain ⟨hex_c15, hz₁₅b⟩ := SingleExec.sub_bdd mK mPeakFront mCur (peakF - frNew) hz₁₄b hz₁₃f.le
+    (by simpa [z₁₄, (hf_4_13 _ rfl).trans hz₄_pf] using hfrNew_le)
+    (by simp [z₁₄, (hf_4_13 _ rfl).trans hz₄_pf, peakF, frNew])
   set z₁₅ := z₁₄.set mK (peakF - frNew)
   obtain ⟨hex_sh, hzb, hzf_raw, hz_clear_lt, hf_sh⟩ :=
-    exec_shrink hz₁₅b (by fits) hz₁₃f le_rfl hfrNew_le (by simp [z₁₅, RData.set, peakF, frNew])
-  set z := shrinkPost mK mIdx mZero mOne z₁₅
+    exec_shrink hz₁₅b (by fits) hz₁₃f le_rfl hfrNew_le (by simp [z₁₅, peakF, frNew])
+  set z : SData _ := shrinkPost () mK mIdx mOne z₁₅
   have hf_all := (hf_4_13.set_right.set_right).trans hf_sh
   have hzf : z.frontier = base + compactedEpochWords U V w N_new n := hzf_raw.trans (by
     rw [compactedEpochWords, ite_eq_right (Nat.ne_of_gt hn)]
@@ -209,7 +211,7 @@ theorem migrateCompactBackCode_exec {U V w N_old N_new n base : ℕ}
     (s_dst := ⟨z.mem, z.frontier⟩) (srcItemBase := arenaB) hw hhdr_z₄ hpar_z₄
     hrep_z₄ hcard hvals hcpl_z₄ hmeta_reloc hitem_reloc
   have hpeak_lin := migratePeakWords_le_linear (V := V) hw hhdr_z₄.fits_U hV hn hev
-  have hc_sh_lin : 4 * (peakF - frNew) + 5 ≤ 6056 * n + 3549 := by wram_omega
+  have hc_sh_lin : 4 * (peakF - frNew) + 4 ≤ 6056 * n + 3549 := by wram_omega
   have hex_back := hcont_cl1 (hex_ib.seq_eq (hcont_cl2
     (hex_c14.seq_eq (hex_c15.seq_eq (hex_sh.mono hc_sh_lin fun _ h => h)))))
   refine ⟨z, _, hex_back, ?_, hzb, hzf, hsplit_z, hgm_z, hf_all.abi rfl,

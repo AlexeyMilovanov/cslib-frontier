@@ -26,7 +26,7 @@ quotient-hash evaluation subroutines (`loadActiveCtxCode`, `evalKeyHashCode`) co
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct.rEpoch`, `eReg`, `rBase`..`rMicro`,
   `hpReg`, `cpReg`, `inEpochFactor`: parameter-free register bank and combined exchange factor.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct.loadActiveCtxCode`, `evalKeyHashCode`:
-  parameter-free `RCode .exact rEpoch` active-epoch parameter loader and key-hash evaluator.
+  parameter-free `SCode rEpoch` active-epoch parameter loader and key-hash evaluator.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct.encode`, `argMatch`, `decode`,
   `opKey`, `InEpochValid`, `inEpochPeakWords`, `inEpochPotential`, `inEpochBaseCharge`,
   `inEpochCharge`: ABI, admissibility, peak-space, potential, and amortized charge definitions.
@@ -35,7 +35,7 @@ quotient-hash evaluation subroutines (`loadActiveCtxCode`, `evalKeyHashCode`) co
 
 * `inEpochPeakWords_le_succinctWords`: `inEpochPeakWords` is bounded by `1 · OPT` succinct words.
 * `loadActiveCtxCode_exec`, `runEvalHashAtQuot`, `evalKeyHashCode_exec`: deterministic
-  `RDemonicExec` certificates reconstructing `x.frontier` and evaluating `hValOfSeed`.
+  `SingleExec` certificates reconstructing `x.frontier` and evaluating `hValOfSeed`.
 
 ## References
 
@@ -47,7 +47,8 @@ public section
 
 namespace Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
 
-open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.WordRAM.Resizable
+open Cslib.WordRAM Cslib.WordRAM.Realization
+open Cslib.WordRAM.AddressSpace (CodeExecPeak)
 open Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.Dictionary
 open Cslib.DataStructure.Dictionary.Dynamic
@@ -214,9 +215,9 @@ theorem rGrow_nodup : ([rK, rRes, rCur, rIdx, rZero, rOne] : List (Fin rEpoch)).
     rK, rRes, rCur, rIdx, rZero, rOne, eReg_inj]
   decide
 
-theorem rShrink_nodup : ([rK, rIdx, rZero, rOne] : List (Fin rEpoch)).Nodup := by
+theorem rShrink_nodup : ([rK, rIdx, rOne] : List (Fin rEpoch)).Nodup := by
   simp only [List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, List.nodup_nil, and_true,
-    rK, rIdx, rZero, rOne, eReg_inj]
+    rK, rIdx, rOne, eReg_inj]
   decide
 
 /-- Combined parameter-free exchange factor `≥ 1` dominating all eleven `RealizesBounded`
@@ -271,27 +272,27 @@ abbrev pairSrc {r k₁ k₂ : ℕ} (s₁ : Fin k₁ → Fin r) (s₂ : Fin k₂ 
   Fin.append s₁ s₂
 
 /-- Register-bank encoding predicate decoupled from syntactic `WordEncoding.width` equality. -/
-def RegsEncode {r : ℕ} {α : Type} [WordEncoding α] {k : ℕ} (x : RData r)
+def RegsEncode {r : ℕ} {α : Type} [WordEncoding α] {k : ℕ} (x : SData r)
     (s : Fin k → Fin r) (a : α) : Prop :=
   ∃ hk : k = WordEncoding.width α,
     ∀ i : Fin k, x.regs (s i) = WordEncoding.encode a (Fin.cast hk i)
 
-theorem RegsEncode.eq {r : ℕ} {α : Type} [WordEncoding α] {x : RData r}
+theorem RegsEncode.eq {r : ℕ} {α : Type} [WordEncoding α] {x : SData r}
     {s : Fin (WordEncoding.width α) → Fin r} {a : α} (h : RegsEncode x s a) :
     x.regs ∘ s = WordEncoding.encode a :=
   funext h.2
 
-theorem regs_reg1_eq {r : ℕ} {x : RData r} (reg : Fin r) {v : ℕ}
+theorem regs_reg1_eq {r : ℕ} {x : SData r} (reg : Fin r) {v : ℕ}
     (hv : x.regs reg = v) :
     RegsEncode x (reg1 reg) v :=
   ⟨rfl, fun i => by fin_cases i; exact hv⟩
 
-theorem regs_hp_eq {r : ℕ} {x : RData r} {s : Fin 19 → Fin r} {hp : HashParams}
+theorem regs_hp_eq {r : ℕ} {x : SData r} {s : Fin 19 → Fin r} {hp : HashParams}
     (h : ∀ i : Fin 19, x.regs (s i) = hp i) :
     RegsEncode x s hp :=
   ⟨rfl, h⟩
 
-theorem regs_cp_eq {r : ℕ} {x : RData r} {s : Fin 36 → Fin r} {cp : CompParams}
+theorem regs_cp_eq {r : ℕ} {x : SData r} {s : Fin 36 → Fin r} {cp : CompParams}
     (h : ∀ i : Fin 36, x.regs (s i) = cp i) :
     RegsEncode x s cp :=
   ⟨rfl, h⟩
@@ -315,7 +316,7 @@ theorem encode_left4_3 (a b c d : ℕ) :
     WordEncoding.encode (((a, b), c), d) 3 = d := rfl
 
 theorem regs_pairSrc {r : ℕ} {α β : Type} [WordEncoding α] [WordEncoding β]
-    {k₁ k₂ : ℕ} {x : RData r}
+    {k₁ k₂ : ℕ} {x : SData r}
     {s₁ : Fin k₁ → Fin r} {s₂ : Fin k₂ → Fin r} {a : α} {b : β}
     (h₁ : RegsEncode x s₁ a) (h₂ : RegsEncode x s₂ b) :
     RegsEncode x (pairSrc s₁ s₂) (a, b) := by
@@ -580,21 +581,21 @@ theorem tmpShrinkDelta_ne_reg {reg : Fin rEpoch} (h88 : reg.val < 88) (hk : reg 
 /-! ## Section 3: Offset Memory Primitives and Active-Epoch Prologues -/
 
 /-- Load `mem (regs rAddr + off)` into `rDst` using `rTmp` as scratch (`3` instructions). -/
-def loadAtOffCode {r : ℕ} (rAddr rDst rTmp : Fin r) (off : ℕ) : RCode .exact r :=
+def loadAtOffCode {r : ℕ} (rAddr rDst rTmp : Fin r) (off : ℕ) : SCode r :=
   .seq (.op (.const rTmp off))
   (.seq (.op (.exactBin .add rTmp rAddr rTmp))
-        (.op (.load rDst rTmp)))
+        (.op (.load rDst () rTmp)))
 
 /-- Store `regs rSrc` into `mem (regs rAddr + off)` using `rTmp` as scratch (`3` instructions). -/
-def storeAtOffCode {r : ℕ} (rAddr rSrc rTmp : Fin r) (off : ℕ) : RCode .exact r :=
+def storeAtOffCode {r : ℕ} (rAddr rSrc rTmp : Fin r) (off : ℕ) : SCode r :=
   .seq (.op (.const rTmp off))
   (.seq (.op (.exactBin .add rTmp rAddr rTmp))
-        (.op (.store rTmp rSrc)))
+        (.op (.store () sCanWrite rTmp rSrc)))
 
 /-- Load `k + 1` consecutive words starting at `regs rAddr + startOff` into `dst 0 .. dst k`
 using `rTmp` as address scratch (`3 * (k + 1)` instructions). -/
 def loadBlockUpTo {r m : ℕ} (rAddr rTmp : Fin r) (dst : Fin m → Fin r) (startOff : ℕ) :
-    (k : ℕ) → k < m → RCode .exact r
+    (k : ℕ) → k < m → SCode r
   | 0, hk => loadAtOffCode rAddr (dst ⟨0, hk⟩) rTmp startOff
   | k + 1, hk =>
     .seq (loadBlockUpTo rAddr rTmp dst startOff k (by omega))
@@ -603,11 +604,11 @@ def loadBlockUpTo {r m : ℕ} (rAddr rTmp : Fin r) (dst : Fin m → Fin r) (star
 /-- Active-epoch prologue (`0 < n`): loads `HashParams` and `CompParams` from `[base + 8, +55)`,
 evaluates `compactedItemWords U V w N n` via `wItemWords`, and populates `rScratchBase`,
 `rHashBase`, `rItemBase`, and `rFr = x.frontier`. -/
-noncomputable def loadActiveCtxCode : RCode .exact rEpoch :=
+noncomputable def loadActiveCtxCode : SCode rEpoch :=
   .seq (loadBlockUpTo rBase rCur hpReg offHashParams 18 (by decide)) <|
   .seq (loadBlockUpTo rBase rCur cpReg offCompParams 35 (by decide)) <|
   .seq (.op (.const rFr 0)) <|
-  .seq (RCode.ofCode (wItemWords.code rFr srcItemWords tmpItemWords)) <|
+  .seq (AddressSpace.Code.ofCode () sCanWrite (wItemWords.code rFr srcItemWords tmpItemWords)) <|
   .seq (.op (.const rIdx offScratch)) <|
   .seq (.op (.exactBin .add rScratchBase rBase rIdx)) <|
   .seq (.op (.const rIdx epochHdrWords)) <|
@@ -616,9 +617,9 @@ noncomputable def loadActiveCtxCode : RCode .exact rEpoch :=
        (.op (.exactBin .add rFr rItemBase rCur))
 
 /-- Extract `q = keyQuotient (bucketBits N) u` into `rQuot` and evaluate `h_q` into `rHashOut`. -/
-noncomputable def evalKeyHashCode : RCode .exact rEpoch :=
-  .seq (RCode.ofCode (wExtractQuot.code rFr srcExtractQuot tmpExtractQuot))
-       (RCode.ofCode (wEvalHash.code rFr srcEvalHash tmpEvalHash))
+noncomputable def evalKeyHashCode : SCode rEpoch :=
+  .seq (AddressSpace.Code.ofCode () sCanWrite (wExtractQuot.code rFr srcExtractQuot tmpExtractQuot))
+       (AddressSpace.Code.ofCode () sCanWrite (wEvalHash.code rFr srcEvalHash tmpEvalHash))
 
 
 /-! ## Section 4: Register Disjointness and Prologue Width-Independence (`¬ReadsWidth`) -/
@@ -838,29 +839,30 @@ theorem srcShrinkDelta_ne_rFr : ∀ i, srcShrinkDelta i ≠ rFr :=
 
 theorem not_readsWidth_loadAtOffCode {r : ℕ} (rAddr rDst rTmp : Fin r) (off : ℕ) :
     ¬(loadAtOffCode rAddr rDst rTmp off).ReadsWidth := by
-  simp [loadAtOffCode, RCode.ReadsWidth, Op.ReadsWidth, Op.exactBin]
+  simp [loadAtOffCode, AddressSpace.Op.ReadsWidth, AddressSpace.Op.exactBin]
 
 theorem not_readsWidth_storeAtOffCode {r : ℕ} (rAddr rSrc rTmp : Fin r) (off : ℕ) :
     ¬(storeAtOffCode rAddr rSrc rTmp off).ReadsWidth := by
-  simp [storeAtOffCode, RCode.ReadsWidth, Op.ReadsWidth, Op.exactBin]
+  simp [storeAtOffCode, AddressSpace.Op.ReadsWidth, AddressSpace.Op.exactBin]
 
 theorem not_readsWidth_loadBlockUpTo {r m : ℕ} (rAddr rTmp : Fin r) (dst : Fin m → Fin r)
     (startOff : ℕ) :
     ∀ (k : ℕ) (hk : k < m), ¬(loadBlockUpTo rAddr rTmp dst startOff k hk).ReadsWidth
   | 0, _ => not_readsWidth_loadAtOffCode _ _ _ _
   | k + 1, hk => by
-    simp only [loadBlockUpTo, RCode.ReadsWidth, not_or]
+    simp only [loadBlockUpTo, AddressSpace.Code.readsWidth_seq, not_or]
     exact ⟨not_readsWidth_loadBlockUpTo rAddr rTmp dst startOff k (by omega),
       not_readsWidth_loadAtOffCode _ _ _ _⟩
 
 theorem not_readsWidth_loadActiveCtxCode : ¬loadActiveCtxCode.ReadsWidth := by
   have h1 := (wItemWords.code_spec rFr srcItemWords tmpItemWords
     tmpItemWords_inj srcItemWords_ne_tmp tmpItemWords_ne_rFr srcItemWords_ne_rFr).1
-  simp [loadActiveCtxCode, RCode.ReadsWidth, RCode.readsWidth_ofCode, Op.ReadsWidth, Op.exactBin,
+  simp [loadActiveCtxCode, AddressSpace.Op.ReadsWidth, AddressSpace.Op.exactBin,
     not_readsWidth_loadBlockUpTo, h1]
 
 theorem not_readsWidth_evalKeyHashCode : ¬evalKeyHashCode.ReadsWidth := by
-  simp only [evalKeyHashCode, RCode.ReadsWidth, RCode.readsWidth_ofCode, not_or]
+  simp only [evalKeyHashCode, AddressSpace.Code.readsWidth_seq, AddressSpace.Code.readsWidth_ofCode,
+    not_or]
   exact ⟨(wExtractQuot.code_spec rFr srcExtractQuot tmpExtractQuot
       tmpExtractQuot_inj srcExtractQuot_ne_tmp tmpExtractQuot_ne_rFr srcExtractQuot_ne_rFr).1,
     (wEvalHash.code_spec rFr srcEvalHash tmpEvalHash
@@ -937,9 +939,9 @@ theorem inEpochPeakWords_le_succinctWords {U V w N n : ℕ}
   compactedEpochWords_le_succinctWords hw hU hU_pos hV_pos (max_rec' (EpochValid U · N) hev hval.2)
 
 /-- Scaled slab/tail hysteresis potential `(98 * inEpochFactor) * slotPotential` for in-epoch
-operations on the Resizable Word RAM. -/
+operations on a single resizable address space. -/
 @[expose]
-noncomputable def inEpochPotential (U w N base : ℕ) {r : ℕ} (x : RData r) : ℕ :=
+noncomputable def inEpochPotential (U w N base : ℕ) {r : ℕ} (x : SData r) : ℕ :=
   (98 * inEpochFactor) * slotPotential N (compGmAt base U w N x.mem)
 
 /-- Parameter-free base instruction charge before adding `(12 * inEpochFactor) * probeExcess`
@@ -965,81 +967,87 @@ theorem execWitness {r k l : ℕ} {δ α : Type}
     (rFr : Fin r) (src : Fin k → Fin r) (tmp : Fin (l + W.scratchSize + 1) → Fin r)
     (hi : Function.Injective tmp) (hd : ∀ i j, src i ≠ tmp j)
     (hf : ∀ j, tmp j ≠ rFr) (hs : ∀ i, src i ≠ rFr)
-    {w L_peak : ℕ} (d : δ) {x : RData r}
-    (hx : x.Bounded w) (hL_peak : x.frontier ≤ L_peak)
+    {w L_peak : ℕ} (d : δ) {x : SData r}
+    (hx : SingleBounded w x) (hL_peak : x.frontier ≤ L_peak)
     (hin : x.regs ∘ src = input d)
-    (hsafe : safe w d (memoryState rFr x.toData))
-    (hv : (Memory.spec w).ValidHistory (memoryState rFr x.toData)
-      ((Memory.spec w).clientHistory (memoryState rFr x.toData) (p d)))
+    (hsafe : safe w d (memoryState rFr (x.toWordRAMData ())))
+    (hv : (Memory.spec w).ValidHistory (memoryState rFr (x.toWordRAMData ()))
+      ((Memory.spec w).clientHistory (memoryState rFr (x.toWordRAMData ())) (p d)))
     (hnoalloc : ((Memory.spec 0).clientState
-      (memoryState rFr x.toData) (p d)).frontier ≤ x.frontier) :
-    ∃ y : RData r,
-      RDemonicExec w L_peak (RCode.ofCode (W.code rFr src tmp)) x
-        (factor * (memoryCost (p d) (memoryState rFr x.toData) + 1)) (· = y) ∧
-      y.Bounded w ∧
+      (memoryState rFr (x.toWordRAMData ())) (p d)).frontier ≤ x.frontier) :
+    ∃ y : SData r,
+      SingleExec w L_peak (AddressSpace.Code.ofCode () sCanWrite (W.code rFr src tmp)) x
+        (factor * (memoryCost (p d) (memoryState rFr (x.toWordRAMData ())) + 1)) (· = y) ∧
+      SingleBounded w y ∧
       y.frontier = x.frontier ∧
-      memoryState rFr y.toData = (Memory.spec 0).clientState (memoryState rFr x.toData) (p d) ∧
+      memoryState rFr (y.toWordRAMData ()) =
+        (Memory.spec 0).clientState (memoryState rFr (x.toWordRAMData ())) (p d) ∧
       (∀ i : Fin l, y.regs (tmp (Fin.castAdd (W.scratchSize + 1) i)) =
-        output ((Memory.spec 0).clientResult (memoryState rFr x.toData) (p d)) i) ∧
+        output ((Memory.spec 0).clientResult (memoryState rFr (x.toWordRAMData ())) (p d)) i) ∧
       ∀ reg, reg ≠ rFr → (∀ j, tmp j ≠ reg) → y.regs reg = x.regs reg := by
   obtain ⟨_, hrun⟩ := W.code_spec rFr src tmp hi hd hf hs
-  obtain ⟨yd, ⟨n_st, hn_st, hy_ex⟩, hm, hout, hframe⟩ := hrun w d x.toData hx.1 hin hsafe hv
+  obtain ⟨yd, hy_ex, hm, hout, hframe⟩ :=
+    hrun w d (x.toWordRAMData ()) (hx.bdd.toWordRAMData hx.width_eq.le) hin hsafe hv
   rw [clientState_width] at hm
   rw [clientResult_width] at hout
   have hy_fr : yd.regs rFr ≤ x.frontier := (congrArg Memory.State.frontier hm).le.trans hnoalloc
-  have hy_bdd : (⟨yd.regs, yd.mem, x.frontier⟩ : RData r).Bounded w :=
-    ⟨hy_ex.bounded hx.1, hx.2.1, fun a ha =>
-      (hy_ex.mem_eq_of_ge (hy_fr.trans ha)).trans (hx.zero_above ha)⟩
-  have hT : W.factor * (memoryCost (p d) (memoryState rFr x.toData) + 0 + 1) ≤
-      factor * (memoryCost (p d) (memoryState rFr x.toData) + 1) :=
+  have hex := CodeExecPeak.of_execBounded sCanWrite
+    (fun _ => hx.width_eq.ge) hy_fr (fun _ => hx.regs_fits) (fun a _ => hx.mem_fits a) hy_ex
+  obtain ⟨_, _, ⟨rfl, _⟩, hyb⟩ := (hex.post_bounded hx.bdd).exists_post
+  have hT : W.factor * (memoryCost (p d) (memoryState rFr (x.toWordRAMData ())) + 0 + 1) ≤
+      factor * (memoryCost (p d) (memoryState rFr (x.toWordRAMData ())) + 1) :=
     Nat.mul_le_mul_right _ hfac
-  refine ⟨⟨yd.regs, yd.mem, x.frontier⟩,
-    (RDemonicExec.of_execBounded hL_peak hy_fr ⟨n_st, hn_st, hy_ex⟩).mono hT (fun _ h => h),
-    hy_bdd, rfl, hm, hout, hframe⟩
+  refine ⟨x.embedWordRAM () yd, (SingleExec.of_eq_frontier hL_peak hex).mono hT (fun _ h => h),
+    ⟨hyb, hx.width_eq, hx.frontier_fits⟩, rfl, ?_, hout, hframe⟩
+  rw [AddressSpace.Data.toWordRAMData_embedWordRAM]
+  exact hm
 
-theorem loadAtOffCode_exec {r w L_peak base off : ℕ} {rAddr rDst rTmp : Fin r} {x : RData r}
-    (hx : x.Bounded w) (hL : x.frontier ≤ L_peak)
+theorem loadAtOffCode_exec {r w L_peak base off : ℕ} {rAddr rDst rTmp : Fin r} {x : SData r}
+    (hx : SingleBounded w x) (hL : x.frontier ≤ L_peak)
     (haddr_ne_tmp : rAddr ≠ rTmp)
     (hbase : x.regs rAddr = base) (hoff_fit : Fits w off)
     (hlt : base + off < x.frontier) :
     let y := (x.set rTmp (base + off)).set rDst (x.mem (base + off))
-    RDemonicExec w L_peak (loadAtOffCode rAddr rDst rTmp off) x 3 (· = y) ∧
-    y.Bounded w := by
+    SingleExec w L_peak (loadAtOffCode rAddr rDst rTmp off) x 3 (· = y) ∧
+    SingleBounded w y := by
   have hadd_fit : Fits w (base + off) := hx.frontier_fits.of_le hlt.le
-  have s1 := RDemonicExec.const (B := .exact) (d := rTmp) (x := x) hL hoff_fit
-  have s2 := RDemonicExec.exactBin (f := .add) (d := rTmp) (i := rAddr) (j := rTmp)
-    (w := w) (L_peak := L_peak) (x := x.set rTmp off) hL (v := base + off)
+  have s1 := SingleExec.const (d := rTmp) (x := x) hL hoff_fit
+  have s2 := SingleExec.exactBin (f := .add) (d := rTmp) (i := rAddr) (j := rTmp)
+    (w := w) (L := L_peak) (x := x.set rTmp off) hL (v := base + off)
     (by simp [BinOp.evalExact, Function.update_of_ne haddr_ne_tmp, hbase]) hadd_fit
-  have hx2 : (x.set rTmp off).set rTmp (base + off) = x.set rTmp (base + off) := by
-    ext j <;> simp [RData.set]
+  have hx2 : (x.set rTmp off).set rTmp (base + off) = x.set rTmp (base + off) :=
+    AddressSpace.Data.ext (Function.update_idem ..) rfl
   rw [hx2] at s2
-  have s3 := RDemonicExec.load (B := .exact) (d := rDst) (a := rTmp) (w := w)
-    (L_peak := L_peak) (x := x.set rTmp (base + off)) hL (by simp [hlt])
-  simp only [RData.set_regs, Function.update_self] at s3
+  have s3 := SingleExec.load (d := rDst) (a := rTmp) (w := w)
+    (L := L_peak) (x := x.set rTmp (base + off)) hL (by simpa using hlt) (hx.mem_fits _)
+  simp only [AddressSpace.Data.set_regs, SData.set_mem,
+    Function.update_self] at s3
   exact ⟨(s1.seq_eq (s2.seq_eq s3)).mono le_rfl (fun _ h => h),
     (hx.set hadd_fit).set (hx.mem_fits (base + off))⟩
 
 theorem storeAtOffCode_exec {r w L_peak base off val : ℕ} {rAddr rSrc rTmp : Fin r}
-    {x : RData r}
-    (hx : x.Bounded w) (hL : x.frontier ≤ L_peak)
+    {x : SData r}
+    (hx : SingleBounded w x) (hL : x.frontier ≤ L_peak)
     (haddr_ne_tmp : rAddr ≠ rTmp) (hs_ne_tmp : rSrc ≠ rTmp)
     (hbase : x.regs rAddr = base) (hsrc : x.regs rSrc = val)
     (hoff_fit : Fits w off) (hlt : base + off < x.frontier) :
-    let y := (x.set rTmp (base + off)).write (base + off) val
-    RDemonicExec w L_peak (storeAtOffCode rAddr rSrc rTmp off) x 3 (· = y) ∧
-    y.Bounded w := by
+    let y := (x.set rTmp (base + off)).write () (base + off) val
+    SingleExec w L_peak (storeAtOffCode rAddr rSrc rTmp off) x 3 (· = y) ∧
+    SingleBounded w y := by
   have hadd_fit : Fits w (base + off) := hx.frontier_fits.of_le hlt.le
   have hval_fit : Fits w val := hsrc ▸ hx.regs_fits rSrc
-  have s1 := RDemonicExec.const (B := .exact) (d := rTmp) (x := x) hL hoff_fit
-  have s2 := RDemonicExec.exactBin (f := .add) (d := rTmp) (i := rAddr) (j := rTmp)
-    (w := w) (L_peak := L_peak) (x := x.set rTmp off) hL (v := base + off)
+  have s1 := SingleExec.const (d := rTmp) (x := x) hL hoff_fit
+  have s2 := SingleExec.exactBin (f := .add) (d := rTmp) (i := rAddr) (j := rTmp)
+    (w := w) (L := L_peak) (x := x.set rTmp off) hL (v := base + off)
     (by simp [BinOp.evalExact, Function.update_of_ne haddr_ne_tmp, hbase]) hadd_fit
-  have hx2 : (x.set rTmp off).set rTmp (base + off) = x.set rTmp (base + off) := by
-    ext j <;> simp [RData.set]
+  have hx2 : (x.set rTmp off).set rTmp (base + off) = x.set rTmp (base + off) :=
+    AddressSpace.Data.ext (Function.update_idem ..) rfl
   rw [hx2] at s2
-  have s3 := RDemonicExec.store (B := .exact) (a := rTmp) (s := rSrc) (w := w)
-    (L_peak := L_peak) (x := x.set rTmp (base + off)) hL (by simp [hlt])
-  simp only [RData.set_regs, Function.update_self, Function.update_of_ne hs_ne_tmp, hsrc] at s3
+  have s3 := SingleExec.store (a := rTmp) (s := rSrc) (w := w)
+    (L := L_peak) (x := x.set rTmp (base + off)) hL (by simpa using hlt)
+    (((hx.set hadd_fit).regs_fits rSrc).mono hx.width_eq.ge)
+  simp only [AddressSpace.Data.set_regs, Function.update_self, Function.update_of_ne hs_ne_tmp,
+    hsrc] at s3
   exact ⟨(s1.seq_eq (s2.seq_eq s3)).mono le_rfl (fun _ h => h),
     (hx.set hadd_fit).write hlt hval_fit⟩
 
@@ -1047,13 +1055,13 @@ theorem loadBlockUpTo_exec {r m w L_peak base : ℕ}
     (rAddr rTmp : Fin r) (haddr_ne_tmp : rAddr ≠ rTmp)
     (dst : Fin m → Fin r) (hinj : Function.Injective dst)
     (hne_base : ∀ i, dst i ≠ rAddr) (hne_cur : ∀ i, dst i ≠ rTmp)
-    (startOff k : ℕ) (hk : k < m) {x : RData r}
-    (hx : x.Bounded w) (hL : x.frontier ≤ L_peak)
+    (startOff k : ℕ) (hk : k < m) {x : SData r}
+    (hx : SingleBounded w x) (hL : x.frontier ≤ L_peak)
     (hbase : x.regs rAddr = base)
     (hbound : base + startOff + (k + 1) ≤ x.frontier) :
-    ∃ y : RData r,
-      RDemonicExec w L_peak (loadBlockUpTo rAddr rTmp dst startOff k hk) x (3 * (k + 1)) (· = y) ∧
-      y.Bounded w ∧ y.mem = x.mem ∧ y.frontier = x.frontier ∧
+    ∃ y : SData r,
+      SingleExec w L_peak (loadBlockUpTo rAddr rTmp dst startOff k hk) x (3 * (k + 1)) (· = y) ∧
+      SingleBounded w y ∧ y.mem = x.mem ∧ y.frontier = x.frontier ∧
       (∀ i : Fin m, i.val ≤ k → y.regs (dst i) = x.mem (base + startOff + i.val)) ∧
       ∀ reg, reg ≠ rTmp → (∀ i : Fin m, dst i ≠ reg) → y.regs reg = x.regs reg := by
   induction k with
@@ -1062,8 +1070,8 @@ theorem loadBlockUpTo_exec {r m w L_peak base : ℕ}
       haddr_ne_tmp hbase (hx.frontier_fits.of_le (by omega)) (by omega)
     refine ⟨_, hex, hyb, rfl, rfl, fun i hi => ?_, fun reg hrc hrd => ?_⟩
     · obtain rfl : i = ⟨0, hk⟩ := Fin.ext (Nat.eq_zero_of_le_zero hi)
-      simp [RData.set]
-    · simp [RData.set, Function.update_of_ne (hrd ⟨0, hk⟩).symm, Function.update_of_ne hrc]
+      simp [AddressSpace.Data.set]
+    · simp [Function.update_of_ne (hrd ⟨0, hk⟩).symm, Function.update_of_ne hrc]
   | succ k ih =>
     obtain ⟨y₁, hex₁, hy₁b, hy₁m, hy₁f, hy₁d, hy₁r⟩ := ih (by omega) (by omega)
     obtain ⟨hex₂, hy₂b⟩ := loadAtOffCode_exec (off := startOff + (k + 1))
@@ -1074,16 +1082,16 @@ theorem loadBlockUpTo_exec {r m w L_peak base : ℕ}
       hy₂b, hy₁m, hy₁f, fun i hi => ?_, fun reg hrc hrd => ?_⟩
     · by_cases hik : i.val = k + 1
       · obtain rfl : i = ⟨k + 1, hk⟩ := Fin.ext hik
-        simp only [RData.set_regs, Function.update_self, hy₁m]
+        simp only [AddressSpace.Data.set_regs, Function.update_self, hy₁m]
         congr 1; omega
       · have hne_d : dst i ≠ dst ⟨k + 1, hk⟩ := fun h => hik (congrArg Fin.val (hinj h))
-        update_simp [RData.set_regs, hne_d, hne_cur i] using hy₁d i (by omega)
-    · update_simp [RData.set_regs, hrd, hrc] using hy₁r reg hrc hrd
+        update_simp [AddressSpace.Data.set_regs, hne_d, hne_cur i] using hy₁d i (by omega)
+    · update_simp [AddressSpace.Data.set_regs, hrd, hrc] using hy₁r reg hrc hrd
 
 /-! ## Section 7: `CompactedSplitRep` Frame Lemmas (Scratch, `CompOpFrame`, Shrink, Header `n`) -/
 
-theorem rootHeaderValid_bounds {U V w N n n_init base : ℕ} {r : ℕ} {x : RData r}
-    (hx : x.Bounded w) (hhdr : RootHeaderValid U V w N n n_init base x.mem) :
+theorem rootHeaderValid_bounds {U V w N n n_init base : ℕ} {r : ℕ} {x : SData r}
+    (hx : SingleBounded w x) (hhdr : RootHeaderValid U V w N n n_init base x.mem) :
     0 < w ∧ U < 2 ^ w ∧ V ≤ 2 ^ w := by
   have hU : U < 2 ^ w := hhdr.fits_U
   have hV : x.mem (base + 1) < 2 ^ w := hx.mem_fits (base + 1)
@@ -1189,16 +1197,16 @@ private theorem cpReg_inj : Function.Injective cpReg := fun a b h => by
   have hv := congrArg Fin.val h; rw [val_cpReg, val_cpReg] at hv; exact Fin.ext (by omega)
 
 theorem loadActiveCtxCode_exec {U V w N n n_init base L_peak : ℕ}
-    {θ : QuotHashSeed U N} {s_abs : Dictionary.State U} {x : RData rEpoch}
-    (hx : x.Bounded w) (hn : 0 < n) (hev : EpochValid U n N)
+    {θ : QuotHashSeed U N} {s_abs : Dictionary.State U} {x : SData rEpoch}
+    (hx : SingleBounded w x) (hn : 0 < n) (hev : EpochValid U n N)
     (hfr : x.frontier = base + compactedEpochWords U V w N n)
     (hL : x.frontier ≤ L_peak)
     (hsplit : CompactedSplitRep base (base + offCompItems U w N) U V w N n n_init θ s_abs
       ⟨x.mem, x.frontier⟩)
     (hbase : x.regs rBase = base) (hcnt : x.regs rCnt = n) :
-    ∃ y : RData rEpoch,
-      RDemonicExec w L_peak loadActiveCtxCode x (inEpochFactor + 172) (· = y) ∧
-      y.Bounded w ∧ y.mem = x.mem ∧ y.frontier = x.frontier ∧
+    ∃ y : SData rEpoch,
+      SingleExec w L_peak loadActiveCtxCode x (inEpochFactor + 172) (· = y) ∧
+      SingleBounded w y ∧ y.mem = x.mem ∧ y.frontier = x.frontier ∧
       y.regs rBase = base ∧ y.regs rCnt = n ∧
       y.regs rScratchBase = base + offScratch ∧
       y.regs rHashBase = base + epochHdrWords ∧
@@ -1241,21 +1249,21 @@ theorem loadActiveCtxCode_exec {U V w N n n_init base L_peak : ℕ}
       have hrc : eReg c ≠ rCur := eReg_ne hne9
       rw [hx₂_reg (eReg c) hrc (fun j => cpReg_ne_eReg j (by omega)),
         hx₁_reg (eReg c) hrc (fun j => hpReg_ne_eReg j hc)]
-  set x₃ := x₂.set rFr 0
+  set x₃ : SData _ := x₂.set rFr 0
   have hx₂_hL : x₂.frontier ≤ L_peak := by rw [hx₂f, hx₁f]; exact hL
-  obtain ⟨hex₃, hx₃b⟩ := RDemonicExec.const_bdd rFr 0 hx₂b hx₂_hL (fits_zero w)
+  obtain ⟨hex₃, hx₃b⟩ := SingleExec.const_bdd rFr 0 hx₂b hx₂_hL (fits_zero w)
   have hin_iw : x₃.regs ∘ srcItemWords = WordEncoding.encode (mkCompParams U V w N, n) := by
     refine (regs_pairSrc (regs_cp_eq fun i => ?_) (regs_reg1_eq rCnt ?_)).eq
-    · update_simp [x₃, RData.set_regs, cpReg_ne_eReg (c := 1) i (by decide)] using hx₂_cp' i
-    · update_simp [x₃, RData.set_regs, (eReg_ne (by decide) : rCnt ≠ rFr)] using
+    · update_simp [x₃, AddressSpace.Data.set_regs, cpReg_ne_eReg (c := 1) i (by decide)] using
+        hx₂_cp' i
+    · update_simp [x₃, AddressSpace.Data.set_regs, (eReg_ne (by decide) : rCnt ≠ rFr)] using
         (hpres₂ (c := 13) (by decide) (by decide)).trans hcnt
-  have hsafe_iw : CompItemWordsPre w (mkCompParams U V w N, n) (memoryState rFr x₃.toData) :=
+  have hsafe_iw : CompItemWordsPre w (mkCompParams U V w N, n) ⟨x₃.mem, x₃.regs rFr⟩ :=
     ⟨U, V, N, hw, hNU, hU, hV, rfl, fits_wOffQ_add_three_of_itemWords hw (by fits)⟩
-  have hv_iw : (Memory.spec w).ValidHistory (memoryState rFr x₃.toData)
-      ((Memory.spec w).clientHistory (memoryState rFr x₃.toData)
-        (compItemWordsGenProg (mkCompParams U V w N, n))) :=
-    validProg_compItemWordsGen _ _ ⟨wellFormed_memoryState hx₃b.1, Nat.zero_le _⟩
-  have hnoalloc_iw : ((Memory.spec 0).clientState (memoryState rFr x₃.toData)
+  have hv_iw := validProg_compItemWordsGen (mkCompParams U V w N, n)
+    (memoryState rFr (x₃.toWordRAMData ()))
+    ⟨wellFormed_memoryState (hx₃b.bdd.toWordRAMData hx₃b.width_eq.le), Nat.zero_le _⟩
+  have hnoalloc_iw : ((Memory.spec 0).clientState (memoryState rFr (x₃.toWordRAMData ()))
       (compItemWordsGenProg (mkCompParams U V w N, n))).frontier ≤ x₃.frontier := by
     rw [clientState_compItemWordsGenProg]; change 0 ≤ x₃.frontier; omega
   obtain ⟨x₄, hex₄, hx₄b, hx₄f, hm_iw, hout_iw, hframe_iw⟩ :=
@@ -1290,22 +1298,22 @@ theorem loadActiveCtxCode_exec {U V w N n n_init base L_peak : ℕ}
     (hpres₄_eReg (c := 0) (by decide) (by decide) (by decide)).trans hbase
   have hx₄_ff : x₄.frontier = x.frontier := hx₄f.trans (hx₂f.trans hx₁f)
   have hx₄_hL : x₄.frontier ≤ L_peak := hx₄_ff.le.trans hL
-  obtain ⟨s5, hx₅b⟩ := RDemonicExec.const_bdd rIdx offScratch hx₄b hx₄_hL (by wram_omega)
+  obtain ⟨s5, hx₅b⟩ := SingleExec.const_bdd rIdx offScratch hx₄b hx₄_hL (by wram_omega)
   set x₅ := x₄.set rIdx offScratch
-  obtain ⟨s6, hx₆b⟩ := RDemonicExec.add_bdd rScratchBase rBase rIdx (base + offScratch)
+  obtain ⟨s6, hx₆b⟩ := SingleExec.add_bdd rScratchBase rBase rIdx (base + offScratch)
     hx₅b hx₄_hL (by simp [x₅, hx₄_base]) (by wram_omega)
   set x₆ := x₅.set rScratchBase (base + offScratch)
-  obtain ⟨s7, hx₇b⟩ := RDemonicExec.const_bdd rIdx epochHdrWords hx₆b hx₄_hL (by wram_omega)
+  obtain ⟨s7, hx₇b⟩ := SingleExec.const_bdd rIdx epochHdrWords hx₆b hx₄_hL (by wram_omega)
   set x₇ := x₆.set rIdx epochHdrWords
-  obtain ⟨s8, hx₈b⟩ := RDemonicExec.add_bdd rHashBase rBase rIdx (base + epochHdrWords)
+  obtain ⟨s8, hx₈b⟩ := SingleExec.add_bdd rHashBase rBase rIdx (base + epochHdrWords)
     hx₇b hx₄_hL (by simp [x₇, x₆, x₅, hx₄_base]) (by wram_omega)
   set x₈ := x₇.set rHashBase (base + epochHdrWords)
-  obtain ⟨s9, hx₉b⟩ := RDemonicExec.add_bdd rItemBase rBase (cpReg ⟨34, by decide⟩)
+  obtain ⟨s9, hx₉b⟩ := SingleExec.add_bdd rItemBase rBase (cpReg ⟨34, by decide⟩)
     (base + offCompItems U w N) hx₈b hx₄_hL
     (by simp [x₈, x₇, x₆, x₅, hx₄_base, hx₄_cp 34, mkCompParams,
       Function.update_of_ne (cpReg_ne_eReg _ _)]) (by fits)
   set x₉ := x₈.set rItemBase (base + offCompItems U w N)
-  obtain ⟨s10, hyb⟩ := RDemonicExec.add_bdd rFr rItemBase rCur x.frontier hx₉b hx₄_hL
+  obtain ⟨s10, hyb⟩ := SingleExec.add_bdd rFr rItemBase rCur x.frontier hx₉b hx₄_hL
     (by simp [x₉, x₈, x₇, x₆, x₅, hx₄_cur, hfr_pos]) hfit_fr
   set y := x₉.set rFr x.frontier
   have hex_all :=
@@ -1317,8 +1325,8 @@ theorem loadActiveCtxCode_exec {U V w N n n_init base L_peak : ℕ}
       Function.update_of_ne (hpReg_ne_eReg _ _), Function.update_of_ne (cpReg_ne_eReg _ _)]
 
 theorem runEvalHashAtQuot {U V w N n n_init base L_peak q : ℕ}
-    {θ : QuotHashSeed U N} {s_abs : Dictionary.State U} {x : RData rEpoch}
-    (hx : x.Bounded w) (hn : 0 < n) (hev : EpochValid U n N)
+    {θ : QuotHashSeed U N} {s_abs : Dictionary.State U} {x : SData rEpoch}
+    (hx : SingleBounded w x) (hn : 0 < n) (hev : EpochValid U n N)
     (hfr : x.frontier = base + compactedEpochWords U V w N n)
     (hL : x.frontier ≤ L_peak)
     (hsplit : CompactedSplitRep base (base + offCompItems U w N) U V w N n n_init θ s_abs
@@ -1330,10 +1338,11 @@ theorem runEvalHashAtQuot {U V w N n n_init base L_peak q : ℕ}
     (hhp : ∀ i : Fin 19, x.regs (hpReg i) =
       mkHashParams w (epochQBits U N) (epochHashB N) (totalMicroBits N) 3 i)
     (hq_lt : q < 2 ^ quotientBits U N) :
-    ∃ y : RData rEpoch,
-      RDemonicExec w L_peak (RCode.ofCode (wEvalHash.code rFr srcEvalHash tmpEvalHash)) x
+    ∃ y : SData rEpoch,
+      SingleExec w L_peak
+        (AddressSpace.Code.ofCode () sCanWrite (wEvalHash.code rFr srcEvalHash tmpEvalHash)) x
         (45206 * inEpochFactor) (· = y) ∧
-      y.Bounded w ∧ y.frontier = x.frontier ∧
+      SingleBounded w y ∧ y.frontier = x.frontier ∧
       y.regs rFr = y.frontier ∧
       y.regs rHashOut = hValOfSeed U N θ q ∧
       CompactedSplitRep base (base + offCompItems U w N) U V w N n n_init θ s_abs
@@ -1366,11 +1375,11 @@ theorem runEvalHashAtQuot {U V w N n n_init base L_peak q : ℕ}
       ReducedKWise.space w (qBits U N) (hashB N) (totalMicroBits N) 3 ≤ base + offScratch ∨
       (base + offScratch) + scratchWords ≤ base + epochHdrWords :=
     Or.inr (by wram_omega)
-  have hms_eq : memoryState rFr x.toData = ⟨x.mem, x.frontier⟩ :=
+  have hms_eq : memoryState rFr (x.toWordRAMData ()) = ⟨x.mem, x.frontier⟩ :=
     Memory.State.ext rfl hrFr
   let u_q : Fin (2 ^ quotientBits U N) := ⟨q, hq_lt⟩
   obtain ⟨hpre_eh, hv_eh, hcost_eh, hres_eh, hfr_eh, hout_eh⟩ :=
-    evalHashGenProg_spec (u := u_q) (s₀ := memoryState rFr x.toData)
+    evalHashGenProg_spec (u := u_q) (s₀ := memoryState rFr (x.toWordRAMData ()))
       (qBits_pos U N) (qBits_le_of_le_pow hw hU.le)
       (two_pow_quotientBits_le_two_pow_qBits U N)
       (totalMicroBits_le_of_le_pow hNU hU.le) (by decide) hc_lt
@@ -1381,17 +1390,14 @@ theorem runEvalHashAtQuot {U V w N n n_init base L_peak q : ℕ}
     (regs_pairSrc (regs_hp_eq hhp)
       (regs_pairSrc (regs_reg1_eq rHashBase hrHash)
         (regs_pairSrc (regs_reg1_eq rScratchBase hrScr) (regs_reg1_eq rQuot hrQuot)))).eq
-  have hnoalloc_eh : ((Memory.spec 0).clientState (memoryState rFr x.toData)
+  have hnoalloc_eh : ((Memory.spec 0).clientState (memoryState rFr (x.toWordRAMData ()))
       (evalHashGenProg d_eh)).frontier ≤ x.frontier := by
     rw [hfr_eh, hms_eq]
   obtain ⟨y, hex_eh, hyb, hyf, hm_eh, hout_reg, hframe_eh⟩ :=
     execWitness wEvalHash factor_wEvalHash_le rFr srcEvalHash tmpEvalHash
       tmpEvalHash_inj srcEvalHash_ne_tmp tmpEvalHash_ne_rFr srcEvalHash_ne_rFr
       d_eh hx hL hin_eh hpre_eh hv_eh hnoalloc_eh
-  have hT_le : inEpochFactor * (memoryCost (evalHashGenProg d_eh) (memoryState rFr x.toData) + 1) ≤
-      45206 * inEpochFactor := by
-    have : evalMemBound 3 = 45151 := by decide
-    rw [mul_comm 45206]; exact Nat.mul_le_mul_left _ (by omega)
+  have : evalMemBound 3 = 45151 := by decide
   have hy_rFr : y.regs rFr = y.frontier :=
     (congrArg Memory.State.frontier hm_eh).trans (by rw [hfr_eh, hms_eq, hyf])
   have hy_hout : y.regs rHashOut = hValOfSeed U N θ q := by
@@ -1403,14 +1409,15 @@ theorem runEvalHashAtQuot {U V w N n n_init base L_peak q : ℕ}
   have hy_out_mem : ∀ a, (a < base + offScratch ∨ base + epochHdrWords ≤ a) →
       y.mem a = x.mem a := fun a ha =>
     (congrFun (congrArg Memory.State.mem hm_eh) a).trans (hout_eh a ha)
-  refine ⟨y, hex_eh.mono hT_le (fun _ h => h), hyb, hyf, hy_rFr, hy_hout,
+  refine ⟨y, hex_eh.mono ((Nat.mul_le_mul_left _ (by omega)).trans_eq (mul_comm _ _))
+      (fun _ h => h), hyb, hyf, hy_rFr, hy_hout,
     compactedSplitRep_of_scratch_mod hw hsplit hyf hy_out_mem, hy_out_mem,
     fun reg hne_fr hlt88 hne_ho => hframe_eh reg hne_fr
       (mkTmp_ne_reg _ hlt88 (fun a => by fin_cases a; exact hne_ho.symm))⟩
 
 theorem evalKeyHashCode_exec {U V w N n n_init base L_peak : ℕ}
-    {θ : QuotHashSeed U N} {s_abs : Dictionary.State U} (u : Fin U) {x : RData rEpoch}
-    (hx : x.Bounded w) (hn : 0 < n) (hev : EpochValid U n N)
+    {θ : QuotHashSeed U N} {s_abs : Dictionary.State U} (u : Fin U) {x : SData rEpoch}
+    (hx : SingleBounded w x) (hn : 0 < n) (hev : EpochValid U n N)
     (hfr : x.frontier = base + compactedEpochWords U V w N n)
     (hL : x.frontier ≤ L_peak)
     (hsplit : CompactedSplitRep base (base + offCompItems U w N) U V w N n n_init θ s_abs
@@ -1422,9 +1429,9 @@ theorem evalKeyHashCode_exec {U V w N n n_init base L_peak : ℕ}
     (hhp : ∀ i : Fin 19, x.regs (hpReg i) =
       mkHashParams w (epochQBits U N) (epochHashB N) (totalMicroBits N) 3 i)
     (hcp : ∀ i : Fin 36, x.regs (cpReg i) = mkCompParams U V w N i) :
-    ∃ y : RData rEpoch,
-      RDemonicExec w L_peak evalKeyHashCode x (45207 * inEpochFactor) (· = y) ∧
-      y.Bounded w ∧ y.frontier = x.frontier ∧
+    ∃ y : SData rEpoch,
+      SingleExec w L_peak evalKeyHashCode x (45207 * inEpochFactor) (· = y) ∧
+      SingleBounded w y ∧ y.frontier = x.frontier ∧
       y.regs rFr = y.frontier ∧
       y.regs rHashOut = hValOfSeed U N θ (keyQuotient (bucketBits N) u.val) ∧
       CompactedSplitRep base (base + offCompItems U w N) U V w N n n_init θ s_abs
@@ -1440,15 +1447,17 @@ theorem evalKeyHashCode_exec {U V w N n n_init base L_peak : ℕ}
   have hcp_fit := fits_mkCompParams (U := U) (V := V) (w := w) (N := N) hw hNU hU hV hfit_off
   have hin_eq : x.regs ∘ srcExtractQuot = WordEncoding.encode (mkCompParams U V w N, u.val) :=
     (regs_pairSrc (regs_cp_eq hcp) (regs_reg1_eq rArgU hrArgU)).eq
-  have hsafe_eq : CompExtractQuotPre w (mkCompParams U V w N, u.val) (memoryState rFr x.toData) :=
+  have hsafe_eq :
+      CompExtractQuotPre w (mkCompParams U V w N, u.val) (memoryState rFr (x.toWordRAMData ())) :=
     ⟨u.isLt.trans hU, hcp_fit ⟨20, by decide⟩⟩
-  have hnoalloc_eq : ((Memory.spec 0).clientState (memoryState rFr x.toData)
+  have hnoalloc_eq : ((Memory.spec 0).clientState (memoryState rFr (x.toWordRAMData ()))
       (compExtractQuotGenProg (mkCompParams U V w N, u.val))).frontier ≤ x.frontier := by
     rw [clientState_compExtractQuotGenProg]; exact hrFr.le
-  have hv_eq_hist : (Memory.spec w).ValidHistory (memoryState rFr x.toData)
-      ((Memory.spec w).clientHistory (memoryState rFr x.toData)
+  have hv_eq_hist : (Memory.spec w).ValidHistory (memoryState rFr (x.toWordRAMData ()))
+      ((Memory.spec w).clientHistory (memoryState rFr (x.toWordRAMData ()))
         (compExtractQuotGenProg (mkCompParams U V w N, u.val))) :=
-    validProg_compExtractQuotGen _ _ ⟨wellFormed_memoryState hx.1, Nat.zero_le _⟩
+    validProg_compExtractQuotGen _ _
+      ⟨wellFormed_memoryState (hx.bdd.toWordRAMData hx.width_eq.le), Nat.zero_le _⟩
   obtain ⟨x₁, hex₁, hx₁b, hx₁f, hm_eq, hout_eq, hframe_eq⟩ :=
     execWitness wExtractQuot factor_wExtractQuot_le rFr srcExtractQuot tmpExtractQuot
       tmpExtractQuot_inj srcExtractQuot_ne_tmp tmpExtractQuot_ne_rFr srcExtractQuot_ne_rFr
@@ -1479,11 +1488,11 @@ theorem evalKeyHashCode_exec {U V w N n n_init base L_peak : ℕ}
     fun a ha => (hy_out_mem a ha).trans (congrFun hx₁m a),
     fun reg h1 h88 hq hho => (hy_pres reg h1 h88 hho).trans (hx₁_pres reg h1 h88 hq)⟩
 
-/-! ## Section 9: Epoch Environment, Global-Metadata Frame, and `growZeroPost` Boundedness -/
+/-! ## Section 9: Epoch Environment and Global-Metadata Frame -/
 
 theorem compEpochEnv_of_split {U V w N n n_init base : ℕ}
-    {θ : QuotHashSeed U N} {s_abs : Dictionary.State U} {x : RData rEpoch}
-    (hx : x.Bounded w) (hn : 0 < n) (hev : EpochValid U n N)
+    {θ : QuotHashSeed U N} {s_abs : Dictionary.State U} {x : SData rEpoch}
+    (hx : SingleBounded w x) (hn : 0 < n) (hev : EpochValid U n N)
     (hfr : x.frontier = base + compactedEpochWords U V w N n)
     (hsplit : CompactedSplitRep base (base + offCompItems U w N) U V w N n n_init θ s_abs
       ⟨x.mem, x.frontier⟩) :
@@ -1503,20 +1512,5 @@ theorem compGmAt_eq_of_scratch_mod {U w N base : ℕ} (hw : 0 < w) {mem₁ mem�
   have h1 : offCompLM U w N ≤ offCompGM U w N := Nat.le_add_right _ _
   exact compGmAt_congr hw fun a ha => hout a (Or.inr (by omega))
 
-theorem growZeroPost_bounded {r w : ℕ} {rK rRes rCur rIdx rZero rOne : Fin r} {x : RData r}
-    (hx : x.Bounded w) (h1 : Fits w 1) (hfit : Fits w (x.frontier + x.regs rK)) :
-    (growZeroPost rK rRes rCur rIdx rZero rOne x).Bounded w := by
-  refine ⟨⟨fun j => ?_, hx.mem_fits⟩, hfit, fun a ha => hx.zero_above ?_⟩
-  · dsimp only [growZeroPost, RData.toData]
-    simp only [Function.update_apply]
-    split_ifs
-    all_goals first | exact fits_zero w | exact h1 | exact hx.regs_fits _ | exact hx.frontier_fits
-  · dsimp only [growZeroPost] at ha; omega
-
-theorem shrinkPost_bounded {r w : ℕ} {rK rIdx rZero rOne : Fin r} {x : RData r}
-    (hx : x.Bounded w) (h1 : Fits w 1) (hk_le : x.regs rK ≤ x.frontier) :
-    (shrinkPost rK rIdx rZero rOne x).Bounded w :=
-  (((hx.shrink hk_le).set (i := rZero) (fits_zero w)).set (i := rOne) h1).set (i := rIdx)
-    (hx.regs_fits rK)
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct

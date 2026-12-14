@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration
-import CslibFrontier.Computability.WordRAM.AddressSpace.BridgeRand
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.SuppCases
 
@@ -43,7 +42,7 @@ and 6.1, Lemma 24][BenderFarachColtonKuszmaulKuszmaulLiu2022]), and word-granula
    `InEpoch`)**:
    * When empty (`n_t = 0`), the dictionary occupies only the 8-word persistent root header
      `[U - 1, V - 1, w, keyBits U, valBits V, 0, 0, 0]` at `[0, 8)` in the `.state` address space
-     (`initCode` embeds directly via `Code.mapPort` in `initSteps = 68` deterministic instructions
+     (`initCode` embeds directly via `Code.mapPort` in `initSteps = 69` deterministic instructions
      with zero wrapper overhead). Storing `U - 1` and `V - 1` supports full-word value ranges
      `V = 2 ^ w` without overflowing `w`-bit words.
    * When active (`1 ≤ n_t ≤ N ≤ min (4 * n_t) U`), metadata sits at `[0, offCompItems U w N)`
@@ -67,7 +66,7 @@ and 6.1, Lemma 24][BenderFarachColtonKuszmaulKuszmaulLiu2022]), and word-granula
    * The read-only 3-word `.input` address space carries `[tag, key, value]`, the fixed 2-word
      `.output` address space receives `[outTag, outVal]`, and the resizable `.state` address space
      holds the persistent dictionary starting at offset `0`. Each call starts with zeroed CPU
-     registers, runs a 5-instruction input preamble, dispatches `liftRCode resizableOpCode` on
+     registers, runs a 5-instruction input preamble, dispatches `resizableOpCode` on
      `.state`, and finishes with a 4-instruction output epilogue (`resizableCharge + 9` expected
      amortized instructions per operation).
    * The operation sequence `ops : List (Dynamic.Op U)` is oblivious (fixed before initialization
@@ -81,7 +80,7 @@ and 6.1, Lemma 24][BenderFarachColtonKuszmaulKuszmaulLiu2022]), and word-granula
 
 ## Main definitions
 
-* `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct.initSteps`, `initCode`: 68-instruction
+* `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct.initSteps`, `initCode`: 69-instruction
   empty-dictionary initializer allocating and populating the 8-word root header.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct.subroutineCode`,
   `subroutineCodeStandard`: three-address-space `DSCode .full` bundles over `Basis.exact` and
@@ -97,7 +96,7 @@ and 6.1, Lemma 24][BenderFarachColtonKuszmaulKuszmaulLiu2022]), and word-granula
 * `not_readsWidth_initCode`, `not_readsWidth_subroutineCode`,
   `not_readsWidth_subroutineCodeStandard`: width-independence (`¬ReadsWidth`) of `initCode`,
   `subroutineCode`, and `subroutineCodeStandard`.
-* `initCode_demonicExec`: deterministic `RDemonicExec` specification for `initCode`.
+* `initCode_demonicExec`: deterministic `SingleExec` specification for `initCode`.
 * `epochSpaceBound_le_succinctWords`, `w_mul_epochSpaceBound_le_bits`: resting `1 · OPT` word and
   bit footprint bounds (`Dynamic.succinctWords 1355 441 U V w n_t`) along any valid prefix.
 * `epochPeakSpaceBound_le_succinctWords`, `epochPeakSpaceBound_inEpoch_le_succinctWords`,
@@ -129,9 +128,9 @@ public section
 
 namespace Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
 
-open Cslib.WordRAM Cslib.WordRAM.Resizable
-open Cslib.WordRAM.AddressSpace (CodeExecDist ThreeAddressSpacePort liftRCode ofRData
-  ofRData_bounded rDemonicExec_to_codeExecDist readsWidth_liftRCode)
+open Cslib.WordRAM
+open Cslib.WordRAM.AddressSpace (CodeExecDist ThreeAddressSpacePort growZeroCode
+  growZeroCode_not_readsWidth growZeroPost)
 open Cslib.DataStructure
 open Cslib.DataStructure.WordRAM.AddressSpace
 open Cslib.DataStructure.WordRAM.AddressSpace.Randomized
@@ -144,46 +143,43 @@ open scoped ENNReal
 
 /-! ## Section 1: Empty-Dictionary Initializer (`initCode`) and `DSCode` -/
 
-/-- Exact instruction budget (`68` steps) for `initCode U V w`. -/
+/-- Exact instruction budget (`69` steps) for `initCode U V w`. -/
 @[expose]
-def initSteps : ℕ := 68
+def initSteps : ℕ := 69
 
-private noncomputable def initStoreConstCode (off val : ℕ) : RCode .exact rResize :=
+private noncomputable def initStoreConstCode (off val : ℕ) : SCode rResize :=
   .seq (.op (.const mRes val)) (storeAtOffCode mBase mRes mCur off)
 
 private theorem not_readsWidth_initStoreConstCode (off val : ℕ) :
     ¬(initStoreConstCode off val).ReadsWidth := by
-  simp [initStoreConstCode, RCode.ReadsWidth, Op.ReadsWidth, not_readsWidth_storeAtOffCode]
+  simp [initStoreConstCode, AddressSpace.Op.ReadsWidth, not_readsWidth_storeAtOffCode]
 
-private theorem initStoreConstCode_exec {w L_peak base off val : ℕ} {x : RData rResize}
-    (hx : x.Bounded w) (hL : x.frontier ≤ L_peak) (hbase : x.regs mBase = base)
+private theorem initStoreConstCode_exec {w L_peak base off val : ℕ} {x : SData rResize}
+    (hx : SingleBounded w x) (hL : x.frontier ≤ L_peak) (hbase : x.regs mBase = base)
     (hoff_fit : Fits w off) (hval_fit : Fits w val) (hlt : base + off < x.frontier) :
-    ∃ y : RData rResize,
-      RDemonicExec w L_peak (initStoreConstCode off val) x 4 (· = y) ∧
-      y.Bounded w ∧
+    ∃ y : SData rResize,
+      SingleExec w L_peak (initStoreConstCode off val) x 4 (· = y) ∧
+      SingleBounded w y ∧
       y.frontier = x.frontier ∧
       y.regs mBase = base ∧
       y.mem (base + off) = val ∧
       (∀ a, a ≠ base + off → y.mem a = x.mem a) := by
-  obtain ⟨hs1, hx1b⟩ := RDemonicExec.const_bdd mRes val hx hL hval_fit
-  have hbase1 : (x.set mRes val).regs mBase = base := by
-    rw [RData.set_regs, Function.update_of_ne (mReg_ne (by decide))]; exact hbase
+  obtain ⟨hs1, hx1b⟩ := SingleExec.const_bdd mRes val hx hL hval_fit
+  have hbase1 : (x.set mRes val).regs mBase = base := by simp [hbase]
   obtain ⟨hs2, hyb⟩ := storeAtOffCode_exec (rAddr := mBase) (rSrc := mRes) (rTmp := mCur)
     (off := off) (val := val) hx1b hL (mReg_ne (by decide)) (mReg_ne (by decide)) hbase1
-    (by simp [RData.set]) hoff_fit hlt
-  let y := ((x.set mRes val).set mCur (base + off)).write (base + off) val
-  have hy_base : y.regs mBase = base := by
-    dsimp only [y, RData.write]
-    rwa [RData.set_regs, Function.update_of_ne (mReg_ne (by decide))]
+    (by simp) hoff_fit hlt
+  let y : SData _ := ((x.set mRes val).set mCur (base + off)).write () (base + off) val
+  have hy_base : y.regs mBase = base := by simp [y, hbase]
   exact ⟨y, (hs1.seq_eq hs2).mono (by decide) (fun _ h => h), hyb, rfl, hy_base,
-    by simp [y, RData.write], fun a ha => by simp [y, RData.write, Function.update_of_ne ha]⟩
+    by simp [y], fun a ha => by simp [y, ha]⟩
 
-/-- Initializer (`RCode .exact rResize`) growing and zeroing the 8-word root header at
+/-- Initializer (`SCode rResize`) growing and zeroing the 8-word root header at
 `[base, base + 8)` (`base = x₀.frontier`), recording `base` in `mBase`, and writing
 `[U - 1, V - 1, w, keyBits U, valBits V, 0, 0, 0]`. -/
-noncomputable def initCode (U V w : ℕ) : RCode .exact rResize :=
+noncomputable def initCode (U V w : ℕ) : SCode rResize :=
   .seq (.op (.const mK 8)) <|
-  .seq (growZeroCode mK mRes mCur mIdx mZero mOne) <|
+  .seq (growZeroCode () sCanGrow mK mRes mCur mIdx mZero mOne) <|
   .seq (.op (.copy mBase mRes)) <|
   .seq (initStoreConstCode 0 (U - 1)) <|
   .seq (initStoreConstCode 1 (V - 1)) <|
@@ -193,51 +189,49 @@ noncomputable def initCode (U V w : ℕ) : RCode .exact rResize :=
 
 /-- `initCode U V w` does not inspect the ambient word width via `Op.width`. -/
 theorem not_readsWidth_initCode (U V w : ℕ) : ¬(initCode U V w).ReadsWidth := by
-  simp [initCode, RCode.ReadsWidth, Op.ReadsWidth, growZeroCode_not_readsWidth,
+  simp [initCode, AddressSpace.Op.ReadsWidth, growZeroCode_not_readsWidth,
     not_readsWidth_initStoreConstCode]
 
-/-- Deterministic `RDemonicExec` specification for `initCode U V w`: from any `w`-bounded state
-`x₀` at `x₀.frontier = base` with `Fits w (base + 8)`, `initCode U V w` runs in `initSteps = 68`
+/-- Deterministic `SingleExec` specification for `initCode U V w`: from any `w`-bounded state
+`x₀` at `x₀.frontier = base` with `Fits w (base + 8)`, `initCode U V w` runs in `initSteps = 69`
 instructions within peak frontier `base + 8`, establishes `EpochRep` for `EpochState.empty U` and
 `LatentSeed.empty U`, and preserves caller memory `[0, base)`. -/
-theorem initCode_demonicExec {U V w base : ℕ} {x₀ : RData rResize}
-    (hx₀ : x₀.Bounded w) (hfr₀ : x₀.frontier = base)
+theorem initCode_demonicExec {U V w base : ℕ} {x₀ : SData rResize}
+    (hx₀ : SingleBounded w x₀) (hfr₀ : x₀.frontier = base)
     (hU_pos : 0 < U) (hU : Fits w U) (hV_pos : 0 < V) (hV : V ≤ 2 ^ w)
     (hfit₈ : Fits w (base + 8)) :
-    ∃ y : RData rResize,
-      RDemonicExec w (base + 8) (initCode U V w) x₀ initSteps (· = y) ∧
+    ∃ y : SData rResize,
+      SingleExec w (base + 8) (initCode U V w) x₀ initSteps (· = y) ∧
       EpochRep U V w base (EpochState.empty U) (LatentSeed.empty U) y ∧
       (∀ addr < base, y.mem addr = x₀.mem addr) := by
   have hL₀ : x₀.frontier ≤ base + 8 := hfr₀ ▸ Nat.le_add_right base 8
   -- Step 1: `mK := 8` (1 step)
-  let x₁ := x₀.set mK 8
-  obtain ⟨hs_k8, hx₁b⟩ := RDemonicExec.const_bdd mK 8 hx₀ hL₀ (by fits)
+  let x₁ : SData _ := x₀.set mK 8
+  obtain ⟨hs_k8, hx₁b⟩ := SingleExec.const_bdd mK 8 hx₀ hL₀ (by fits)
   have hx₁_fr : x₁.frontier = base := hfr₀
   have hx₁_k : x₁.regs mK = 8 := by simp [x₁]
-  -- Step 2: `growZeroCode mK mRes mCur mIdx mZero mOne` (46 steps)
-  let x₂ := growZeroPost mK mRes mCur mIdx mZero mOne x₁
-  have hs_gz : RDemonicExec w (base + 8) (growZeroCode mK mRes mCur mIdx mZero mOne) x₁ 46
-      (· = x₂) :=
-    (growZeroCode_exec hx₁b mGrow_nodup (by fits) (by rw [hx₁_fr, hx₁_k])
+  -- Step 2: `growZeroCode () sCanGrow mK mRes mCur mIdx mZero mOne` (47 steps)
+  let x₂ : SData _ := growZeroPost () mK mRes mCur mIdx mZero mOne x₁
+  have hs_gz : SingleExec w (base + 8)
+      (growZeroCode () sCanGrow mK mRes mCur mIdx mZero mOne) x₁ 47 (· = x₂) :=
+    (SingleExec.growZero hx₁b mGrow_nodup (by fits) (by rw [hx₁_fr, hx₁_k])
       (by rwa [hx₁_fr, hx₁_k])).mono (by rw [hx₁_k]) fun _ h => h
-  have hx₂_fr : x₂.frontier = base + 8 := by simp [x₂, growZeroPost, hx₁_fr, hx₁_k]
+  have hx₂_fr : x₂.frontier = base + 8 := by simp [x₂, hx₁_fr, hx₁_k]
   have hx₂_res : x₂.regs mRes = base := by
-    simp only [x₂, growZeroPost, hx₁_k, hx₁_fr, Nat.succ_ne_zero, ↓reduceIte]
-    rw [Function.update_of_ne (mReg_ne (by decide)),
-      Function.update_of_ne (mReg_ne (by decide)), Function.update_self]
-  have hx₂b : x₂.Bounded w :=
-    growZeroPost_bounded hx₁b (by fits) (by rwa [hx₁_fr, hx₁_k])
+    simpa [x₂, growZeroPost, SData.frontier] using hx₁_fr
+  have hx₂b : SingleBounded w x₂ :=
+    hx₁b.growZeroPost (by fits) (by rwa [hx₁_fr, hx₁_k])
   -- Step 3: `mBase := mRes` (1 step)
-  let x₃ := x₂.set mBase base
-  obtain ⟨hs_cp, hx₃b⟩ := RDemonicExec.copy_bdd mBase mRes base hx₂b hx₂_fr.le hx₂_res
+  let x₃ : SData _ := x₂.set mBase base
+  obtain ⟨hs_cp, hx₃b⟩ := SingleExec.copy_bdd mBase mRes base hx₂b hx₂_fr.le hx₂_res
   have hx₃_base : x₃.regs mBase = base := by simp [x₃]
   have hx₃_mem : x₃.mem = x₀.mem := rfl
   -- Steps 4..8: store `U - 1`, `V - 1`, `w`, `keyBits U`, `valBits V` into `base + 0 .. 4`
-  have storeStep (off val : ℕ) {x : RData rResize} (hxb : x.Bounded w)
+  have storeStep (off val : ℕ) {x : SData rResize} (hxb : SingleBounded w x)
       (hfr : x.frontier = base + 8) (hbase : x.regs mBase = base)
       (hoff : off < 8) (hval : Fits w val) :
-      ∃ y : RData rResize, RDemonicExec w (base + 8) (initStoreConstCode off val) x 4 (· = y) ∧
-        y.Bounded w ∧ y.frontier = base + 8 ∧ y.regs mBase = base ∧ y.mem (base + off) = val ∧
+      ∃ y : SData rResize, SingleExec w (base + 8) (initStoreConstCode off val) x 4 (· = y) ∧
+        SingleBounded w y ∧ y.frontier = base + 8 ∧ y.regs mBase = base ∧ y.mem (base + off) = val ∧
         ∀ a, a ≠ base + off → y.mem a = x.mem a := by
     simpa only [hfr] using initStoreConstCode_exec hxb hfr.le hbase (by fits) hval (by omega)
   obtain ⟨x₄, hs_0, hx₄b, hx₄_fr, hx₄_base, hm₄_0, hm₄_ne⟩ :=
@@ -252,7 +246,7 @@ theorem initCode_demonicExec {U V w base : ℕ} {x₀ : RData rResize}
   obtain ⟨y_fin, hs_4, hyb, hy_fin_fr, hy_base, hmy_4, hmy_ne⟩ :=
     storeStep 4 (valBits V) hx₇b hx₇_fr hx₇_base (by decide)
       (by unfold valBits; fits [Nat.clog_le_of_le_pow hV])
-  have hex_all : RDemonicExec w (base + 8) (initCode U V w) x₀ initSteps (· = y_fin) :=
+  have hex_all : SingleExec w (base + 8) (initCode U V w) x₀ initSteps (· = y_fin) :=
     (hs_k8.seq_eq <| hs_gz.seq_eq <| hs_cp.seq_eq <|
       hs_0.seq_eq <| hs_1.seq_eq <| hs_2.seq_eq <| hs_3.seq_eq hs_4).mono
       (by decide) (fun _ h => h)
@@ -287,7 +281,7 @@ dictionary (`initCode` embedded directly onto `.state` with zero wrapper overhea
 resizableAddressSpaceOpCode`). -/
 @[expose]
 noncomputable def subroutineCode (U V w : ℕ) : DSCode .full .exact rResize where
-  initCode := (liftRCode (initCode U V w)).mapPort (fun () => .state) (fun () => le_rfl)
+  initCode := (initCode U V w).mapPort (fun () => .state) (fun () => le_rfl)
   opCode := resizableAddressSpaceOpCode
 
 /-- Standard-basis (`Basis.standard`) three-address-space `DSCode` obtained via basis simulation. -/
@@ -297,7 +291,7 @@ noncomputable abbrev subroutineCodeStandard (U V w : ℕ) : DSCode .full .standa
 /-- `subroutineCode U V w` does not inspect the ambient word width (`¬ReadsWidth`). -/
 theorem not_readsWidth_subroutineCode (U V w : ℕ) : ¬(subroutineCode U V w).ReadsWidth := by
   unfold DSCode.ReadsWidth subroutineCode
-  rw [AddressSpace.Code.readsWidth_mapPort, readsWidth_liftRCode]
+  rw [AddressSpace.Code.readsWidth_mapPort]
   exact not_or.mpr ⟨not_readsWidth_initCode U V w, not_readsWidth_resizableAddressSpaceOpCode⟩
 
 /-- `subroutineCodeStandard U V w` does not inspect the ambient word width (`¬ReadsWidth`). -/
@@ -455,14 +449,14 @@ theorem obliviousPeakFits_of_succinctWords {U V w : ℕ}
 private abbrev ObliviousInitInv (U V w : ℕ)
     (ν₀ : PMF (LatentState (LatentSeed U) WordRAM.AddressSpace)) : Prop :=
   ∀ t ∈ ν₀.support,
-    t.data.width = w ∧ EpochRep U V w 0 (EpochState.empty U) t.latent (zeroRegsRData t.data)
+    EpochRep U V w 0 (EpochState.empty U) t.latent (.init (fun () => t.data))
 
 private theorem obliviousImpl_frontier_le {U V w : ℕ}
     {ν : PMF (LatentState (LatentSeed U) WordRAM.AddressSpace)} (hinv : ObliviousInitInv U V w ν)
     {t : LatentState (LatentSeed U) WordRAM.AddressSpace} (ht : t ∈ ν.support) :
     t.data.frontier ≤ epochSpaceBound U V w [] := by
-  have hfr := (hinv t ht).2.compacted_rep.frontier_eq
-  dsimp only [EpochState.empty, zeroRegsRData] at hfr
+  have hfr := (hinv t ht).compacted_rep.frontier_eq
+  dsimp only [EpochState.empty, SData.frontier, AddressSpace.Data.init] at hfr
   rw [Dictionary.dom_empty, Finset.card_empty, Nat.zero_add] at hfr
   rw [hfr, epochSpaceBound_nil]
   rfl
@@ -478,28 +472,26 @@ private theorem obliviousImpl_init_exec {U V w : ℕ}
       ObliviousInitInv U V w (ν₀.map latentStatePort) := by
   intro initSt
   rw [epochSpaceBound_nil] at hfit₀ ⊢
-  let x₀ : RData rResize := zeroRegsRData (zeroAddressSpace w 0)
-  have hx₀ : x₀.Bounded w :=
-    ⟨⟨fun _ => fits_zero w, fun _ => fits_zero w⟩, fits_zero w, fun _ _ => rfl⟩
+  let x₀ : SData rResize := .init (fun () => zeroAddressSpace w 0)
+  have hx₀ : SingleBounded w x₀ :=
+    ⟨AddressSpace.Data.bounded_init w (fun () => bounded_zeroAddressSpace w 0), rfl, fits_zero w⟩
   obtain ⟨y, hex_init, hrep_y, _⟩ :=
     initCode_demonicExec (base := 0) hx₀ rfl hU_pos hU hV_pos hV hfit₀
-  have hdist1 : CodeExecDist w (liftRCode (initCode U V w)) (ofRData w x₀) (fun _ => 8)
-      initSteps (PMF.pure (ofRData w y)) :=
-    (rDemonicExec_to_codeExecDist (ofRData_bounded hx₀) hex_init fun _ h => h).1
+  have hdist1 : CodeExecDist w (initCode U V w) x₀ (fun _ => 8) initSteps (PMF.pure y) :=
+    CodeExecDist.of_codeExecPeak hex_init
   have hdist := hdist1.mapPort (σ₂ := AddressSpace.ThreeAddressSpaceSig (.readWrite .full))
     (fun () => ThreeAddressSpacePort.state) (Function.injective_of_subsingleton _)
     (fun () => le_rfl) initSt
-  have hinit_eq : (ofRData w x₀).embedPort (fun () => .state) initSt = .init initSt :=
+  have hinit_eq : x₀.embedPort (fun () => .state) initSt = .init initSt :=
     AddressSpace.Data.ext rfl (embedStore_callStore ..)
   have hpeak_eq := embedPeak_state (zeroAddressSpace w 0) (WordRAM.AddressSpace.empty w) w 8 0
-  let yEmb := (ofRData w y).embedPort (fun () => .state) initSt
+  let yEmb := y.embedPort (fun () => .state) initSt
   refine ⟨PMF.pure ⟨LatentSeed.empty U, yEmb.addressSpaces⟩,
     ⟨PMF.pure yEmb, by rwa [hinit_eq, hpeak_eq, PMF.pure_map] at hdist, by simp⟩, fun t ht => ?_⟩
   supp_cases ht
-  have hst : yEmb.addressSpaces .state = ⟨w, y.frontier, y.mem⟩ :=
+  have hst : yEmb.addressSpaces .state = y.addressSpaces () :=
     (Function.injective_of_subsingleton _).extend_apply _ initSt ()
-  refine ⟨by simp [latentStatePort, hst], ?_⟩
-  simpa only [latentStatePort, hst, zeroRegsRData] using
+  simpa only [latentStatePort, hst, AddressSpace.Data.init] using
     hrep_y.withRegs (fun _ => fits_zero w) rfl
 
 private theorem obliviousImpl_steps_exec {U V w : ℕ}
@@ -528,9 +520,7 @@ private theorem obliviousImpl_steps_exec {U V w : ℕ}
   have hseq_inv₀ : EpochSeqInv V w (EpochState.run V (EpochState.empty U) []) [] ν_seq₀ := by
     refine ⟨fun t ht => ?_, fun hpos => ?_⟩
     · supp_cases ht [ν_seq₀] with ⟨u, hu, rfl⟩
-      obtain ⟨hw_u, hrep_u⟩ := hinv₀ (latentStatePort u)
-        ((PMF.mem_support_map_iff ..).mpr ⟨u, hu, rfl⟩)
-      exact ⟨hw_u, hrep_u, rfl⟩
+      exact ⟨hinv₀ (latentStatePort u) ((PMF.mem_support_map_iff ..).mpr ⟨u, hu, rfl⟩), rfl⟩
     · dsimp only [EpochState.run, EpochState.empty] at hpos
       rw [Dictionary.dom_empty, Finset.card_empty] at hpos
       exact absurd hpos (Nat.not_lt_zero 0)
@@ -541,7 +531,7 @@ private theorem obliviousImpl_steps_exec {U V w : ℕ}
       (resizablePotential U w (EpochState.run V (EpochState.empty U) []).cap
         (Dictionary.dom (EpochState.run V (EpochState.empty U) []).dict).card
         (EpochState.run V (EpochState.empty U) []).initCount 0
-        (zeroRegsRData (t.data .state)) : ℝ≥0∞)) = 0 := by
+        (AddressSpace.Data.init (r := rResize) (fun () => t.data .state)) : ℝ≥0∞)) = 0 := by
     dsimp only [EpochState.run, EpochState.empty]
     rw [Dictionary.dom_empty, Finset.card_empty]
     simp [resizablePotential_zero]
@@ -551,14 +541,14 @@ private theorem obliviousImpl_steps_exec {U V w : ℕ}
       (Dictionary.empty U) hvh]
     intro out hout
     obtain ⟨t, ht, rfl⟩ := (PMF.mem_support_map_iff ..).mp hout
-    simpa only [EpochState.run_nil, EpochState.empty, List.nil_append] using (hinv_fin.1 t ht).2.2
+    simpa only [EpochState.run_nil, EpochState.empty, List.nil_append] using (hinv_fin.1 t ht).2
   refine ⟨ν_final, T_ops, hex_steps, hcontract, ?_⟩
   rw [hpot₀, zero_add] at hcost_fin
   simp only [Nat.cast_zero, zero_add, List.map_const', List.sum_replicate, smul_eq_mul]
   exact (le_self_add (a := T_ops)).trans hcost_fin
 
 /-- Reusable `AddressSpace.Randomized.ObliviousSequenceImpl` certificate over `Basis.exact` for the
-resizable succinct dynamic dictionary (`initTime = 68`, `initPotential = 0`, constant per-operation
+resizable succinct dynamic dictionary (`initTime = 69`, `initPotential = 0`, constant per-operation
 charge `resizableCharge + 9`, resting space `epochSpaceBound`, peak space `epochPeakSpaceBound`).
 -/
 @[expose]
@@ -574,7 +564,7 @@ noncomputable def obliviousImpl {U V w : ℕ}
   initPotential := 0
   charge := fun _ => resizableCharge + 9
   initInv ν₀ := ∀ t ∈ ν₀.support,
-    t.data.width = w ∧ EpochRep U V w 0 (EpochState.empty U) t.latent (zeroRegsRData t.data)
+    EpochRep U V w 0 (EpochState.empty U) t.latent (.init (fun () => t.data))
   outWidth := w
   initInput := WordRAM.AddressSpace.empty w
   initOutLen := 0
@@ -583,8 +573,8 @@ noncomputable def obliviousImpl {U V w : ℕ}
   decodeOp := addressSpaceDecode
   initInput_bounded := bounded_zeroAddressSpace w 0
   bounded hinv _ ht := by
-    obtain ⟨hw_t, hrep_t⟩ := hinv _ ht
-    exact ⟨bankBounded_of_zeroRegs hw_t hrep_t.compacted_rep.bounded, hw_t⟩
+    have hb := (hinv _ ht).compacted_rep.bounded
+    exact ⟨hb.bdd.2 (), hb.width_eq⟩
   frontier_le hinv _ ht := by exact obliviousImpl_frontier_le hinv ht
   init_exec hfit₀ := by exact obliviousImpl_init_exec hU_pos hU hV_pos hV hfit₀
   steps_exec ops ν₀ hv_seq hfit_ops hinv₀ := by
@@ -602,7 +592,7 @@ noncomputable abbrev obliviousImplStandard {U V w : ℕ}
 For any key universe `0 < U < 2 ^ w`, value range `0 < V ≤ 2 ^ w`, word width `w` with `Fits w 8`,
 and oblivious admissible operation sequence `ops` whose `1 · OPT` stepwise peak footprint
 `stepSuccinctPeakWords` (`Dynamic.succinctWords 2699 888 U V w (max n_t n_{t+1})`) fits in `w` bits,
-`subroutineCode U V w` initializes in `initSteps = 68` steps within `8` `.state` words, executes
+`subroutineCode U V w` initializes in `initSteps = 69` steps within `8` `.state` words, executes
 `ops` under `AddressSpace.Randomized.ExecSteps`, rests at `.state` frontier at most
 `Dynamic.succinctWords 1355 441 U V w n_fin` (`1 · OPT`), reproduces the exact canonical dictionary
 transcript, and runs `ops` in post-initialization expected time at most

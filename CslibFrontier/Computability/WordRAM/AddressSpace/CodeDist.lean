@@ -287,6 +287,21 @@ theorem seq_pure (h₁ : CodeExecDist w c₁ x peakBound T₁ (PMF.pure y))
     (PMF.mem_support_pure_iff _ _).mp hz ▸ h₂).congr_dist
     (PMF.pure_bind y _) (by simp only [Cslib.Probability.PMF.tsum_pure_mul, le_rfl])
 
+/-- Sequence a randomized step whose intermediate distribution projects onto `μ_θ` via `ext` with a
+deterministic continuation indexed solely by the extracted value `ext y`. -/
+theorem seq_of_extractSeed {α : Type*} {μ_θ : PMF α}
+    (ext : Data ι r → α) (zOf : α → Data ι r) (T₂ : α → ℝ≥0∞)
+    (hex₁ : CodeExecDist w c₁ x peakBound T₁ μ₁)
+    (hmap : μ₁.map ext = μ_θ)
+    (hstep : ∀ u ∈ μ₁.support,
+      CodeExecDist w c₂ u peakBound (T₂ (ext u)) (PMF.pure (zOf (ext u)))) :
+    CodeExecDist w (.seq c₁ c₂) x peakBound
+      (T₁ + ∑' θ, μ_θ θ * T₂ θ) (μ_θ.map zOf) := by
+  refine (hex₁.seq hstep).congr_dist ?_ (le_of_eq ?_)
+  · rw [← hmap, PMF.map_comp]
+    rfl
+  · rw [← hmap, Cslib.Probability.PMF.tsum_map_mul]
+
 /-- Ranked worst-case `K`-iteration `Code.loop` rule yielding `loopIter`. -/
 theorem loop_bounded (I Q : Data ι r → Prop) {μ_body : Data ι r → PMF (Data ι r)}
     {T_body : Data ι r → ℝ≥0∞} {B_body : ℝ≥0∞} (rank : Data ι r → ℕ) (K : ℕ)

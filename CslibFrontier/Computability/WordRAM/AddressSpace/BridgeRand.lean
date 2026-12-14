@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.WordRAM.AddressSpace.Bridge
 public import CslibFrontier.Computability.WordRAM.AddressSpace.CodeDist
 public import CslibFrontier.Computability.WordRAM.Resizable.Randomized
 import CslibFrontier.Foundations.Analysis.ENNRealTsum
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.SupportTsum
@@ -47,9 +46,6 @@ This module supports migrating legacy `Cslib.WordRAM.Resizable` callers onto
   forward structured bridges for arbitrary `RCode` assuming `(ofRData w x).Bounded w` and preserving
   boundedness on the support (compose with `CodeExecDist.toExecProgramDist` for compiled flat
   `ExecProgramDist`).
-* `Cslib.WordRAM.AddressSpace.codeExecDist_seq_of_extractSeed`: sequence a lifted randomized
-  resizable step whose intermediate distribution projects onto `μ_θ` via `ext` with a deterministic
-  continuation indexed by `ext y`.
 * `Cslib.WordRAM.AddressSpace.execRProgramDist_to_execProgramDist`: forward flat-program bridge
   assuming `(ofRData w x).Bounded w`.
 * `Cslib.WordRAM.AddressSpace.codeExecDist_to_execRCodeDist`: reverse structured bridge assuming
@@ -259,32 +255,6 @@ theorem execRCodeDist_to_codeExecDist {w L_peak : ℕ} {c : Resizable.RCode B r}
       (CodeExecDist.loopUntil_iter (mt (cond_holds_ofRData ..).mp hc) hb.1)
   | loop_geometric _ _ hp_pos _ _ hB hinv hp_exit hfr hx_inv ih_body =>
     exact loop_geometric_ofRData hp_pos ih_body hB hinv hp_exit hfr hx_inv hx
-
-/-- Sequence a lifted randomized resizable step whose intermediate distribution projects onto `μ_θ`
-via `ext` with a deterministic continuation indexed solely by the extracted key `ext y`. -/
-theorem codeExecDist_seq_of_extractSeed {α : Type*} {w peakF : ℕ}
-    {c₁ c₂ : Resizable.RCode B r} {x : Resizable.RData r} {T₁ : ℝ≥0∞}
-    {μ_mid : PMF (Resizable.RData r)} {μ_θ : PMF α}
-    (ext : Resizable.RData r → α) (zOf : α → Resizable.RData r) (T₂ : α → ℝ≥0∞)
-    (hex₁ : CodeExecDist w (liftRCode c₁) (ofRData w x) (fun _ => peakF) T₁
-      (μ_mid.map (ofRData w)))
-    (hmap : μ_mid.map ext = μ_θ)
-    (hstep : ∀ y ∈ μ_mid.support,
-      CodeExecDist w (liftRCode c₂) (ofRData w y) (fun _ => peakF) (T₂ (ext y))
-        (PMF.pure (ofRData w (zOf (ext y))))) :
-    CodeExecDist w (liftRCode (.seq c₁ c₂)) (ofRData w x) (fun _ => peakF)
-      (T₁ + ∑' θ, μ_θ θ * T₂ θ) ((μ_θ.map zOf).map (ofRData w)) := by
-  have hseq := hex₁.seq
-    (μ₂ := fun u => PMF.pure (ofRData w (zOf (ext (toRData u)))))
-    (T₂ := fun u => T₂ (ext (toRData u))) fun u hu => by
-      obtain ⟨y, hy, rfl⟩ := (PMF.mem_support_map_iff ..).mp hu
-      exact hstep y hy
-  refine hseq.congr_dist ?_ (le_of_eq ?_)
-  · rw [PMF.bind_map, PMF.map_comp]
-    change μ_mid.map ((ofRData w ∘ zOf) ∘ ext) = _
-    rw [← PMF.map_comp, hmap]
-  · rw [tsum_map_mul]
-    exact congrArg (T₁ + ·) ((tsum_map_mul μ_mid ext T₂).symm.trans (by rw [hmap]))
 
 /-! ## Forward flat-program bridge -/
 

@@ -23,7 +23,8 @@ public section
 
 namespace Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
 
-open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.WordRAM.Resizable
+open Cslib.WordRAM Cslib.WordRAM.Realization
+open Cslib.WordRAM.AddressSpace (growZeroCode growZeroCode_not_readsWidth growZeroPost)
 open Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.Dictionary
 open Cslib.DataStructure.Dictionary.Dynamic
@@ -37,32 +38,33 @@ open Cslib.DataStructure.HashFamily.WordRAM.RuntimeReducedKWise
 open Cslib.Probability
 open scoped BigOperators ENNReal
 
-private noncomputable def initFirstParamsCode : RCode .exact rResize :=
+private noncomputable def initFirstParamsCode : SCode rResize :=
   .seq (.op (.const mCur 8)) <|
   .seq (.op (.exactBin .add mFr mBase mCur)) <|
   .seq (.op (.const mCnt 1)) <|
-  .seq (RCode.ofCode (wTargetCap.code mFr srcTargetCap tmpTargetCap)) <|
+  .seq (AddressSpace.Code.ofCode () sCanWrite (wTargetCap.code mFr srcTargetCap tmpTargetCap)) <|
   .seq (.op (.const mK 55)) <|
-  .seq (growZeroCode mK mRes mCur mIdx mZero mOne) <|
+  .seq (growZeroCode () sCanGrow mK mRes mCur mIdx mZero mOne) <|
   .seq (.op (.const mCur 63)) <|
   .seq (.op (.exactBin .add mFr mBase mCur)) <|
   .seq (.op (.copy mTmpA mBase)) <|
-  .seq (RCode.ofCode (wWriteParams.code mFr srcWriteParams tmpWriteParams)) <|
+  .seq (AddressSpace.Code.ofCode () sCanWrite
+    (wWriteParams.code mFr srcWriteParams tmpWriteParams)) <|
   .seq (loadBlockUpTo mBase mCur mNewHp offHashParams 18 (by decide)) <|
   .seq (loadBlockUpTo mBase mCur mNewCp offCompParams 35 (by decide))
-       (RCode.ofCode (wItemWords.code mFr srcNewIw tmpNewIw))
+       (AddressSpace.Code.ofCode () sCanWrite (wItemWords.code mFr srcNewIw tmpNewIw))
 
-private noncomputable def initFirstGrowCode : RCode .exact rResize :=
+private noncomputable def initFirstGrowCode : SCode rResize :=
   .seq (.op (.exactBin .add mItemBase mBase mOffNew)) <|
   .seq (.op (.exactBin .add mPeakFront mItemBase mIwNew)) <|
   .seq (.op (.exactBin .sub mK mPeakFront mFr)) <|
-  .seq (growZeroCode mK mRes mCur mIdx mZero mOne) <|
+  .seq (growZeroCode () sCanGrow mK mRes mCur mIdx mZero mOne) <|
   .seq (.op (.copy mFr mPeakFront)) <|
   .seq (.op (.const mCur 225))
        (.op (.exactBin .add mHashBase mBase mCur))
 
 /-- Deterministic setup half of `initFirstEpochCode` before `resampleHashCode`. -/
-noncomputable def initFirstSetupCode : RCode .exact rResize :=
+noncomputable def initFirstSetupCode : SCode rResize :=
   .seq initFirstParamsCode initFirstGrowCode
 
 
@@ -70,10 +72,10 @@ theorem not_readsWidth_initFirstSetupCode : ¬initFirstSetupCode.ReadsWidth := b
   have hb1 := not_readsWidth_loadBlockUpTo mBase mCur mNewHp offHashParams 18 (by decide)
   have hb2 := not_readsWidth_loadBlockUpTo mBase mCur mNewCp offCompParams 35 (by decide)
   simp [initFirstSetupCode, initFirstParamsCode, initFirstGrowCode,
-    RCode.ReadsWidth, Op.ReadsWidth, Op.exactBin, growZeroCode_not_readsWidth, hb1, hb2]
+    AddressSpace.Op.ReadsWidth, AddressSpace.Op.exactBin, growZeroCode_not_readsWidth, hb1, hb2]
 
-private theorem initFirstParamsCode_exec {U V w base : ℕ} {x : RData rResize}
-    (hx : x.Bounded w)
+private theorem initFirstParamsCode_exec {U V w base : ℕ} {x : SData rResize}
+    (hx : SingleBounded w x)
     (hfr : x.frontier = base + 8)
     (hhdr : RootHeaderValid U V w 0 0 0 base x.mem)
     (hfit_peak : Fits w (base + compactedEpochWords U V w (targetCap U 1) 1))
@@ -82,10 +84,10 @@ private theorem initFirstParamsCode_exec {U V w base : ℕ} {x : RData rResize}
     let off₁ := offCompItems U w N₁
     let iw₁ := compactedItemWords U V w N₁ 1
     let fr₁ := base + compactedEpochWords U V w N₁ 1
-    ∃ (s₁₀ : RData rResize) (steps_p : ℕ),
-      RDemonicExec w fr₁ initFirstParamsCode x steps_p (· = s₁₀) ∧
+    ∃ (s₁₀ : SData rResize) (steps_p : ℕ),
+      SingleExec w fr₁ initFirstParamsCode x steps_p (· = s₁₀) ∧
       steps_p ≤ 126 * migFactor + 460 ∧
-      s₁₀.Bounded w ∧
+      SingleBounded w s₁₀ ∧
       s₁₀.frontier = base + 63 ∧
       abiPreserved x s₁₀ ∧
       (∀ addr < base, s₁₀.mem addr = x.mem addr) ∧
@@ -108,45 +110,45 @@ private theorem initFirstParamsCode_exec {U V w base : ℕ} {x : RData rResize}
   have hfit_off : Fits w (base + off₁) := by rw [hce₁] at hfit_peak; fits
   have hfr_le : x.frontier ≤ fr₁ := by rw [hfr, hfr₁_eq]; omega
   -- 1. `mCur := 8; mFr := mBase + mCur; mCnt := 1; wTargetCap`
-  obtain ⟨hex₁, hs₁b⟩ := RDemonicExec.const_bdd mCur 8 hx hfr_le (by fits)
+  obtain ⟨hex₁, hs₁b⟩ := SingleExec.const_bdd mCur 8 hx hfr_le (by fits)
   set s₁ := x.set mCur 8
-  obtain ⟨hex₂, hs₂b⟩ := RDemonicExec.add_bdd mFr mBase mCur (base + 8) hs₁b hfr_le
-    (by simp [s₁, RData.set, hbase]) (by fits)
+  obtain ⟨hex₂, hs₂b⟩ := SingleExec.add_bdd mFr mBase mCur (base + 8) hs₁b hfr_le
+    (by simp [s₁, hbase]) (by fits)
   set s₂ := s₁.set mFr (base + 8)
-  obtain ⟨hex₃, hs₃b⟩ := RDemonicExec.const_bdd mCnt 1 hs₂b hfr_le (by fits)
+  obtain ⟨hex₃, hs₃b⟩ := SingleExec.const_bdd mCnt 1 hs₂b hfr_le (by fits)
   set s₃ := s₂.set mCnt 1
   have hf₃ : MigFrame _ x s₃ := MigFrame.of_set.set_right.set_right
   obtain ⟨s₄, hex_tc, hs₄b, hs₄m, hs₄f, -, hs₄_nn, hf₄⟩ :=
-    exec_wTargetCap hs₃b hfr_le rfl (by simp [s₃, s₂, RData.set, hfr]) hhdr
-      (by rw [hfr]; omega) hhdr.pos_U ((hf₃ _ rfl).trans hbase) (by simp [s₃, RData.set])
+    exec_wTargetCap hs₃b hfr_le rfl (by simp [s₃, s₂, hfr]) hhdr
+      (by rw [hfr]; omega) hhdr.pos_U ((hf₃ _ rfl).trans hbase) (by simp [s₃])
   -- 2. `mK := 55; growZeroCode` (`frontier = base + 63`)
   have h63_le : base + 63 ≤ fr₁ := by rw [hfr₁_eq]; omega
-  obtain ⟨hex₅, hs₅b⟩ := RDemonicExec.const_bdd mK 55 hs₄b (hs₄f.le.trans hfr_le) (by fits)
+  obtain ⟨hex₅, hs₅b⟩ := SingleExec.const_bdd mK 55 hs₄b (hs₄f.le.trans hfr_le) (by fits)
   set s₅ := s₄.set mK 55
   obtain ⟨hex_gz1, hs₆b, hs₆m, hs₆f, hf₆⟩ :=
-    exec_growZero 55 hs₅b (by fits) (by simp [s₅, RData.set]) (by simp [s₅, RData.set, hs₄f, hfr])
+    exec_growZero 55 hs₅b (by fits) (by simp [s₅]) (by simp [s₅, hs₄f, hfr])
       h63_le (by fits)
-  set s₆ := growZeroPost mK mRes mCur mIdx mZero mOne s₅
+  set s₆ := growZeroPost () mK mRes mCur mIdx mZero mOne s₅
   -- 3. `mCur := 63; mFr := mBase + mCur; mTmpA := mBase; wWriteParams`
   have hf_6 : MigFrame _ x s₆ := ((hf₃.trans hf₄).trans MigFrame.of_set).trans hf₆
   have hs₆_base : s₆.regs mBase = base := (hf_6 _ rfl).trans hbase
-  obtain ⟨hex_6a, hs₆ab⟩ := RDemonicExec.const_bdd mCur 63 hs₆b (hs₆f.le.trans h63_le) (by fits)
+  obtain ⟨hex_6a, hs₆ab⟩ := SingleExec.const_bdd mCur 63 hs₆b (hs₆f.le.trans h63_le) (by fits)
   set s₆a := s₆.set mCur 63
-  obtain ⟨hex_6b, hs₆bb⟩ := RDemonicExec.add_bdd mFr mBase mCur (base + 63) hs₆ab
-    (hs₆f.le.trans h63_le) (by simp [s₆a, RData.set, hs₆_base]) (by fits)
+  obtain ⟨hex_6b, hs₆bb⟩ := SingleExec.add_bdd mFr mBase mCur (base + 63) hs₆ab
+    (hs₆f.le.trans h63_le) (by simp [s₆a, hs₆_base]) (by fits)
   set s₆b := s₆a.set mFr (base + 63)
-  obtain ⟨hex_6c, hs₆cb⟩ := RDemonicExec.copy_bdd mTmpA mBase base hs₆bb (hs₆f.le.trans h63_le)
-    (by simp [s₆b, s₆a, RData.set, hs₆_base])
+  obtain ⟨hex_6c, hs₆cb⟩ := SingleExec.copy_bdd mTmpA mBase base hs₆bb (hs₆f.le.trans h63_le)
+    (by simp [s₆b, s₆a, hs₆_base])
   set s₆c := s₆b.set mTmpA base
   have hf_4_6c : MigFrame _ s₄ s₆c :=
     (MigFrame.of_set.trans hf₆).set_right.set_right.set_right
   have hf_6c : MigFrame _ x s₆c := (hf₃.trans hf₄).trans hf_4_6c
   have hs₆c_cnt : s₆c.regs mCnt = 1 :=
-    ((hf₄.trans hf_4_6c) _ rfl).trans (by simp [s₃, RData.set])
+    ((hf₄.trans hf_4_6c) _ rfl).trans (by simp [s₃])
   obtain ⟨s₇, hex_wp, hs₇b, hs₇f, hs₇_fr, hs₇_off, hhdr_wp, hpar_wp, hframe_wp, hf₇⟩ :=
-    exec_wWriteParams base hs₆cb h63_le hs₆f (by simp [s₆c, s₆b, RData.set])
+    exec_wWriteParams base hs₆cb h63_le hs₆f (by simp [s₆c, s₆b])
       hw hN₁_pos hN₁U hV (by fits) ((hs₆m.trans hs₄m).symm ▸ hhdr) (by omega) le_rfl hfit_off
-      ((hf_6c _ rfl).trans hbase) (by simp [s₆c, RData.set])
+      ((hf_6c _ rfl).trans hbase) (by simp [s₆c])
       ((hf_4_6c _ rfl).trans hs₄_nn) hs₆c_cnt
   -- 4. Load `mNewHp`, `mNewCp`, and run `wItemWords`
   obtain ⟨s₉, hcont_np, hs₉b, hs₉m, hs₉f, hs₉_nhp, hs₉_ncp, hf₉⟩ :=
@@ -177,9 +179,9 @@ private theorem initFirstParamsCode_exec {U V w base : ℕ} {x : RData rResize}
     fun i => (hf₁₀.newHp rfl i).trans (hs₉_nhp i),
     fun i => (hf₁₀.newCp rfl i).trans (hs₉_ncp i)⟩
 
-private theorem initFirstGrowCode_exec {U V w base : ℕ} {x s₁₀ : RData rResize}
+private theorem initFirstGrowCode_exec {U V w base : ℕ} {x s₁₀ : SData rResize}
     (hfit_peak : Fits w (base + compactedEpochWords U V w (targetCap U 1) 1))
-    (hs₁₀b : s₁₀.Bounded w)
+    (hs₁₀b : SingleBounded w s₁₀)
     (hs₁₀f : s₁₀.frontier = base + 63)
     (habi₁₀ : abiPreserved x s₁₀)
     (hbelow₁₀ : ∀ addr < base, s₁₀.mem addr = x.mem addr)
@@ -196,10 +198,10 @@ private theorem initFirstGrowCode_exec {U V w base : ℕ} {x s₁₀ : RData rRe
     let N₁ := targetCap U 1
     let off₁ := offCompItems U w N₁
     let fr₁ := base + compactedEpochWords U V w N₁ 1
-    ∃ (y : RData rResize) (steps_g : ℕ),
-      RDemonicExec w fr₁ initFirstGrowCode s₁₀ steps_g (· = y) ∧
+    ∃ (y : SData rResize) (steps_g : ℕ),
+      SingleExec w fr₁ initFirstGrowCode s₁₀ steps_g (· = y) ∧
       steps_g ≤ 4800 ∧
-      y.Bounded w ∧
+      SingleBounded w y ∧
       y.frontier = fr₁ ∧
       abiPreserved x y ∧
       (∀ addr < base, y.mem addr = x.mem addr) ∧
@@ -222,29 +224,29 @@ private theorem initFirstGrowCode_exec {U V w base : ℕ} {x s₁₀ : RData rRe
   have h225_le : 225 ≤ off₁ := le_offCompItems_225 U w N₁
   have h63_le : base + 63 ≤ fr₁ := by rw [hfr₁_eq]; omega
   have hfit_off : Fits w (base + off₁) := by rw [hce₁] at hfit_peak; fits
-  obtain ⟨hex₁, hy₁b⟩ := RDemonicExec.add_bdd mItemBase mBase mOffNew (base + off₁) hs₁₀b
+  obtain ⟨hex₁, hy₁b⟩ := SingleExec.add_bdd mItemBase mBase mOffNew (base + off₁) hs₁₀b
     (hs₁₀f.le.trans h63_le) (by rw [hs₁₀_base, hs₁₀_off]) hfit_off
   set y₁ := s₁₀.set mItemBase (base + off₁)
-  obtain ⟨hex₂, hy₂b⟩ := RDemonicExec.add_bdd mPeakFront mItemBase mIwNew fr₁ hy₁b
-    (hs₁₀f.le.trans h63_le) (by simp [y₁, RData.set, hs₁₀_iw, hfr₁_eq]) hfit_peak
+  obtain ⟨hex₂, hy₂b⟩ := SingleExec.add_bdd mPeakFront mItemBase mIwNew fr₁ hy₁b
+    (hs₁₀f.le.trans h63_le) (by simp [y₁, hs₁₀_iw, hfr₁_eq]) hfit_peak
   set y₂ := y₁.set mPeakFront fr₁
-  obtain ⟨hex₃, hy₃b⟩ := RDemonicExec.sub_bdd mK mPeakFront mFr (fr₁ - (base + 63)) hy₂b
-    (hs₁₀f.le.trans h63_le) (by simpa [y₂, y₁, RData.set, hs₁₀_fr] using h63_le)
-    (by simp [y₂, y₁, RData.set, hs₁₀_fr])
-  set y₃ := y₂.set mK (fr₁ - (base + 63))
+  obtain ⟨hex₃, hy₃b⟩ := SingleExec.sub_bdd mK mPeakFront mFr (fr₁ - (base + 63)) hy₂b
+    (hs₁₀f.le.trans h63_le) (by simpa [y₂, y₁, hs₁₀_fr] using h63_le)
+    (by simp [y₂, y₁, hs₁₀_fr])
+  set y₃ : SData _ := y₂.set mK (fr₁ - (base + 63))
   obtain ⟨hex_gz, hy₄b, hy₄m, hy₄f, hf₄⟩ :=
-    exec_growZero (fr₁ - (base + 63)) hy₃b (by fits) (by simp [y₃, RData.set])
+    exec_growZero (fr₁ - (base + 63)) hy₃b (by fits) (by simp [y₃])
       (by rw [show y₃.frontier = base + 63 from hs₁₀f, Nat.add_sub_of_le h63_le]) le_rfl hfit_peak
-  set y₄ := growZeroPost mK mRes mCur mIdx mZero mOne y₃
-  obtain ⟨hex₅, hy₅b⟩ := RDemonicExec.copy_bdd mFr mPeakFront fr₁ hy₄b hy₄f.le
-    ((hf₄ _ rfl).trans (by simp [y₃, y₂, RData.set]))
+  set y₄ := growZeroPost () mK mRes mCur mIdx mZero mOne y₃
+  obtain ⟨hex₅, hy₅b⟩ := SingleExec.copy_bdd mFr mPeakFront fr₁ hy₄b hy₄f.le
+    ((hf₄ _ rfl).trans (by simp [y₃, y₂]))
   set y₅ := y₄.set mFr fr₁
-  obtain ⟨hex₆, hy₆b⟩ := RDemonicExec.const_bdd mCur 225 hy₅b hy₄f.le (by fits)
+  obtain ⟨hex₆, hy₆b⟩ := SingleExec.const_bdd mCur 225 hy₅b hy₄f.le (by fits)
   set y₆ := y₅.set mCur 225
   have hf_6 : MigFrame _ s₁₀ y₆ :=
     ((MigFrame.of_set.set_right.set_right).trans hf₄).set_right.set_right
-  obtain ⟨hex₇, hyb⟩ := RDemonicExec.add_bdd mHashBase mBase mCur (base + epochHdrWords)
-    hy₆b hy₄f.le (by rw [(hf_6 _ rfl).trans hs₁₀_base]; simp [y₆, RData.set, epochHdrWords])
+  obtain ⟨hex₇, hyb⟩ := SingleExec.add_bdd mHashBase mBase mCur (base + epochHdrWords)
+    hy₆b hy₄f.le (by rw [(hf_6 _ rfl).trans hs₁₀_base]; simp [y₆, epochHdrWords])
     (by unfold epochHdrWords; fits)
   set y := y₆.set mHashBase (base + epochHdrWords)
   have hf_y : MigFrame _ s₁₀ y := hf_6.set_right
@@ -253,22 +255,22 @@ private theorem initFirstGrowCode_exec {U V w base : ℕ} {x s₁₀ : RData rRe
   have hiw_lin : iw₁ ≤ 4 :=
     (compactedItemWords_le_linear (U := U) (V := V) (w := w) (N := N₁) (n := 1) hw hU.le hV).trans
       (by decide)
-  have hc_gz : 5 * (fr₁ - (base + 63)) + 6 ≤ 4750 := by omega
+  have hc_gz : 5 * (fr₁ - (base + 63)) + 7 ≤ 4750 := by omega
   have hex_all :=
     hex₁.seq_eq (hex₂.seq_eq (hex₃.seq_eq
       ((hex_gz.mono hc_gz (fun _ h => h)).seq_eq (hex₅.seq_eq (hex₆.seq_eq hex₇)))))
   refine ⟨y, _, hex_all, by omega, hyb, hy₄f,
     abiPreserved_trans habi₁₀ (hf_y.abi rfl),
     hbelow₁₀, hhdr₁₀, hpar₁₀, (hf_y _ rfl).trans hs₁₀_base,
-    by simp [y, y₆, y₅, RData.set],
+    by simp [y, y₆, y₅],
     (((MigFrame.of_set.set_right.trans hf₄).set_right.set_right.set_right) _ rfl).trans
-      (by simp [y₁, RData.set]),
-    by simp [y, RData.set],
+      (by simp [y₁]),
+    by simp [y],
     fun i => (hf_y.newHp rfl i).trans (hs₁₀_nhp i),
     fun i => (hf_y.newCp rfl i).trans (hs₁₀_ncp i)⟩
 
-theorem initFirstSetupCode_exec {U V w base : ℕ} {x : RData rResize}
-    (hx : x.Bounded w)
+theorem initFirstSetupCode_exec {U V w base : ℕ} {x : SData rResize}
+    (hx : SingleBounded w x)
     (hfr : x.frontier = base + 8)
     (hhdr : RootHeaderValid U V w 0 0 0 base x.mem)
     (hfit_peak : Fits w (base + compactedEpochWords U V w (targetCap U 1) 1))
@@ -276,10 +278,10 @@ theorem initFirstSetupCode_exec {U V w base : ℕ} {x : RData rResize}
     let N₁ := targetCap U 1
     let off₁ := offCompItems U w N₁
     let fr₁ := base + compactedEpochWords U V w N₁ 1
-    ∃ (y_set : RData rResize) (steps_set : ℕ),
-      RDemonicExec w fr₁ initFirstSetupCode x steps_set (· = y_set) ∧
+    ∃ (y_set : SData rResize) (steps_set : ℕ),
+      SingleExec w fr₁ initFirstSetupCode x steps_set (· = y_set) ∧
       steps_set ≤ 126 * migFactor + 5260 ∧
-      y_set.Bounded w ∧
+      SingleBounded w y_set ∧
       y_set.frontier = fr₁ ∧
       abiPreserved x y_set ∧
       (∀ addr < base, y_set.mem addr = x.mem addr) ∧

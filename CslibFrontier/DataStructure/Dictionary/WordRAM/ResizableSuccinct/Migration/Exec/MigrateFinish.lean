@@ -23,7 +23,7 @@ public section
 
 namespace Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
 
-open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.WordRAM.Resizable
+open Cslib.WordRAM Cslib.WordRAM.Realization
 open Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.Dictionary
 open Cslib.DataStructure.Dictionary.Dynamic
@@ -39,32 +39,33 @@ open scoped BigOperators ENNReal
 
 /-- First half of `migrateFinishCleanCode`: initializes new-epoch table/metadata and streams all
 `n` entries from the right-aligned old item suffix into `(mNewMeta, mArena)`. -/
-private noncomputable def migrateStreamBuildCode : RCode .exact rResize :=
+private noncomputable def migrateStreamBuildCode : SCode rResize :=
   .seq (.op (.copy mTmpA mNewMeta)) <|
-  .seq (RCode.ofCode (wInitNewMeta.code mFr srcInitNewMeta tmpInitNewMeta)) <|
+  .seq (AddressSpace.Code.ofCode () sCanWrite
+    (wInitNewMeta.code mFr srcInitNewMeta tmpInitNewMeta)) <|
   .seq (.op (.const mZero 0))
-       (RCode.ofCode (wStreamAll.code mFr srcStreamAll tmpStreamAll))
+       (AddressSpace.Code.ofCode () sCanWrite (wStreamAll.code mFr srcStreamAll tmpStreamAll))
 
 /-- Deterministic finish body after `zeroResampleRegsCode`. -/
-noncomputable def migrateFinishCleanCode : RCode .exact rResize :=
+noncomputable def migrateFinishCleanCode : SCode rResize :=
   .seq migrateStreamBuildCode migrateCompactBackCode
 
 /-- Deterministic finish half of `migrateActiveCode` after `resampleHashCode`. -/
-@[expose] noncomputable def migrateFinishCode : RCode .exact rResize :=
+@[expose] noncomputable def migrateFinishCode : SCode rResize :=
   .seq zeroResampleRegsCode migrateFinishCleanCode
 
 theorem not_readsWidth_migrateFinishCode : ¬migrateFinishCode.ReadsWidth := by
   simp [migrateFinishCode, migrateFinishCleanCode, migrateStreamBuildCode,
-    RCode.ReadsWidth, Op.ReadsWidth, not_readsWidth_migrateCompactBackCode]
+    AddressSpace.Op.ReadsWidth, not_readsWidth_migrateCompactBackCode]
 
 theorem migrateFinishCode_exec {U V w N_old n base : ℕ}
     {θ_old : QuotHashSeed U N_old} {θ_new : QuotHashSeed U (targetCap U n)}
-    {s_abs : Dictionary.State U} {x y_set y_rs : RData rResize}
+    {s_abs : Dictionary.State U} {x y_set y_rs : SData rResize}
     (hn : 1 ≤ n) (hev : EpochValid U n N_old)
     (hcard : (Dictionary.dom s_abs).card = n)
     (hvals : Dictionary.ValuesBounded V s_abs)
     (hfit_peak : Fits w (base + migratePeakWords U V w N_old n))
-    (hy_set_b : y_set.Bounded w)
+    (hy_set_b : SingleBounded w y_set)
     (hy_set_fr : y_set.frontier = base + migratePeakWords U V w N_old n)
     (habi_set : abiPreserved x y_set)
     (hbelow_set : ∀ addr < base, y_set.mem addr = x.mem addr)
@@ -98,7 +99,7 @@ theorem migrateFinishCode_exec {U V w N_old n base : ℕ}
       mkHashParams w (epochQBits U (targetCap U n)) (epochHashB (targetCap U n))
         (totalMicroBits (targetCap U n)) 3 i)
     (hr_ncp : ∀ i : Fin 36, y_set.regs (mNewCp i) = mkCompParams U V w (targetCap U n) i)
-    (hrs_fr : y_rs.frontier = y_set.frontier)
+    (hrs_fr : y_rs.frontier = y_set.frontier) (hrs_b : SingleBounded w y_rs)
     (hrs_seed : ReducedKWise.SeedRep (base + offCompItems U w N_old + epochHdrWords)
       (qBits U (targetCap U n)) (hashB (targetCap U n)) (totalMicroBits (targetCap U n)) 3
       θ_new y_rs.mem)
@@ -112,11 +113,11 @@ theorem migrateFinishCode_exec {U V w N_old n base : ℕ}
       y_rs.regs j = y_set.regs j) :
     let N_new := targetCap U n
     let peakF := base + migratePeakWords U V w N_old n
-    ∃ (z : RData rResize) (steps_clean : ℕ),
-      RDemonicExec w peakF migrateFinishCleanCode
+    ∃ (z : SData rResize) (steps_clean : ℕ),
+      SingleExec w peakF migrateFinishCleanCode
         (((((y_rs.set mCur 0).set mIdx 0).set mK 0).set mOne 0).set mRes 0)
         steps_clean (· = z) ∧
-      z.Bounded w ∧
+      SingleBounded w z ∧
       z.frontier = base + compactedEpochWords U V w N_new n ∧
       CompactedSplitRep base (base + offCompItems U w N_new) U V w N_new n n θ_new s_abs
         ⟨z.mem, z.frontier⟩ ∧
@@ -143,10 +144,10 @@ theorem migrateFinishCode_exec {U V w N_old n base : ℕ}
   obtain ⟨z₁, z₂, hex_c1, hex_im, hc_im, hfr_im, hz₂b, hz₂f_eq, hz₂_fr_reg, hz₂_mem_eq,
       hrep_new_im, _, hpot_im, h_empty_im, hf_2, hz₂_not_im⟩ :=
     exec_postResample_initMeta mNewMeta (by simp)
-      hw hU hN_new_pos hNU_new hhdr_set.fits_U hV hy_set_b hy_set_fr
+      hw hU hN_new_pos hNU_new hhdr_set.fits_U hV hy_set_fr
       ((Nat.le_add_right _ _).trans hpeak_raw.symm.le) hfit_nm
-      hr_nm hr_fr hr_nhp hr_ncp hrs_fr hrs_seed hrs_mem hrs_reg
-  obtain ⟨hex_z3, hz₃b⟩ := RDemonicExec.const_bdd mZero 0 hz₂b hz₂f_eq.le (fits_zero w)
+      hr_nm hr_fr hr_nhp hr_ncp hrs_fr hrs_b hrs_seed hrs_mem hrs_reg
+  obtain ⟨hex_z3, hz₃b⟩ := SingleExec.const_bdd mZero 0 hz₂b hz₂f_eq.le (fits_zero w)
   set z₃ := z₂.set mZero 0
   have hf_3 : MigFrame _ y_set z₃ := hf_2.set_right
   let d_sa := (((((mkHashParams w (qBits U N_old) (hashB N_old) (totalMicroBits N_old) 3,
@@ -167,7 +168,7 @@ theorem migrateFinishCode_exec {U V w N_old n base : ℕ}
               (regs_cp_eq fun i => (hf_3.newCp rfl i).trans (hr_ncp i)))
             (regs_pairSrc (regs_reg1_eq mNewMeta ((hf_3 _ rfl).trans hr_nm))
               (regs_reg1_eq mArena ((hf_3 _ rfl).trans hr_ar)))))
-        (regs_reg1_eq mZero (by simp [z₃, RData.set])))
+        (regs_reg1_eq mZero (by simp [z₃])))
       (regs_reg1_eq mCnt ((hf_3 _ rfl).trans hr_cnt))).eq
   have heh_val : epochHdrWords = 225 := rfl
   obtain ⟨s_fix_old, hinv_old, htot_old, hcpl_old_set⟩ := hcpl_old
@@ -191,9 +192,9 @@ theorem migrateFinishCode_exec {U V w N_old n base : ℕ}
   obtain ⟨z₄, hex_sa, hz₄b, hz₄f, hz₄_fr, hz₄_mem_eq, hs_z₄_eq, -, hf_sa⟩ :=
     execWitness_mig wStreamAll factor_wStreamAll_le srcStreamAll ![9] (fun i => by fin_cases i; rfl)
       tmpStreamAll_inj srcStreamAll_ne_tmp tmpStreamAll_ne_mFr srcStreamAll_ne_mFr
-      d_sa hz₃b le_rfl hz₂f_eq (by simp [z₃, RData.set, hz₂_fr_reg]) hin_sa hpre_sa
+      d_sa hz₃b le_rfl hz₂f_eq (by simp [z₃, hz₂_fr_reg]) hin_sa hpre_sa
       (hvp_sa ⟨⟨hfit_peak, hz₃b.mem_fits⟩, Nat.zero_le _⟩) hfr_sa
-  dsimp only [z₃, RData.set_mem] at hex_sa hz₄_mem_eq hs_z₄_eq
+  dsimp only [z₃, SData.set_mem] at hex_sa hz₄_mem_eq hs_z₄_eq
   have hf_4 := hf_3.trans hf_sa
   have hlow_z₄ : ∀ a, newMeta ≤ a ∧ a < newMeta + 63 → z₄.mem a = y_set.mem a := fun a ha => by
     rw [hz₄_mem_eq, hmid_sa a ha]

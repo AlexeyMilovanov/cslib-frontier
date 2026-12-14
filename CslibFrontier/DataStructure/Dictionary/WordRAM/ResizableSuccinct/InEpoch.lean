@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.MetaSync
-public import CslibFrontier.Computability.WordRAM.Resizable.Basic
+public import CslibFrontier.Computability.WordRAM.AddressSpace.Lift
+public import CslibFrontier.Computability.WordRAM.AddressSpace.Resize
 import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.Ring
 
@@ -16,7 +17,9 @@ import Mathlib.Tactic.Ring
 # In-Epoch Resizable Succinct Compacted Representation and Primitives
 
 This module formalizes the compacted epoch representation and live invariants of the resizable
-succinct dynamic dictionary on the word-granular **Resizable Word RAM** (`Cslib.WordRAM.Resizable`).
+succinct dynamic dictionary on a `Unit`-indexed single resizable address space
+(`AddressSpace.singleResizableSig`), together with `SingleBounded` and deterministic `SingleExec`
+wrappers over `AddressSpace.CodeExecPeak`.
 
 It establishes:
 1. **Static `1 · OPT` compacted epoch footprint bounds** (`compactedEpochWords_le_succinctWords`,
@@ -33,10 +36,13 @@ It establishes:
 
 ## Main definitions
 
+* `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct.SData`, `SCode`, `SingleBounded`,
+  `SingleExec`: `Unit`-port address-space abbreviations, width-and-frontier boundedness invariant,
+  and peak-bounded deterministic `CodeExecPeak` wrappers used throughout `ResizableSuccinct`.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct.CompactedSplitRep`:
   active epoch representation at arbitrary `(metaBase, itemBase)`.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct.CompactedRep`:
-  live resting invariant on `RData r` at `frontier = base + compactedEpochWords`.
+  live resting invariant on `SData r` at `frontier = base + compactedEpochWords`.
 
 ## Main results
 
@@ -57,7 +63,9 @@ public section
 
 namespace Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
 
-open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.WordRAM.Resizable
+open Cslib.WordRAM Cslib.WordRAM.Realization
+open Cslib.WordRAM.AddressSpace (CodeExecPeak growZeroCode growZeroPost shrinkCode shrinkPost
+  singleResizableSig)
 open Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.Dictionary
 open Cslib.DataStructure.Dictionary.FeistelQuotient
@@ -67,6 +75,254 @@ open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 open Cslib.DataStructure.HashFamily.WordRAM
 open scoped BigOperators ENNReal
 attribute [local wram_arith] epochHashSpace epochQBits epochHashB hashSpace qBits hashB
+attribute [scoped simp] AddressSpace.Data.set_regs AddressSpace.Data.set_addressSpaces
+
+/-! ## Section 0: Single-Port `AddressSpace` Abbreviations and Deterministic Helpers -/
+
+/-- `Unit`-indexed address-space machine state with `r` registers. -/
+abbrev SData (r : ℕ) := AddressSpace.Data Unit r
+
+namespace SData
+
+/-- Backing memory map of the unique port `()` of an `SData r` state. -/
+abbrev mem {r : ℕ} (x : SData r) : ℕ → ℕ := (x.addressSpaces ()).mem
+
+/-- Allocated frontier of the unique port `()` of an `SData r` state. -/
+abbrev frontier {r : ℕ} (x : SData r) : ℕ := (x.addressSpaces ()).frontier
+
+/-- Cell width of the unique port `()` of an `SData r` state. -/
+abbrev width {r : ℕ} (x : SData r) : ℕ := (x.addressSpaces ()).width
+
+theorem set_mem {r : ℕ} (x : SData r) (i : Fin r) (v : ℕ) :
+    SData.mem (x.set i v) = x.mem := rfl
+
+theorem set_frontier {r : ℕ} (x : SData r) (i : Fin r) (v : ℕ) :
+    SData.frontier (x.set i v) = x.frontier := rfl
+
+theorem set_width {r : ℕ} (x : SData r) (i : Fin r) (v : ℕ) :
+    SData.width (x.set i v) = x.width := rfl
+
+theorem write_mem {r : ℕ} (x : SData r) (a v : ℕ) :
+    SData.mem (x.write () a v) = Function.update x.mem a v := rfl
+
+theorem write_frontier {r : ℕ} (x : SData r) (a v : ℕ) :
+    SData.frontier (x.write () a v) = x.frontier := rfl
+
+theorem write_width {r : ℕ} (x : SData r) (a v : ℕ) :
+    SData.width (x.write () a v) = x.width := rfl
+
+theorem growZeroPost_mem {r : ℕ} (count result cur idx zero one : Fin r) (x : SData r) :
+    SData.mem (growZeroPost () count result cur idx zero one x) = x.mem := rfl
+
+theorem growZeroPost_frontier {r : ℕ} (count result cur idx zero one : Fin r) (x : SData r) :
+    SData.frontier (growZeroPost () count result cur idx zero one x) =
+      x.frontier + x.regs count := rfl
+
+theorem growZeroPost_width {r : ℕ} (count result cur idx zero one : Fin r) (x : SData r) :
+    SData.width (growZeroPost () count result cur idx zero one x) = x.width := rfl
+
+theorem shrinkPost_mem {r : ℕ} (count idx one : Fin r) (x : SData r) :
+    SData.mem (shrinkPost () count idx one x) =
+      clear x.mem (x.frontier - x.regs count) (x.regs count) := rfl
+
+theorem shrinkPost_frontier {r : ℕ} (count idx one : Fin r) (x : SData r) :
+    SData.frontier (shrinkPost () count idx one x) = x.frontier - x.regs count := rfl
+
+theorem shrinkPost_width {r : ℕ} (count idx one : Fin r) (x : SData r) :
+    SData.width (shrinkPost () count idx one x) = x.width := rfl
+
+theorem comap_mem {r₁ r₂ : ℕ} (f : Fin r₁ → Fin r₂) (x : SData r₂) :
+    SData.mem (x.comap f) = x.mem := rfl
+
+theorem comap_frontier {r₁ r₂ : ℕ} (f : Fin r₁ → Fin r₂) (x : SData r₂) :
+    SData.frontier (x.comap f) = x.frontier := rfl
+
+theorem extend_mem {r₁ r₂ : ℕ} (f : Fin r₁ → Fin r₂) (u : SData r₁) (x : SData r₂) :
+    SData.mem (u.extend f x) = u.mem := rfl
+
+theorem extend_frontier {r₁ r₂ : ℕ} (f : Fin r₁ → Fin r₂) (u : SData r₁) (x : SData r₂) :
+    SData.frontier (u.extend f x) = u.frontier := rfl
+
+theorem toWordRAMData_regs {r : ℕ} (x : SData r) :
+    (x.toWordRAMData ()).regs = x.regs := rfl
+
+theorem toWordRAMData_mem {r : ℕ} (x : SData r) :
+    (x.toWordRAMData ()).mem = x.mem := rfl
+
+end SData
+
+attribute [scoped simp] SData.set_mem SData.set_frontier SData.set_width
+  SData.write_mem SData.write_frontier SData.write_width
+  SData.growZeroPost_mem SData.growZeroPost_frontier SData.growZeroPost_width
+  SData.shrinkPost_mem SData.shrinkPost_frontier SData.shrinkPost_width
+  SData.comap_mem SData.comap_frontier SData.extend_mem SData.extend_frontier
+  SData.toWordRAMData_regs SData.toWordRAMData_mem
+
+/-- Exact-basis structured code over `singleResizableSig` with `r` registers. -/
+abbrev SCode (r : ℕ) := AddressSpace.Code singleResizableSig .exact r
+
+/-- `singleResizableSig ()` permits writes (named so `simp`/`rw` avoid `rfl` proof abstraction). -/
+theorem sCanWrite : (singleResizableSig ()).canWrite = true := rfl
+
+/-- `singleResizableSig ()` permits growing. -/
+theorem sCanGrow : (singleResizableSig ()).canGrow = true := rfl
+
+/-- `singleResizableSig ()` permits shrinking. -/
+theorem sCanShrink : (singleResizableSig ()).canShrink = true := rfl
+
+/-- Boundedness and shape invariant for `SData r` at CPU width `w`: registers and the sole bank are
+bounded, `()` has cell width `w`, and `x.frontier` fits in `w` bits. -/
+structure SingleBounded {r : ℕ} (w : ℕ) (x : SData r) : Prop where
+  /-- Registers fit `w` bits and every port is `AddressSpace.Bounded`. -/
+  bdd : x.Bounded w
+  /-- Port `()` has cell width equal to the CPU width `w`. -/
+  width_eq : x.width = w
+  /-- Port `()`'s frontier fits in `w` bits. -/
+  frontier_fits : Fits w x.frontier
+
+namespace SingleBounded
+
+variable {r r₁ r₂ w : ℕ} {x : SData r}
+
+theorem regs_fits (hx : SingleBounded w x) (i : Fin r) : Fits w (x.regs i) := hx.bdd.1 i
+
+theorem mem_fits (hx : SingleBounded w x) (a : ℕ) : Fits w (x.mem a) :=
+  hx.width_eq ▸ (hx.bdd.2 ()).mem_fits a
+
+theorem zero_above (hx : SingleBounded w x) {a : ℕ} (ha : x.frontier ≤ a) : x.mem a = 0 :=
+  (hx.bdd.2 ()).zero_above ha
+
+theorem set (hx : SingleBounded w x) {i : Fin r} {v : ℕ} (hv : Fits w v) :
+    SingleBounded w (x.set i v) :=
+  ⟨hx.bdd.set hv, hx.width_eq, hx.frontier_fits⟩
+
+theorem write (hx : SingleBounded w x) {a v : ℕ} (ha : a < x.frontier) (hv : Fits w v) :
+    SingleBounded w (x.write () a v) :=
+  ⟨hx.bdd.write ha (hv.mono hx.width_eq.ge), hx.width_eq, hx.frontier_fits⟩
+
+theorem comap {x : SData r₂} (hx : SingleBounded w x) (f : Fin r₁ → Fin r₂) :
+    SingleBounded w (x.comap f) :=
+  ⟨hx.bdd.comap f, hx.width_eq, hx.frontier_fits⟩
+
+theorem extend {f : Fin r₁ → Fin r₂} {u : SData r₁} {x : SData r₂}
+    (hu : SingleBounded w u) (hx : ∀ j, Fits w (x.regs j)) : SingleBounded w (u.extend f x) :=
+  ⟨hu.bdd.extend fun j _ => hx j, hu.width_eq, hu.frontier_fits⟩
+
+theorem growZeroPost {count result cur idx zero one : Fin r} (hx : SingleBounded w x)
+    (h1 : Fits w 1) (hfit : Fits w (x.frontier + x.regs count)) :
+    SingleBounded w (AddressSpace.growZeroPost () count result cur idx zero one x) :=
+  ⟨AddressSpace.growZeroPost_bounded hx.bdd h1 hx.frontier_fits, hx.width_eq, hfit⟩
+
+theorem shrinkPost {count idx one : Fin r} (hx : SingleBounded w x) (h1 : Fits w 1) :
+    SingleBounded w (AddressSpace.shrinkPost () count idx one x) :=
+  ⟨AddressSpace.shrinkPost_bounded hx.bdd h1, hx.width_eq,
+    hx.frontier_fits.of_le (Nat.sub_le _ _)⟩
+
+end SingleBounded
+
+/-- Deterministic demonic `CodeExecPeak` on `SCode r` with uniform `Unit` peak bound `L`. -/
+abbrev SingleExec {r : ℕ} (w L : ℕ) (c : SCode r) (x : SData r) (T : ℕ)
+    (P : SData r → Prop) : Prop :=
+  CodeExecPeak w c x (fun z pk => P z ∧ ∀ u, pk u ≤ L) T
+
+namespace SingleExec
+
+variable {r w L : ℕ} {x : SData r}
+
+theorem mono {c : SCode r} {T₁ T₂ : ℕ} {P Q : SData r → Prop}
+    (h : SingleExec w L c x T₁ P) (hT : T₁ ≤ T₂) (hPQ : ∀ z, P z → Q z) :
+    SingleExec w L c x T₂ Q :=
+  CodeExecPeak.mono h (fun z _ ⟨hp, hpk⟩ => ⟨hPQ z hp, hpk⟩) hT
+
+theorem mono_peak {L₁ L₂ T : ℕ} {c : SCode r} {P : SData r → Prop}
+    (hL : L₁ ≤ L₂) (h : SingleExec w L₁ c x T P) : SingleExec w L₂ c x T P :=
+  CodeExecPeak.mono h (fun _ _ ⟨hp, hpk⟩ => ⟨hp, fun u => (hpk u).trans hL⟩) le_rfl
+
+theorem seq_eq {c₁ c₂ : SCode r} {y : SData r} {T₁ T₂ : ℕ} {P : SData r → Prop}
+    (h₁ : SingleExec w L c₁ x T₁ (· = y)) (h₂ : SingleExec w L c₂ y T₂ P) :
+    SingleExec w L (.seq c₁ c₂) x (T₁ + T₂) P :=
+  CodeExecPeak.seq h₁ fun _ _ ⟨hz, hp₁⟩ =>
+    hz ▸ CodeExecPeak.mono h₂ (fun _ _ ⟨hp, hp₂⟩ =>
+      ⟨hp, fun u => Nat.max_le.mpr ⟨hp₁ u, hp₂ u⟩⟩) le_rfl
+
+theorem branch_pos {c : Cond r} {pos neg : SCode r} {T : ℕ} {P : SData r → Prop}
+    (hc : c.Holds ⟨x.regs, fun _ => 0⟩) (h : SingleExec w L pos x T P) :
+    SingleExec w L (.branch c pos neg) x (T + 1) P :=
+  CodeExecPeak.branch_pos hc h
+
+theorem branch_neg {c : Cond r} {pos neg : SCode r} {T : ℕ} {P : SData r → Prop}
+    (hc : ¬c.Holds ⟨x.regs, fun _ => 0⟩) (h : SingleExec w L neg x T P) :
+    SingleExec w L (.branch c pos neg) x (T + 2) P :=
+  CodeExecPeak.branch_neg hc h
+
+theorem of_eq_frontier {c : SCode r} {y : SData r} {T : ℕ} (hL : x.frontier ≤ L)
+    (h : CodeExecPeak w c x
+      (fun z pk => z = y ∧ ∀ u, pk u = (x.addressSpaces u).frontier) T) :
+    SingleExec w L c x T (· = y) :=
+  h.mono (fun _ _ ⟨hz, hp⟩ => ⟨hz, fun () => (hp ()).le.trans hL⟩) le_rfl
+
+theorem const {d : Fin r} {v : ℕ} (hL : x.frontier ≤ L) (hv : Fits w v) :
+    SingleExec w L (.op (.const d v)) x 1 (· = x.set d v) :=
+  of_eq_frontier hL (CodeExecPeak.const hv)
+
+theorem copy {d s : Fin r} (hL : x.frontier ≤ L) :
+    SingleExec w L (.op (.copy d s)) x 1 (· = x.set d (x.regs s)) :=
+  of_eq_frontier hL CodeExecPeak.copy
+
+theorem load {d a : Fin r} (hL : x.frontier ≤ L) (ha : x.regs a < x.frontier)
+    (hv : Fits w (x.mem (x.regs a))) :
+    SingleExec w L (.op (.load d () a)) x 1 (· = x.set d (x.mem (x.regs a))) :=
+  of_eq_frontier hL (CodeExecPeak.load ha hv)
+
+theorem store {a s : Fin r} (hL : x.frontier ≤ L) (ha : x.regs a < x.frontier)
+    (hv : Fits x.width (x.regs s)) :
+    SingleExec w L (.op (.store () sCanWrite a s)) x 1 (· = x.write () (x.regs a) (x.regs s)) :=
+  of_eq_frontier hL (CodeExecPeak.store ha hv)
+
+theorem exactBin {f : BinOp} {d i j : Fin r} (hL : x.frontier ≤ L) {v : ℕ}
+    (hev : f.evalExact (x.regs i) (x.regs j) = some v) (hfit : Fits w v) :
+    SingleExec w L (.op (.exactBin f d i j)) x 1 (· = x.set d v) :=
+  of_eq_frontier hL (CodeExecPeak.exactBin hev hfit)
+
+theorem const_bdd (d : Fin r) (v : ℕ) (hx : SingleBounded w x) (hL : x.frontier ≤ L)
+    (hv : Fits w v) :
+    SingleExec w L (.op (.const d v)) x 1 (· = x.set d v) ∧ SingleBounded w (x.set d v) :=
+  ⟨const hL hv, hx.set hv⟩
+
+theorem copy_bdd (d s : Fin r) (v : ℕ) (hx : SingleBounded w x) (hL : x.frontier ≤ L)
+    (hv : x.regs s = v) :
+    SingleExec w L (.op (.copy d s)) x 1 (· = x.set d v) ∧ SingleBounded w (x.set d v) :=
+  ⟨hv ▸ copy (w := w) hL, hx.set (hv ▸ hx.regs_fits s)⟩
+
+theorem add_bdd (d i j : Fin r) (v : ℕ) (hx : SingleBounded w x) (hL : x.frontier ≤ L)
+    (hv : x.regs i + x.regs j = v) (hfit : Fits w v) :
+    SingleExec w L (.op (.exactBin .add d i j)) x 1 (· = x.set d v) ∧
+      SingleBounded w (x.set d v) :=
+  ⟨exactBin hL (congrArg some hv) hfit, hx.set hfit⟩
+
+theorem sub_bdd (d i j : Fin r) (v : ℕ) (hx : SingleBounded w x) (hL : x.frontier ≤ L)
+    (hle : x.regs j ≤ x.regs i) (hv : x.regs i - x.regs j = v) :
+    SingleExec w L (.op (.exactBin .sub d i j)) x 1 (· = x.set d v) ∧
+      SingleBounded w (x.set d v) :=
+  let hfit : Fits w v := (hx.regs_fits i).of_le (hv ▸ Nat.sub_le _ _)
+  ⟨exactBin hL (by simp [BinOp.evalExact, hle, hv]) hfit, hx.set hfit⟩
+
+theorem growZero {count result cur idx zero one : Fin r} (hx : SingleBounded w x)
+    (hd : [count, result, cur, idx, zero, one].Nodup) (h1 : Fits w 1)
+    (hL : x.frontier + x.regs count ≤ L) (hfit : Fits w (x.frontier + x.regs count)) :
+    SingleExec w L (growZeroCode () sCanGrow count result cur idx zero one) x
+      (5 * x.regs count + 7) (· = growZeroPost () count result cur idx zero one x) :=
+  (AddressSpace.growZeroCode_exec (fun _ ha => hx.zero_above ha) hd h1 hfit).mono
+    (fun _ _ ⟨hz, hp⟩ => ⟨hz, fun () => (hp ()).le.trans hL⟩) le_rfl
+
+theorem shrink {count idx one : Fin r} (hx : SingleBounded w x)
+    (hd : [count, idx, one].Nodup) (h1 : Fits w 1) (hL : x.frontier ≤ L)
+    (hk_le : x.regs count ≤ x.frontier) :
+    SingleExec w L (shrinkCode () sCanShrink count idx one) x (4 * x.regs count + 4)
+      (· = shrinkPost () count idx one x) :=
+  of_eq_frontier hL (AddressSpace.shrinkCode_exec hd h1 (hx.regs_fits count) hk_le)
+
+end SingleExec
 
 /-! ## Section 1: Compacted Epoch `1 · OPT` Word-Space and Bit-Space Bounds -/
 
@@ -262,10 +518,10 @@ structure CompactedSplitRep (metaBase itemBase U V w N n n_init : ℕ)
     totalSlots N (compGmAt metaBase U w N s.mem) = n ∧
     FixedCoupled metaBase itemBase U V w N s_fix s
 
-/-- Live resting representation invariant on `RData r` (`metaBase = base`, exact `x.frontier`). -/
+/-- Live resting representation invariant on `SData r` (`metaBase = base`, exact `x.frontier`). -/
 structure CompactedRep {r : ℕ} (U V w N n n_init base : ℕ)
-    (s_abs : Dictionary.State U) (x : RData r) : Prop where
-  bounded : x.Bounded w
+    (s_abs : Dictionary.State U) (x : SData r) : Prop where
+  bounded : SingleBounded w x
   frontier_eq : x.frontier = base + compactedEpochWords U V w N n
   root_hdr : RootHeaderValid U V w N n n_init base x.mem
   fits_U : Fits w U
@@ -279,8 +535,8 @@ structure CompactedRep {r : ℕ} (U V w N n n_init base : ℕ)
       ⟨x.mem, x.frontier⟩
 
 /-- An empty dictionary state (`n = 0`, `N = 0`) satisfies `CompactedRep`. -/
-theorem compactedRep_empty {r : ℕ} {U V w base : ℕ} {x : RData r}
-    (hx : x.Bounded w) (hfr : x.frontier = base + 8)
+theorem compactedRep_empty {r : ℕ} {U V w base : ℕ} {x : SData r}
+    (hx : SingleBounded w x) (hfr : x.frontier = base + 8)
     (hhdr : RootHeaderValid U V w 0 0 0 base x.mem) :
     CompactedRep U V w 0 0 0 base (Dictionary.empty U) x :=
   ⟨hx, by simp [compactedEpochWords, rootHdrWords, hfr], hhdr, hhdr.fits_U, hhdr.pos_U, hhdr.pos_V,
@@ -289,8 +545,8 @@ theorem compactedRep_empty {r : ℕ} {U V w base : ℕ} {x : RData r}
 
 /-- An active compacted epoch split representation yields a resting `CompactedRep`. -/
 theorem compactedRep_of_split {r : ℕ} {U V w N n n_init base : ℕ} {θ : QuotHashSeed U N}
-    {s_abs : Dictionary.State U} {x : RData r}
-    (hx : x.Bounded w)
+    {s_abs : Dictionary.State U} {x : SData r}
+    (hx : SingleBounded w x)
     (hfr : x.frontier = base + compactedEpochWords U V w N n)
     (hepoch : EpochValid U n N)
     (hsplit : CompactedSplitRep base (base + offCompItems U w N) U V w N n n_init θ s_abs

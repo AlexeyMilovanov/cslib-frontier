@@ -176,6 +176,14 @@ variable {ι : Type*} {r : ℕ}
 @[expose] def set (x : Data ι r) (i : Fin r) (v : ℕ) : Data ι r :=
   ⟨Function.update x.regs i v, x.addressSpaces⟩
 
+/-- Updating a register replaces the register file via `Function.update`. -/
+theorem set_regs (x : Data ι r) (i : Fin r) (v : ℕ) :
+    (x.set i v).regs = Function.update x.regs i v := rfl
+
+/-- Updating a register leaves all address spaces unchanged. -/
+theorem set_addressSpaces (x : Data ι r) (i : Fin r) (v : ℕ) :
+    (x.set i v).addressSpaces = x.addressSpaces := rfl
+
 /-- Replace address space `t` with `addressSpace`, leaving all registers and other address spaces
 unchanged. -/
 @[expose] def setAddressSpace [DecidableEq ι] (x : Data ι r) (t : ι)

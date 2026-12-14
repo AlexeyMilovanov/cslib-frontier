@@ -7,10 +7,11 @@ Authors: Renfei Zhou
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.WordRAM.Resizable.Randomized
+public import CslibFrontier.Computability.WordRAM.AddressSpace.CodeDist
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.RuntimeReducedKWise.ParamsInit
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.RuntimeReducedKWise.Horner
 public import CslibFrontier.Tactic.WramOmega.Init
+import CslibFrontier.Computability.WordRAM.AddressSpace.Resize
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.HashFamily.WordRAM.MaskedLimbInsert
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
@@ -18,16 +19,16 @@ import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UpdateSimp
 
 /-!
-# Runtime-Parameterized `ReducedKWise` Hashing on the Resizable Word RAM
+# Runtime-Parameterized `ReducedKWise` Hashing on the Address-Space Word RAM
 
-Completes the parameter-free (`¬ReadsWidth`) Word-RAM / Resizable Word RAM compilation of the
+Completes the parameter-free (`¬ReadsWidth`) Word-RAM / address-space Word RAM compilation of the
 two-stage universe-reduced $k$-wise independent polynomial hash family of
 [BenderFarachColtonKuszmaulKuszmaul2024] (`Cslib.Probability.reducedPolyHash`):
 * `evalHashGenProg`: runtime polynomial evaluation and `b'`-bit output extraction in `Memory.Prog`
   certified via `by realize` (`RealizesBounded .exact`), using `O(k)` deterministic operations and
   the 162-word scratch slice `[scratchBase, scratchBase + 162)` rather than 240 static registers;
-* `resampleHashCode`: parameter-free `RCode .exact r` subroutine resampling a uniform seed
-  `ReducedPolySeed w₀ b b' k` (`ExecRCodeDist`).
+* `resampleHashCode`: port-parametric parameter-free `AddressSpace.Code σ .exact r` subroutine
+  resampling a uniform seed `ReducedPolySeed w₀ b b' k` (`CodeExecDist`).
 
 Re-exports `RuntimeReducedKWise.ParamsInit` (`HashParams`, `mkHashParams`, `initTableGenProg`) and
 `RuntimeReducedKWise.Horner`.
@@ -37,15 +38,16 @@ Re-exports `RuntimeReducedKWise.ParamsInit` (`HashParams`, `mkHashParams`, `init
 * `Cslib.DataStructure.HashFamily.WordRAM.RuntimeReducedKWise.evalHashGenProg`, `evalMemBound`,
   `EvalHashGenPre`: runtime `k`-wise polynomial hash evaluator in `Memory.Prog`.
 * `Cslib.DataStructure.HashFamily.WordRAM.RuntimeReducedKWise.resampleHashCode`: parameter-free
-  `RCode .exact r` subroutine resampling a uniform `ReducedPolySeed w₀ b b' k`.
+  `AddressSpace.Code σ .exact r` subroutine resampling a uniform `ReducedPolySeed w₀ b b' k` onto
+  any writable port `t`.
 
 ## Main results
 
 * `evalHashGenProg_spec`, `realizesBounded_evalHashGen`: exact agreement with
   `Cslib.Probability.reducedPolyHash`, `O(k)` memory cost,
     and `RealizesBounded .exact` certificate.
-* `not_readsWidth_resampleHashCode`, `resampleHashCode_execRCodeDist`: width-independence and
-  `ExecRCodeDist` uniform seed-sampling specification on the Resizable Word RAM.
+* `not_readsWidth_resampleHashCode`, `resampleHashCode_codeExecDist`: width-independence and
+  `CodeExecDist` uniform seed-sampling specification on the address-space Word RAM.
 
 ## References
 
@@ -56,7 +58,8 @@ public section
 
 namespace Cslib.DataStructure.HashFamily.WordRAM.RuntimeReducedKWise
 
-open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.WordRAM.Resizable
+open Cslib.WordRAM Cslib.WordRAM.Realization
+open Cslib.WordRAM.AddressSpace (CodeExecDist CodeExecPeak)
 open Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.HashFamily.WordRAM Cslib.DataStructure.HashFamily.WordRAM.ReducedKWise
 open Cslib.Probability
@@ -349,121 +352,156 @@ theorem realizesBounded_evalHashGen :
     | (rw [hr_eq]; exact iterationSafe_imp hsafe_h (fun _ => rfl) (fun _ _ hs => hs))
     | (rw [hr_eq, h2L0]; exact iterationSafe_imp hsafe_p (fun _ => rfl) (fun _ _ hs => hs))
 
-/-! ## Section 4: Parameter-free seed resampling (`resampleHashCode`) on `RCode .exact r` -/
+/-! ## Section 4: Parameter-free seed resampling (`resampleHashCode`) on `AddressSpace.Code` -/
 
-private def randFillRBody {r : ℕ} (rPtr rMask rOne rVal : Fin r) : RCode .exact r :=
+section Resample
+
+attribute [local simp] AddressSpace.Data.set_regs AddressSpace.Data.set_addressSpaces
+
+variable {ι : Type*} {σ : AddressSpaceSig ι} {r : ℕ}
+
+private def randFillBody (t : ι) (hw : (σ t).canWrite = true)
+    (rPtr rMask rOne rVal : Fin r) : AddressSpace.Code σ .exact r :=
   .seq (.rand rVal rMask)
-    (.seq (.op (.store rPtr rVal)) (.op (.exactBin .add rPtr rPtr rOne)))
+    (.seq (.op (.store t hw rPtr rVal)) (.op (.exactBin .add rPtr rPtr rOne)))
 
-private def randFillRLoop {r : ℕ} (rPtr rEnd rMask rOne rVal : Fin r) : RCode .exact r :=
-  .loop (.lt rPtr rEnd) (randFillRBody rPtr rMask rOne rVal)
+private def randFillLoop (t : ι) (hw : (σ t).canWrite = true)
+    (rPtr rEnd rMask rOne rVal : Fin r) : AddressSpace.Code σ .exact r :=
+  .loop (.lt rPtr rEnd) (randFillBody t hw rPtr rMask rOne rVal)
 
-private noncomputable def randFillRPMF {r : ℕ} (rPtr rVal : Fin r) (bits arrBase : ℕ) :
-    ℕ → RData r → PMF (RData r)
+private noncomputable def randFillPMF [DecidableEq ι] (t : ι) (rPtr rVal : Fin r)
+    (bits arrBase : ℕ) : ℕ → AddressSpace.Data ι r → PMF (AddressSpace.Data ι r)
   | 0, x => PMF.pure x
   | len + 1, x =>
     (ProbComp.unifFin (2 ^ bits - 1)).eval.bind fun k =>
-      randFillRPMF rPtr rVal bits (arrBase + 1) len
-        (((x.set rVal k.val).write arrBase k.val).set rPtr (arrBase + 1))
+      randFillPMF t rPtr rVal bits (arrBase + 1) len
+        (((x.set rVal k.val).write t arrBase k.val).set rPtr (arrBase + 1))
 
-private theorem mem_support_randFillRPMF {r bits arrBase len : ℕ} {rPtr rVal : Fin r}
-    {x y : RData r} (hy : y ∈ (randFillRPMF rPtr rVal bits arrBase len x).support) :
-    y.frontier = x.frontier ∧
-    (∀ i < len, y.mem (arrBase + i) < 2 ^ bits) ∧
-    (∀ a, (a < arrBase ∨ arrBase + len ≤ a) → y.mem a = x.mem a) ∧
+private theorem mem_support_randFillPMF [DecidableEq ι] {t : ι} {bits arrBase len : ℕ}
+    {rPtr rVal : Fin r} {x y : AddressSpace.Data ι r}
+    (hy : y ∈ (randFillPMF t rPtr rVal bits arrBase len x).support) :
+    (∀ i, (y.addressSpaces i).frontier = (x.addressSpaces i).frontier) ∧
+    (∀ i, (y.addressSpaces i).width = (x.addressSpaces i).width) ∧
+    (∀ i, i ≠ t → y.addressSpaces i = x.addressSpaces i) ∧
+    (∀ i < len, (y.addressSpaces t).mem (arrBase + i) < 2 ^ bits) ∧
+    (∀ a, (a < arrBase ∨ arrBase + len ≤ a) →
+      (y.addressSpaces t).mem a = (x.addressSpaces t).mem a) ∧
     (∀ j, j ≠ rPtr → j ≠ rVal → y.regs j = x.regs j) := by
   induction len generalizing arrBase x with
   | zero =>
-    dsimp only [randFillRPMF] at hy
+    dsimp only [randFillPMF] at hy
     supp_cases hy
-    exact ⟨rfl, fun _ hi => by omega, fun _ _ => rfl, fun _ _ _ => rfl⟩
+    exact ⟨fun _ => rfl, fun _ => rfl, fun _ _ => rfl, fun _ hi => by omega,
+      fun _ _ => rfl, fun _ _ _ => rfl⟩
   | succ len ih =>
-    dsimp only [randFillRPMF] at hy
+    dsimp only [randFillPMF] at hy
     obtain ⟨k, _, hy'⟩ := (PMF.mem_support_bind_iff _ _ _).mp hy
-    obtain ⟨hfr, hlt, hframe, hregs⟩ := ih hy'
-    refine ⟨hfr, fun i hi => ?_, fun a ha => ?_, fun j hj1 hj2 => ?_⟩
+    obtain ⟨hfr, hwd, hne_t, hlt, hframe, hregs⟩ := ih hy'
+    refine ⟨fun i => (hfr i).trans (by simp), fun i => (hwd i).trans (by simp),
+      fun i hi => (hne_t i hi).trans (AddressSpace.Data.write_addressSpaces_ne _ hi ..),
+      fun i hi => ?_, fun a ha => ?_, fun j hj1 hj2 => ?_⟩
     · rcases eq_or_ne i 0 with rfl | hi0
       · rw [Nat.add_zero, hframe arrBase (Or.inl (by omega))]
-        simp only [RData.set_mem, RData.write_mem, Function.update_self]
+        simp only [AddressSpace.Data.set_addressSpaces, AddressSpace.Data.write_mem_self,
+          Function.update_self]
         exact k.isLt.trans_le (Nat.sub_add_cancel Nat.one_le_two_pow).le
       · simpa only [show arrBase + 1 + (i - 1) = arrBase + i by omega] using hlt (i - 1) (by omega)
     · rw [hframe a (by omega)]
-      update_simp [RData.set_mem, RData.write_mem]
+      simp [show a ≠ arrBase by omega]
     · rw [hregs j hj1 hj2]
-      update_simp [RData.set_regs, RData.write_regs]
+      update_simp [AddressSpace.Data.set_regs, AddressSpace.Data.write_regs]
 
-private theorem map_extractSlice_randFillRPMF {r : ℕ} (rPtr rVal : Fin r) (bits arrBase len : ℕ)
-    (x : RData r) :
-    (randFillRPMF rPtr rVal bits arrBase len x).map
-        (fun y => Tabulation.extractSlice arrBase bits len y.mem) =
+private theorem map_extractSlice_randFillPMF [DecidableEq ι] (t : ι) (rPtr rVal : Fin r)
+    (bits arrBase len : ℕ) (x : AddressSpace.Data ι r) :
+    (randFillPMF t rPtr rVal bits arrBase len x).map
+        (fun y => Tabulation.extractSlice arrBase bits len (y.addressSpaces t).mem) =
       PMF.uniformOfFintype (Fin len → Fin (2 ^ bits)) := by
   induction len generalizing arrBase x with
   | zero =>
     ext f
-    simp [randFillRPMF, PMF.uniformOfFintype_apply,
-      Subsingleton.elim f (Tabulation.extractSlice arrBase bits 0 x.mem)]
+    simp [randFillPMF, PMF.uniformOfFintype_apply,
+      Subsingleton.elim f (Tabulation.extractSlice arrBase bits 0 (x.addressSpaces t).mem)]
   | succ len ih =>
     let e := finCongr (Nat.sub_add_cancel (Nat.one_le_two_pow (n := bits)))
-    dsimp only [randFillRPMF]
+    dsimp only [randFillPMF]
     rw [ProbComp.eval_unifFin, PMF.map_bind, ← PMF.pi_uniformOfFintype, PMF.pi_fin_succ,
       PMF.pi_uniformOfFintype, ← PMF.uniformOfFintype_map_equiv e, PMF.bind_map]
     congr 1 with k : 1
     dsimp only [Function.comp_apply]
-    rw [← ih (arrBase + 1) (((x.set rVal k.val).write arrBase k.val).set rPtr (arrBase + 1)),
+    rw [← ih (arrBase + 1) (((x.set rVal k.val).write t arrBase k.val).set rPtr (arrBase + 1)),
       PMF.map_comp]
     refine Cslib.Probability.PMF.map_congr_on_support _ _ _ fun y hy => ?_
-    obtain ⟨_, _, hframe, _⟩ := mem_support_randFillRPMF hy
+    obtain ⟨_, _, _, _, hframe, _⟩ := mem_support_randFillPMF hy
     funext j
     refine Fin.cases ?_ (fun i => ?_) j
     · simp [Tabulation.extractSlice, e, hframe arrBase (Or.inl (by omega))]
     · simp only [Function.comp_apply, Tabulation.extractSlice, Fin.cons_succ, Fin.val_succ,
         show arrBase + 1 + i.val = arrBase + (i.val + 1) by omega]
 
-private theorem randFillRLoop_execRCodeDist {r w L_peak bits arrBase : ℕ} (len : ℕ)
-    {rPtr rEnd rMask rOne rVal : Fin r} {x : RData r}
+private theorem dist_of_eq_peak [DecidableEq ι] {w n : ℕ} {c : AddressSpace.Code σ .exact r}
+    {x y : AddressSpace.Data ι r} {peakBound : ι → ℕ}
+    (hL : ∀ i, (x.addressSpaces i).frontier ≤ peakBound i)
+    (h : CodeExecPeak w c x
+      (fun z pk => z = y ∧ ∀ i, pk i = (x.addressSpaces i).frontier) n) :
+    CodeExecDist w c x peakBound n (PMF.pure y) :=
+  .of_codeExecPeak (h.mono (fun _ _ ⟨hz, hp⟩ => ⟨hz, fun i => (hp i).le.trans (hL i)⟩) le_rfl)
+
+private theorem randFillLoop_codeExecDist [DecidableEq ι] {w bits arrBase : ℕ}
+    {t : ι} {hw : (σ t).canWrite = true} {peakBound : ι → ℕ} (len : ℕ)
+    {rPtr rEnd rMask rOne rVal : Fin r} {x : AddressSpace.Data ι r}
     (hd : [rPtr, rEnd, rMask, rOne, rVal].Nodup)
-    (hL : x.frontier ≤ L_peak) (hfr : arrBase + len ≤ x.frontier)
+    (hwidth : w ≤ (x.addressSpaces t).width)
+    (hL : ∀ i, (x.addressSpaces i).frontier ≤ peakBound i)
+    (hfr : arrBase + len ≤ (x.addressSpaces t).frontier)
     (hfit_end : Fits w (arrBase + len)) (hfit_mask : Fits w (2 ^ bits - 1))
     (hptr : x.regs rPtr = arrBase) (hend : x.regs rEnd = arrBase + len)
     (hmask : x.regs rMask = 2 ^ bits - 1) (hone : x.regs rOne = 1) :
-    ExecRCodeDist w (randFillRLoop rPtr rEnd rMask rOne rVal) x
-      (randFillRPMF rPtr rVal bits arrBase len x) (5 * len + 2 : ℕ) L_peak := by
+    CodeExecDist w (randFillLoop t hw rPtr rEnd rMask rOne rVal) x peakBound
+      (5 * len + 2 : ℕ) (randFillPMF t rPtr rVal bits arrBase len x) := by
   simp only [List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, not_or, ← ne_eq] at hd
   obtain ⟨⟨hne_pe, hne_pm, hne_po, hne_pv⟩, ⟨_, _, hne_ev⟩, ⟨_, hne_mv⟩, hne_ov, _⟩ := hd
   induction len generalizing arrBase x with
   | zero =>
-    exact ExecRCodeDist.loop_exit hL (by simp [Cond.Holds, hptr, hend])
+    exact CodeExecDist.loop_exit hL (by simp [Cond.Holds, hptr, hend])
   | succ len ih =>
-    have hc : (Cond.lt rPtr rEnd).Holds x.toData := by simp [Cond.Holds, hptr, hend]
-    have hrand : ExecRCodeDist (B := .exact) w (.rand rVal rMask) x
-        ((ProbComp.unifFin (2 ^ bits - 1)).eval.map fun k => x.set rVal k.val) 1 L_peak := by
-      have h := ExecRCodeDist.rand (B := .exact) (dst := rVal) hL (hmask ▸ hfit_mask)
+    have hc : (Cond.lt rPtr rEnd).Holds ⟨x.regs, fun _ => 0⟩ := by simp [Cond.Holds, hptr, hend]
+    have hrand : CodeExecDist (σ := σ) (B := .exact) w (.rand rVal rMask) x peakBound 1
+        ((ProbComp.unifFin (2 ^ bits - 1)).eval.map fun k => x.set rVal k.val) := by
+      have h := CodeExecDist.rand (σ := σ) (B := .exact) (dst := rVal) hL (hmask ▸ hfit_mask)
       rwa [hmask] at h
-    have hbody : ExecRCodeDist w (randFillRBody rPtr rMask rOne rVal) x
+    have hbody : CodeExecDist w (randFillBody t hw rPtr rMask rOne rVal) x peakBound 3
         ((ProbComp.unifFin (2 ^ bits - 1)).eval.map fun k =>
-          ((x.set rVal k.val).write arrBase k.val).set rPtr (arrBase + 1)) 3 L_peak := by
-      refine (hrand.seq_const (μ₂ := fun y => PMF.pure ((y.write arrBase (y.regs rVal)).set rPtr
-          (arrBase + 1))) (B₂ := (2 : ℕ)) (fun y hy => ?_) (fun _ _ => le_rfl)).congr_dist ?_ ?_
+          ((x.set rVal k.val).write t arrBase k.val).set rPtr (arrBase + 1)) := by
+      refine (hrand.seq_const
+        (μ₂ := fun y => PMF.pure ((y.write t arrBase (y.regs rVal)).set rPtr (arrBase + 1)))
+        (T₂ := fun _ => (2 : ℕ)) (B₂ := (2 : ℕ)) (fun y hy => ?_)
+        (fun _ _ => le_rfl)).congr_dist ?_ (by norm_num)
       · supp_cases hy with ⟨k, rfl⟩
-        refine (ExecRCodeDist.seq_pure
-          (.of_demonicExec (RDemonicExec.store (x := x.set rVal k.val) hL
-            (by simp [hne_pv, hptr]; omega)))
-          (.of_demonicExec (RDemonicExec.exactBin
-            (x := (x.set rVal k.val).write ((x.set rVal k.val).regs rPtr)
-              ((x.set rVal k.val).regs rVal)) (v := arrBase + 1) hL
+        have hkfit : Fits (x.addressSpaces t).width k.val :=
+          (hfit_mask.of_le (Nat.le_of_lt_succ k.isLt)).mono hwidth
+        refine (CodeExecDist.seq_pure
+          (dist_of_eq_peak (w := w) (x := x.set rVal k.val) hL
+            (CodeExecPeak.store (ht := hw) (a := rPtr) (s := rVal)
+              (by simpa [hne_pv, hptr] using (by omega : arrBase < _))
+              (by simpa using hkfit)))
+          (dist_of_eq_peak (w := w) (fun i => by simpa using hL i) (CodeExecPeak.exactBin
+            (x := (x.set rVal k.val).write t ((x.set rVal k.val).regs rPtr)
+              ((x.set rVal k.val).regs rVal)) (f := .add) (d := rPtr) (i := rPtr) (j := rOne)
+            (v := arrBase + 1)
             (by simp [BinOp.evalExact, hne_pv, hne_ov, hptr, hone]) (by fits)))).congr_dist ?_
             (by norm_num)
         simp [hne_pv, hptr]
       · rw [PMF.bind_map]
-        simp only [PMF.map, Function.comp_def, RData.set_regs, Function.update_self]
-      · norm_num
-    refine (ExecRCodeDist.loop_iter hc hbody (μ₂ := randFillRPMF rPtr rVal bits (arrBase + 1) len)
+        simp only [PMF.map, Function.comp_def, AddressSpace.Data.set_regs, Function.update_self]
+    refine (CodeExecDist.loop_iter hc hbody
+        (μ₂ := randFillPMF t rPtr rVal bits (arrBase + 1) len)
         (T₂ := fun _ => (5 * len + 2 : ℕ)) fun y hy => ?_).congr_dist ?_ ?_
     · supp_cases hy with ⟨k, rfl⟩
-      exact ih hL (by simp; omega)
+      exact ih (by simpa using hwidth) (fun i => by simpa using hL i)
+        (by simpa using (by omega : arrBase + 1 + len ≤ _))
         (by rwa [show arrBase + 1 + len = arrBase + (len + 1) by omega])
         (by simp)
-        (by simp [hne_pe.symm, hne_ev, hend]; omega)
+        (by simp [hne_pe.symm, hne_ev, hend, ← Nat.add_assoc, Nat.add_right_comm arrBase 1 len])
         (by simp [hne_pm.symm, hne_mv, hmask])
         (by simp [hne_po.symm, hne_ov, hone])
     · rw [PMF.bind_map]
@@ -472,43 +510,104 @@ private theorem randFillRLoop_execRCodeDist {r w L_peak bits arrBase : ℕ} (len
       norm_cast
       omega
 
-/-- Parameter-free `RCode .exact r` subroutine resampling a uniform `ReducedPolySeed w₀ b b' k`. -/
-def resampleHashCode {r : ℕ}
-    (rBase rMaskM rBotWords rMaskC rPtr rEnd rMask rOne rVal : Fin r) : RCode .exact r :=
+/-- Port-parametric parameter-free `AddressSpace.Code σ .exact r` subroutine resampling a uniform
+`ReducedPolySeed w₀ b b' k` in place on writable address space `t`. -/
+def resampleHashCode {ι : Type*} {σ : AddressSpaceSig ι} {r : ℕ}
+    (t : ι) (hw : (σ t).canWrite = true)
+    (rBase rMaskM rBotWords rMaskC rPtr rEnd rMask rOne rVal : Fin r) :
+    AddressSpace.Code σ .exact r :=
   .seq (.op (.copy rPtr rBase)) <| .seq (.op (.const rOne 1)) <|
   .seq (.op (.exactBin .add rEnd rBase rOne)) <| .seq (.op (.copy rMask rMaskM)) <|
-  .seq (randFillRLoop rPtr rEnd rMask rOne rVal) <| .seq (.op (.copy rPtr rEnd)) <|
+  .seq (randFillLoop t hw rPtr rEnd rMask rOne rVal) <| .seq (.op (.copy rPtr rEnd)) <|
   .seq (.op (.exactBin .add rEnd rEnd rBotWords)) <| .seq (.op (.copy rMask rMaskC)) <|
-  randFillRLoop rPtr rEnd rMask rOne rVal
+  randFillLoop t hw rPtr rEnd rMask rOne rVal
 
-theorem not_readsWidth_resampleHashCode {r : ℕ}
+theorem not_readsWidth_resampleHashCode (t : ι) (hw : (σ t).canWrite = true)
     (rBase rMaskM rBotWords rMaskC rPtr rEnd rMask rOne rVal : Fin r) :
-    ¬(resampleHashCode rBase rMaskM rBotWords rMaskC rPtr rEnd rMask rOne rVal).ReadsWidth := by
-  simp [resampleHashCode, randFillRLoop, randFillRBody, RCode.ReadsWidth, Op.ReadsWidth,
-    Op.exactBin]
+    ¬(resampleHashCode t hw rBase rMaskM rBotWords rMaskC rPtr rEnd rMask rOne
+        rVal).ReadsWidth := by
+  simp [resampleHashCode, randFillLoop, randFillBody, AddressSpace.Op.ReadsWidth,
+    AddressSpace.Op.exactBin]
 
-/-- **Compositional `ExecRCodeDist` specification of `resampleHashCode`**. -/
-theorem resampleHashCode_execRCodeDist {r w L_peak w₀ b b' k hashBase : ℕ}
-    {rBase rMaskM rBotWords rMaskC rPtr rEnd rMask rOne rVal : Fin r} {x : RData r}
+private theorem resampleHash_support_and_map [DecidableEq ι]
+    {w₀ b b' k hashBase : ℕ} {t : ι} {rPtr rEnd rMask rOne rVal : Fin r}
+    (x : AddressSpace.Data ι r) :
+    let x1 := (((x.set rPtr hashBase).set rOne 1).set rEnd (hashBase + 1)).set rMask
+      (2 ^ (w₀ - 1) - 1)
+    let μ1 := randFillPMF t rPtr rVal (w₀ - 1) hashBase 1 x1
+    let x2 (y1 : AddressSpace.Data ι r) :=
+      ((y1.set rPtr (hashBase + 1)).set rEnd (hashBase + 1 + k * rLimbs w₀ b b')).set rMask
+        (2 ^ rChunk w₀ b b' - 1)
+    let μ2 (y1 : AddressSpace.Data ι r) :=
+      randFillPMF t rPtr rVal (rChunk w₀ b b') (hashBase + 1) (k * rLimbs w₀ b b') (x2 y1)
+    (μ1.bind μ2).map
+        (fun y => ReducedKWise.extractSeed hashBase w₀ b b' k (y.addressSpaces t).mem) =
+      PMF.uniformOfFintype (ReducedPolySeed w₀ b b' k) ∧
+    ∀ y ∈ (μ1.bind μ2).support,
+      (∀ i, (y.addressSpaces i).frontier = (x.addressSpaces i).frontier) ∧
+      (∀ i, (y.addressSpaces i).width = (x.addressSpaces i).width) ∧
+      (∀ i, i ≠ t → y.addressSpaces i = x.addressSpaces i) ∧
+      ReducedKWise.SeedRep hashBase w₀ b b' k
+        (ReducedKWise.extractSeed hashBase w₀ b b' k (y.addressSpaces t).mem)
+        (y.addressSpaces t).mem ∧
+      (∀ a, (a < hashBase ∨ hashBase + ReducedKWise.seedWords w₀ b b' k ≤ a) →
+        (y.addressSpaces t).mem a = (x.addressSpaces t).mem a) ∧
+      (∀ j, j ∉ [rPtr, rEnd, rMask, rOne, rVal] → y.regs j = x.regs j) := by
+  intro x1 μ1 x2 μ2
+  have hsw : ReducedKWise.seedWords w₀ b b' k = 1 + k * rLimbs w₀ b b' := rfl
+  refine ⟨ReducedKWise.map_extractSeed_bind hashBase w₀ b b' k μ1 μ2
+      (fun y => (y.addressSpaces t).mem) (fun y => (y.addressSpaces t).mem)
+      (map_extractSlice_randFillPMF t rPtr rVal (w₀ - 1) hashBase 1 x1)
+      (fun y1 _ => map_extractSlice_randFillPMF t rPtr rVal (rChunk w₀ b b') (hashBase + 1)
+        (k * rLimbs w₀ b b') (x2 y1))
+      (fun y1 _ y2 hy2 =>
+        (mem_support_randFillPMF hy2).2.2.2.2.1 hashBase (Or.inl (by omega))),
+    fun y hy => ?_⟩
+  obtain ⟨y1, hy1, hy2⟩ := (PMF.mem_support_bind_iff _ _ _).mp hy
+  obtain ⟨hfr1, hwd1, hne1, hlt1, hframe1, hreg1⟩ := mem_support_randFillPMF hy1
+  obtain ⟨hfr2, hwd2, hne2, hlt2, hframe2, hreg2⟩ := mem_support_randFillPMF hy2
+  refine ⟨fun i => (hfr2 i).trans (hfr1 i), fun i => (hwd2 i).trans (hwd1 i),
+    fun i hi => (hne2 i hi).trans (hne1 i hi),
+    ReducedKWise.seedRep_extractSeed ?_ hlt2,
+    fun a ha => (hframe2 a (by omega)).trans (hframe1 a (by omega)), fun j hj => ?_⟩
+  · rw [hframe2 hashBase (Or.inl (by omega))]
+    simpa [x2] using hlt1 0 Nat.one_pos
+  · simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hj
+    obtain ⟨hjp, hje, hjm, hjo, hjv⟩ := hj
+    rw [hreg2 j hjp hjv,
+      show (x2 y1).regs j = y1.regs j by update_simp [x2, AddressSpace.Data.set_regs],
+      hreg1 j hjp hjv]
+    update_simp [x1, AddressSpace.Data.set_regs]
+
+/-- **Compositional `CodeExecDist` specification of `resampleHashCode`** on writable port `t`. -/
+theorem resampleHashCode_codeExecDist [DecidableEq ι] {w w₀ b b' k hashBase : ℕ}
+    {t : ι} {hw : (σ t).canWrite = true} {peakBound : ι → ℕ}
+    {rBase rMaskM rBotWords rMaskC rPtr rEnd rMask rOne rVal : Fin r}
+    {x : AddressSpace.Data ι r}
     (hd : [rBase, rMaskM, rBotWords, rMaskC, rPtr, rEnd, rMask, rOne, rVal].Nodup)
-    (hw₀ : w₀ ≤ w) (hc_lt : 2 * rChunk w₀ b b' < w) (hL : x.frontier ≤ L_peak)
-    (hfr : hashBase + ReducedKWise.seedWords w₀ b b' k ≤ x.frontier)
+    (hw₀ : w₀ ≤ w) (hc_lt : 2 * rChunk w₀ b b' < w)
+    (hwidth : w ≤ (x.addressSpaces t).width)
+    (hL : ∀ i, (x.addressSpaces i).frontier ≤ peakBound i)
+    (hfr : hashBase + ReducedKWise.seedWords w₀ b b' k ≤ (x.addressSpaces t).frontier)
     (hfit : Fits w (hashBase + ReducedKWise.seedWords w₀ b b' k))
     (hbase : x.regs rBase = hashBase)
     (hmaskM : x.regs rMaskM = 2 ^ (w₀ - 1) - 1)
     (hbot : x.regs rBotWords = k * rLimbs w₀ b b')
     (hmaskC : x.regs rMaskC = 2 ^ rChunk w₀ b b' - 1) :
-    ∃ μ : PMF (RData r),
-      ExecRCodeDist w (resampleHashCode rBase rMaskM rBotWords rMaskC rPtr rEnd rMask rOne rVal)
-        x μ (5 * ReducedKWise.seedWords w₀ b b' k + 11 : ℕ) L_peak ∧
-      μ.map (fun y => ReducedKWise.extractSeed hashBase w₀ b b' k y.mem) =
+    ∃ μ : PMF (AddressSpace.Data ι r),
+      CodeExecDist w (resampleHashCode t hw rBase rMaskM rBotWords rMaskC rPtr rEnd rMask rOne rVal)
+        x peakBound (5 * ReducedKWise.seedWords w₀ b b' k + 11 : ℕ) μ ∧
+      μ.map (fun y => ReducedKWise.extractSeed hashBase w₀ b b' k (y.addressSpaces t).mem) =
         PMF.uniformOfFintype (ReducedPolySeed w₀ b b' k) ∧
       ∀ y ∈ μ.support,
-        y.frontier = x.frontier ∧
+        (∀ i, (y.addressSpaces i).frontier = (x.addressSpaces i).frontier) ∧
+        (∀ i, (y.addressSpaces i).width = (x.addressSpaces i).width) ∧
+        (∀ i, i ≠ t → y.addressSpaces i = x.addressSpaces i) ∧
         ReducedKWise.SeedRep hashBase w₀ b b' k
-          (ReducedKWise.extractSeed hashBase w₀ b b' k y.mem) y.mem ∧
+          (ReducedKWise.extractSeed hashBase w₀ b b' k (y.addressSpaces t).mem)
+          (y.addressSpaces t).mem ∧
         (∀ a, (a < hashBase ∨ hashBase + ReducedKWise.seedWords w₀ b b' k ≤ a) →
-          y.mem a = x.mem a) ∧
+          (y.addressSpaces t).mem a = (x.addressSpaces t).mem a) ∧
         (∀ j, j ∉ [rPtr, rEnd, rMask, rOne, rVal] → y.regs j = x.regs j) := by
   have hsw : ReducedKWise.seedWords w₀ b b' k = 1 + k * rLimbs w₀ b b' := rfl
   have hd5 : [rPtr, rEnd, rMask, rOne, rVal].Nodup := hd.of_cons.of_cons.of_cons.of_cons
@@ -518,75 +617,51 @@ theorem resampleHashCode_execRCodeDist {r w L_peak w₀ b b' k hashBase : ℕ}
     ⟨hpe, hpm, hpo, _⟩, ⟨hem, heo, hev⟩, ⟨hko, _⟩, hov, _⟩ := hd
   let x1 := (((x.set rPtr hashBase).set rOne 1).set rEnd (hashBase + 1)).set rMask
     (2 ^ (w₀ - 1) - 1)
-  let μ1 := randFillRPMF rPtr rVal (w₀ - 1) hashBase 1 x1
-  let x2 (y1 : RData r) :=
-    ((y1.set rPtr (hashBase + 1)).set rEnd (hashBase + 1 + k * rLimbs w₀ b b')).set rMask
-      (2 ^ rChunk w₀ b b' - 1)
-  let μ2 (y1 : RData r) :=
-    randFillRPMF rPtr rVal (rChunk w₀ b b') (hashBase + 1) (k * rLimbs w₀ b b') (x2 y1)
-  refine ⟨μ1.bind μ2, ?_, ?_, ?_⟩
-  · refine (?_ : ExecRCodeDist w _ x (μ1.bind μ2)
-        (((1 : ℕ) : ℝ≥0∞) + ((1 : ℕ) + ((1 : ℕ) + ((1 : ℕ) + ((5 * 1 + 2 : ℕ) +
-          ((1 : ℕ) + ((1 : ℕ) + ((1 : ℕ) + (5 * (k * rLimbs w₀ b b') + 2 : ℕ)))))))))
-        L_peak).mono (by norm_cast; omega)
-    refine .seq_pure (.of_demonicExec (.copy hL)) ?_
-    refine .seq_pure (.of_demonicExec (.const (x := _) hL (by fits))) ?_
-    refine .seq_pure (y := ((x.set rPtr (x.regs rBase)).set rOne 1).set rEnd (hashBase + 1))
-      (.of_demonicExec ?_) ?_
-    · exact .exactBin (x := (x.set rPtr (x.regs rBase)).set rOne 1) (v := hashBase + 1) hL
-        (by simp [BinOp.evalExact, hbo, hbp, hbase]) (by fits)
-    refine .seq_pure (.of_demonicExec (.copy (x := _) hL)) ?_
-    have hx1 :
-        (((x.set rPtr (x.regs rBase)).set rOne 1).set rEnd (hashBase + 1)).set rMask
-          ((((x.set rPtr (x.regs rBase)).set rOne 1).set rEnd (hashBase + 1)).regs rMaskM) =
-          x1 := by
-      simp [x1, hbase, hme, hmo, hmp, hmaskM]
-    rw [hx1]
-    refine (randFillRLoop_execRCodeDist 1 (x := x1) hd5 hL (by dsimp only [x1]; simp; omega)
-        (by fits) (by clear * - hw₀; fits) (by simp [x1, hpm, hpe, hpo]) (by simp [x1, hem])
-        (by simp [x1]) (by simp [x1, hko.symm, heo.symm])).seq_const
-      (fun y1 hy1 => ?_) (fun _ _ => le_rfl)
-    obtain ⟨hfr1, _, _, hreg1⟩ := mem_support_randFillRPMF hy1
-    have hL1 : y1.frontier ≤ L_peak := hfr1 ▸ hL
-    have hy1_end : y1.regs rEnd = hashBase + 1 := by
-      rw [hreg1 rEnd hpe.symm hev]
-      simp [x1, hem]
-    refine .seq_pure (.of_demonicExec (.copy hL1)) ?_
-    refine .seq_pure (y := (y1.set rPtr (y1.regs rEnd)).set rEnd
-      (hashBase + 1 + k * rLimbs w₀ b b')) (.of_demonicExec ?_) ?_
-    · exact .exactBin (x := y1.set rPtr (y1.regs rEnd)) (v := hashBase + 1 + k * rLimbs w₀ b b')
-        hL1 (by simp [BinOp.evalExact, hpe.symm, hwp, hy1_end, hreg1 rBotWords hwp hwv, x1, hwm,
-          hwe, hwo, hbot]) (by fits)
-    refine .seq_pure (.of_demonicExec (.copy (x := _) hL1)) ?_
-    have hx2 :
-        ((y1.set rPtr (y1.regs rEnd)).set rEnd (hashBase + 1 + k * rLimbs w₀ b b')).set rMask
-          (((y1.set rPtr (y1.regs rEnd)).set rEnd
-            (hashBase + 1 + k * rLimbs w₀ b b')).regs rMaskC) = x2 y1 := by
-      simp [x2, hy1_end, hce, hcp, hreg1 rMaskC hcp hcv, x1, hcm, hco, hmaskC]
-    rw [hx2]
-    exact randFillRLoop_execRCodeDist (k * rLimbs w₀ b b') (x := x2 y1) hd5 hL1
-      (by rw [show (x2 y1).frontier = x.frontier from hfr1]; omega)
-      (by fits) (by clear * - hc_lt; fits) (by simp [x2, hpm, hpe]) (by simp [x2, hem])
-      (by simp [x2])
-      (by simp [x2, hko.symm, heo.symm, hpo.symm, hreg1 rOne hpo.symm hov, x1])
-  · exact ReducedKWise.map_extractSeed_bind hashBase w₀ b b' k μ1 μ2 RData.mem RData.mem
-      (map_extractSlice_randFillRPMF rPtr rVal (w₀ - 1) hashBase 1 x1)
-      (fun y1 _ => map_extractSlice_randFillRPMF rPtr rVal (rChunk w₀ b b') (hashBase + 1)
-        (k * rLimbs w₀ b b') (x2 y1))
-      (fun y1 _ y2 hy2 => (mem_support_randFillRPMF hy2).2.2.1 hashBase (Or.inl (by omega)))
-  · intro y hy
-    obtain ⟨y1, hy1, hy2⟩ := (PMF.mem_support_bind_iff _ _ _).mp hy
-    obtain ⟨hfr1, hlt1, hframe1, hreg1⟩ := mem_support_randFillRPMF hy1
-    obtain ⟨hfr2, hlt2, hframe2, hreg2⟩ := mem_support_randFillRPMF hy2
-    refine ⟨hfr2.trans hfr1, ReducedKWise.seedRep_extractSeed ?_ hlt2, fun a ha => ?_,
-      fun j hj => ?_⟩
-    · rw [hframe2 hashBase (Or.inl (by omega))]
-      simpa [x2] using hlt1 0 Nat.one_pos
-    · exact (hframe2 a (by omega)).trans (hframe1 a (by omega))
-    · simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hj
-      obtain ⟨hjp, hje, hjm, hjo, hjv⟩ := hj
-      rw [hreg2 j hjp hjv, show (x2 y1).regs j = y1.regs j by update_simp [x2, RData.set_regs],
-        hreg1 j hjp hjv]
-      update_simp [x1, RData.set_regs]
+  let μ1 := randFillPMF t rPtr rVal (w₀ - 1) hashBase 1 x1
+  let L' := k * rLimbs w₀ b b'
+  let x2 (y1 : AddressSpace.Data ι r) :=
+    ((y1.set rPtr (hashBase + 1)).set rEnd (hashBase + 1 + L')).set rMask (2 ^ rChunk w₀ b b' - 1)
+  let μ2 (y1 : AddressSpace.Data ι r) :=
+    randFillPMF t rPtr rVal (rChunk w₀ b b') (hashBase + 1) L' (x2 y1)
+  refine ⟨μ1.bind μ2, (?_ : CodeExecDist w _ x peakBound
+      (((1 : ℕ) : ℝ≥0∞) + ((1 : ℕ) + ((1 : ℕ) + ((1 : ℕ) + ((5 * 1 + 2 : ℕ) +
+        ((1 : ℕ) + ((1 : ℕ) + ((1 : ℕ) + (5 * L' + 2 : ℕ)))))))))
+      (μ1.bind μ2)).mono (by
+        norm_cast
+        omega),
+    resampleHash_support_and_map x⟩
+  refine .seq_pure (dist_of_eq_peak hL CodeExecPeak.copy) ?_
+  refine .seq_pure (dist_of_eq_peak hL (CodeExecPeak.const (x := _) (by fits))) ?_
+  refine .seq_pure (y := ((x.set rPtr (x.regs rBase)).set rOne 1).set rEnd (hashBase + 1))
+    (dist_of_eq_peak hL (CodeExecPeak.exactBin (x := (x.set rPtr (x.regs rBase)).set rOne 1)
+      (v := hashBase + 1) (by simp [BinOp.evalExact, hbo, hbp, hbase]) (by fits))) ?_
+  refine .seq_pure (dist_of_eq_peak hL (CodeExecPeak.copy (x := _))) ?_
+  rw [show (((x.set rPtr (x.regs rBase)).set rOne 1).set rEnd (hashBase + 1)).set rMask
+      ((((x.set rPtr (x.regs rBase)).set rOne 1).set rEnd (hashBase + 1)).regs rMaskM) = x1 by
+    simp [x1, hbase, hme, hmo, hmp, hmaskM]]
+  refine (randFillLoop_codeExecDist 1 (x := x1) hd5 hwidth hL (le_trans (by omega) hfr)
+      (by fits) (by clear * - hw₀; fits) (by simp [x1, hpm, hpe, hpo]) (by simp [x1, hem])
+      (by simp [x1]) (by simp [x1, hko.symm, heo.symm])).seq_const
+    (fun y1 hy1 => ?_) (fun _ _ => le_rfl)
+  obtain ⟨hfr1, hwd1, _, _, _, hreg1⟩ := mem_support_randFillPMF hy1
+  have hL1 : ∀ i, (y1.addressSpaces i).frontier ≤ peakBound i := fun i => (hfr1 i).le.trans (hL i)
+  have hy1_end : y1.regs rEnd = hashBase + 1 :=
+    (hreg1 rEnd hpe.symm hev).trans (by simp [x1, hem])
+  refine .seq_pure (dist_of_eq_peak hL1 CodeExecPeak.copy) ?_
+  refine .seq_pure (y := (y1.set rPtr (y1.regs rEnd)).set rEnd (hashBase + 1 + L'))
+    (dist_of_eq_peak hL1 (CodeExecPeak.exactBin (x := y1.set rPtr (y1.regs rEnd))
+      (v := hashBase + 1 + L')
+      (by simp [BinOp.evalExact, hpe.symm, hwp, hy1_end, hreg1 rBotWords hwp hwv, x1, hwm,
+        hwe, hwo, hbot, L']) (by fits))) ?_
+  refine .seq_pure (dist_of_eq_peak hL1 (CodeExecPeak.copy (x := _))) ?_
+  rw [show ((y1.set rPtr (y1.regs rEnd)).set rEnd (hashBase + 1 + L')).set rMask
+      (((y1.set rPtr (y1.regs rEnd)).set rEnd (hashBase + 1 + L')).regs rMaskC) = x2 y1 by
+    simp [x2, hy1_end, hce, hcp, hreg1 rMaskC hcp hcv, x1, hcm, hco, hmaskC]]
+  exact randFillLoop_codeExecDist L' (x := x2 y1) hd5 (hwidth.trans_eq (hwd1 t).symm) hL1
+    (le_trans (by omega) (hfr.trans_eq (hfr1 t).symm))
+    (by fits) (by clear * - hc_lt; fits) (by simp [x2, hpm, hpe]) (by simp [x2, hem])
+    (by simp [x2]) (by simp [x2, hko.symm, heo.symm, hpo.symm, hreg1 rOne hpo.symm hov, x1])
+
+end Resample
 
 end Cslib.DataStructure.HashFamily.WordRAM.RuntimeReducedKWise
