@@ -91,7 +91,8 @@ of `voleItHIdeal5MoveIOP_rbr_escape_le` at `τ = 2` with inconsistent `uTrees` a
   `voleItHIdeal5MoveIOPWith_rbr_knowledgeSoundness`, `voleItHIdeal5MoveIOP_rbr_knowledgeSoundness`,
   `voleItHIdeal5MoveGrindingIOP_rbr_knowledgeSoundness`.
 * `Cslib.Crypto.FAEST.voleItHIdeal5MoveIOPWith_rbr_escape_le`, `voleItHIdeal5MoveIOP_rbr_escape_le`,
-  `voleItHIdeal5MoveGrindingIOP_rbr_escape_le`, `voleItHIdeal5MoveGrinding_faest_rbr_escape_le`.
+  `voleItHIdeal5MoveGrindingIOP_rbr_escape_le`, `voleItHIdeal5MoveGrinding_faest_rbr_escape_le`,
+  `voleItHIdeal5MoveGrinding_exists_witness_rbr`.
 * `Cslib.Crypto.FAEST.voleItHIdeal5MoveWith_rom_knowledgeSoundness_bound`,
   `voleItHIdeal5Move_rom_knowledgeSoundness_bound`,
   `voleItHIdeal5MoveGrinding_rom_knowledgeSoundness_bound`.
@@ -807,6 +808,41 @@ theorem voleItHIdeal5MoveGrinding_faest_rbr_escape_le
   voleItHIdeal5MoveGrindingIOP_rbr_escape_le pChal
     (voleHash_isUniversalHash_scaled hpHash hcardB enc₁ enc₂ emb hemb trunc hsurj)
     ι x pref π hdom
+
+/-- Witness-only deterministic-extraction RBR knowledge soundness and escape bound for
+`voleItHIdeal5MoveGrindingIOP` (an ideal-commitment-model step toward #4987, not full BAVC-backed
+FAEST). Because `voleItHRel` restricts only `com.w` and the ideal-commitment model does not couple
+`com.uTrees` to `(com.w, com.v)`, this drops `IsUniversalHash` on `H_vh` and achieves the sharper
+escape bound `max |F|⁻¹ (d_zk / 2 ^ λ)`. -/
+theorem voleItHIdeal5MoveGrinding_exists_witness_rbr [DecidableEq F]
+    {X Y K_vh : Type} [DecidableEq Y] [Fintype K_vh] [Nonempty K_vh]
+    {n t τ d_zk : ℕ} (pChal : ChallengeParams) (H_vh : K_vh → X → Y)
+    (ι : BitString pChal.nonGrindingBits ↪ F) (v0 : Fin n → F) (u0 : X) :
+    ∃ (doomed : VoleItHStmt F n t d_zk →
+        List (OracleTable 0 (VoleItHSym F X Y n τ d_zk) ×
+          VoleItHChal F K_vh t (BitString pChal.securityBits)) → Prop)
+      (goodStep : VoleItHStmt F n t d_zk →
+        List (OracleTable 0 (VoleItHSym F X Y n τ d_zk) ×
+          VoleItHChal F K_vh t (BitString pChal.securityBits)) →
+        OracleTable 0 (VoleItHSym F X Y n τ d_zk) →
+        VoleItHChal F K_vh t (BitString pChal.securityBits) → Prop),
+      IOPDeterministicRoundByRoundKnowledgeSoundness
+        (voleItHIdeal5MoveGrindingIOP (t := t) (τ := τ) (d_zk := d_zk) pChal H_vh ι v0 u0)
+        voleItHRel voleItHIopExtract doomed goodStep ∧
+      ∀ x pref π, doomed x pref →
+        (PMF.uniformOfFintype (VoleItHChal F K_vh t (BitString pChal.securityBits))).toOuterMeasure
+            {c | ¬ goodStep x pref π c} ≤
+          max (Fintype.card F : ℝ≥0∞)⁻¹ ((d_zk : ℝ≥0∞) / ((2 : ℝ≥0∞) ^ pChal.securityBits)) :=
+  ⟨voleItHDoomedAux false H_vh (grindingDecode pChal ι),
+   voleItHGoodStepAux false H_vh (grindingDecode pChal ι),
+   rbr_ks_aux false H_vh (grindingDecode pChal ι) v0 u0,
+   fun x pref π hdom => by
+     match pref with
+     | [] => exact (step0_escape_false_le H_vh x π).trans (le_max_left _ _)
+     | [(π₀, c₀)] =>
+       exact (step1_escape_aux_le false H_vh (grindingDecode pChal ι)
+         (qs_bound_of_grinding pChal ι) x π₀ π c₀ hdom).trans (le_max_right _ _)
+     | _ :: _ :: _ => simp [voleItHGoodStepAux]⟩
 
 /-- Ideal-commitment-model step (not full BAVC-backed VOLEitH or FAEST; #4987): parameterized
 5-move classical-ROM BCS knowledge-soundness bound for `voleItHRel`, with verifier Merkle-query

@@ -5512,6 +5512,7 @@ public import CslibFrontier.Crypto.Computational.PseudorandomFunction.MultiKey
 public import CslibFrontier.MachineLearning.SingularLearning.ModularAddition.Network
 public import CslibFrontier.Logics.Propositional.Algebraic.FunctionalPigeonhole.Simulation
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastOpProg.FastDelete
+public import CslibFrontier.Crypto.Protocols.FAEST.VoleItHQrom
 public import CslibFrontier.Probability.IID.FunctionCollision
 public import CslibFrontier.Probability.HashStep
 public import CslibFrontier.Computability.Circuit.Arithmetic.Gradient
