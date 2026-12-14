@@ -20,13 +20,6 @@ locator not verified), building on `CslibFrontier/Crypto/Protocols/Cipher/Feiste
 `CslibFrontier/Crypto/Protocols/Cipher/LubyRackoff.lean`, and
 `CslibFrontier/Crypto/Computational/LubyRackoff.lean`.
 
-The two keyed reductions below (`…_of_reduction_within`) are conditional algebraic reduction
-steps taking an explicit reduction-admissibility hypothesis `hwithin`, with no encoded TM/Word-RAM
-running-time or `#5285` description-size certificate (`#4088`, `#5285`, `#5293`). In particular,
-under `#5285`, instantiating `Within` predicates with unbounded-description computational classes
-(such as `IsOraclePPT`, `Game.WithinOracleTime`, or `Game.WithinTimeAndQueries`) does not by
-itself yield an asymptotic adversary schedule.
-
 ## Main results
 
 * `Cslib.Crypto.LubyRackoff.feistel3RandomRounds_randomFunction_indistinguishableWithin`,
@@ -34,11 +27,6 @@ itself yield an asymptotic adversary schedule.
   `Cslib.Crypto.LubyRackoff.feistel3HashIdeal_idealPerm_indistinguishableWithin`, and
   `Cslib.Crypto.LubyRackoff.feistel4StrongRandomRounds_idealStrong_indistinguishableWithin`:
   concrete information-theoretic `Game.IndistinguishableWithin` bounds over arbitrary `{Within}`.
-* `Cslib.Crypto.LubyRackoff.feistel3Cipher_prp_indistinguishableWithin_of_reduction_within` and
-  `Cslib.Crypto.LubyRackoff.feistel4Cipher_strongPRP_indistinguishableWithin_of_reduction_within`:
-  conditional algebraic reduction steps from `feistel3Cipher` (PRP) and `feistel4Cipher` (strong
-  PRP) over finite groups given `hwithin` (no runtime/description-size certificate; `#4088`,
-  `#5285`, `#5293`).
 * Exact distinguishing sharpness attacks over arbitrary `{Within}`: `1`-round CPA, `2`-round CPA,
   `3`-round repeated-key CPA, `3`-round CCA, and exact `= 1` even-vs-odd zero-round-function CPA
   separation (`advantage_feistel1CPAAttack_zeroPeriod_eq_one`,
@@ -68,21 +56,6 @@ namespace LubyRackoff
 section FiniteConcrete
 
 variable {G : Type} [AddGroup G] [Fintype G] [DecidableEq G]
-
-private theorem sum_prfAdvantage_le {K : Type} {PRFResource : Type*} [Fintype K] [Nonempty K]
-    (F : K → G → G) {PRFWithin : ℕ → PRFResource → PRF.Adversary G G → Prop}
-    {ε_prf : ℕ → PRFResource → ℝ≥0}
-    (hPRF : Game.IndistinguishableWithin
-      (fun B _ => ProbComp.eval (PRF.realExperiment F B))
-      (fun B _ => ProbComp.eval (PRF.idealExperiment B)) PRFWithin ε_prf)
-    {k : ℕ} {res : Fin k → PRFResource} {red : ℕ → PRF.Adversary G G}
-    (n : ℕ) (hwithin : ∀ j : Fin k, PRFWithin n (res j) (red j.val)) :
-    ∑ j ∈ Finset.range k, (PRF.advantage F (red j) : ℝ) ≤
-      ((∑ j : Fin k, ε_prf n (res j) : ℝ≥0) : ℝ) := by
-  rw [NNReal.coe_sum,
-    ← Fin.sum_univ_eq_sum_range (fun j : ℕ => (PRF.advantage F (red j) : ℝ)) k]
-  exact Finset.sum_le_sum fun j _ =>
-    NNReal.coe_le_coe.mpr (hPRF n (res j) (red j.val) (hwithin j))
 
 /-- **Concrete 3-round random-round Feistel vs random function** over arbitrary `{Within}` with
 query bound `q : ℕ → Resource → ℕ`: explicit `2 * q.choose 2 / |G|` distinguishing bound. -/
@@ -157,74 +130,6 @@ theorem feistel4StrongRandomRounds_idealStrong_indistinguishableWithin {Resource
   have h := advantage_feistel4StrongRandomRoundsGame_idealStrongGame_le (hq n r prog hw)
   simpa only [NNReal.coe_add, NNReal.coe_mul, NNReal.coe_ofNat, NNReal.coe_natCast,
     NNReal.coe_inv, NNReal.coe_pow] using h
-
-/-- Conditional algebraic reduction step for `feistel3Cipher F` (`PRP.realExperiment` vs
-`PRP.idealExperiment`), parameterized by `hwithin` over `{TargetWithin}` and `{PRFWithin}`. This
-helper is not the cited [BonehShoup2023] Theorem 4.9 / [LubyRackoff1988] endpoint and carries no
-encoded TM/Word-RAM running-time or `#5285` description-size certificate (`#4088`, `#5285`,
-`#5293`); instantiating `{TargetWithin}`/`{PRFWithin}` with unbounded-description computational
-classes does not resolve asymptotic satisfiability. -/
-theorem feistel3Cipher_prp_indistinguishableWithin_of_reduction_within
-    {K : Type} [Fintype K] [Nonempty K] (F : K → G → G) {TargetResource PRFResource : Type*}
-    {TargetWithin : ℕ → TargetResource → PRF.Adversary (G × G) (G × G) → Prop}
-    {PRFWithin : ℕ → PRFResource → PRF.Adversary G G → Prop}
-    {ε_prf : ℕ → PRFResource → ℝ≥0}
-    (hPRF : Game.IndistinguishableWithin
-      (fun B _ => ProbComp.eval (PRF.realExperiment F B))
-      (fun B _ => ProbComp.eval (PRF.idealExperiment B))
-      PRFWithin ε_prf)
-    (mapRes : ℕ → TargetResource → Fin 3 → PRFResource)
-    (q : ℕ → TargetResource → ℕ)
-    (hq : ∀ n r A, TargetWithin n r A → A.IsQueryBounded (q n r))
-    (hwithin : ∀ n r A, TargetWithin n r A → ∀ j : Fin 3,
-      PRFWithin n (mapRes n r j) (feistel3Reduction F j.val A)) :
-    Game.IndistinguishableWithin
-      (fun A _ => ProbComp.eval (PRP.realExperiment (feistel3Cipher F) A))
-      (fun A _ => ProbComp.eval (PRP.idealExperiment A))
-      TargetWithin
-      (fun n r => ∑ j : Fin 3, ε_prf n (mapRes n r j) +
-        (2 * ((q n r).choose 2 : ℝ≥0) * (Fintype.card G : ℝ≥0)⁻¹ +
-          ((q n r).choose 2 : ℝ≥0) * ((Fintype.card G : ℝ≥0)⁻¹) ^ 2)) := by
-  intro n r A hw
-  refine NNReal.coe_le_coe.mp ?_
-  have hres := (prpAdvantage_feistel3Cipher_le F (hq n r A hw)).trans
-    (add_le_add (sum_prfAdvantage_le F hPRF n (hwithin n r A hw)) le_rfl)
-  simpa only [PRP.advantage, PRF.advantage, NNReal.coe_add, NNReal.coe_sum, NNReal.coe_mul,
-    NNReal.coe_ofNat, NNReal.coe_natCast, NNReal.coe_inv, NNReal.coe_pow] using hres
-
-/-- Conditional algebraic reduction step for `feistel4Cipher F` (`PRP.strongRealExperiment` vs
-`PRP.strongIdealExperiment`), parameterized by `hwithin` over `{TargetWithin}` and `{PRFWithin}`.
-This helper is not the cited [BonehShoup2023] Theorem 4.9 / [LubyRackoff1988] endpoint and carries
-no encoded TM/Word-RAM running-time or `#5285` description-size certificate (`#4088`, `#5285`,
-`#5293`); instantiating `{TargetWithin}`/`{PRFWithin}` with unbounded-description computational
-classes does not resolve asymptotic satisfiability. -/
-theorem feistel4Cipher_strongPRP_indistinguishableWithin_of_reduction_within
-    {K : Type} [Fintype K] [Nonempty K] (F : K → G → G) {TargetResource PRFResource : Type*}
-    {TargetWithin : ℕ → TargetResource → PRP.StrongAdversary (G × G) → Prop}
-    {PRFWithin : ℕ → PRFResource → PRF.Adversary G G → Prop}
-    {ε_prf : ℕ → PRFResource → ℝ≥0}
-    (hPRF : Game.IndistinguishableWithin
-      (fun B _ => ProbComp.eval (PRF.realExperiment F B))
-      (fun B _ => ProbComp.eval (PRF.idealExperiment B))
-      PRFWithin ε_prf)
-    (mapRes : ℕ → TargetResource → Fin 4 → PRFResource)
-    (q : ℕ → TargetResource → ℕ)
-    (hq : ∀ n r A, TargetWithin n r A → A.IsQueryBounded (q n r))
-    (hwithin : ∀ n r A, TargetWithin n r A → ∀ j : Fin 4,
-      PRFWithin n (mapRes n r j) (feistel4StrongReduction F j.val A)) :
-    Game.IndistinguishableWithin
-      (fun A _ => ProbComp.eval (PRP.strongRealExperiment (feistel4Cipher F) A))
-      (fun A _ => ProbComp.eval (PRP.strongIdealExperiment A))
-      TargetWithin
-      (fun n r => ∑ j : Fin 4, ε_prf n (mapRes n r j) +
-        (2 * ((q n r).choose 2 : ℝ≥0) * (Fintype.card G : ℝ≥0)⁻¹ +
-          2 * ((q n r).choose 2 : ℝ≥0) * ((Fintype.card G : ℝ≥0)⁻¹) ^ 2)) := by
-  intro n r A hw
-  refine NNReal.coe_le_coe.mp ?_
-  have hres := (strongAdvantage_feistel4Cipher_le F (hq n r A hw)).trans
-    (add_le_add (sum_prfAdvantage_le F hPRF n (hwithin n r A hw)) le_rfl)
-  simpa only [PRP.strongAdvantage, PRF.advantage, NNReal.coe_add, NNReal.coe_sum, NNReal.coe_mul,
-    NNReal.coe_ofNat, NNReal.coe_natCast, NNReal.coe_inv, NNReal.coe_pow] using hres
 
 end FiniteConcrete
 
