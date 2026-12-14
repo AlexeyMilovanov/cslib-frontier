@@ -18,12 +18,11 @@ public import CslibFrontier.Computability.USTCON.Space
 given by their adjacency matrices (`Cslib.Complexity.encUSTCON`), is in `L`
 (`Cslib.Complexity.USTCON_mem_L`).
 
-The decider is the read machine `Cslib.USTCON.Reader.machine`, which walks in Reingold's graph of
-the input along all label sequences of length `O(log n)` and evaluates its rotation map in place
-with a constant number of labels per level; its simulation on multi-tape machines runs in space
-`O(log m)` on encodings of length `m` (`Cslib.USTCON.computableInLogSpace_decide`). As for every
-problem in `L enc`, the decider is only required to be correct on the encodings of instances;
-recognising which bit strings are encodings is not part of the statement.
+The decider (`Cslib.USTCON.computableInLogSpace_decide`) walks in Reingold's graph of the input
+along all label sequences of length `O(log n)` and evaluates its rotation map in place with a
+constant number of labels per level, certified in `O(log m)` space on encodings of length `m`. As
+for every problem in `L enc`, the decider is only required to be correct on the encodings of
+instances; recognising which bit strings are encodings is not part of the statement.
 
 Symmetric logarithmic space (`Cslib.Complexity.SL`) is defined here by its logspace many-one
 reduction characterization as the class of problems logspace many-one reducible to `USTCON`
