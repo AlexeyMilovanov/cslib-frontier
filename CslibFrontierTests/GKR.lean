@@ -8,11 +8,11 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Interactive.GKR.CoreProver
-import CslibFrontier.Computability.Interactive.GKR.MatrixPowerIP
-import CslibFrontier.Computability.Interactive.GKR.Verifier
+import CslibFrontier.Computability.Interactive.GKR.MatrixPowerProver
 import CslibFrontier.Computability.Interactive.GKR.WiringSpace
 meta import CslibFrontier.Computability.Interactive.GKR.ConfigEval
 meta import CslibFrontier.Computability.Interactive.GKR.CoreProver
+meta import CslibFrontier.Computability.Interactive.GKR.MatrixPowerProver
 meta import CslibFrontier.Computability.Interactive.GKR.TableEvaluation
 meta import CslibFrontier.Computability.Interactive.GKR.Uniform
 meta import CslibFrontier.Computability.Interactive.GKR.WiringEvaluation
@@ -40,7 +40,9 @@ Consolidated `module`-client executable and boundary witnesses for `Cslib.Intera
   modular evaluation (`StepMatrix`, `ConfigEncoding`, `ConfigMachine`, `ConfigEval`).
 * A concrete repeated-squaring family (the `2 × 2` identity with `n` squarings) satisfying
   `MatrixPower.Family.IsPolyTime` and the row-sum bound, with a true and a false entry claim of
-  valid length, discharging `MatrixPower.mem_IP`.
+  valid length, discharging `MatrixPower.mem_IP`, executable `MatrixPower.honestReply` evaluations,
+  `MatrixPower.acceptProb_wordVerifier_honestReply`, and
+  `MatrixPower.exists_doublyEfficient_wordVerifier`.
 * Executable and runtime-certified core GKR honest prover witnesses (`CoreProver`).
 -/
 
@@ -885,6 +887,49 @@ example (n : ℕ) (P : Prover Unit) :
 example (n : ℕ) :
     ∃ P : Prover Unit, acceptProb (wordVerifier idFamily ⟨n, [false], [false]⟩) P = 1 :=
   exists_acceptProb_wordVerifier_eq_one idFamily _ (idFamily_holds n).1
+
+-- Executable checks of the computable honest prover on the `2 × 2` identity family (`p = 37`):
+-- round-0 sumcheck polynomial `(1 - X)^2 = 1 - 2X + X^2`, empty challenge-step and past-level
+-- replies, and line-restriction polynomial `u v + (1 - u)(1 - v)` on `((0, 3), (3, 0))`.
+#guard modulus idFamily 1 == 37
+#guard decodeResidues (modulus idFamily 1) 2
+  (honestReply idFamily ⟨1, [false], [false]⟩ [] []) == [1, 35, 1]
+#guard honestReply idFamily ⟨1, [false], [false]⟩ [([], [])] [] == []
+#guard honestReply idFamily ⟨0, [false], [false]⟩ [] [] == []
+#guard decodeResidues (modulus idFamily 1) 2
+  (honestReply idFamily ⟨1, [false], [false]⟩ [([], []), (encNat 3, [])] []) == [35, 18, 19]
+
+example (n : ℕ) :
+    acceptProb (wordVerifier idFamily ⟨n, [false], [false]⟩)
+      (honestProver idFamily ⟨n, [false], [false]⟩) = 1 :=
+  acceptProb_wordVerifier_honestReply idFamily _ (idFamily_holds n).1
+
+example :
+    IsOraclePPTOn (MatrixPower.encInstance ℕ encUnary) encBool (wordVerifier idFamily) ∧
+      (∀ n P, acceptProb (wordVerifier idFamily ⟨n, [false], [true]⟩) P ≤ 1 / 4) ∧
+      ∃ (time : MatrixPower.Instance ℕ × (Interaction.History × List Bool) → ℕ)
+        (C D C_tot D_tot : ℕ),
+        ComputableInO
+          (fun x : MatrixPower.Instance ℕ × (Interaction.History × List Bool) =>
+            honestReply idFamily x.1 x.2.1 x.2.2)
+          (Interaction.encReplyInput (MatrixPower.encInstance ℕ encUnary)) encBits time time ∧
+        (∀ a h msg, time (a, h, msg) ≤ C * 2 ^ (D * idFamily.dim a.index) *
+          ((Interaction.encReplyInput (MatrixPower.encInstance ℕ encUnary)
+            (a, h, msg)).length + 1) ^ D) ∧
+        (∀ n, acceptProb (wordVerifier idFamily ⟨n, [false], [false]⟩)
+          (honestProver idFamily ⟨n, [false], [false]⟩) = 1) ∧
+        ∀ n (out : Bool × Interaction.History),
+          out ∈ ((honestProver idFamily ⟨n, [false], [false]⟩).run
+            (wordVerifier idFamily ⟨n, [false], [false]⟩) []).support →
+          (∑ k : Fin out.2.length, time (⟨n, [false], [false]⟩, out.2.take k.val,
+              (out.2[k.val]).1)) ≤
+            C_tot * 2 ^ (D_tot * idFamily.dim n) *
+              ((MatrixPower.encInstance ℕ encUnary ⟨n, [false], [false]⟩).length + 1) ^ D_tot := by
+  obtain ⟨hPPT, hsound, time, C, D, C_tot, D_tot, hcomp, hmsg, htot, hcomp1⟩ :=
+    exists_doublyEfficient_wordVerifier idFamily idFamily_isPolyTime idFamily_rowSum
+  exact ⟨hPPT, fun n P => hsound _ (idFamily_holds n).2 P, time, C, D, C_tot, D_tot, hcomp,
+    fun a h msg => (hmsg a h msg).1, fun n => hcomp1 _ (idFamily_holds n).1,
+    fun n out hout => (htot _ out hout).2⟩
 
 end MatrixPowerWitness
 

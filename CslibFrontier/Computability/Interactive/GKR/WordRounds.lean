@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.Interactive.GKR.Uniform
 public import CslibFrontier.Computability.Interactive.ToIP
 public import CslibFrontier.Languages.Probabilistic.Iteration
 public import CslibFrontier.Languages.Probabilistic.UniformNat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.BinaryWord
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.UniformNat
@@ -139,26 +140,29 @@ private theorem listRow_encodeResidues {p : ℕ} (l : List ℕ) (hl : ∀ a ∈ 
         List.nil_append, hi]
       simp
 
+/-- Encoding a list of residues below `max p 1` produces `l.length * elemWidth p` bits. -/
+theorem length_encodeResidues {p : ℕ} {l : List ℕ} (hl : ∀ a ∈ l, a < max p 1) :
+    (encodeResidues p l).length = l.length * elemWidth p := by
+  induction l with
+  | nil => simp [encodeResidues]
+  | cons a l ih =>
+    have ha : a < 2 ^ elemWidth p := by
+      have h1 := hl a List.mem_cons_self
+      have h2 : p < 2 ^ elemWidth p := Nat.lt_pow_succ_log_self (by decide : 1 < 2) p
+      have h3 : 1 < 2 ^ elemWidth p := Nat.one_lt_two_pow (by simp [elemWidth])
+      omega
+    rw [encodeResidues, List.flatMap_cons, List.length_append, length_binaryWord ha,
+      ← encodeResidues, ih fun b hb => hl b (List.mem_cons_of_mem a hb),
+      List.length_cons, Nat.succ_mul, Nat.add_comm]
+
 /-- Decoding the truncated `encodeResidues p l` recovers `l` padded with zeros to `D + 1`
 entries. -/
 theorem decodeResidues_encodeResidues {p : ℕ} (hp : 0 < p) (D : ℕ) {l : List ℕ}
     (hl : ∀ a ∈ l, a < p) (hlen : l.length ≤ D + 1) :
     decodeResidues p D ((encodeResidues p l).take (polyLimit p D)) =
       (List.range (D + 1)).map fun i => l.getD i 0 := by
-  have hlt : ∀ a ∈ l, a < 2 ^ elemWidth p := fun a ha =>
-    (hl a ha).trans (Nat.lt_pow_succ_log_self (by decide : 1 < 2) p)
   have hlength : (encodeResidues p l).length ≤ polyLimit p D := by
-    have hflat : ∀ (xs : List ℕ), (∀ a ∈ xs, a < 2 ^ elemWidth p) →
-        (xs.flatMap (binaryWord (elemWidth p))).length = xs.length * elemWidth p := by
-      intro xs hxs
-      induction xs with
-      | nil => simp
-      | cons a xs ihxs =>
-        rw [List.flatMap_cons, List.length_append,
-          length_binaryWord (hxs a List.mem_cons_self),
-          ihxs (fun b hb => hxs b (List.mem_cons_of_mem a hb)),
-          List.length_cons, Nat.succ_mul, Nat.add_comm]
-    rw [encodeResidues, hflat l hlt, polyLimit]
+    rw [length_encodeResidues fun a ha => (hl a ha).trans_le (le_max_left p 1), polyLimit]
     exact Nat.mul_le_mul_right _ hlen
   rw [List.take_of_length_le hlength]
   simp only [decodeResidues, hp.ne', ↓reduceIte, listRows, List.map_map]
@@ -174,6 +178,21 @@ theorem decodeResidues_encodeResidues {p : ℕ} (hp : 0 < p) (D : ℕ) {l : List
       rfl
     rw [hzero, Nat.zero_mod]
 
+/-- Decoding the truncated `encodeResidues p cs` preserves the polynomial over `ZMod p`. -/
+theorem ofNatCoeffList_decodeResidues_take_encodeResidues {p : ℕ} (hp : 0 < p) (D : ℕ)
+    {cs : List ℕ} (hcs_lt : ∀ c ∈ cs, c < p) (hcs_len : cs.length ≤ D + 1) :
+    Polynomial.ofNatCoeffList p (decodeResidues p D ((encodeResidues p cs).take (polyLimit p D))) =
+      Polynomial.ofNatCoeffList p cs := by
+  rw [decodeResidues_encodeResidues hp D hcs_lt hcs_len]
+  ext k
+  simp only [Polynomial.ofNatCoeffList, Polynomial.coeff_ofCoeffList, List.getD_eq_getElem?_getD,
+    List.getElem?_map]
+  by_cases hk : k < D + 1
+  · rw [List.getElem?_range hk]
+    cases hget : cs[k]? <;> simp [hget]
+  · rw [List.getElem?_eq_none (by simp; omega), List.getElem?_eq_none (by omega)]
+    simp
+
 /-! ### Polynomial-time certificates -/
 
 section PolyTime
@@ -187,7 +206,8 @@ private lemma bitsBinaryValue_mod_pt {γ : Type} {encIn : γ ↪ List Bool}
     ComputableInPolyTime (fun x => binaryValue (w x) % p x) encIn encNat :=
   binary_mod' (bitsBinaryValue.comp hw) hp
 
-private lemma elemWidth_pt {γ : Type} {encIn : γ ↪ List Bool} {p : γ → ℕ}
+/-- The residue bit width `elemWidth p` is polynomial-time computable in unary. -/
+lemma elemWidth_pt {γ : Type} {encIn : γ ↪ List Bool} {p : γ → ℕ}
     (hp : ComputableInPolyTime p encIn encNat) :
     ComputableInPolyTime (fun x => elemWidth (p x)) encIn encUnary := by
   unfold elemWidth; polytime
@@ -252,6 +272,15 @@ lemma decodeResidues_pt {γ : Type} {encIn : γ ↪ List Bool}
   have hmap := mapWith (bitsBinaryValue_mod_pt (snd encIn encBits) (hp.comp (fst encIn encBits)))
     id' hrows
   exact ite_decide hp0 (const []) hmap
+
+/-- `encodeResidues` is polynomial-time computable. -/
+lemma encodeResidues_pt {γ : Type} {encIn : γ ↪ List Bool}
+    {p : γ → ℕ} {l : γ → List ℕ}
+    (hp : ComputableInPolyTime p encIn encNat)
+    (hl : ComputableInPolyTime l encIn encNatList) :
+    ComputableInPolyTime (fun x => encodeResidues (p x) (l x)) encIn encBits := by
+  unfold encodeResidues
+  exact flatMapToBitsWithInput hl (binaryWord_polyTime (elemWidth_pt (by polytime)) (by polytime))
 
 end PolyTime
 

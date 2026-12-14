@@ -12,8 +12,10 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 public import CslibFrontier.Foundations.Data.BitString.ShortWords
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # The optimal prover against private coins
@@ -69,6 +71,8 @@ deterministic machine evaluates it.
 * `Cslib.Complexity.Interaction.sum_acceptFrom_optimalProver`: the optimal prover attains it.
 * `Cslib.Complexity.Interaction.value_le_card`: the value is at most the number of coin values.
 * `Cslib.Complexity.Interaction.outcome_eq_replay`: outcomes are replays.
+* `Cslib.Complexity.Interaction.length_encReplyInput_take_le`: length bound on `encReplyInput` for
+  a history prefix and message under uniform history and message/reply length bounds.
 
 ## References
 
@@ -418,6 +422,26 @@ component of `encProd` and the trailing message `m` is not framed. The history i
 list of its pairs of message and reply. -/
 abbrev encReplyInput {α : Type} (enc : α ↪ List Bool) : α × (History × List Bool) ↪ List Bool :=
   encProd enc (encProd (encList (encProd encBits encBits)) encBits)
+
+open Turing.MultiTapeTM in
+/-- Upper bound on the length of `encReplyInput enc (a, h.take k, h[k].1)` when `h` has at most
+`L` entries whose messages and replies have length at most `A` and `B`. -/
+theorem length_encReplyInput_take_le {α : Type} (enc : α ↪ List Bool) (a : α) {h : History}
+    {L A B : ℕ} (hlen : h.length ≤ L) (he : ∀ e ∈ h, e.1.length ≤ A ∧ e.2.length ≤ B)
+    (k : Fin h.length) :
+    (encReplyInput enc (a, h.take k.val, (h[k.val]).1)).length ≤
+      2 * (enc a).length + 1 + 2 * (L * (2 * (2 * A + 1 + B) + 1)) + 1 + A := by
+  have hkmem : h[k.val] ∈ h := List.getElem_mem k.isLt
+  have hmsg : (h[k.val]).1.length ≤ A := (he _ hkmem).1
+  have htake_len : (h.take k.val).length ≤ L :=
+    ((List.length_take_le k.val h).trans k.isLt.le).trans hlen
+  have hhist : (encList (encProd encBits encBits) (h.take k.val)).length ≤
+      L * (2 * (2 * A + 1 + B) + 1) := by
+    refine (length_encList_le (encProd encBits encBits) (h.take k.val) fun e hm => ?_).trans
+      (Nat.mul_le_mul_right _ htake_len)
+    have hm' := he e (List.mem_of_mem_take hm)
+    enc_len
+  enc_len [encReplyInput]
 
 /-- The deterministic prover answering every message `m` after the history `h` with `g h m`; its
 state is the history. -/

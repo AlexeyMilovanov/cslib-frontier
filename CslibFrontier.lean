@@ -7050,6 +7050,7 @@ public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceEntry
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.SlotPop
 public import CslibFrontier.Computability.Circuit.Boolean.OpValue
+public import CslibFrontier.Computability.Interactive.GKR.LinePoly
 public import CslibFrontier.Computability.Circuit.Balanced
 public import CslibFrontier.DataStructure.Dictionary.PerfectHashing.WordRAM.BuildHelpers
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Linear
@@ -7933,6 +7934,7 @@ public import CslibFrontier.Foundations.Semantics.LTS.PartialStep
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.RealifiedTrace
 public import CslibFrontier.Foundations.Combinatorics.Expander.TannerCode
 public import CslibFrontier.Foundations.Combinatorics.HighDimExpander.LocalToGlobal
+public import CslibFrontier.Computability.Interactive.GKR.MatrixPowerProver
 public import CslibFrontier.Algorithms.Games.ParitySmallProgressUB.Core
 public import CslibFrontier.Crypto.Computational.ChouOrlandiOT.Scheme
 public import CslibFrontier.Computability.WordRAM.Trace.BitonicCircuit
