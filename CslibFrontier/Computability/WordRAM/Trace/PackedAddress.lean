@@ -79,6 +79,10 @@ private def endpointDecode : Code .exact 10 :=
 packed trivalent check. -/
 def endpointCode : Code .exact 10 := .seq endpointDecode pinCode
 
+/-- Lowering an endpoint leaves the raw address and the five packing constants unchanged. -/
+theorem endpointCode_preserves : ∀ r : Fin 10, r.val < 6 → endpointCode.Preserves r := by
+  decide
+
 /-- Processor ordinal and bit index for a field of an indexed trivalent record. -/
 @[expose] def address (n head v f : ℕ) : ℕ × ℕ :=
   (v / (n / 24), head + 12 * (v % (n / 24)) + f)
