@@ -12326,6 +12326,7 @@ public import CslibFrontier.Foundations.Geometry.CAT0.HomGrid
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.Postpone
 public import CslibFrontier.Logics.SecondOrder.LeastFixedPoint
 public import CslibFrontier.Computability.Kolmogorov.MINKTStar.Hardness
+public import CslibFrontier.Computability.Circuit.Encoding.EntryLookup
 public import CslibFrontier.Foundations.Data.PFunctor.Free.Eval
 public import CslibFrontier.Foundations.BooleanAnalysis.PolynomialCorrelation
 public import CslibFrontier.Computability.Complexity.Classes.MIP.OptimalProver
