@@ -88,10 +88,12 @@ ready for downstream Word-RAM compilation.
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.cubbySize_eq_slabScale_pow`,
   `log_ge_of_kickThreshold`, `log_ge_big_of_kickThreshold`, `numFac_mul_scale_pow12_le`,
   `slabScale_pow12_le_nMax`, `cubbiesPerFac_bounds`, `cubbiesPerFac_lt`, `quot_lt_fullQuotBits`,
-  `evalFacSeed_lt`, `encodeKey_congr_seeds24`, `cubbyKickDepth_add_one_le`,
+  `evalFacSeed_lt`, `evalSingleSeed_eq_zero_of_bot`, `evalFacSeed_eq_zero_of_bot`,
+  `intraNREquiv_eq_refl_of_bot`, `encodeKey_congr_seeds24`, `cubbyKickDepth_add_one_le`,
   `cubbyCapBits_le_cubbyExp`, `preferredSlot_cubbyKickHash`, `capHash_cubbyKickHash`:
   large-regime scale, threshold, cubby-count bounds, quotient bounds, `evalFacSeed` range bounds,
-  and intra-cubby kick-hash projections shared with downstream modules.
+  zero-bottom-table evaluations, and intra-cubby kick-hash projections shared with downstream
+  modules.
 
 ## References
 
@@ -398,6 +400,54 @@ theorem evalFacSeed_lt (c U n_max : ℕ) (θ : KickSeedPrefix c U n_max 32) (xWo
   split_ifs with hs
   · exact (MultiLimbDoubleTabulation.evalMultiLimb _ _ _ _ _ _ 0 5 _ _ _ _).isLt
   · exact Nat.two_pow_pos _
+
+/-- `evalSingleSeed` vanishes whenever the selected seed's bottom table is identically zero. -/
+theorem evalSingleSeed_eq_zero_of_bot {c U n_max : ℕ} {idx : Fin 32}
+    {θ : KickSeedPrefix c U n_max 32} (hbot : (θ idx).bot = 0) (salt xWord sOut : ℕ) :
+    evalSingleSeed c U n_max idx θ salt xWord sOut = 0 := by
+  unfold evalSingleSeed BitPackedDoubleTabulation.evalSalted
+  dsimp only
+  rw [hbot, Cslib.Probability.simpleTabEval_zero]
+  simp
+
+/-- `evalFacSeed` vanishes whenever seed `0`'s bottom table is identically zero. -/
+theorem evalFacSeed_eq_zero_of_bot {c U n_max : ℕ} {θ : KickSeedPrefix c U n_max 32}
+    (hbot : (θ 0).bot = 0) (xWord : ℕ) :
+    evalFacSeed c U n_max θ xWord = 0 := by
+  unfold evalFacSeed
+  dsimp only
+  split_ifs with hs
+  · have hb : 0 < SuccinctWhp.bCharWhp n_max := by
+      by_contra hle
+      have hb0 : SuccinctWhp.bCharWhp n_max = 0 := by omega
+      rw [hb0, pow_zero] at hs
+      omega
+    apply Nat.eq_of_testBit_eq
+    intro k
+    rw [Nat.zero_testBit]
+    by_cases hk : k < SuccinctWhp.bWhp n_max
+    · rw [MultiLimbDoubleTabulation.testBit_evalMultiLimb hb _ _ hk]
+      split_ifs
+      · unfold BitPackedDoubleTabulation.evalSalted
+        rw [hbot, Cslib.Probability.simpleTabEval_zero]
+        simp
+      · rfl
+    · exact Nat.testBit_lt_two_pow
+        ((Fin.isLt _).trans_le (Nat.pow_le_pow_right two_pos (not_lt.mp hk)))
+  · rfl
+
+/-- `intraNREquiv` equals `Equiv.refl` whenever the bottom tables of seeds `3 .. 23` are
+identically zero. -/
+theorem intraNREquiv_eq_refl_of_bot {c U n_max : ℕ} {θ : KickSeedPrefix c U n_max 32}
+    (hbot : ∀ idx : Fin 32, 3 ≤ idx.val → idx.val < 24 → (θ idx).bot = 0) (pfx : ℕ) :
+    intraNREquiv c U n_max θ pfx = Equiv.refl (Fin (cubbySize n_max)) :=
+  nrComposedEquiv_zero_blocks (cubbyExp n_max) 7 (intraNRBlocks c U n_max θ pfx)
+    (fun r _ => Fin.ext (evalSingleSeed_eq_zero_of_bot
+      (hbot ⟨3 + 3 * r.val, by omega⟩ (by dsimp only; omega) (by dsimp only; omega)) _ _ _))
+    (fun r _ => Fin.ext (evalSingleSeed_eq_zero_of_bot
+      (hbot ⟨3 + 3 * r.val + 1, by omega⟩ (by dsimp only; omega) (by dsimp only; omega)) _ _ _))
+    (fun r _ => Fin.ext (evalSingleSeed_eq_zero_of_bot
+      (hbot ⟨3 + 3 * r.val + 2, by omega⟩ (by dsimp only; omega) (by dsimp only; omega)) _ _ _))
 
 /-- `encodeKey` depends only on seed coordinates `0 .. 23`. -/
 theorem encodeKey_congr_seeds24 {c U n_max : ℕ}

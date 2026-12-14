@@ -167,6 +167,16 @@ theorem IsKUnique.comp_injective {α' α β : Type*} {d k : ℕ} {f : α → Fin
     (r : Fin d → β → Fin (2 ^ M)) (y : Fin d → β) : Fin (2 ^ M) :=
   BitString.equivFin M (∑ j : Fin d, (BitString.equivFin M).symm (r j (y j)))
 
+/-- Simple tabulation with an all-zero table evaluates to `0`. -/
+@[simp] theorem simpleTabEval_zero {β : Type*} {d M : ℕ} (y : Fin d → β) :
+    simpleTabEval (0 : Fin d → β → Fin (2 ^ M)) y = 0 := by
+  apply Fin.ext
+  have h0 : (BitString.equivFin M).symm (0 : Fin (2 ^ M)) = 0 :=
+    (BitString.equivFin M).symm_apply_eq.mpr
+      (Fin.ext (BitString.val_equivFin_false M).symm)
+  simp only [simpleTabEval, Pi.zero_apply, h0, Finset.sum_const_zero]
+  exact BitString.val_equivFin_false M
+
 /-- Prefix XOR of the first `m ≤ n` `k`-bit entries of `f : Fin n → Fin (2 ^ k)`. -/
 @[expose] def finXorPrefix {k n : ℕ} (f : Fin n → Fin (2 ^ k)) (m : ℕ) (hm : m ≤ n) :
     Fin (2 ^ k) :=

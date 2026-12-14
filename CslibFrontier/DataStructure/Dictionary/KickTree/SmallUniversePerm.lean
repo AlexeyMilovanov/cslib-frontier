@@ -191,6 +191,25 @@ theorem nrComposedEquiv_succ_left (a' : ℕ) :
         nrComposedEquiv_symm a' t (fun i => blks i.castSucc), Equiv.trans_apply, Fin.rev_zero,
         Fin.rev_succ]
 
+/-- Composing `t` Naor–Reingold blocks whose round functions are all identically zero equals
+`Equiv.refl (Fin (2 ^ a'))`. -/
+theorem nrComposedEquiv_zero_blocks (a' : ℕ) :
+    ∀ (t : ℕ) (blks : Fin t → NRBlockFuncs a'),
+      (∀ r x, (blks r).f₀ x = 0) → (∀ r x, (blks r).f₁ x = 0) → (∀ r x, (blks r).f₂ x = 0) →
+      nrComposedEquiv a' t blks = Equiv.refl (Fin (2 ^ a'))
+  | 0, _, _, _, _ => nrComposedEquiv_zero a' _
+  | t + 1, blks, hf₀, hf₁, hf₂ => by
+    rw [nrComposedEquiv_succ,
+      nrComposedEquiv_zero_blocks a' t (fun i => blks i.castSucc)
+        (fun i => hf₀ i.castSucc) (fun i => hf₁ i.castSucc) (fun i => hf₂ i.castSucc),
+      Equiv.refl_trans]
+    ext u
+    dsimp only [nrBlockEquiv, Equiv.permCongr_apply, nrPairBlock, Equiv.trans_apply,
+      Equiv.symm_symm, feistelRightEquiv_apply, feistelPairEquiv_apply, feistelPair, feistelHead,
+      Equiv.refl_apply]
+    rw [hf₀, hf₁, hf₂]
+    simp
+
 /-- Seed triple `(s₀, s₁, s₂)` for one Naor–Reingold block over seed spaces `ι₀, ι₁, ι₂`. -/
 structure NRBlockSeed (ι₀ ι₁ ι₂ : Type*) where
   /-- Pre-whitening round seed. -/
