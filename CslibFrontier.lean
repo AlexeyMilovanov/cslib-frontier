@@ -738,6 +738,7 @@ public import CslibFrontier.Logics.Propositional.CNF.ExactOne.FromSAT
 public import CslibFrontier.Foundations.Quantum.Algebra.Consistency
 public import CslibFrontier.Computability.QueryComplexity.DegreeSeparation
 public import CslibFrontier.Computability.PolyTime.SparseMonomialJet
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.RouterGeom
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.PolyClock
 public import CslibFrontier.Crypto.Computational.Signcryption.Security
 public import CslibFrontier.Foundations.NumberTheory.KloostermanSalieAndCarlitzUchiyama.KloostermanMomentsAndSalie
@@ -16195,6 +16196,7 @@ public import CslibFrontier.Probability.Spread.Selector
 public import CslibFrontier.Computability.Circuit.Boolean.WordConstant
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctTailOps
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.Residues
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.RouterGeomProg
 public import CslibFrontier.Computability.MCSP.Basic
 public import CslibFrontier.Computability.Distributed.ClockSync.LundeliusLynch
 public import CslibFrontier.Probability.BitString.ToeplitzHash

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Realization.Structure
+public import CslibFrontier.DataStructure.Memory.TripleFrame
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArray
 import CslibFrontier.Tactic.Realize
@@ -34,6 +35,11 @@ capacity `pageIdx * pageBits + bitInPage` may exceed `2 ^ w` while total word ca
 
 * `pageSliceWordOff_eq_div`, `pageSliceBitOff_eq_mod`: exactness of overflow-free addressing.
 * `realizesBounded_pageSliceAddr`: `RealizesBounded .exact` certificate for `pageSliceAddrProg`.
+
+## Implementation notes
+
+* `framedTriple_pageSliceAddr`: zero-cost `Memory.FramedTriple` specification for
+  `pageSliceAddrProg`.
 -/
 
 public section
@@ -200,6 +206,17 @@ theorem clientState_pageSliceAddrProg (d : (ℕ × (ℕ × ℕ)) × (ℕ × (ℕ
         (pageSliceAddrProg ((base, (pageBits, pageIdx)), (bitInPage, (width, w)))) =
       ⟨base, pageSliceWordOff w pageBits pageIdx bitInPage,
         pageSliceBitOff w pageBits pageIdx bitInPage, width, w⟩ := rfl
+
+/-- Framed zero-cost specification of `pageSliceAddrProg`. -/
+theorem framedTriple_pageSliceAddr {w base pageBits pageIdx bitInPage width wVal : ℕ}
+    {s : Memory.State} :
+    Memory.FramedTriple w s
+      (pageSliceAddrProg ((base, (pageBits, pageIdx)), (bitInPage, (width, wVal)))) 0 ∅
+      fun res s' => s' = s ∧ res = ⟨base, pageSliceWordOff wVal pageBits pageIdx bitInPage,
+        pageSliceBitOff wVal pageBits pageIdx bitInPage, width, wVal⟩ := by
+  unfold pageSliceAddrProg
+  simp only [pure_bind]
+  exact Memory.FramedTriple.pure ⟨rfl, rfl⟩
 
 private theorem pageSliceCoord_arith {w : ℕ} (hw2 : 2 ≤ w) {pageBits pageIdx bitInPage : ℕ}
     (hfit : Fits w (pageSliceWordOff w pageBits pageIdx bitInPage)) :

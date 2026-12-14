@@ -33,9 +33,9 @@ Intermediate building block toward the STOC 2022 `k`-kick tree dynamic dictionar
 `KickSeedPrefix c U n_max 32`, this module establishes:
 
 1. **Zone-2 geometry & seed-coordinate isolation**: `z2CapKick`, `z2BucketBits`, `numZ2Buckets`,
-   `z2SubBits`, `z2TableCells`, `z2HashOf`, `Function.update` invariance (`encodeKey_update_eq`,
-   `z2BucketOf_update_eq`), and `GoodSeedAt` (`Seed` `GoodTop` tail bound
-   `toOuterMeasure_not_goodSeedAt_le`).
+   `z2SubBits`, `z2TableCells`, `z2HashOf`, `numZ2Buckets_mul_slabScale_sq_le`,
+   `Function.update` invariance (`encodeKey_update_eq`, `z2BucketOf_update_eq`), and `GoodSeedAt`
+   (`Seed` `GoodTop` tail bound `toOuterMeasure_not_goodSeedAt_le`).
 2. **Zone-2 bucket load, cell-sum, and Zone-1 `z2CapKick` bounds**:
    `toOuterMeasure_z2BucketOverflow_le`, `toOuterMeasure_z2BucketOverflow_seed24_le`,
    `toOuterMeasure_z2BucketOverflow_of_inv24_le`, `toOuterMeasure_z2CubeSum_gt_le`,
@@ -173,11 +173,30 @@ private theorem pow_six_le_two_pow : ∀ n : ℕ, 30 ≤ n → n ^ 6 ≤ 2 ^ n :
       _ ≤ 2 * 2 ^ m := Nat.mul_le_mul_left 2 ih
       _ = 2 ^ (m + 1) := by rw [Nat.pow_succ, Nat.mul_comm]
 
+/-- Whenever `2 * Dynamic.logLogFactor n_max ≤ Nat.log 2 n_max`,
+`numZ2Buckets n_max * (slabScale n_max) ^ 2 ≤ 4 * n_max`. -/
+theorem numZ2Buckets_mul_slabScale_sq_le {n_max : ℕ}
+    (h2ell : 2 * Dynamic.logLogFactor n_max ≤ Nat.log 2 n_max) :
+    numZ2Buckets n_max * (slabScale n_max) ^ 2 ≤ 4 * n_max := by
+  have hn0 : n_max ≠ 0 := by
+    intro h0
+    subst h0
+    have h1 := Dynamic.one_le_logLogFactor 0
+    rw [Nat.log_zero_right] at h2ell
+    omega
+  have hpow : numZ2Buckets n_max * (slabScale n_max) ^ 2 = 4 * 2 ^ Nat.log 2 n_max := by
+    unfold numZ2Buckets z2BucketBits slabScale
+    rw [← Nat.pow_mul, Nat.mul_comm (Dynamic.logLogFactor n_max) 2, ← Nat.pow_add,
+      show Nat.log 2 n_max - 2 * Dynamic.logLogFactor n_max + 2 +
+        2 * Dynamic.logLogFactor n_max = 2 + Nat.log 2 n_max by omega,
+      Nat.pow_add]
+  rw [hpow]
+  exact Nat.mul_le_mul_left 4 (Nat.pow_log_le_self 2 hn0)
+
 /-- Above `kickThreshold c`, the static Zone-2 table cell and bit footprints fit inside `n_max`. -/
 theorem z2StaticBits_le_nMax {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
     numZ2Buckets n_max * z2TableCells n_max ≤ n_max ∧
       numZ2Buckets n_max * z2TableCells n_max * (Nat.log 2 n_max + 2) ≤ n_max := by
-  have hn0 : n_max ≠ 0 := ((Nat.two_pow_pos _).trans_le hth).ne'
   have hell := sixtyFive_le_logLogFactor hth
   have h640 := bCharWhp_ge_mul_ell hth
   have hm_le_L := SuccinctWhp.log_le_scaleWhp n_max
@@ -185,15 +204,8 @@ theorem z2StaticBits_le_nMax {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
   let ell := Dynamic.logLogFactor n_max
   let L := slabScale n_max
   have hz2_L2 : numZ2Buckets n_max * L ^ 2 ≤ 4 * n_max := by
-    have hpow : numZ2Buckets n_max * L ^ 2 = 4 * 2 ^ Nat.log 2 n_max := by
-      unfold SuccinctWhp.bCharWhp at h640
-      dsimp only [L]
-      unfold numZ2Buckets z2BucketBits slabScale
-      rw [← Nat.pow_mul, Nat.mul_comm ell 2, ← Nat.pow_add,
-        show Nat.log 2 n_max - 2 * ell + 2 + 2 * ell = 2 + Nat.log 2 n_max by omega,
-        Nat.pow_add]
-    rw [hpow]
-    exact Nat.mul_le_mul_left 4 (Nat.pow_log_le_self 2 hn0)
+    unfold SuccinctWhp.bCharWhp at h640
+    exact numZ2Buckets_mul_slabScale_sq_le (by omega)
   have hcells_le : z2TableCells n_max ≤ 4000 * ell ^ 3 :=
     calc z2TableCells n_max ≤ 32 * (bktCapKick n_max + 1) ^ 3 :=
           (bktTableCells_bounds (by wram_omega)).2

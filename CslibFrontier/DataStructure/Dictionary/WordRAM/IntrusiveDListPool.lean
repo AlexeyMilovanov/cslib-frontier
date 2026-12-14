@@ -36,6 +36,8 @@ pop-front, and arbitrary-node unlink operations.
   `Cslib.DataStructure.Dictionary.WordRAM.IntrusiveDListPool.DListPoolEnv`,
   `Cslib.DataStructure.Dictionary.WordRAM.IntrusiveDListPool.DListPoolRep`: configuration,
   well-formedness environment, and representation invariant of the intrusive doubly-linked pool.
+* `Cslib.DataStructure.Dictionary.WordRAM.IntrusiveDListPool.walkFreeLinks`: pure bounded
+  walk along an intrusive free list.
 * `Cslib.DataStructure.Dictionary.WordRAM.IntrusiveDListPool.hasQuotaProg`,
   `Cslib.DataStructure.Dictionary.WordRAM.IntrusiveDListPool.isEmptyProg`,
   `Cslib.DataStructure.Dictionary.WordRAM.IntrusiveDListPool.allocPushFrontProg`,
@@ -45,6 +47,10 @@ pop-front, and arbitrary-node unlink operations.
 
 ## Main results
 
+* `Cslib.DataStructure.Dictionary.WordRAM.IntrusiveDListPool.FreeChain.walkFreeLinks_iff_le_length`,
+  `Cslib.DataStructure.Dictionary.WordRAM.IntrusiveDListPool.PoolInv.hasQuotaOf_iff`,
+  `Cslib.DataStructure.Dictionary.WordRAM.IntrusiveDListPool.PoolInv.hasQuota_iff`: exact
+  `q`-step and unit (`q = 1`) free-list quota characterizations under `PoolInv`.
 * `Cslib.DataStructure.Dictionary.WordRAM.IntrusiveDListPool.PoolInv.alloc`,
   `Cslib.DataStructure.Dictionary.WordRAM.IntrusiveDListPool.PoolInv.free`,
   `Cslib.DataStructure.Dictionary.WordRAM.IntrusiveDListPool.DListChain.push_head`,
@@ -384,28 +390,58 @@ theorem PoolInv.mem_lt {cap : ℕ} {act : Finset ℕ} {hd bp : ℕ} {next : ℕ 
   rcases hp with ⟨_, _, _, hact, hbp, _⟩
   exact lt_of_lt_of_le (hact x hx) hbp
 
+/-- Pure bounded walk of `steps` links along `next` starting at `cur`: returns `true` iff every
+visited link is non-zero (`0` = end of free list). -/
+@[expose] def walkFreeLinks (next : ℕ → ℕ) : ℕ → ℕ → Bool
+  | 0, _ => true
+  | steps + 1, cur =>
+    if cur = 0 then false
+    else walkFreeLinks next steps (next (cur - 1))
+
+/-- Exact length characterization of `walkFreeLinks` over `FreeChain`. -/
+theorem FreeChain.walkFreeLinks_iff_le_length {next : ℕ → ℕ} :
+    ∀ {L : List ℕ} {steps hd : ℕ},
+      FreeChain next L hd →
+      (walkFreeLinks next steps hd = true ↔ steps ≤ L.length)
+  | _, 0, _, _ => by simp only [walkFreeLinks, Nat.zero_le]
+  | [], steps + 1, hd, hch => by
+    subst hch
+    simp only [walkFreeLinks, ↓reduceIte, Bool.false_eq_true, List.length_nil]
+    exact ⟨False.elim, Nat.not_succ_le_zero steps⟩
+  | x :: xs, steps + 1, hd, ⟨hhd, htl⟩ => by
+    have hne : hd ≠ 0 := by omega
+    have hsub : hd - 1 = x := by omega
+    simp only [walkFreeLinks, hne, ↓reduceIte, hsub, List.length_cons]
+    rw [FreeChain.walkFreeLinks_iff_le_length htl]
+    omega
+
+/-- Exact `q`-step free-page quota characterization under `PoolInv`: `bp + q ≤ cap` or walking
+`q - (cap - bp)` non-zero links along `next` succeeds iff `#act + q ≤ cap`. -/
+theorem PoolInv.hasQuotaOf_iff {cap : ℕ} {act : Finset ℕ} {hd bp q : ℕ} {next : ℕ → ℕ}
+    (hp : PoolInv cap act hd bp next) :
+    (decide (bp + q ≤ cap) || walkFreeLinks next (q - (cap - bp)) hd) = true ↔
+      #act + q ≤ cap := by
+  obtain ⟨L, _, _, _, hbp_le, hsum, hch⟩ := hp
+  rw [Bool.or_eq_true, decide_eq_true_eq, FreeChain.walkFreeLinks_iff_le_length hch]
+  omega
+
+/-- Unit-quota (`q = 1`) specialization of `PoolInv.hasQuotaOf_iff` for `hasQuotaProg`. -/
 theorem PoolInv.hasQuota_iff {cap : ℕ} {act : Finset ℕ} {hd bp : ℕ} {next : ℕ → ℕ}
     (hp : PoolInv cap act hd bp next) : (hd ≠ 0 ∨ bp < cap) ↔ #act < cap := by
-  rcases hp with ⟨L, _, _, _, hbp, hcard, hch⟩
-  constructor
-  · rintro (hhd | hlt)
-    · cases L with
-      | nil => exact absurd hch hhd
-      | cons x xs =>
-        simp only [List.length_cons] at hcard
-        omega
-    · omega
-  · intro hlt
-    by_cases hbc : bp < cap
-    · exact Or.inr hbc
-    · left
-      cases L with
-      | nil =>
-        simp only [List.length_nil, Nat.add_zero] at hcard
-        omega
-      | cons x xs =>
-        rcases hch with ⟨rfl, _⟩
-        exact Nat.succ_ne_zero x
+  have h1 := hp.hasQuotaOf_iff (q := 1)
+  have hbp := hp.bp_le
+  by_cases hbc : bp < cap
+  · simp only [show bp + 1 ≤ cap by omega, decide_true, Bool.true_or, true_iff] at h1
+    exact ⟨fun _ => h1, fun _ => Or.inr hbc⟩
+  · have hsub : 1 - (cap - bp) = 1 := by omega
+    cases hd with
+    | zero =>
+      simp only [hsub, walkFreeLinks, ↓reduceIte, Bool.or_false, decide_eq_true_eq,
+        show ¬(bp + 1 ≤ cap) by omega, false_iff, Nat.not_le] at h1
+      exact ⟨fun _ => by omega, fun _ => by omega⟩
+    | succ k =>
+      simp only [hsub, walkFreeLinks, Nat.succ_ne_zero, ↓reduceIte, Bool.or_true, true_iff] at h1
+      exact ⟨fun _ => h1, fun _ => Or.inl (Nat.succ_ne_zero k)⟩
 
 theorem PoolInv.alloc {cap : ℕ} {act : Finset ℕ} {hd bp : ℕ} {next : ℕ → ℕ}
     (hp : PoolInv cap act hd bp next) (hlt : #act < cap) :
