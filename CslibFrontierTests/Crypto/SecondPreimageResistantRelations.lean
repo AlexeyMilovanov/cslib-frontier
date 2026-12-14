@@ -6,6 +6,7 @@ Authors: Samuel Schlesinger
 
 module
 
+import CslibFrontier.Crypto.Computational.SecondPreimageResistant.Concrete
 import CslibFrontier.Crypto.Computational.SecondPreimageResistant.Relations
 import CslibFrontier.Tactic.PolyTime
 
@@ -337,5 +338,191 @@ example {f H : List Bool → List Bool}
   · filter_upwards [Filter.eventually_ge_atTop 1] with n hn x hx
     simp only [decide_eq_true_eq]
     exact ⟨hn, hx⟩
+
+/-! ### Client checks for `SecondPreimageResistant.Concrete` (`0` new exported declarations) -/
+
+-- Explicit finite-control recovery and polynomial schedule closure:
+example {f : List Bool → List Bool} {valid : ℕ → List Bool → Bool}
+    {ε : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0}
+    (hf : ComputableInPolyTime f encBits encBits)
+    (hSPR : Game.SuccWithin (fun A n => ProbComp.eval (secondPreimageGameOn f valid A n))
+      WithinSecondPreimageControl ε)
+    (hneg : ∀ B : Probability.ControlTime.ControlProfile,
+      PolynomiallyBounded B.profile → Negligible fun n => ε n B) :
+    SecondPreimageResistantOn f valid :=
+  secondPreimageResistantOn_of_controlWithin hf hSPR hneg
+
+example {H : List Bool → List Bool → List Bool}
+    (hlen : ∀ key message, (H key message).length = key.length)
+    {ε : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0}
+    (hCR : Game.SuccWithin (fun C n => ProbComp.eval (collisionGame H (fun _ _ => true) C n))
+      (WithinCollisionControl encBits) ε) :
+    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+      Game.SuccWithin
+        (fun A N => ProbComp.eval (secondPreimageGame (CollisionResistantToOneWay.keyDigest H) A N))
+        WithinSecondPreimageControl
+        fun N B => ε (N / 3)
+          (twoStageControlProfile kGlue sGlue c d
+            ⟨0, 0, Probability.ControlTime.gluePoly c d⟩ B) :=
+  secondPreimage_keyDigest_controlWithin hlen hCR
+
+example {f : List Bool → List Bool} {valid : ℕ → List Bool → Bool} {outLen : ℕ → ℕ}
+    (hf : ComputableInPolyTime f encBits encBits)
+    (hlen : ∀ n, ∀ w : List Bool, w.length = n → (f w).length = outLen n)
+    {ε : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0}
+    (hSPR : Game.SuccWithin (fun B n => ProbComp.eval (secondPreimageGameOn f valid B n))
+      WithinSecondPreimageControl ε)
+    (hneg : ∀ B : Probability.ControlTime.ControlProfile,
+      PolynomiallyBounded B.profile → Negligible fun n => ε n B)
+    (hcomp : Negligible fun n => (2 : ℝ≥0) ^ outLen n / (2 : ℝ≥0) ^ n) :
+    OneWayOn f valid := by
+  obtain ⟨kGlue, sGlue, c, d, _, _, hOWF⟩ :=
+    oneWayOn_controlWithin_of_secondPreimage hf hlen hSPR
+  refine oneWayOn_of_controlWithin hf hOWF fun B hB => ?_
+  have hprep := hneg (Probability.ControlTime.prepareControlProfile kGlue sGlue c d B)
+    (Probability.ControlTime.polynomiallyBounded_prepareSteps hB)
+  exact hprep.add hcomp
+
+example {H : List Bool → List Bool} {valid : ℕ → List Bool → Bool}
+    (hvalid : ∀ n, ∀ w : List Bool, w.length = n → valid n w = true)
+    {ε : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0}
+    (hSPR : Game.SuccWithin (fun B n => ProbComp.eval (secondPreimageGameOn H valid B n))
+      WithinSecondPreimageControl ε)
+    (hneg : ∀ B : Probability.ControlTime.ControlProfile,
+      PolynomiallyBounded B.profile → Negligible fun n => ε n B) :
+    TargetCollisionResistantOn id (xorTargetHash H) validFixedLengthInput := by
+  obtain ⟨kGlue, sGlue, c, d, _, _, hTCR⟩ :=
+    targetCollision_xorTargetHash_controlWithin hvalid hSPR
+  refine targetCollisionResistantOn_of_controlWithin hTCR fun B hB1 hB2 => ?_
+  exact hneg (xorTargetControlProfile kGlue sGlue c d B.1 B.2)
+    (polynomiallyBounded_xorTargetControlSteps hB1 hB2)
+
+example {f : List Bool → List Bool} {valid : ℕ → List Bool → Bool}
+    (hvalid : ∀ n w, valid (n + 1) w = true → valid n w.tail = true)
+    {ε : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0}
+    (hOWF : Game.SuccWithin (fun A n => ProbComp.eval (inversionGameOn f valid A n))
+      WithinInversionControl ε)
+    (hneg : ∀ B : Probability.ControlTime.ControlProfile,
+      PolynomiallyBounded B.profile → Negligible fun n => ε n B) :
+    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+      Game.SuccWithin (fun A n => ProbComp.eval (inversionGameOn (ignoreHeadBit f) valid A (n + 1)))
+        WithinInversionControl fun n B => ε n (preparePostControlProfile kGlue sGlue c d B) := by
+  obtain ⟨kGlue, sGlue, c, d, hc, hd, hred⟩ := oneWayOn_ignoreHeadBit_controlWithin hvalid hOWF
+  have _ := fun B (hB : PolynomiallyBounded B.profile) =>
+    hneg (preparePostControlProfile kGlue sGlue c d B) (polynomiallyBounded_preparePostSteps hB)
+  exact ⟨kGlue, sGlue, c, d, hc, hd, hred⟩
+
+-- Non-vacuity of `WithinSecondPreimageControl`, `WithinInversionControl`, and
+-- `WithinTargetCollisionControl` via concrete uniform PPT finders:
+example :
+    (∃ B : Probability.ControlTime.ControlProfile, PolynomiallyBounded B.profile ∧
+      ∀ n, WithinSecondPreimageControl n B flipHeadBitFinder) ∧
+    (∃ B : Probability.ControlTime.ControlProfile, PolynomiallyBounded B.profile ∧
+      ∀ n, WithinInversionControl n B (plantEasyBranchInverter 2)) ∧
+    (∃ B : Probability.ControlTime.ControlProfile × Probability.ControlTime.ControlProfile,
+      PolynomiallyBounded B.1.profile ∧ PolynomiallyBounded B.2.profile ∧
+      ∀ n, WithinTargetCollisionControl n B xorTargetPaddingFinder) := by
+  obtain ⟨B1, hb1, hw1⟩ := Probability.ControlTime.exists_withinControlProfile_of_isPPTOn
+    isPPT_flipHeadBitFinder
+  obtain ⟨B2, hb2, hw2⟩ := Probability.ControlTime.exists_withinControlProfile_of_isPPTOn
+    (isPPT_plantEasyBranchInverter 2)
+  obtain ⟨B3, hb3, hw3⟩ := Probability.ControlTime.exists_withinControlProfile_of_isPPTOn
+    isPPT_xorTargetPaddingFinder.choose
+  obtain ⟨B4, hb4, hw4⟩ := Probability.ControlTime.exists_withinControlProfile_of_isPPTOn
+    isPPT_xorTargetPaddingFinder.find
+  exact ⟨⟨B1, hb1, hw1⟩, ⟨B2, hb2, hw2⟩, ⟨(B3, B4), hb3, hb4, fun n => ⟨hw3 n, hw4 n⟩⟩⟩
+
+-- Concrete baseline (`plantEasyBranch`) and injective non-compression sharpness (`id`):
+example {Resource : Type*} (k : ℕ) (H : List Bool → List Bool)
+    {valid : ℕ → List Bool → Bool} {Within : ℕ → Resource → SecondPreimageFinder → Prop}
+    {ε : ℕ → Resource → ℝ≥0}
+    (hSPR : Game.SuccWithin (fun A n => ProbComp.eval (secondPreimageGameOn H valid A n))
+      Within ε) :
+    Game.SuccWithin
+      (fun A n => ProbComp.eval (secondPreimageGameOn (plantEasyBranch k H) valid A n))
+      Within ε :=
+  succWithin_secondPreimageGameOn_plantEasyBranch k hSPR
+
+example {Resource : Type*} (Within : ℕ → Resource → SecondPreimageFinder → Prop)
+    {InvWithin : ℕ → Resource → Inverter → Prop} {ε : ℕ → Resource → ℝ≥0}
+    {r : Resource} (hadmit : InvWithin 1 r (fun _ y => pure y)) (hlt1 : ε 1 r < 1) :
+    Game.SuccWithin
+        (fun A n => ProbComp.eval (secondPreimageGameOn id (fun m w => decide (w.length = m)) A n))
+        Within (fun _ _ => 0) ∧
+      ¬ Game.SuccWithin
+        (fun A n => ProbComp.eval (inversionGameOn id (fun m w => decide (w.length = m)) A n))
+        InvWithin ε :=
+  ⟨succWithin_secondPreimageGameOn_of_injective Within fun _ _ _ _ _ h => h,
+    not_succWithin_inversionGameOn_id (fun _ hw => decide_eq_true hw) hadmit hlt1⟩
+
+-- Concrete `< 1` and `< 2⁻ᵏ` refutations (`flipHeadBitFinder`, `keyDigest`, `plantEasyBranch`,
+-- Exercise 8.23(a) exhaustive search, and `xorTargetHash` domain/validity sharpness):
+example : IsPPT encBits flipHeadBitFinder ∧
+    xorTargetPaddingFinder.IsPPT ∧
+    xorTargetSameLengthFinder.IsPPT :=
+  ⟨isPPT_flipHeadBitFinder, isPPT_xorTargetPaddingFinder, isPPT_xorTargetSameLengthFinder⟩
+
+example (f H : List Bool → List Bool) {Resource : Type*}
+    (Within : ℕ → Resource → SecondPreimageFinder → Prop)
+    (InvWithin : ℕ → Resource → Inverter → Prop)
+    (ε : ℕ → Resource → ℝ≥0) {r : Resource}
+    (hadmitF : Within 2 r flipHeadBitFinder)
+    (hadmitP : InvWithin 2 r (plantEasyBranchInverter 2))
+    (hlt1 : ε 2 r < 1) (hlt4 : ε 2 r < 1 / 4) :
+    ¬ Game.SuccWithin
+        (fun A m => ProbComp.eval (secondPreimageGameOn (ignoreHeadBit f) (fun _ _ => true) A m))
+        Within ε ∧
+      ¬ Game.SuccWithin
+        (fun A m => ProbComp.eval (inversionGameOn (plantEasyBranch 2 H) (fun _ _ => true) A m))
+        InvWithin ε :=
+  ⟨not_succWithin_secondPreimageGameOn_ignoreHeadBit f (fun _ _ => rfl) hadmitF hlt1,
+    not_succWithin_inversionGameOn_plantEasyBranch 2 H (le_refl 2) (fun _ _ => rfl) hadmitP
+      (by
+        have hpow : ((1 / 2 : ℝ≥0) ^ 2 : ℝ≥0) = 1 / 4 := by
+          apply NNReal.coe_injective
+          norm_num
+        rwa [hpow])⟩
+
+example {Resource : Type*} (Within : ℕ → Resource → SecondPreimageFinder → Prop)
+    (ε : ℕ → Resource → ℝ≥0) {r : Resource}
+    (hadmit : Within 2 r flipHeadBitFinder) (hlt1 : ε 2 r < 1) :
+    ¬ Game.SuccWithin
+      (fun A m => ProbComp.eval
+        (secondPreimageGame (CollisionResistantToOneWay.keyDigest (fun _ _ => [])) A m))
+      Within ε :=
+  not_succWithin_secondPreimageGame_keyDigest_lt_three (fun _ => rfl) (by decide) r hadmit hlt1
+
+example {Resource : Type*} (Within : ℕ → Resource → SecondPreimageFinder → Prop)
+    (ε : ℕ → Resource → ℝ≥0) {r : Resource}
+    (cand : ℕ → List (List Bool))
+    (hcov : ∀ w : List Bool, w.length = 2 → w ∈ cand 2)
+    (hadmit : Within 2 r (bruteForceSecondPreimageFinder (List.take 1) (fun _ _ => true) cand))
+    (hlt : ε 2 r < 1 / 2) :
+    ¬ Game.SuccWithin
+      (fun A m => ProbComp.eval (secondPreimageGameOn (List.take 1) (fun _ _ => true) A m))
+      Within ε := by
+  refine not_succWithin_secondPreimageGameOn_bruteForce_of_lt (List.take 1) cand (n := 2) (d := 1)
+    (fun w hw => by simp [hw]) (fun _ _ => rfl) hcov hadmit ?_
+  have hsub : (1 : ℝ≥0) - (2 : ℝ≥0) ^ 1 / (2 : ℝ≥0) ^ 2 = 1 / 2 := by
+    apply NNReal.coe_injective
+    rw [NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; norm_num)]
+    norm_num
+  rwa [hsub]
+
+example {Resource : Type*} (H : List Bool → List Bool)
+    (Within : ℕ → Resource → TargetCollisionFinder → Prop)
+    (ε : ℕ → Resource → ℝ≥0) {r : Resource}
+    (hadmitU : Within 1 r xorTargetPaddingFinder)
+    (hadmitC : Within 1 r xorTargetSameLengthFinder)
+    (hlt1 : ε 1 r < 1) :
+    ¬ Game.SuccWithin
+        (fun A m => ProbComp.eval (targetCollisionGame id (xorTargetHash H) (fun _ _ => true) A m))
+        Within ε ∧
+      ¬ Game.SuccWithin
+        (fun A m => ProbComp.eval
+          (targetCollisionGame id (xorTargetHash (fun _ => [])) validFixedLengthInput A m))
+        Within ε :=
+  ⟨not_succWithin_targetCollisionGame_xorTargetHash_unrestricted H hadmitU hlt1,
+    not_succWithin_targetCollisionGame_xorTargetHash_constNil (le_refl 1) hadmitC hlt1⟩
 
 end CslibFrontierTests.Crypto.SecondPreimageResistantRelations
