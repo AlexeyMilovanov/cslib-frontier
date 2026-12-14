@@ -435,6 +435,7 @@ public import CslibFrontier.Foundations.FieldTheory.Finite.FiniteType
 public import CslibFrontier.Crypto.Protocols.MAYO.WhippedMap
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.Coefficient
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.WordRAMHPV.Trace
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PortRefreshStep
 public import CslibFrontier.DataStructure.BTree.Lookup
 public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.Metadata.Basic
 public import CslibFrontier.Foundations.Combinatorics.Expander.Basic
