@@ -55,8 +55,8 @@ By `IsRLM.sub_le`, for `m > 0`, any RLM rule with a `σ`-strongly convex regular
 convex `ρ`-Lipschitz losses is uniformly stable at rate `2 ρ² / (σ m)` (`IsRLM.isUniformlyStable`),
 and Tikhonov RLM with regularizer `r ‖w‖²` (`r > 0`) is uniformly stable at rate `ρ² / (r m)`
 (`IsRLM.isUniformlyStable_tikhonov`). Substituting this rate into Theorem 12 yields the empirical
-generalization bound of [BousquetElisseeff2002, Corollary 23] (with `ρ` playing the role of
-`σ κ`, `r` playing `λ`, and `b - a` playing `M`):
+generalization bound combining [BousquetElisseeff2002, Theorems 12 and 22] (Section 5.2.2,
+Examples 1 and 3, with `ρ` playing the role of `σ κ`, `r` playing `λ`, and `b - a` playing `M`):
 
   `L_D(A S) ≤ L_S(A S) + ρ² / (r m) + (2 ρ² / r + (b - a)) √(ln (1 / δ) / (2 m))`
 
@@ -89,14 +89,15 @@ requiring bounded losses):
   high-probability generalization bound for uniformly stable rules
   [BousquetElisseeff2002, Theorem 12].
 * `Cslib.MachineLearning.IsRLM.measureReal_trueRisk_sub_empiricalRisk_tikhonov_gt_le`:
-  high-probability generalization bound for Tikhonov RLM [BousquetElisseeff2002, Corollary 23].
+  high-probability generalization bound for Tikhonov RLM combining
+  [BousquetElisseeff2002, Theorems 12 and 22] (Section 5.2.2, Examples 1 and 3).
 * `Cslib.MachineLearning.IsRLM.measureReal_trueRisk_tikhonov_gt_le`: high-probability excess-risk
   bound for Tikhonov RLM against any comparator with integrable loss.
 
 ## References
 
 * [O. Bousquet, A. Elisseeff, *Stability and Generalization*][BousquetElisseeff2002],
-  Definition 6, Theorem 12, Theorem 22, and Corollary 23
+  Definition 6, Theorem 12, Theorem 22, and Section 5.2.2 (Examples 1 and 3)
 * [C. McDiarmid, *On the method of bounded differences*][McDiarmid1989], Lemma 1.2
 -/
 
@@ -339,14 +340,15 @@ section Tikhonov
 
 variable [NormedAddCommGroup E] [InnerProductSpace ℝ E] [MeasurableSpace Z]
 
-/-- **High-probability generalization bound for Tikhonov RLM**
-[BousquetElisseeff2002, Corollary 23]: for the regularizer `r ‖w‖²` (`r > 0`) on `K`, convex
-`ρ`-Lipschitz losses on `K` taking values in `[a, b]` along the outputs of `A`, `m > 0` i.i.d.
-examples from `D`, and `δ ∈ (0, 1]`, with probability at least `1 - δ`,
+/-- **High-probability generalization bound for Tikhonov RLM** (combining
+[BousquetElisseeff2002, Theorems 12 and 22]; Section 5.2.2, Examples 1 and 3): for the regularizer
+`r ‖w‖²` (`r > 0`) on `K`, convex `ρ`-Lipschitz losses on `K` taking values in `[a, b]` along the
+outputs of `A`, `m > 0` i.i.d. examples from `D`, and `δ ∈ (0, 1]`, with probability at least
+`1 - δ`,
 
   `L_D(A S) ≤ L_S(A S) + ρ² / (r m) + (2 ρ² / r + (b - a)) √(ln (1 / δ) / (2 m))`.
 
-In the RKHS formulation of [BousquetElisseeff2002, Section 4], `ρ = σ κ`, `r = λ`, and
+In the RKHS formulation of [BousquetElisseeff2002, Section 5.2.2], `ρ = σ κ`, `r = λ`, and
 `b - a = M`. -/
 theorem IsRLM.measureReal_trueRisk_sub_empiricalRisk_tikhonov_gt_le {ℓ : E → Z → ℝ} {K : Set E}
     {m : ℕ} {r : ℝ} {A : (Fin m → Z) → E} (hA : IsRLM ℓ (fun w => r * ‖w‖ ^ 2) K A) (hr : 0 < r)

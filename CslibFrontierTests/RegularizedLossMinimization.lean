@@ -4,13 +4,15 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+import CslibFrontier.MachineLearning.LossMinimization.HighProbabilityStability
 import CslibFrontier.MachineLearning.LossMinimization.Hinge
 import CslibFrontierTests.LossMinimization
 
-/-! Checks for replace-one stability and regularized loss minimization: the replace-one identity
-and the failure of stability for a rule that memorizes its sample, the Soft-SVM bound for a
-two-point problem with an existing Soft-SVM rule, and the convex-Lipschitz-bounded bound with
-concrete numbers. -/
+/-! Checks for replace-one stability, regularized loss minimization, and high-probability
+uniform-stability bounds: the replace-one identity and the failure of stability for a rule that
+memorizes its sample, the Soft-SVM bound for a two-point problem with an existing Soft-SVM rule,
+the convex-Lipschitz-bounded bound with concrete numbers, and end-to-end non-vacuous witnesses for
+the high-probability Tikhonov RLM generalization and excess-risk bounds. -/
 
 namespace CslibFrontierTests.RegularizedLossMinimization
 
@@ -127,5 +129,148 @@ example : ∃ A : (Fin 800 → Bool) → ℝ,
       (Metric.closedBall 0 1) A :=
   exists_isRLM (isCompact_closedBall 0 1) ⟨0, Metric.mem_closedBall_self zero_le_one⟩
     (fun z => (continuous_hingeLoss _ _).continuousOn) (by fun_prop) 800
+
+/-! ### High-probability Tikhonov RLM bounds -/
+
+private theorem sqrt_log_ten_div_1600_le :
+    √(Real.log (1 / (1 / 10 : ℝ)) / (2 * (800 : ℕ))) ≤ 1 / 20 := by
+  have hlog : Real.log (1 / (1 / 10 : ℝ)) ≤ 4 := by
+    have h2 : Real.log 2 ≤ 1 := by
+      linarith [Real.log_le_sub_one_of_pos (show (0 : ℝ) < 2 by norm_num)]
+    calc Real.log (1 / (1 / 10 : ℝ)) ≤ Real.log ((2 : ℝ) ^ 4) :=
+          Real.log_le_log (by norm_num) (by norm_num)
+      _ = 4 * Real.log 2 := by rw [Real.log_pow]; norm_num
+      _ ≤ 4 := by linarith
+  have hdiv : Real.log (1 / (1 / 10 : ℝ)) / (2 * (800 : ℕ)) ≤ (1 / 20 : ℝ) ^ 2 := by
+    push_cast
+    linarith
+  exact (Real.sqrt_le_sqrt hdiv).trans_eq (Real.sqrt_sq (by norm_num))
+
+private theorem labelHinge_rlm_signs {m : ℕ} (hm : 0 < m) {K : Set ℝ} {r : ℝ} (hr0 : 0 < r)
+    (hr1 : r < 1) (hpos : (1 : ℝ) ∈ K) (hneg : (-1 : ℝ) ∈ K) {A : (Fin m → Bool) → ℝ}
+    (hA : IsRLM (fun w z => hingeLoss w 1 (feature z)) (fun w => r * ‖w‖ ^ 2) K A) :
+    A (fun _ => false) < 0 ∧ 0 < A (fun _ => true) := by
+  have hconst (b : Bool) (w : ℝ) :
+      empiricalRisk (fun w z => hingeLoss w 1 (feature z)) (fun _ : Fin m => b) w =
+        hingeLoss w 1 (feature b) := by
+    rw [empiricalRisk_eq_sum_div]
+    simp [hm.ne']
+  constructor
+  · by_contra hle
+    have hge : 0 ≤ A (fun _ => false) := not_lt.mp hle
+    have hmin := hA.le (fun _ => false) hneg
+    rw [hconst, hconst] at hmin
+    simp only [hingeLoss_def, feature, Bool.false_eq_true, ↓reduceIte, Real.inner_apply] at hmin
+    norm_num at hmin
+    have h1 : 1 ≤ max (0 : ℝ) (1 + A (fun _ => false)) := le_max_of_le_right (by linarith)
+    have h2 : 0 ≤ r * (A (fun _ => false)) ^ 2 := by positivity
+    linarith
+  · by_contra hle
+    have hle' : A (fun _ => true) ≤ 0 := not_lt.mp hle
+    have hmin := hA.le (fun _ => true) hpos
+    rw [hconst, hconst] at hmin
+    simp only [hingeLoss_def, feature, ↓reduceIte, Real.inner_apply] at hmin
+    norm_num at hmin
+    have h1 : 1 ≤ max (0 : ℝ) (1 - A (fun _ => true)) := le_max_of_le_right (by linarith)
+    have h2 : 0 ≤ r * (A (fun _ => true)) ^ 2 := by positivity
+    linarith
+
+-- Parametric in `m` so Lean does not unfold `empiricalRisk` over concrete `Fin 800` (`> 512`).
+private theorem labelHinge_tikhonov_generalization_le {m : ℕ} (hm : 0 < m) {r c δ : ℝ}
+    (hr : 0 < r) (hδ : 0 < δ) (hδ1 : δ ≤ 1) {A : (Fin m → Bool) → ℝ}
+    (hA : IsRLM (fun w z => hingeLoss w 1 (feature z)) (fun w => r * ‖w‖ ^ 2)
+      (Metric.closedBall 0 1) A)
+    (hpen : ((1 : NNReal) : ℝ) ^ 2 / (r * m) +
+      (2 * ((1 : NNReal) : ℝ) ^ 2 / r + (2 - 0)) * √(Real.log (1 / δ) / (2 * m)) ≤ c)
+    (D : Measure Bool) [IsProbabilityMeasure D] :
+    (Measure.pi fun _ : Fin m => D).real
+      {S | empiricalRisk (fun w z => hingeLoss w 1 (feature z)) S (A S) + c <
+        trueRisk (fun w z => hingeLoss w 1 (feature z)) D (A S)} ≤ δ := by
+  have hbound := hA.measureReal_trueRisk_sub_empiricalRisk_tikhonov_gt_le hr
+    (fun z => (convexOn_hingeLoss (1 : ℝ) (feature z)).subset (Set.subset_univ _)
+      (convex_closedBall 0 1))
+    (ρ := 1)
+    (fun z => (lipschitzWith_hingeLoss_of_le (by norm_num) (abs_feature z).le).lipschitzOnWith)
+    D hm Measurable.of_discrete (a := 0) (b := 2) (fun S z => by
+      have hw : |A S| ≤ 1 := by simpa [Metric.mem_closedBall, dist_zero_right] using hA.mem S
+      have hmul : |feature z * A S| ≤ 1 := by rw [abs_mul, abs_feature, one_mul]; exact hw
+      rw [abs_le] at hmul
+      refine ⟨hingeLoss_nonneg _ _ _, ?_⟩
+      rw [hingeLoss_def, Real.inner_apply, mul_one]
+      exact max_le (by norm_num) (by linarith))
+    hδ hδ1
+  refine le_trans (measureReal_mono fun S hS => ?_) hbound
+  simp only [Set.mem_ofPred_eq] at hS ⊢
+  linarith
+
+/-- End-to-end non-vacuous witness for
+`IsRLM.measureReal_trueRisk_sub_empiricalRisk_tikhonov_gt_le`: on the two-label `Bool` hinge-loss
+problem over `[-1, 1]` (`m = 800`, `r = 1 / 2`, `ρ = 1`, loss range `[0, 2]`), there exists a
+Tikhonov RLM rule `A` that genuinely depends on its sample
+(`A (fun _ => false) < 0 < A (fun _ => true)`) and satisfies the generalization bound combining
+[BousquetElisseeff2002, Theorems 12 and 22] (Section 5.2.2, Examples 1 and 3) with additive gap at
+most `1 / 3` (one-sixth of the loss range width `2`) at failure probability `δ = 1 / 10` under
+every distribution `D`. -/
+example : ∃ A : (Fin 800 → Bool) → ℝ,
+    IsRLM (fun w z => hingeLoss w 1 (feature z)) (fun w => 1 / 2 * ‖w‖ ^ 2)
+      (Metric.closedBall 0 1) A ∧
+    A (fun _ => false) < 0 ∧ 0 < A (fun _ => true) ∧
+    ∀ (D : Measure Bool) [IsProbabilityMeasure D],
+      (Measure.pi fun _ : Fin 800 => D).real
+        {S | empiricalRisk (fun w z => hingeLoss w 1 (feature z)) S (A S) + 1 / 3 <
+          trueRisk (fun w z => hingeLoss w 1 (feature z)) D (A S)} ≤ 1 / 10 := by
+  obtain ⟨A, hA⟩ := exists_isRLM (R := fun w : ℝ => 1 / 2 * ‖w‖ ^ 2)
+    (isCompact_closedBall (0 : ℝ) 1) ⟨0, Metric.mem_closedBall_self zero_le_one⟩
+    (fun z => (continuous_hingeLoss (1 : ℝ) (feature z)).continuousOn)
+    (continuous_const.mul (continuous_norm.pow 2)).continuousOn 800
+  have hsigns := labelHinge_rlm_signs (by norm_num) (by norm_num) (by norm_num)
+    (by simp [Metric.mem_closedBall]) (by simp [Metric.mem_closedBall]) hA
+  have hpen : ((1 : NNReal) : ℝ) ^ 2 / (1 / 2 * (800 : ℕ)) +
+      (2 * ((1 : NNReal) : ℝ) ^ 2 / (1 / 2) + (2 - 0)) *
+        √(Real.log (1 / (1 / 10 : ℝ)) / (2 * (800 : ℕ))) ≤ 1 / 3 := by
+    have hs := sqrt_log_ten_div_1600_le
+    push_cast
+    linarith
+  exact ⟨A, hA, hsigns.1, hsigns.2, fun D _ =>
+    labelHinge_tikhonov_generalization_le (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+      hA hpen D⟩
+
+/-- End-to-end non-vacuous witness for `IsRLM.measureReal_trueRisk_tikhonov_gt_le`: on the
+unbounded two-label `Bool` hinge-loss problem over `Set.univ` (`m = 800`, `r = 1 / 5`, `ρ = 1`),
+there exists a Tikhonov RLM rule `A` that genuinely depends on its sample
+(`A (fun _ => false) < 0 < A (fun _ => true)`) and, with probability at least `9 / 10` under every
+distribution `D`, achieves true hinge risk within `1 / 2` (half the constant-zero predictor's
+risk `1`) of every comparator `u` with `|u| ≤ 1`. -/
+example : ∃ A : (Fin 800 → Bool) → ℝ,
+    IsRLM (fun w z => hingeLoss w 1 (feature z)) (fun w => 1 / 5 * ‖w‖ ^ 2) Set.univ A ∧
+    A (fun _ => false) < 0 ∧ 0 < A (fun _ => true) ∧
+    ∀ (D : Measure Bool) [IsProbabilityMeasure D] {u : ℝ}, |u| ≤ 1 →
+      (Measure.pi fun _ : Fin 800 => D).real
+        {S | trueRisk (fun w z => hingeLoss w 1 (feature z)) D u + 1 / 2 <
+          trueRisk (fun w z => hingeLoss w 1 (feature z)) D (A S)} ≤ 1 / 10 := by
+  obtain ⟨A, hA⟩ := exists_isRLM_tikhonov (r := 1 / 5) isClosed_univ Set.univ_nonempty
+    (fun z => (continuous_hingeLoss (1 : ℝ) (feature z)).continuousOn)
+    (fun w _ z => hingeLoss_nonneg w _ _) (by norm_num) 800
+  have hsigns := labelHinge_rlm_signs (by norm_num) (by norm_num) (by norm_num)
+    (Set.mem_univ 1) (Set.mem_univ (-1)) hA
+  refine ⟨A, hA, hsigns.1, hsigns.2, fun D _ u hu => ?_⟩
+  have hbound := hA.measureReal_trueRisk_tikhonov_gt_le (by norm_num)
+    (fun z => convexOn_hingeLoss (1 : ℝ) (feature z))
+    (ρ := 1)
+    (fun z => (lipschitzWith_hingeLoss_of_le (by norm_num) (abs_feature z).le).lipschitzOnWith)
+    D (by norm_num) Measurable.of_discrete (Set.mem_univ u) Integrable.of_finite
+    (δ := 1 / 10) (by norm_num) (by norm_num)
+  have hu2 : ‖u‖ ^ 2 ≤ 1 := by
+    rw [Real.norm_eq_abs]
+    nlinarith [abs_nonneg u]
+  have hpen : (1 / 5 : ℝ) * ‖u‖ ^ 2 + ((1 : NNReal) : ℝ) ^ 2 / (1 / 5 * (800 : ℕ)) +
+      ((1 : NNReal) : ℝ) ^ 2 / (1 / 5) *
+        √(Real.log (1 / (1 / 10 : ℝ)) / (2 * (800 : ℕ))) ≤ 1 / 2 := by
+    have hs := sqrt_log_ten_div_1600_le
+    push_cast
+    linarith
+  exact le_trans (measureReal_mono fun S hS => by
+    simp only [Set.mem_ofPred_eq] at hS ⊢
+    linarith) hbound
 
 end CslibFrontierTests.RegularizedLossMinimization

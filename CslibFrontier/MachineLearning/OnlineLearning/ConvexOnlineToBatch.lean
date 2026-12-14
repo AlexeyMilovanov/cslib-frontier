@@ -21,8 +21,9 @@ true risk `L_D (w t S)`. By Jensen's inequality the average point `w̄ S = (1 / 
 then has expected true risk at most the expected average online loss; with a regret bound
 `∑ t, (ℓ (w t S) (S t) - ℓ u (S t)) ≤ R` against `u ∈ K` this gives
 `𝔼_S L_D (w̄ S) ≤ L_D u + R / T`. This is the in-expectation form of the conversion of
-[CesaBianchiConconiGentile2004] and the argument of [ShalevShwartzBenDavid2014, Theorem 14.8]
-(locator unverified).
+[CesaBianchiConconiGentile2004], which yields the i.i.d. pointwise-convex learning specialization of
+[ShalevShwartzBenDavid2014, Theorem 14.8]
+([ShalevShwartzBenDavid2014, Section 14.5.1, Corollary 14.12]; locators unverified).
 
 The only property of the learner that is used is that `w t S` does not depend on `S t`
 (`hfresh`), which holds when `w t S` depends only on the examples before round `t`. Without it the
