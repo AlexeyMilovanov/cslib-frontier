@@ -16843,6 +16843,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Contract
 public import CslibFrontier.Crypto.Computational.PRGToOneWay.Concrete
 public import CslibFrontier.Foundations.Geometry.CAT0.GridLawRestrict
 public import CslibFrontier.Foundations.Data.Nat.Choose.Two
+public import CslibFrontier.Foundations.RingTheory.MvPolynomial.AffineSectionDegree
 public import CslibFrontier.Crypto.Protocols.MPC.OTCombiner.Concrete
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.EqMin
 public import CslibFrontier.Computability.Circuit.Encoding.ArgumentBounds
