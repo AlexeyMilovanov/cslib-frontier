@@ -12,17 +12,18 @@ public import Mathlib.Data.Matrix.Mul
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
-import Mathlib.LinearAlgebra.Matrix.ToLin
+import Mathlib.Algebra.Field.ZMod
 
 /-!
 # The distance of random linear codes
 
-A `k`-by-`n` generating matrix `G` over `𝔽₂` encodes `x ∈ 𝔽₂ᵏ` as the combination `x ᵥ* G` of
-its rows. For a fixed nonzero `x`, this combination is uniformly distributed when `G` is uniform:
-every word `y ∈ 𝔽₂ⁿ` is hit by a `2⁻ⁿ` fraction of the matrices
-(`Cslib.Code.card_filter_vecMul_eq_mul_two_pow`), since `G ↦ x ᵥ* G` is additive and onto (the
-matrix whose row `i` is `y`, for some `i` with `x i = 1`, is sent to `y`), so its fibers have
-equal size (`AddMonoidHom.card_fiber_eq_of_mem_range`). A union bound
+A `k`-by-`n` generating matrix `G` over a finite division ring (in particular, any finite field) `F`
+encodes `x ∈ Fᵏ` as the combination `x ᵥ* G` of its rows. For a fixed nonzero `x`, this combination
+is uniformly distributed when `G` is uniform: every word `y ∈ Fⁿ` is hit by a `|F|⁻ⁿ` fraction of
+the matrices (`Cslib.Code.card_filter_vecMul_eq_mul_card_pow`, specialized to `𝔽₂` in
+`Cslib.Code.card_filter_vecMul_eq_mul_two_pow`), since `G ↦ x ᵥ* G` is additive and onto (the
+matrix whose row `i` is `(x i)⁻¹ • y`, for some `i` with `x i ≠ 0`, is sent to `y`), so its fibers
+have equal size (`AddMonoidHom.card_filter_eq_mul_card_of_surjective`). Over `𝔽₂`, a union bound
 over the `2ᵏ - 1` nonzero messages and the entropy bound on the volume of a Hamming ball then
 give Goldreich's Proposition E.1 (`Cslib.Code.one_sub_inv_two_pow_lt_card_filter_le_hammingDist`):
 if `2 d ≤ n` and `k + t ≤ n (1 - H₂(d / n))`, a uniformly random generating matrix yields a code
@@ -30,8 +31,10 @@ of distance at least `d` with probability greater than `1 - 2⁻ᵗ`.
 
 ## Main results
 
-* `Cslib.Code.card_filter_vecMul_eq_mul_two_pow`: a fixed nonzero combination of the rows of a
-  uniform matrix is uniform.
+* `Cslib.Code.card_filter_vecMul_eq_mul_card_pow`: over any finite division ring (in particular,
+  any finite field), a fixed nonzero combination of the rows of a uniform matrix is uniform.
+* `Cslib.Code.card_filter_vecMul_eq_mul_two_pow`: specialization of
+  `Cslib.Code.card_filter_vecMul_eq_mul_card_pow` to `𝔽₂`.
 * `Cslib.Code.one_sub_inv_two_pow_lt_card_filter_le_hammingDist`: Goldreich, Proposition E.1.
 
 ## References
@@ -46,25 +49,45 @@ namespace Cslib.Code
 
 open Finset Matrix Real
 
-/-- **A nonzero combination of the rows of a uniform matrix is uniform**: for a nonzero
+/-- **A nonzero combination of the rows of a uniform matrix is uniform**: over any finite division
+ring (in particular, any finite field) `F`, for a nonzero `x ∈ Fᵏ` and any `y ∈ Fⁿ`, exactly a
+`|F|⁻ⁿ` fraction of the `k`-by-`n` matrices `G` satisfy `x ᵥ* G = y`. -/
+theorem card_filter_vecMul_eq_mul_card_pow {F : Type*} [DivisionRing F] [Fintype F]
+    [DecidableEq F] {k n : ℕ} {x : Fin k → F} (hx : x ≠ 0) (y : Fin n → F) :
+    #{G : Matrix (Fin k) (Fin n) F | x ᵥ* G = y} * Fintype.card F ^ n =
+      Fintype.card F ^ (k * n) := by
+  obtain ⟨i, hi⟩ := Function.ne_iff.mp hx
+  let f : Matrix (Fin k) (Fin n) F →+ (Fin n → F) :=
+    { toFun := fun G => x ᵥ* G
+      map_zero' := vecMul_zero x
+      map_add' := fun G H => vecMul_add G H x }
+  -- The matrix whose row `i` is `(x i)⁻¹ • z` contributes `z` to the combination.
+  have hrow (z : Fin n → F) :
+      x ᵥ* (of fun r j => if r = i then (x i)⁻¹ * z j else 0) = z := by
+    funext j
+    simp [vecMul, dotProduct, mul_inv_cancel_left₀ hi]
+  have hmul := AddMonoidHom.card_filter_eq_mul_card_of_surjective f (fun z => ⟨_, hrow z⟩) y
+  change #{G : Matrix (Fin k) (Fin n) F | x ᵥ* G = y} *
+      Fintype.card (Fin n → F) = Fintype.card (Fin k → Fin n → F) at hmul
+  simpa [Fintype.card_fun, ← pow_mul, mul_comm] using hmul
+
+/-- **A nonzero combination of the rows of a uniform binary matrix is uniform**: for a nonzero
 `x ∈ 𝔽₂ᵏ` and any `y ∈ 𝔽₂ⁿ`, exactly a `2⁻ⁿ` fraction of the `k`-by-`n` matrices `G` satisfy
 `x ᵥ* G = y`. -/
 theorem card_filter_vecMul_eq_mul_two_pow {k n : ℕ} {x : Fin k → ZMod 2} (hx : x ≠ 0)
     (y : Fin n → ZMod 2) :
     #{G : Matrix (Fin k) (Fin n) (ZMod 2) | x ᵥ* G = y} * 2 ^ n = 2 ^ (k * n) := by
-  obtain ⟨i, hi⟩ := Function.ne_iff.mp hx
-  have hi1 : x i = 1 := (show ∀ z : ZMod 2, z ≠ 0 → z = 1 by decide) _ hi
-  -- The matrix whose row `i` is `z` contributes `z` to the combination.
-  have hrow (z : Fin n → ZMod 2) : x ᵥ* (of fun r j => if r = i then z j else 0) = z := by
-    funext j
-    simp [vecMul, dotProduct, hi1]
-  have hsurj : Function.Surjective (vecMulBilin (ZMod 2) (ZMod 2) x :
-      Matrix (Fin k) (Fin n) (ZMod 2) →ₗ[ZMod 2] _) := fun z => ⟨_, hrow z⟩
-  have hmul := AddMonoidHom.card_filter_eq_mul_card_of_surjective
-    (vecMulBilin (ZMod 2) (ZMod 2) x : Matrix (Fin k) (Fin n) (ZMod 2) →ₗ[ZMod 2] _) hsurj y
-  change #{G : Matrix (Fin k) (Fin n) (ZMod 2) | x ᵥ* G = y} *
-      Fintype.card (Fin n → ZMod 2) = Fintype.card (Fin k → Fin n → ZMod 2) at hmul
-  simpa [Fintype.card_fun, ZMod.card, ← pow_mul, mul_comm] using hmul
+  simpa [ZMod.card] using card_filter_vecMul_eq_mul_card_pow hx y
+
+/-- Non-binary witness over `𝔽₃`: for `x = ![1, 2]` and `y = ![2, 0]`, exactly `9` of the `81`
+`2`-by-`2` matrices over `𝔽₃` satisfy `x ᵥ* G = y`. -/
+private example :
+    #{G : Matrix (Fin 2) (Fin 2) (ZMod 3) | ![1, 2] ᵥ* G = ![2, 0]} = 9 := by
+  have hx : (![1, 2] : Fin 2 → ZMod 3) ≠ 0 := by decide
+  have : Fact (Nat.Prime 3) := ⟨by decide⟩
+  have h := card_filter_vecMul_eq_mul_card_pow hx ![2, 0]
+  simp only [ZMod.card] at h
+  exact Nat.eq_of_mul_eq_mul_right (by decide : 0 < 3 ^ 2) h
 
 /-- **The distance of random linear codes** [Goldreich, Proposition E.1][Goldreich2008]. If
 `2 d ≤ n` and `k + t ≤ n (1 - H₂(d / n))`, where `H₂(δ) = Real.binEntropy δ / Real.log 2` is the
