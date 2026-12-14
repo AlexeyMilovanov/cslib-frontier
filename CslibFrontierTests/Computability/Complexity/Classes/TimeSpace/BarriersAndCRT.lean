@@ -7,11 +7,11 @@ Authors: Johannes Bausch, Karn Seth, Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
 import CslibFrontier.Computability.Complexity.Classes.TimeSpace.AltTradingMacroBarrier
 import CslibFrontier.Computability.Complexity.Classes.TimeSpace.ArithmeticNepomnjascii.CRT
 import CslibFrontier.Computability.Complexity.Classes.TimeSpace.BoundedGuessSeparation
 import CslibFrontier.Computability.Complexity.Classes.TimeSpace.PPSTSegregator
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.SublinearPrefix
 import Mathlib.Tactic.NormNum
 
 /-!
@@ -129,14 +129,17 @@ example :
     (crt_doubling_sign_recovery_iff (by decide : 1 ≤ 5) (X := -1) (by decide)).mpr h
   omega
 
+/-- Non-vacuous uniqueness witness at `Y = 5, B = crtPrecBits 5, X = 1`: combining
+`crt_doubling_sign_recovery_iff` and `crt_doubling_first_unique` gives a unique doubling step `k`
+whose dyadic CRT sum first enters `inMidBand` and lies in `inPosBand`. -/
 example :
-    ∀ {k₁ k₂},
-      ((∀ j < k₁, ¬inMidBand 6 (crtDoublingSum 1 6 1 j % 2 ^ 6)) ∧
-        inPosBand 6 (crtDoublingSum 1 6 1 k₁ % 2 ^ 6)) →
-      ((∀ j < k₂, ¬inMidBand 6 (crtDoublingSum 1 6 1 j % 2 ^ 6)) ∧
-        inPosBand 6 (crtDoublingSum 1 6 1 k₂ % 2 ^ 6)) →
-      k₁ = k₂ :=
-  fun h₁ h₂ => crt_doubling_first_unique h₁ h₂
+    ∃! k : ℕ,
+      (∀ j < k,
+        ¬inMidBand (crtPrecBits 5) (crtDoublingSum 5 (crtPrecBits 5) 1 j % 2 ^ crtPrecBits 5)) ∧
+      inPosBand (crtPrecBits 5) (crtDoublingSum 5 (crtPrecBits 5) 1 k % 2 ^ crtPrecBits 5) := by
+  obtain ⟨k, _, hk⟩ :=
+    (crt_doubling_sign_recovery_iff (by decide : 1 ≤ 5) (X := 1) (by decide)).mp (by decide)
+  exact ⟨k, hk, fun _ hk' => crt_doubling_first_unique hk' hk⟩
 
 end CslibFrontierTests.ArithmeticNepomnjascii.CRT
 
@@ -248,25 +251,143 @@ namespace CslibFrontierTests.Computability.Complexity.Classes.TimeSpace.BoundedG
 
 open Cslib.Complexity Turing.MultiTapeTM
 
-/-- Non-vacuity of `SigmaKTIMEGUESS 1`: `∅` lies in `SigmaKTIMEGUESS 1 encBits id Nat.log2`. -/
-example : (∅ : Set (List Bool)) ∈ SigmaKTIMEGUESS 1 encBits id Nat.log2 := by
-  obtain ⟨c, hc⟩ :=
-    computableInTimeAndSpace_of_const (encIn := encProd encBits encBits) (encOut := encBool) false
-  refine mem_SigmaKTIMEGUESS_one_iff.mpr ⟨fun _ => false, ⟨0, c, fun _ => 0, ?_⟩, fun _ => by simp⟩
-  exact decidableInTimeAndSpace_iff.mpr
-    ⟨fun _ => false, hc.mono (fun _ => by omega) (fun _ => le_rfl), fun _ => Iff.rfl⟩
+/-- Non-constant language of odd-parity bitstrings (`[true]` is in, `[]` and `[false]` are out;
+every input bit affects membership). -/
+private def parityLang : Set (List Bool) :=
+  {x | x.foldl xor false = true}
 
-/-- Non-vacuity of `BPTIMERAND`: `Set.univ` lies in `BPTIMERAND encBits id Nat.log2`. -/
-example : (Set.univ : Set (List Bool)) ∈ BPTIMERAND encBits id Nat.log2 := by
-  obtain ⟨c, hc⟩ :=
-    computableInTimeAndSpace_of_const (encIn := encProd encBits encBits) (encOut := encBool) true
-  refine mem_BPTIMERAND_iff.mpr ⟨fun _ => true, ⟨0, c, fun _ => 0, ?_⟩, fun x => ?_⟩
-  · exact decidableInTimeAndSpace_iff.mpr
-      ⟨fun _ => true, hc.mono (fun _ => by omega) (fun _ => le_rfl), fun _ => Iff.rfl⟩
-  · refine ⟨fun _ => ?_, fun hx => (hx trivial).elim⟩
-    have hacc : acceptCount (fun _ : List Bool × List Bool => true) x (Nat.log2 x.length) =
-        2 ^ Nat.log2 x.length := by
-      simp [acceptCount]
-    rw [encBits_apply, hacc]; omega
+/-- Linear-time verifier on `(x, w)` reading all bits of `x` to compute its parity and folding the
+first `k` bits of `w` with `stepOdd` / `stepEven`. -/
+private def parityPrefixVerifier (k : ℕ) (stepOdd stepEven : Bool → Bool → Bool)
+    (initOdd initEven : Bool) (p : List Bool × List Bool) : Bool :=
+  if p.1.foldl xor false then
+    (p.2.take k).foldl stepOdd initOdd
+  else
+    (p.2.take k).foldl stepEven initEven
+
+/-- Input- and witness-reading verifier on `(x, w)`: accepts iff `x` has odd parity and the first
+bit of `w` is `true`. -/
+private abbrev parityOneBitVerifier : List Bool × List Bool → Bool :=
+  parityPrefixVerifier 1 (· || ·) (fun _ _ => false) false false
+
+/-- Input- and witness/coin-reading verifier on `(x, w)`: on odd-parity `x` it outputs the OR of
+the first two bits of `w`; on even-parity `x` it outputs their AND. -/
+private abbrev parityTwoBitVerifier : List Bool × List Bool → Bool :=
+  parityPrefixVerifier 2 (· || ·) (· && ·) false true
+
+private theorem parityPrefixVerifier_decidable (k : ℕ) (stepOdd stepEven : Bool → Bool → Bool)
+    (initOdd initEven : Bool) :
+    ∃ c₁ c₂ : ℕ, 0 < c₁ ∧ ∃ s : ℕ → ℕ,
+      DecidableInTimeAndSpace
+        {p : List Bool × List Bool |
+          parityPrefixVerifier k stepOdd stepEven initOdd initEven p = true}
+        (encProd encBits encBits)
+        (fun p => c₁ * id (encBits p.1).length + c₂)
+        (fun p => s (encProd encBits encBits p).length) := by
+  have hpar :=
+    (ComputableInO.foldl_bits_finite encBool xor false).comp
+      (ComputableInO.fstAfterFrame encBits encBits)
+  have htake :=
+    ComputableInO.takeAfterFrame
+      (ComputableInO.constZero (encIn := encBits) (encMid := encUnary) k)
+  have hodd := (ComputableInO.foldl_bits_finite encBool stepOdd initOdd).comp htake
+  have heven := (ComputableInO.foldl_bits_finite encBool stepEven initEven).comp htake
+  have hV :
+      ComputableInO (parityPrefixVerifier k stepOdd stepEven initOdd initEven)
+        (encProd encBits encBits) encBool (fun p => p.1.length) (fun p => p.1.length) := by
+    refine (hpar.ite hodd heven).mono (k + 4) (fun p => ?_) (fun p => ?_)
+    · have hlen : (p.2.take k).length ≤ k := List.length_take_le k p.2
+      simp only [encBits_apply, Nat.add_mul, Nat.mul_add, Nat.mul_one]
+      split_ifs <;> omega
+    · simp only [encBits_apply, Nat.add_mul, Nat.mul_add, Nat.mul_one]
+      split_ifs <;> omega
+  obtain ⟨c, hc, _⟩ := hV
+  refine ⟨c + 1, c + 1, Nat.succ_pos c, fun n => (c + 1) * n + (c + 1), ?_⟩
+  refine decidableInTimeAndSpace_iff.mpr
+    ⟨parityPrefixVerifier k stepOdd stepEven initOdd initEven,
+      hc.mono (fun p => ?_) (fun p => ?_), fun _ => Iff.rfl⟩
+  · simp only [id_eq, encBits_apply, Nat.add_mul, Nat.one_mul, Nat.mul_add, Nat.mul_one]
+    omega
+  · have hlen : p.1.length ≤ (encProd encBits encBits p).length := by
+      simp only [encProd_apply, encBits_apply, List.length_append, length_delimit]
+      omega
+    calc c * (p.1.length + 1)
+        ≤ (c + 1) * (p.1.length + 1) := Nat.mul_le_mul_right _ (Nat.le_succ c)
+      _ ≤ (c + 1) * ((encProd encBits encBits p).length + 1) :=
+        Nat.mul_le_mul_left _ (Nat.add_le_add_right hlen 1)
+      _ = (c + 1) * (encProd encBits encBits p).length + (c + 1) := Nat.mul_succ _ _
+
+/-- Non-vacuity of `SigmaKTIMEGUESS 1`: odd-parity bitstrings lie in
+`SigmaKTIMEGUESS 1 encBits id (fun _ => 1)` via `parityOneBitVerifier` (`c₁ > 0`, linear space),
+reading all bits of `x` and the 1-bit witness `w`. -/
+example :
+    [true] ∈ parityLang ∧ [false] ∉ parityLang ∧
+      parityOneBitVerifier ([true], [true]) = true ∧
+      parityOneBitVerifier ([true], [false]) = false ∧
+      parityLang ∈ SigmaKTIMEGUESS 1 encBits id (fun _ => 1) := by
+  obtain ⟨c₁, c₂, -, s, hdec⟩ :=
+    parityPrefixVerifier_decidable 1 (· || ·) (fun _ _ => false) false false
+  refine ⟨by simp [parityLang], by simp [parityLang], rfl, rfl,
+    mem_SigmaKTIMEGUESS_one_iff.mpr ⟨parityOneBitVerifier, ⟨c₁, c₂, s, hdec⟩, fun x => ?_⟩⟩
+  cases hx : x.foldl xor false
+  · refine iff_of_false (by simp [parityLang, hx]) fun ⟨w, hw, hVw⟩ => ?_
+    rcases List.length_eq_one_iff.mp hw with ⟨b, rfl⟩
+    simp [parityOneBitVerifier, parityPrefixVerifier, hx] at hVw
+  · refine iff_of_true (by simp [parityLang, hx]) ⟨[true], rfl, ?_⟩
+    simp [parityOneBitVerifier, parityPrefixVerifier, hx]
+
+/-- Non-vacuity of `SigmaKTIMEGUESS 2`: odd-parity bitstrings lie in
+`SigmaKTIMEGUESS 2 encBits id (fun _ => 1)` via `parityTwoBitVerifier`, reading all bits of `x`
+and both alternating witness blocks (`[false]` still has an accepting witness `[true, true]`, so
+the universal block genuinely separates). -/
+example :
+    [true] ∈ parityLang ∧ [false] ∉ parityLang ∧
+      parityTwoBitVerifier ([false], [true, true]) = true ∧
+      parityLang ∈ SigmaKTIMEGUESS 2 encBits id (fun _ => 1) := by
+  obtain ⟨c₁, c₂, -, s, hdec⟩ := parityPrefixVerifier_decidable 2 (· || ·) (· && ·) false true
+  refine ⟨by simp [parityLang], by simp [parityLang], rfl,
+    mem_SigmaKTIMEGUESS_iff.mpr ⟨parityTwoBitVerifier, ⟨c₁, c₂, s, hdec⟩, fun x => ?_⟩⟩
+  simp only [List.replicate_succ, List.replicate_zero, alternation_true_cons,
+    alternation_false_cons, alternation_nil, List.append_nil]
+  cases hx : x.foldl xor false
+  · refine iff_of_false (by simp [parityLang, hx]) fun ⟨w₁, hw₁, hall⟩ => ?_
+    rcases List.length_eq_one_iff.mp hw₁ with ⟨b₁, rfl⟩
+    have hfalse := hall [false] rfl
+    simp [parityTwoBitVerifier, parityPrefixVerifier, hx] at hfalse
+  · refine iff_of_true (by simp [parityLang, hx]) ⟨[true], rfl, fun w₂ hw₂ => ?_⟩
+    rcases List.length_eq_one_iff.mp hw₂ with ⟨b₂, rfl⟩
+    simp [parityTwoBitVerifier, parityPrefixVerifier, hx]
+
+/-- Non-vacuity of `BPTIMERAND`: odd-parity bitstrings lie in `BPTIMERAND encBits id (fun _ => 2)`
+via `parityTwoBitVerifier` with genuine two-sided error (`3/4` acceptance on odd-parity inputs and
+`1/4` acceptance on even-parity inputs). -/
+example :
+    acceptCount parityTwoBitVerifier [true] 2 = 3 ∧
+      acceptCount parityTwoBitVerifier [false] 2 = 1 ∧
+      parityLang ∈ BPTIMERAND encBits id (fun _ => 2) := by
+  have hacc_odd (x : List Bool) (hx : x.foldl xor false = true) :
+      acceptCount parityTwoBitVerifier x 2 = 3 := by
+    have hcongr : acceptCount parityTwoBitVerifier x 2 =
+        (Finset.univ.filter fun w : Fin 2 → Bool => (w 0 || w 1) = true).card := by
+      simp [acceptCount, parityTwoBitVerifier, parityPrefixVerifier, hx, List.ofFn_succ]
+    rw [hcongr]
+    decide
+  have hacc_even (x : List Bool) (hx : x.foldl xor false = false) :
+      acceptCount parityTwoBitVerifier x 2 = 1 := by
+    have hcongr : acceptCount parityTwoBitVerifier x 2 =
+        (Finset.univ.filter fun w : Fin 2 → Bool => (w 0 && w 1) = true).card := by
+      simp [acceptCount, parityTwoBitVerifier, parityPrefixVerifier, hx, List.ofFn_succ]
+    rw [hcongr]
+    decide
+  obtain ⟨c₁, c₂, -, s, hdec⟩ := parityPrefixVerifier_decidable 2 (· || ·) (· && ·) false true
+  refine ⟨hacc_odd [true] rfl, hacc_even [false] rfl,
+    mem_BPTIMERAND_iff.mpr ⟨parityTwoBitVerifier, ⟨c₁, c₂, s, hdec⟩, fun x => ?_⟩⟩
+  cases hx : x.foldl xor false
+  · refine ⟨fun h => by simp [parityLang, hx] at h, fun _ => ?_⟩
+    rw [hacc_even x hx]
+    omega
+  · refine ⟨fun _ => ?_, fun h => (h (by simp [parityLang, hx])).elim⟩
+    rw [hacc_odd x hx]
+    omega
 
 end CslibFrontierTests.Computability.Complexity.Classes.TimeSpace.BoundedGuessSeparation
