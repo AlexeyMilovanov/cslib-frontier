@@ -169,7 +169,8 @@ def isClientForm (e : Expr) : Bool :=
 
 /-- Reduce a layout/projection scalar address to word arithmetic by pure definitional steps,
 stopping at a live word, numeral, word-arithmetic operator or certified scalar call. -/
-private def normScalar (B d : Expr) (atoms : Array Expr) (e : Expr) : MetaM Expr := do
+private def normScalar (B d : Expr) (atoms : Array Expr) (e : Expr)
+    (sims : Array (Expr × Expr) := #[]) : MetaM Expr := do
   let isStop (x : Expr) : Bool :=
     if x.isFVar || x.isLit || x.isBVar || x.isMVar then true
     else if let some c := x.getAppFn.constName? then
@@ -184,7 +185,7 @@ private def normScalar (B d : Expr) (atoms : Array Expr) (e : Expr) : MetaM Expr
   for _ in [0:32] do
     if isStop cur then break
     if (← findAtom atoms cur).isSome then break
-    if (← findGlue B d cur).isSome then break
+    if (← findGlue B d cur sims).isSome then break
     let head := cur.getAppFn
     let args := cur.getAppArgs
     if let .proj s idx sv := head then
@@ -209,7 +210,8 @@ private def normScalar (B d : Expr) (atoms : Array Expr) (e : Expr) : MetaM Expr
 
 /-- Normalize an interpreted lower-interface operation `interp op` to a client form or primitive
 memory query with reduced scalar operands while preserving definitional (`rfl`) equality. -/
-def normInterpOp (B d : Expr) (atoms : Array Expr) (e : Expr) : MetaM Expr := do
+def normInterpOp (B d : Expr) (atoms : Array Expr) (e : Expr)
+    (sims : Array (Expr × Expr) := #[]) : MetaM Expr := do
   let mut cur := e.headBeta
   for _ in [0:32] do
     if isClientForm cur then break
@@ -226,7 +228,7 @@ def normInterpOp (B d : Expr) (atoms : Array Expr) (e : Expr) : MetaM Expr := do
     if let some opFn := op.getAppFn.constName? then
       if [``Memory.Op.read, ``Memory.Op.write, ``Memory.Op.alloc,
           ``Memory.Op.allocDirty].contains opFn then
-        let opArgs ← op.getAppArgs.mapM (normScalar B d atoms)
+        let opArgs ← op.getAppArgs.mapM fun a => normScalar B d atoms a sims
         return mkApp2 cur.getAppFn (cur.getArg! 0) (mkAppN op.getAppFn opArgs)
   return cur
 

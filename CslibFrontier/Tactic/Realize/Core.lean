@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.WordRAM.Realization.WhileAbsorb
 public import CslibFrontier.Computability.WordRAM.Realization.Reindex
 public import CslibFrontier.Computability.WordRAM.Realization.Consequence
 public import CslibFrontier.Computability.WordRAM.Realization.QueryPaid
+public import CslibFrontier.Computability.WordRAM.Realization.Simulates
 
 /-!
 # Core data structures, options, encoding utilities, and proof builders for `realize`
@@ -44,16 +45,16 @@ structure Combinators where
   label : String
   /-- The 10-argument realization predicate. -/
   cert : Name
-  /-- Consequence, congruence, reindexing and constant-factor absorption rules. -/
-  (consequenceWork consequenceValid congr reindex monoMul : Name)
+  /-- Consequence, congruence, reindexing, constant-factor absorption, and simulation transport. -/
+  (consequenceWork consequenceValid congr reindex monoMul mapSimulates : Name)
   /-- Pure return and monadic bind rules. -/
   (pure0 bind0OfRun bind : Name)
   /-- Primitive memory-operation rules. -/
   (read write alloc allocDirty : Name)
   /-- Conditional branch rules. -/
   (branch0 branch : Name)
-  /-- Bounded iteration and `boundedWhile` loop rules. -/
-  (iterate0 iterateRuntime while0 whileBounded : Name)
+  /-- Bounded iteration (exact and simulated) and `boundedWhile` loop rules. -/
+  (iterate0 iterateRuntime iterate0Sim iterateRuntimeSim while0 whileBounded : Name)
 
 /-! ### Options
 
@@ -123,6 +124,7 @@ def unboundedCombinators : Combinators where
   congr := ``Realizes.congr
   reindex := ``Realizes.reindex
   monoMul := ``Realizes.mono_mul
+  mapSimulates := ``Realizes.mapSimulates
   pure0 := ``Realizes.pure₀
   bind0OfRun := ``Realizes.bind₀_of_run
   bind := ``Realizes.bind
@@ -134,6 +136,8 @@ def unboundedCombinators : Combinators where
   branch := ``Realizes.branch
   iterate0 := ``Realizes.iterate₀
   iterateRuntime := ``Realizes.iterateRuntime
+  iterate0Sim := ``Realizes.iterate₀_of_simulates
+  iterateRuntimeSim := ``Realizes.iterateRuntime_of_simulates
   while0 := ``Realizes.while₀
   whileBounded := ``Realizes.whileBounded
 
@@ -172,7 +176,8 @@ structure Out where
   /-- The local work in the client's terms, definitionally equal to the proof's. -/
   work : Expr
 
-/-- The active combinator bundle, basis, and whether the basis is `.exact` or `.standard`. -/
+/-- The active combinator bundle, target basis, exact/standard flags, and any local basis
+simulations into the target basis. -/
 structure Ctx where
   /-- Proof combinators for the active realization judgment. -/
   comb : Combinators
@@ -182,6 +187,12 @@ structure Ctx where
   exact : Bool
   /-- Whether the basis is `.standard`. -/
   standard : Bool
+  /-- Local `Basis.exact.Simulates B` witness (direct, or composed from `standardSim?`). -/
+  exactSim? : Option Expr := none
+  /-- Local `Basis.standard.Simulates B` witness. -/
+  standardSim? : Option Expr := none
+  /-- Local `(B₀, φ)` witnesses with `φ : B₀.Simulates B` for lifting certificates into `B`. -/
+  sims : Array (Expr × Expr) := #[]
 
 /-- `(i : Fin n)` as a numeral. -/
 def finLit (n i : Nat) : MetaM Expr :=
@@ -272,15 +283,55 @@ partial def encodingAtoms (enc x : Expr) (l : Nat) : MetaM (Array Expr) := do
   (Array.range l).mapM fun j => do
     whnf (mkApp (← mkAppM ``DFunLike.coe #[enc, x]) (← finLit l j))
 
+/-- Collect local `Basis.Simulates B₀ B` and `Basis.Hom B₀ B` (wrapped via `Basis.Simulates.ofHom`)
+witnesses targeting `B`, together with the first witnesses from `Basis.exact` and (when `!standard`)
+`Basis.standard`. When only a `Basis.standard` witness `ψ` is present,
+`ψ.comp Basis.Simulates.exactStandard` also supplies the `Basis.exact` witness. -/
+private def findLocalSims (B : Expr) (standard : Bool) :
+    MetaM (Option Expr × Option Expr × Array (Expr × Expr)) := do
+  let exactB := mkConst ``Cslib.WordRAM.Basis.exact
+  let stdB := mkConst ``Cslib.WordRAM.Basis.standard
+  let eqR (a b : Expr) : MetaM Bool := withNewMCtxDepth (withReducible (isDefEq a b))
+  let mut exactSim? : Option Expr := none
+  let mut standardSim? : Option Expr := none
+  let mut sims : Array (Expr × Expr) := #[]
+  for decl in ← getLCtx do
+    if decl.isImplementationDetail then continue
+    let ty ← whnfR (← instantiateMVars decl.type)
+    let isSim := ty.isAppOfArity ``Cslib.WordRAM.Basis.Simulates 2
+    let isHom := ty.isAppOfArity ``Cslib.WordRAM.Basis.Hom 2
+    unless isSim || isHom do continue
+    let src := ty.getArg! 0
+    let tgt := ty.getArg! 1
+    unless ← eqR tgt B do continue
+    if ← eqR src B then continue
+    let φ ← if isSim then pure decl.toExpr
+      else mkAppM ``Cslib.WordRAM.Basis.Simulates.ofHom #[decl.toExpr]
+    sims := sims.push (src, φ)
+    if exactSim?.isNone then
+      if ← eqR src exactB then exactSim? := some φ
+    if !standard && standardSim?.isNone then
+      if ← eqR src stdB then standardSim? := some φ
+  if exactSim?.isNone then
+    if let some ψ := standardSim? then
+      let φ ← mkAppM ``Cslib.WordRAM.Basis.Simulates.comp
+        #[ψ, mkConst ``Cslib.WordRAM.Basis.Simulates.exactStandard]
+      exactSim? := some φ
+      sims := sims.push (exactB, φ)
+  return (exactSim?, standardSim?, sims)
+
 /-- Build the initial `(Env, Ctx)` from the entry environment type `δ`, basis `B`, input encoding
 `input`, and combinator bundle `comb`. -/
 def mkInitialEnvCtx (comb : Combinators) (δ B input : Expr) : MetaM (Env × Ctx) := do
   let k ← encodingWidth input
   let exact ← withNewMCtxDepth (isDefEq B (mkConst ``Cslib.WordRAM.Basis.exact))
   let standard ← withNewMCtxDepth (isDefEq B (mkConst ``Cslib.WordRAM.Basis.standard))
+  let (exactSim?, standardSim?, sims) ←
+    if exact then pure (none, none, #[]) else findLocalSims B standard
   let atoms ← withLocalDeclD `d δ fun d => do
     (← encodingAtoms input d k).mapM (mkLambdaFVars #[d] ·)
-  return ({ ty := δ, k, input, atoms }, { comb, basis := B, exact, standard })
+  return ({ ty := δ, k, input, atoms },
+    { comb, basis := B, exact, standard, exactSim?, standardSim?, sims })
 
 /-- Locate an expression among the live words: syntactically after `whnf`, as the live words are
 themselves in weak-head normal form, and otherwise by definitional equality. -/

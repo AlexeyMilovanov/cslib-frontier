@@ -146,6 +146,19 @@ then runs the same tactic. Existing local certificates retain priority. Scalar t
 are inferred from the call and must be fixed before the runtime inputs; varying scalar arguments
 are computed and paid through `GlueComputable.comp_many`.
 
+When targeting a basis `B` other than `Basis.exact`, `realize` also collects local
+`Basis.Simulates B₀ B` and `Basis.Hom B₀ B` witnesses (including those passed in
+`realize [φ, …]`, wrapping `Basis.Hom` with `Basis.Simulates.ofHom`). A `Basis.standard.Simulates B`
+witness enables total standard-basis word arithmetic and automatically composes with
+`Basis.Simulates.exactStandard` to supply a `Basis.exact.Simulates B` witness when none is given
+directly; a `Basis.exact.Simulates B` witness alone enables exact-basis word arithmetic (retaining
+`sub`/`div`/`mod` definedness), `alloc`/`allocDirty` (lifted via `mapSimulates`), and `iterate`
+loops (`iterateRuntime_of_simulates` / `iterate₀_of_simulates`). Local method and scalar
+`GlueComputable` certificates in a simulated basis `B₀` are automatically lifted via `mapSimulates`
+after all native `B`-basis certificates have been tried. Bare `Basis.standard` goals do not inject
+`Basis.Simulates.exactStandard` implicitly; pass `realize [Basis.Simulates.exactStandard]` to lift
+allocation, `iterate`, or `Basis.exact` certificates into `Basis.standard`.
+
 Each certificate is stated for the client form as written, with its domain in the client's terms
 (`certify`), so certificates compose syntactically. A bind's continuation domain is stated at the
 first client's reply and next memory in closed form (`Realizes.bind₀_of_run`), not at the
@@ -228,7 +241,8 @@ elab_rules : tactic
       throwUnsupportedSyntax
     elabRealize unboundedCombinators (hv.map (·.getId))
 
-/-- Supply method, scalar-glue or `1 ≤ memoryCost` facts before running `realize`. -/
+/-- Supply method, scalar-glue, basis-simulation (`Basis.Simulates` / `Basis.Hom`) or
+`1 ≤ memoryCost` facts before running `realize`. -/
 scoped syntax "realize" " [" term,* "]" (" with " ident)? : tactic
 
 macro_rules

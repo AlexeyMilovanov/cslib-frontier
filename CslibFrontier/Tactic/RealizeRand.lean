@@ -226,7 +226,8 @@ private partial def realizeBindR (ctx : Ctx) (env : Env) (d m f : Expr) (output?
 live words are computed first, in the method's input encoding. -/
 private partial def tryRandCall (ctx : Ctx) (env : Env) (d : Expr) (atoms : Array Expr)
     (body : Expr) (output? : Option Expr) : TermElabM (Option ROut) := do
-  for (cert, args) in ← localCerts ``RealizesRand 11 ctx.basis do
+  for (cert, args) in
+      ← localCerts ``RealizesRand 11 ctx.basis (some ``RealizesRand.mapSimulates) ctx.sims do
     if let some out ← tryBacktrack? (do
       let some arg ← matchMethodCall args[0]! args[5]! body | return none
       if let some o := output? then

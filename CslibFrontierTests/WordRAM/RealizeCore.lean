@@ -360,12 +360,17 @@ def fresh (n : ℕ) : Memory.Prog ℕ := Memory.alloc n
 
 /--
 error: realize: allocation is certified in the exact basis;
-realize there and transfer with `Realizes.mapSimulates`
+supply a `Basis.exact.Simulates` witness or transfer with `Realizes.mapSimulates`
 -/
 #guard_msgs in
 example : Realizes .standard fresh (Equiv.funUnique (Fin 1) ℕ).symm.toEmbedding
     (Equiv.funUnique (Fin 1) ℕ).symm.toEmbedding (fun _ _ _ => True) (fun _ _ => 0) := by
   realize
+
+/-- Supplying `Basis.Simulates.exactStandard` lifts allocation into `Basis.standard`. -/
+example : Realizes .standard fresh (Equiv.funUnique (Fin 1) ℕ).symm.toEmbedding
+    (Equiv.funUnique (Fin 1) ℕ).symm.toEmbedding (fun _ _ _ => True) (fun _ _ => 0) := by
+  realize [Basis.Simulates.exactStandard]
 
 /--
 error: realize: the goal is not a `Realizes` certificate:

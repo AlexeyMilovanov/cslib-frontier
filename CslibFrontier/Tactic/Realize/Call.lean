@@ -99,23 +99,36 @@ def matchMethodCall (envTy method body : Expr) : MetaM (Option Expr) := do
       tryWithArg (← vecOf mvars) true
   return none
 
-/-- Collect local hypotheses whose types match a realization judgment in the given basis. -/
-def localCerts (cert : Name) (arity : Nat) (basis : Expr) : MetaM (Array (Expr × Array Expr)) := do
-  let mut out := #[]
+/-- Collect local hypotheses whose types match a realization judgment in the given basis. When
+`mapSim?` and `sims` are supplied, certificates in a simulated basis `B₀` are also lifted via
+`mapSim?` and appended after all native `basis` certificates, preserving context order within each
+group. -/
+def localCerts (cert : Name) (arity : Nat) (basis : Expr)
+    (mapSim? : Option Name := none) (sims : Array (Expr × Expr) := #[]) :
+    MetaM (Array (Expr × Array Expr)) := do
+  let mut direct := #[]
+  let mut lifted := #[]
   for decl in ← getLCtx do
     if decl.isImplementationDetail then continue
     let ty ← whnfR (← instantiateMVars decl.type)
     unless ty.isAppOfArity cert arity do continue
     let args := ty.getAppArgs
     if ← withNewMCtxDepth (withReducible (isDefEq args[4]! basis)) then
-      out := out.push (decl.toExpr, args)
-  return out
+      direct := direct.push (decl.toExpr, args)
+    else if let some mapSim := mapSim? then
+      for (srcB, φ) in sims do
+        if ← withNewMCtxDepth (withReducible (isDefEq args[4]! srcB)) then
+          if let some pf ← tryBacktrack? (do return some (← mkAppM mapSim #[decl.toExpr, φ])) then
+            lifted := lifted.push (pf, args.set! 4 basis)
+            break
+  return direct ++ lifted
 
-/-- Check whether `cand` matches any local method certificate in the active judgment and basis,
-without modifying metavariable state. -/
+/-- Check whether `cand` matches any local method certificate in the active judgment and basis
+(including certificates liftable along `ctx.sims`), without modifying metavariable state. -/
 def matchesLocalCert (ctx : Ctx) (cand : Expr) : MetaM Bool := do
-  (← localCerts ctx.comb.cert 10 ctx.basis).anyM fun (_, args) =>
-    withNewMCtxDepth do return (← matchMethodCall args[2]! args[5]! cand).isSome
+  (← localCerts ctx.comb.cert 10 ctx.basis (some ctx.comb.mapSimulates) ctx.sims).anyM
+    fun (_, args) =>
+      withNewMCtxDepth do return (← matchMethodCall args[2]! args[5]! cand).isSome
 
 /-- Build a certificate for a call wired to the given live-word positions. -/
 def wireCall (rule : Name) (env : Env) (d arg certificate encoding : Expr)
@@ -236,7 +249,8 @@ def tryRealizeCall (ctx : Ctx) (env : Env) (d : Expr) (atoms : Array Expr)
     (body : Expr) (output? : Option Expr)
     (stage : Env → Expr → Array Expr → Expr → Expr → TermElabM Out) :
     TermElabM (Option Out) := do
-  for (certExpr, args) in ← localCerts ctx.comb.cert 10 ctx.basis do
+  for (certExpr, args) in
+      ← localCerts ctx.comb.cert 10 ctx.basis (some ctx.comb.mapSimulates) ctx.sims do
     if let some out ← tryBacktrack? (do
       let some arg ← matchMethodCall args[2]! args[5]! body | return none
       discard <| checkOutput ctx.comb certExpr output?

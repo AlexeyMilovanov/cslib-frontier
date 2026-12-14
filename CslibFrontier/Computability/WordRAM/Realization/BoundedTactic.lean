@@ -86,6 +86,7 @@ private def boundedCombinators : Cslib.Tactic.Realize.Combinators where
   congr := ``RealizesBounded.congr
   reindex := ``RealizesBounded.reindex
   monoMul := ``RealizesBounded.mono_mul
+  mapSimulates := ``RealizesBounded.mapSimulates
   pure0 := ``RealizesBounded.pure₀
   bind0OfRun := ``RealizesBounded.bind₀_of_run
   bind := ``RealizesBounded.bind
@@ -97,6 +98,8 @@ private def boundedCombinators : Cslib.Tactic.Realize.Combinators where
   branch := ``RealizesBounded.branch
   iterate0 := ``RealizesBounded.iterate₀
   iterateRuntime := ``RealizesBounded.iterateRuntime
+  iterate0Sim := ``RealizesBounded.iterate₀_of_simulates
+  iterateRuntimeSim := ``RealizesBounded.iterateRuntime_of_simulates
   while0 := ``RealizesBounded.while₀
   whileBounded := ``RealizesBounded.whileBounded
 

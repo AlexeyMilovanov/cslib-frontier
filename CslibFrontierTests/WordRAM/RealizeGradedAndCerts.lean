@@ -689,3 +689,313 @@ example (m : ℕ → Memory.Prog ℕ)
 end CslibFrontierTests.WordRAMRealizeCertificates
 
 end WordRAMRealizeCertificatesSection
+
+/-! ## WordRAMRealizeExtendedBasis -/
+
+section WordRAMRealizeExtendedBasisSection
+
+/-!
+# `realize` over extended bases via `Basis.Simulates` and `Basis.Hom`
+
+Tests compiling `Memory.Prog` clients into a concrete basis extended with a 1-instruction unary
+`Nat.log2` intrinsic (both `Realizes` and `RealizesBounded`), covering arithmetic, `alloc`,
+`allocDirty`, query-paid and graded `iterate`, `boundedWhile`, custom method and scalar-glue
+intrinsics, automatic lifting of `.exact` and `.standard` certificates, native-basis priority,
+and rejection when a simulation witness or exact-operation definedness premise is missing.
+-/
+
+namespace CslibFrontierTests.WordRAMRealizeExtendedBasis
+
+open Cslib.DataStructure Cslib.WordRAM Cslib.WordRAM.Realization
+
+private abbrev word : ℕ ↪ (Fin 1 → ℕ) := WordEncoding.encode
+private abbrev pairWords : ℕ × ℕ ↪ (Fin 2 → ℕ) := WordEncoding.encode
+
+/-- Extend `B` with a single width-independent unary `Nat.log2` instruction. -/
+private def withLog2 (B : Basis) : Basis where
+  Op := B.Op ⊕ Unit
+  Arity
+    | .inl f => B.Arity f
+    | .inr () => 1
+  ReadsWidth
+    | .inl f => B.ReadsWidth f
+    | .inr () => False
+  decReadsWidth
+    | .inl f => inferInstanceAs (Decidable (B.ReadsWidth f))
+    | .inr () => isFalse id
+  interp w
+    | .inl f, a => B.interp w f a
+    | .inr (), a => some (Nat.log2 (a 0))
+  interp_mono_of_not_readsWidth f hf {_ _} hw {_ _} h hv := by
+    cases f with
+    | inl g => exact B.interp_mono_of_not_readsWidth g hf hw h hv
+    | inr u =>
+      cases u
+      exact h
+
+/-- Canonical inclusion of `B` into `withLog2 B`. -/
+private def withLog2Hom (B : Basis) : B.Hom (withLog2 B) where
+  toFun := Sum.inl
+  arity_eq _ := rfl
+  preserves _ _ _ := rfl
+  readsWidth_of_map _ h := h
+
+/-- Named `Memory.Prog` wrapper for the 1-instruction `Nat.log2` intrinsic. -/
+private def log2Prog (x : ℕ) : Memory.Prog ℕ := pure (Nat.log2 x)
+
+/-- One-instruction frontier-bounded certificate for `log2Prog` in `withLog2 B`. -/
+private theorem log2Prog_realizesBounded (B : Basis) :
+    RealizesBounded (withLog2 B) log2Prog word word (fun _ _ _ => True) (fun _ _ => 0) := by
+  refine ⟨0, 1, fun _ src tmp => .op (.alu (.inr ()) (tmp 0) fun _ => src 0), ?_⟩
+  intro r frontier src tmp _ _ hf _
+  refine ⟨id, fun w d x hx hin _ _ => ?_⟩
+  have hsrc : x.regs (src 0) = d := congrFun hin 0
+  have hfit : Fits w (Nat.log2 d) := (hsrc ▸ hx.1 (src 0)).of_le (Nat.log2_le_self d)
+  have he : ExecWithin (B := withLog2 B) w
+      (.op (.alu (.inr ()) (tmp 0) fun _ => src 0)) x (x.set (tmp 0) (Nat.log2 d)) 1 :=
+    ExecWithin.alu (by simp only [withLog2, Function.comp_apply, hsrc]) hfit
+  have hreg : IsRegOnlyCode (B := withLog2 B)
+      (.op (.alu (.inr ()) (tmp 0) fun _ => src 0)) := trivial
+  refine ⟨x.set (tmp 0) (Nat.log2 d),
+    (ExecBounded.of_execWithin_regOnly hreg he).mono (by omega),
+    Memory.State.ext rfl (Function.update_of_ne (hf 0).symm _ _),
+    fun i => ?_, fun i _ hne => Function.update_of_ne (hne 0).symm _ _⟩
+  rw [Fin.eq_zero i]
+  exact Function.update_self _ _ _
+
+/-- One-instruction scalar glue certificate for `Nat.log2` in `withLog2 B`. -/
+private theorem log2_glue (B : Basis) :
+    GlueComputable (withLog2 B) (fun v : Fin 1 → ℕ => Nat.log2 (v 0))
+      (fun _ => True) (fun v => v 0) := by
+  refine ⟨1, fun v _ => Nat.log2_le_self (v 0), 0,
+    fun src tmp => .op (.alu (.inr ()) (tmp 0) fun _ => src 0), fun src tmp _ _ => ?_⟩
+  refine ⟨id, fun w x _ hw => ?_⟩
+  have hfit : Fits w (Nat.log2 (x.regs (src 0))) := hw.of_le (Nat.log2_le_self _)
+  exact ⟨x.set (tmp 0) (Nat.log2 (x.regs (src 0))),
+    ExecWithin.alu (by rfl) hfit, Function.update_self _ _ _, rfl,
+    fun i hne => Function.update_of_ne (hne 0).symm _ _⟩
+
+/-- Existing `.exact` helper method storing `v` at `addr` and returning `v + 1`. -/
+private def storeAndSucc (p : ℕ × ℕ) : Memory.Prog ℕ := do
+  Memory.write p.1 p.2
+  pure (p.2 + 1)
+
+private theorem storeAndSucc_realizesBounded :
+    RealizesBounded .exact storeAndSucc pairWords word
+      (fun w p _ => Fits w (p.2 + 1)) (fun _ _ => 0) := by
+  realize
+  exact h
+
+/-- One step of filling `base + i` with `Nat.log2 (i + 1)` using the custom intrinsic and the
+`.exact` helper `storeAndSucc`. -/
+private def fillLog2Step (p : ℕ × ℕ) : Memory.Prog ℕ := do
+  let v ← log2Prog (p.2 + 1)
+  let _ ← storeAndSucc (p.1 + p.2, v)
+  pure (p.2 + 1)
+
+/-- Allocate a zeroed buffer of size `n` and a 1-word dirty scratch cell, fill the buffer via
+`iterate fillLog2Step`, and return `base + n - 1` (or `0` when `n = 0`). -/
+private def fillLog2Prog (n : ℕ) : Memory.Prog ℕ := do
+  let base ← Memory.alloc n
+  let _ ← Memory.allocDirty 1
+  let _ ← iterate fillLog2Step base n 0
+  if n = 0 then pure 0 else pure (base + n - 1)
+
+private def fillLog2Safe (w n : ℕ) (s : Memory.State) : Prop :=
+  Fits w (s.frontier + n + 1)
+
+private theorem fillLog2Step_safe {w base n : ℕ} (hfit : Fits w (base + n + 1)) :
+    ∀ k i t, i + k = n →
+      iterationSafe fillLog2Step
+        (fun w p _ => Fits w (p.2 + 1) ∧
+          (Fits w (p.1 + p.2) ∧ Fits w (Nat.log2 (p.2 + 1) + 1)) ∧ Fits w (p.2 + 1))
+        w base k i t := by
+  intro k
+  induction k with
+  | zero =>
+    intro _ _ _
+    trivial
+  | succ k ih =>
+    intro i t hik
+    have hlog : Nat.log2 (i + 1) ≤ i + 1 := Nat.log2_le_self (i + 1)
+    refine ⟨⟨hfit.of_le (by omega), ⟨hfit.of_le (by omega), hfit.of_le (by
+      dsimp only
+      omega)⟩, hfit.of_le (by omega)⟩, ?_⟩
+    exact ih (i + 1) _ (by omega)
+
+/-- Combined `Realizes` test on `withLog2 .exact`: `alloc`, `allocDirty`, arithmetic (including
+exact subtraction), query-paid `iterate`, custom 1-instruction `log2Prog`, and an auto-lifted
+`.exact` helper certificate. -/
+example :
+    Realizes (withLog2 .exact) fillLog2Prog word word fillLog2Safe (fun _ _ => 0) := by
+  have hsim : Basis.exact.Simulates (withLog2 .exact) := .ofHom (withLog2Hom .exact)
+  have hlog := (log2Prog_realizesBounded .exact).toRealizes
+  have hstore := storeAndSucc_realizesBounded.toRealizes
+  realize [hsim, hlog, hstore]
+  · exact Fits.of_le h (by omega)
+  · exact fillLog2Step_safe h d 0 _ (Nat.zero_add d)
+  · omega
+  · exact Fits.of_le h (by omega)
+
+/-- Same combined client under `RealizesBounded`, passing `Basis.Hom` directly to `realize`. -/
+example :
+    RealizesBounded (withLog2 .exact) fillLog2Prog word word fillLog2Safe (fun _ _ => 0) := by
+  realize [withLog2Hom .exact, log2Prog_realizesBounded .exact, storeAndSucc_realizesBounded]
+  · exact Fits.of_le h (by omega)
+  · exact fillLog2Step_safe h d 0 _ (Nat.zero_add d)
+  · omega
+  · exact Fits.of_le h (by omega)
+
+/-- Non-vacuity: at width 4 and `n = 2`, `fillLog2Safe` holds and `fillLog2Prog` computes `1`
+(and writes `Nat.log2 1 = 0`, `Nat.log2 2 = 1` into cells `0` and `1`). -/
+example :
+    let s₀ : Memory.State := ⟨fun _ => 0, 0⟩
+    fillLog2Safe 4 2 s₀ ∧
+      (Memory.spec 4).clientResult s₀ (fillLog2Prog 2) = 1 ∧
+      ((Memory.spec 4).clientState s₀ (fillLog2Prog 2)).mem 1 = 1 := by
+  exact ⟨show Fits 4 (0 + 2 + 1) by decide, rfl, rfl⟩
+
+/-- Query-free graded `iterate` (`iterateRuntime_of_simulates`) on `withLog2 .exact` for both
+`Realizes` and `RealizesBounded`, calling the custom `log2Prog` intrinsic in the loop body. -/
+private def iterLog2Step (p : Unit × ℕ) : Memory.Prog ℕ := log2Prog p.2
+
+example : Realizes (withLog2 .exact)
+    (fun d : ℕ × ℕ => iterate iterLog2Step () d.1 d.2) pairWords word
+    (fun _ _ _ => True) (fun d _ => d.1) := by
+  realize [withLog2Hom .exact, (log2Prog_realizesBounded .exact).toRealizes]
+  exact (iterationWork_zero iterLog2Step () d.1 d.2 s).le
+
+example : RealizesBounded (withLog2 .exact)
+    (fun d : ℕ × ℕ => iterate iterLog2Step () d.1 d.2) pairWords word
+    (fun _ _ _ => True) (fun d _ => d.1) := by
+  realize [withLog2Hom .exact, log2Prog_realizesBounded .exact]
+  exact (iterationWork_zero iterLog2Step () d.1 d.2 s).le
+
+/-- Custom `GlueComputable` intrinsic mixed with simulated exact-basis arithmetic (`+`, `-`, `/`,
+`%`) and auto-lifted `GlueComputable.const_mul`. -/
+example : Realizes (withLog2 .exact)
+    (fun d : ℕ × ℕ => pure ((Nat.log2 (d.1 + 1) + 2 * d.2) / d.2 + (d.1 % d.2) - 0))
+    pairWords word
+    (fun w d _ => d.2 ≠ 0 ∧ Fits w (d.1 + 1) ∧ Fits w (Nat.log2 (d.1 + 1) + 2 * d.2) ∧
+      Fits w ((Nat.log2 (d.1 + 1) + 2 * d.2) / d.2 + d.1 % d.2))
+    (fun _ _ => 0) := by
+  realize [withLog2Hom .exact, log2_glue .exact]
+  all_goals
+    obtain ⟨hne, h1, h2, h3⟩ := h
+    first
+      | exact hne
+      | exact Nat.zero_le _
+      | exact h1
+      | exact h2
+      | exact h3
+
+/-- Simulated bitwise and shift glue operations over an arbitrary basis simulating
+`Basis.exact`. -/
+example (B : Basis) (φ : Basis.exact.Simulates B) :
+    Realizes B (fun d : ℕ × ℕ => pure (((d.1 &&& d.2) ||| (d.1 ^^^ d.2)) <<< 1 >>> 1))
+      pairWords word
+      (fun w d _ => Fits w 1 ∧ Fits w (((d.1 &&& d.2) ||| (d.1 ^^^ d.2)) <<< 1))
+      (fun _ _ => 0) := by
+  realize
+  all_goals
+    obtain ⟨h1, hsh⟩ := h
+    first | exact h1 | exact hsh
+
+/-- Extending `Basis.standard`: one `Basis.standard.Simulates` witness gives total `sub`/`div`/`mod`
+(no underflow or nonzero-divisor goals), auto-derives `Basis.exact.Simulates` for `alloc` and
+`iterate`, and lifts both `.standard` and `.exact` helper certificates. -/
+example (stdHelper : ℕ → Memory.Prog ℕ)
+    (hStd : Realizes .standard stdHelper word word (fun _ _ _ => True) (fun _ _ => 0)) :
+    Realizes (withLog2 .standard)
+      (fun d : ℕ × ℕ => do
+        let base ← Memory.alloc 1
+        let r ← iterate iterLog2Step () d.1 (d.1 - d.2)
+        let q ← stdHelper (r / d.2)
+        storeAndSucc (base, q))
+      pairWords word
+      (fun w d s => Fits w 1 ∧
+        ∀ q, q = (Memory.spec 0).clientResult
+          ⟨clear s.mem s.frontier 1, s.frontier + 1⟩
+          (stdHelper ((Memory.spec 0).clientResult
+            ⟨clear s.mem s.frontier 1, s.frontier + 1⟩
+            (iterate iterLog2Step () d.1 (d.1 - d.2)) / d.2)) → Fits w (q + 1))
+      (fun d _ => d.1) := by
+  have hsim : Basis.standard.Simulates (withLog2 .standard) := .ofHom (withLog2Hom .standard)
+  realize [hsim, (log2Prog_realizesBounded .standard).toRealizes,
+    storeAndSucc_realizesBounded.toRealizes, hStd]
+  · exact h.1
+  · have hst : ∀ k a t, (Memory.spec 0).clientState t (iterate iterLog2Step () k a) = t := by
+      intro k
+      induction k with
+      | zero =>
+        intro _ _
+        rfl
+      | succ k ih =>
+        intro a t
+        exact ih (Nat.log2 a) t
+    rw [hst]
+    exact h.2 _ rfl
+  · exact (iterationWork_zero iterLog2Step () d.1 (d.1 - d.2) _).le
+
+/-- A native `B`-basis certificate takes priority over an earlier liftable `.exact` certificate. -/
+example (B : Basis) (φ : Basis.exact.Simulates B) (m : ℕ → Memory.Prog ℕ)
+    (hExact : Realizes .exact m word word (fun _ n _ => 0 < n) (fun _ _ => 0))
+    (hNative : Realizes B m word word (fun _ _ _ => True) (fun _ _ => 0)) :
+    Realizes B m word word (fun _ _ _ => True) (fun _ _ => 0) := by
+  realize [φ, hExact, hNative]
+
+/-- Without a simulation witness, `alloc`, `iterate`, and arithmetic (including arithmetic nested
+inside a `GlueComputable B` call) are rejected; with only `Basis.exact.Simulates`, division by zero
+is still not discharged. -/
+example (B : Basis) (f : ℕ → ℕ)
+    (_hf : GlueComputable B (fun v : Fin 1 → ℕ => f (v 0)) (fun _ => True) (fun v => v 0)) :
+    True := by
+  fail_if_success
+    have _ : Realizes B (fun n : ℕ => Memory.alloc n) word word
+        (fun _ _ _ => True) (fun _ _ => 0) := by
+      realize
+  fail_if_success
+    have _ : Realizes B (fun n : ℕ => iterate (fun p : Unit × ℕ => pure p.2) () n 0)
+        word word (fun _ _ _ => True) (fun n _ => n) := by
+      realize
+  fail_if_success
+    have _ : Realizes B (fun n : ℕ => pure (f (n + 1))) word word
+        (fun w n _ => Fits w (n + 1)) (fun _ _ => 0) := by
+      realize
+  fail_if_success
+    have _ : Realizes (withLog2 .exact) (fun d : ℕ × ℕ => pure (d.1 / d.2)) pairWords word
+        (fun _ _ _ => True) (fun _ _ => 0) := by
+      realize [withLog2Hom .exact]
+      done
+  fail_if_success
+    have _ : Realizes (withLog2 .exact) log2Prog word word
+        (fun _ _ _ => True) (fun _ _ => 0) := by
+      realize [withLog2Hom .exact]
+  trivial
+
+/-- `normInterpOp` preserves a lifted `.exact` scalar glue certificate inside `liftM` instead of
+unfolding its larger intermediate expression. -/
+example (B : Basis) (φ : Basis.exact.Simulates B) :
+    Realizes B (fun n : ℕ =>
+      PFunctor.FreeM.liftM (P := ⟨ℕ, fun _ => ℕ⟩)
+        (fun a => Memory.read (WordRAMRealizeCertificates.cancelAddress a)) (PFunctor.FreeM.lift n))
+      word word (fun _ _ _ => True) (fun _ _ => 0) := by
+  realize [WordRAMRealizeCertificates.cancelAddress_glue]
+  exact fits_zero _
+
+/-- Guarded `boundedWhile` loop on `withLog2 .exact` calling the custom `log2Prog` intrinsic. -/
+example : Realizes (withLog2 .exact)
+    (fun n : ℕ => boundedWhile (fun (_ : Unit) x => 0 < x) iterLog2Step () n n)
+    word word (fun _ _ _ => True)
+    (fun n s => whileWork (fun (_ : Unit) x => 0 < x) iterLog2Step (fun _ _ => 0) () n n s) := by
+  realize [withLog2Hom .exact, (log2Prog_realizesBounded .exact).toRealizes]
+  intro hv
+  refine whileSafe_of_measure _ _ _ w _ (fun _ _ => True) (fun x _ => x)
+    (fun _ _ _ hx hg => by omega)
+    (fun x _ _ hg _ => ⟨trivial, trivial, ?_⟩) trivial le_rfl hv
+  change Nat.log2 x < x
+  exact (Nat.log2_lt (by omega)).mpr (Nat.lt_two_pow_self)
+
+end CslibFrontierTests.WordRAMRealizeExtendedBasis
+
+end WordRAMRealizeExtendedBasisSection

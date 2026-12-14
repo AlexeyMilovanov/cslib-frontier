@@ -234,6 +234,22 @@ example (h : RealizesRand .exact wideTail WordEncoding.encode WordEncoding.encod
       (fun _ _ => 1) := by
   realize [h]
 
+/-- Extended-basis `RealizesRand`: a local `Basis.exact.Simulates B` witness lifts both a local
+`RealizesRand .exact` helper certificate and deterministic `liftRight` allocation/arithmetic. -/
+example (B : Basis) (φ : Basis.exact.Simulates B)
+    (helper : ℕ → ProbOracleComp Memory.Op.Result ℕ)
+    (hHelper : RealizesRand .exact helper WordEncoding.encode WordEncoding.encode
+      (fun _ _ _ => True) (fun _ _ => 0) (fun _ _ => 1)) :
+    RealizesRand B (fun n : ℕ => do
+      let _ ← OracleComp.liftRight (Memory.alloc n)
+      let c ← coinWord n
+      helper (c + 1))
+      WordEncoding.encode WordEncoding.encode
+      (fun w n _ => Fits w (n + 1)) (fun n _ => n + 1) (fun _ _ => 2) := by
+  realize
+  intro _ _ _ i hi
+  exact h.of_le (Nat.add_le_add_right hi 1)
+
 end CslibFrontierTests.WordRAMRealizeRandCalls
 
 end WordRAMRealizeRandCallsSection

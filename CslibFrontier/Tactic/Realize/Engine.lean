@@ -339,9 +339,9 @@ private partial def realizeLiftM (ctx : Ctx) (env : Env) (d : Expr) (atoms : Arr
     if srcR.isAppOfArity ``PFunctor.FreeM.lift 2 then
       let op := srcR.appArg!
       let eqStep ← mkAppOptM ``PFunctor.FreeM.liftM_lift #[P, m, none, none, interp, op]
-      return ← congrFrom (← normInterpOp ctx.basis d atoms (mkApp interp op)) eqStep
+      return ← congrFrom (← normInterpOp ctx.basis d atoms (mkApp interp op) ctx.sims) eqStep
     if srcR.isAppOfArity ``PFunctor.FreeM.liftBind 4 then
-      let first ← normInterpOp ctx.basis d atoms (mkApp interp (srcR.getArg! 2))
+      let first ← normInterpOp ctx.basis d atoms (mkApp interp (srcR.getArg! 2)) ctx.sims
       let cont := srcR.getArg! 3
       let domTy := (← whnf (← inferType cont)).bindingDomain!
       let contLift ← withLocalDeclD `u domTy fun u =>
@@ -384,16 +384,16 @@ private partial def realizeQuery (ctx : Ctx) (env : Env) (d : Expr) (atoms : Arr
       mkAppOptM ctx.comb.read #[ctx.basis, env.ty, kE, input, idx[0]!]
     | some ``Memory.Op.write =>
       mkAppOptM ctx.comb.write #[ctx.basis, env.ty, kE, input, idx[0]!, idx[1]!]
-    | some ``Memory.Op.alloc =>
-      unless ctx.exact do
+    | some ``Memory.Op.alloc | some ``Memory.Op.allocDirty =>
+      let rule := if op.getAppFn.isConstOf ``Memory.Op.alloc then ctx.comb.alloc
+        else ctx.comb.allocDirty
+      if ctx.exact then
+        mkAppOptM rule #[env.ty, kE, input, idx[0]!]
+      else if let some φ := ctx.exactSim? then
+        mkAppM ctx.comb.mapSimulates #[← mkAppOptM rule #[env.ty, kE, input, idx[0]!], φ]
+      else
         throwError "realize: allocation is certified in the exact basis;\n\
-          realize there and transfer with `{ctx.comb.label}.mapSimulates`"
-      mkAppOptM ctx.comb.alloc #[env.ty, kE, input, idx[0]!]
-    | some ``Memory.Op.allocDirty =>
-      unless ctx.exact do
-        throwError "realize: allocation is certified in the exact basis;\n\
-          realize there and transfer with `{ctx.comb.label}.mapSimulates`"
-      mkAppOptM ctx.comb.allocDirty #[env.ty, kE, input, idx[0]!]
+          supply a `Basis.exact.Simulates` witness or transfer with `{ctx.comb.label}.mapSimulates`"
     | _ => throwError "realize: unsupported memory operation{indentExpr op}"
   let output ← checkOutput ctx.comb proof output?
   return { proof, output, safe := ← trueSafe env.ty, work := ← zeroWork env.ty }
@@ -596,7 +596,9 @@ private partial def realizeOptionSplit (ctx : Ctx) (env : Env) (d : Expr) (atoms
 environment (`iterate_congr`). Retain iteration work unless a query pays for each iteration. -/
 private partial def realizeIterate (ctx : Ctx) (env : Env) (d : Expr) (atoms : Array Expr)
     (σ step D n a : Expr) (output? : Option Expr) : TermElabM Out := do
-  unless ctx.exact do throwError "realize: loops are certified in the exact basis"
+  unless ctx.exact || ctx.exactSim?.isSome do
+    throwError "realize: loops are certified in the exact basis; \
+      supply a `Basis.exact.Simulates` witness"
   -- A loop environment that is not made of live words is computed once, before the loop, so its
   -- glue and domain are stated once: `iterate step D n a = pure D >>= fun e => iterate step e n a`.
   if (← realizeOption realize.stageLoopEnv) && D != d && !D.hasLooseBVars then
@@ -615,9 +617,15 @@ private partial def realizeIterate (ctx : Ctx) (env : Env) (d : Expr) (atoms : A
       mkLambdaFVars #[x] (mkApp (step.replaceFVar d x1) (← mkAppM ``Prod.mk #[Dx, x2]))
   let hB ← realizeProg ctx envB body (some out)
   let hq? ← queryPayment? body envB.ty hB.work
-  let hLoop ← match hq? with
-    | some hq => mkAppM ctx.comb.iterate0 #[env.input, out, hB.proof, hq]
-    | none => mkAppM ctx.comb.iterateRuntime #[env.input, out, hB.proof]
+  let hLoop ← if ctx.exact then
+      match hq? with
+      | some hq => mkAppM ctx.comb.iterate0 #[env.input, out, hB.proof, hq]
+      | none => mkAppM ctx.comb.iterateRuntime #[env.input, out, hB.proof]
+    else
+      let some φ := ctx.exactSim? | throwError "realize: internal error, missing basis simulation"
+      match hq? with
+      | some hq => mkAppM ctx.comb.iterate0Sim #[φ, env.input, out, hB.proof, hq]
+      | none => mkAppM ctx.comb.iterateRuntimeSim #[φ, env.input, out, hB.proof]
   -- the fuel, after the state, then the initial state
   let word ← encodingOf (mkConst ``Nat)
   let (hN, h2) ← withLocalDeclD `x envB.ty fun x => do

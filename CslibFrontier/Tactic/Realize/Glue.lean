@@ -50,6 +50,28 @@ private def GOp.rule (exact : Bool) : GOp → Name
   | .shiftRight =>
     if exact then ``GlueComputable.shiftRight else ``GlueComputable.shiftRight_standard
 
+/-- The `BinOp` constructor for a glue operation. -/
+private def GOp.binOp : GOp → Name
+  | .add => ``BinOp.add | .sub => ``BinOp.sub | .mul => ``BinOp.mul | .div => ``BinOp.div
+  | .mod => ``BinOp.mod | .and => ``BinOp.and | .or => ``BinOp.or | .xor => ``BinOp.xor
+  | .shiftLeft => ``BinOp.shiftLeft | .shiftRight => ``BinOp.shiftRight
+
+/-- How binary word arithmetic is certified in the active basis. -/
+private inductive ArithMode
+  /-- Directly in `Basis.exact`. -/
+  | exact
+  /-- Directly in `Basis.standard`. -/
+  | standard
+  /-- Via a `Basis.standard.Simulates B` witness (total `sub`/`div`/`mod`). -/
+  | simStandard (φ : Expr)
+  /-- Via a `Basis.exact.Simulates B` witness (explicit `sub`/`div`/`mod` definedness). -/
+  | simExact (φ : Expr)
+
+/-- Whether `mode` retains exact-basis `sub`/`div`/`mod` definedness conditions. -/
+private def ArithMode.isExact : ArithMode → Bool
+  | .exact | .simExact _ => true
+  | .standard | .simStandard _ => false
+
 /-- The operator's heterogeneous-operation function. -/
 private def GOp.fn : GOp → Name
   | .add => ``HAdd.hAdd | .sub => ``HSub.hSub | .mul => ``HMul.hMul | .div => ``HDiv.hDiv
@@ -76,6 +98,13 @@ private inductive GNode
 private def GNode.user : GNode → Expr
   | .reg _ u | .const u _ | .bin _ u _ _ | .call u .. => u
 
+/-- Whether a glue expression contains any binary operation, including inside scalar-call
+arguments. -/
+private partial def GNode.hasBin : GNode → Bool
+  | .reg .. | .const .. => false
+  | .bin .. => true
+  | .call _ _ _ args => args.any GNode.hasBin
+
 /-- Match a fixed scalar certificate against the call, exposing its finite input vector.
 The certificate itself must not depend on the runtime environment: only its inputs may do so. -/
 private def matchGlue (B d e proof : Expr) : MetaM (Option (Expr × Array Expr)) := do
@@ -94,8 +123,11 @@ private def matchGlue (B d e proof : Expr) : MetaM (Option (Expr × Array Expr))
     return none
   return some (proof, args)
 
-/-- Local scalar facts have priority over the registered rules for the function's head. -/
-def findGlue (B d e : Expr) : MetaM (Option (Expr × Array Expr)) := do
+/-- Local scalar facts have priority over the registered rules for the function's head. When `sims`
+is nonempty, native `B`-basis matches are tried before lifting `B₀`-basis certificates along a
+matching `φ : B₀.Simulates B` via `GlueComputable.mapSimulates`. -/
+def findGlue (B d e : Expr) (sims : Array (Expr × Expr) := #[]) :
+    MetaM (Option (Expr × Array Expr)) := do
   let mut candidates := #[]
   for decl in ← getLCtx do
     if !decl.isImplementationDetail &&
@@ -105,11 +137,14 @@ def findGlue (B d e : Expr) : MetaM (Option (Expr × Array Expr)) := do
     for thm in ← Mathlib.Meta.FunProp.getTheoremsForFunction name ``GlueComputable do
       candidates := candidates.push (← thm.getProof)
   for proof in candidates do
-    let saved ← saveState
-    try
-      if let some result ← matchGlue B d e proof then return some result
-    catch ex => if ex.isInterrupt then throw ex
-    saved.restore
+    if let some result ← tryBacktrack? (matchGlue B d e proof) then return some result
+  if !sims.isEmpty then
+    for proof in candidates do
+      for (srcB, φ) in sims do
+        if let some result ← tryBacktrack? (do
+            let some (pf, args) ← matchGlue srcB d e proof | return none
+            return some (← mkAppM ``GlueComputable.mapSimulates #[pf, φ], args)) then
+          return some result
   return none
 
 /-- Recognize a binary operation on natural numbers. -/
@@ -120,19 +155,20 @@ def binOp? (e : Expr) : Option (GOp × Expr × Expr) :=
     else none
 
 /-- Parse a word-valued expression over the live words. -/
-private partial def analyze (B : Expr) (atoms : Array Expr) (d e : Expr) : MetaM GNode := do
+private partial def analyze (B : Expr) (atoms : Array Expr) (d e : Expr)
+    (sims : Array (Expr × Expr) := #[]) : MetaM GNode := do
   if let some i ← findAtom atoms e then return .reg i e
   if !e.containsFVar d.fvarId! then
     return .const e (← withNewMCtxDepth (isDefEq e (mkNatLit 0)))
-  if let some (proof, args) ← findGlue B d e then
+  if let some (proof, args) ← findGlue B d e sims then
     let ty ← instantiateMVars (← inferType proof)
     let envelope ← reduceFinVecApps ((ty.getArg! 4).beta #[← vecOf args.toList])
     return .call e envelope proof
-      (← args.mapM (analyze B atoms d))
+      (← args.mapM fun a => analyze B atoms d a sims)
   if let some (op, a, b) := binOp? e then
-    return .bin op e (← analyze B atoms d a) (← analyze B atoms d b)
+    return .bin op e (← analyze B atoms d a sims) (← analyze B atoms d b sims)
   let e' ← whnfR e
-  if e' != e then return ← analyze B atoms d e'
+  if e' != e then return ← analyze B atoms d e' sims
   -- a definition (`keys m`, `(ArenaParams.mk …).keys`): its body (R16); recursive definitions
   -- unfold to a recursor or `match`, which is reported below
   let fail : MetaM GNode := throwError "realize: cannot compute{indentExpr e}\nfrom the live \
@@ -144,7 +180,7 @@ private partial def analyze (B : Expr) (atoms : Array Expr) (d e : Expr) : MetaM
         let e' := e'.headBeta
         if !(e'.find? fun s => s.isConstOf c).isSome then
           -- an unsupported body is reported as the definition's application
-          if let some g ← tryBacktrack? (do return some (← analyze B atoms d e')) then
+          if let some g ← tryBacktrack? (do return some (← analyze B atoms d e' sims)) then
             return g
   fail
 
@@ -368,21 +404,65 @@ private partial def vecCoords (B kE P bound v : Expr) (vals proofs : Array Expr)
     mkLambdaFVars #[i] (← mkAppOptM ``GlueComputable.vec_cons
       #[B, kE, P, bound, f, mkNatLit (l - j - 1), g, proofs[j]!, tail, i])
 
+/-- Prove `∀ v, P v → op.evalExact (a v) (b v) = some (op.eval (a v) (b v))` for a simulated
+exact-basis binary operation from its optional definedness hypothesis. -/
+private def exactBinValid (op : GOp) (v domTy aVal bVal val : Expr) (dom : Option Nat)
+    (hd : Nat → MetaM Expr) : MetaM Expr := do
+  let nat := mkConst ``Nat
+  let optNat := mkApp (mkConst ``Option [Level.zero]) nat
+  let someVal := mkApp2 (mkConst ``Option.some [Level.zero]) nat val
+  let noneVal := mkApp (mkConst ``Option.none [Level.zero]) nat
+  let lhs := mkApp3 (mkConst ``BinOp.evalExact) (mkConst op.binOp) aVal bVal
+  let fromIte (rule : Name) (c : Expr) (di : Nat) (t e : Expr) : MetaM Expr := do
+    let hdom ← hd di
+    withLocalDeclD `hv domTy fun hv => do
+      let pf ← if ← withNewMCtxDepth (isDefEq lhs someVal) then
+          mkEqRefl someVal
+        else
+          let dec ← mkFreshExprMVar (mkApp (mkConst ``Decidable) c)
+          let pf := mkAppN (mkConst rule [Level.one]) #[c, dec, hdom.beta #[v, hv], optNat, t, e]
+          unless ← isDefEq (← inferType pf) (← mkEq lhs someVal) do
+            throwError "realize: cannot align `BinOp.evalExact` for `{op.binOp}`"
+          if (← instantiateMVars dec).isMVar then
+            throwError "realize: unresolved `Decidable` instance for `{op.binOp}`"
+          instantiateMVars pf
+      mkLambdaFVars #[v, hv] pf
+  match op, dom with
+  | .sub, some di => fromIte ``ite_eq_left (← mkAppM ``LE.le #[bVal, aVal]) di someVal noneVal
+  | .div, some di | .mod, some di =>
+    fromIte ``ite_eq_right (← mkEq bVal (mkNatLit 0)) di noneVal someVal
+  | _, _ =>
+    withLocalDeclD `hv domTy fun hv => do
+      mkLambdaFVars #[v, hv] (← mkEqRefl someVal)
+
 /-- The `GlueComputable` certificate of a node, one closure rule per form. -/
-private partial def glueProof (exact : Bool) (B kE P bound v : Expr) (k : Nat)
+private partial def glueProof (mode? : Option ArithMode) (B kE P domTy bound v : Expr) (k : Nat)
     (hb : Nat → MetaM Expr) (hd : Nat → MetaM Expr) : ANode → MetaM Expr
   | .reg idx _ i => do
     mkAppOptM ``GlueComputable.proj #[B, kE, P, bound, ← finLit k i, ← hb idx]
   | .const idx c _ => do
     mkAppOptM ``GlueComputable.const #[B, kE, P, bound, c, ← hb idx]
-  | .bin idx _ op dom a b => do
-    let ga ← glueProof exact B kE P bound v k hb hd a
-    let gb ← glueProof exact B kE P bound v k hb hd b
-    match dom with
-    | some di => mkAppM (op.rule exact) #[ga, gb, ← hd di, ← hb idx]
-    | none => mkAppM (op.rule exact) #[ga, gb, ← hb idx]
+  | .bin idx val op dom a b => do
+    let ga ← glueProof mode? B kE P domTy bound v k hb hd a
+    let gb ← glueProof mode? B kE P domTy bound v k hb hd b
+    match mode? with
+    | some .exact | some .standard =>
+      let exact := mode?.any ArithMode.isExact
+      match dom with
+      | some di => mkAppM (op.rule exact) #[ga, gb, ← hd di, ← hb idx]
+      | none => mkAppM (op.rule exact) #[ga, gb, ← hb idx]
+    | some (.simStandard φ) =>
+      let pf ← mkAppM ``GlueComputable.bin_standard_of_simulates
+        #[φ, ga, gb, mkConst op.binOp, ← hb idx]
+      mkExpectedTypeHint pf (← mkAppM ``GlueComputable #[B, ← mkLambdaFVars #[v] val, P, bound])
+    | some (.simExact φ) =>
+      let hv ← exactBinValid op v domTy a.val b.val val dom hd
+      let pf ← mkAppM ``GlueComputable.bin_exact_of_simulates
+        #[φ, ga, gb, mkConst op.binOp, hv, ← hb idx]
+      mkExpectedTypeHint pf (← mkAppM ``GlueComputable #[B, ← mkLambdaFVars #[v] val, P, bound])
+    | none => throwError "realize: internal error, missing arithmetic basis mode"
   | .call idx _ dom proof _ args => do
-    let proofs ← args.mapM (glueProof exact B kE P bound v k hb hd)
+    let proofs ← args.mapM (glueProof mode? B kE P domTy bound v k hb hd)
     let coords ← vecCoords B kE P bound v (args.map (·.val)) proofs 0
     mkAppM ``GlueComputable.comp_many #[proof, coords, ← hd dom, ← hb idx]
 
@@ -415,10 +495,19 @@ def realizePure (ctx : Ctx) (env : Env) (d : Expr) (atoms : Array Expr) (a out :
     TermElabM Out := do
   let l ← encodingWidth out
   let coordsU ← coordinates out a l
-  let gnodes ← coordsU.mapM fun c => liftMetaM (analyze ctx.basis atoms d c)
-  unless ctx.exact || ctx.standard || gnodes.all (fun g => !(g matches .bin ..)) do
-    throwError "realize: word arithmetic is certified in the exact and standard bases; the \
+  let gnodes ← coordsU.mapM fun c => liftMetaM (analyze ctx.basis atoms d c ctx.sims)
+  let mode? : Option ArithMode :=
+    if ctx.exact then some .exact
+    else if ctx.standard then some .standard
+    else match ctx.standardSim?, ctx.exactSim? with
+      | some ψ, _ => some (.simStandard ψ)
+      | none, some φ => some (.simExact φ)
+      | none, none => none
+  unless mode?.isSome || !gnodes.any GNode.hasBin do
+    throwError "realize: word arithmetic is certified in the exact and standard bases \
+      (or via a `Basis.exact.Simulates` / `Basis.standard.Simulates` witness); the \
       goal's basis is{indentExpr ctx.basis}"
+  let useExact := mode?.any ArithMode.isExact
   let k := env.k
   let kE := mkNatLit k
   let B := ctx.basis
@@ -427,7 +516,7 @@ def realizePure (ctx : Ctx) (env : Env) (d : Expr) (atoms : Array Expr) (a out :
   let finL := mkApp (mkConst ``Fin) (mkNatLit l)
   let maxFn ← natMax
   withLocalDeclD `v (← mkArrow finK nat) fun v => do
-    let (anodes, st) ← (gnodes.mapM (annotate ctx.exact k v)).run {}
+    let (anodes, st) ← (gnodes.mapM (annotate useExact k v)).run {}
     let uvals := gnodes.foldl (fun acc g => userVals g acc) #[]
     let domTy := conj st.domV.toList
     let P ← mkLambdaFVars #[v] domTy
@@ -437,7 +526,7 @@ def realizePure (ctx : Ctx) (env : Env) (d : Expr) (atoms : Array Expr) (a out :
       mkLambdaFVars #[v, hv] (← memProof maxFn st.vals idx)
     let hd (di : Nat) : MetaM Expr := withLocalDeclD `hv domTy fun hv => do
       mkLambdaFVars #[v, hv] (← conjunct hv st.domV.size di)
-    let proofs ← anodes.mapM fun n => liftMetaM (glueProof ctx.exact B kE P bound v k hb hd n)
+    let proofs ← anodes.mapM fun n => liftMetaM (glueProof mode? B kE P domTy bound v k hb hd n)
     let vals := anodes.map (·.val)
     let gfun ← withLocalDeclD `i finL fun i => do
       mkLambdaFVars #[i, v] (mkApp (← vecOf vals.toList) i)
@@ -447,7 +536,7 @@ def realizePure (ctx : Ctx) (env : Env) (d : Expr) (atoms : Array Expr) (a out :
           mkLambdaFVars #[i] (← mkAppOptM ``Fin.elim0 #[ty, i])
       else vecCoords B kE P bound v vals proofs 0
     withLocalDeclD `w nat fun w => do
-      let needIdx := anodes.foldl (fun acc n => needNodes ctx.exact n false acc) #[]
+      let needIdx := anodes.foldl (fun acc n => needNodes useExact n false acc) #[]
       let needV ← needIdx.mapM fun i => mkAppM ``Fits #[w, st.vals[i]!]
       let needU ← needIdx.mapM fun i => mkAppM ``Fits #[w, uvals[i]!]
       let needTy := conj needV.toList
@@ -458,7 +547,7 @@ def realizePure (ctx : Ctx) (env : Env) (d : Expr) (atoms : Array Expr) (a out :
         withLocalDeclD `hP domTy fun hP => withLocalDeclD `hn needTy fun hn => do
           let fits ← if st.vals.isEmpty then pure #[← mkAppM ``fits_zero #[w]] else do
             let (_, fits) ← (anodes.forM fun n => discard <|
-              fitProofs ctx.exact k w hregs hP hn st.domV.size needIdx n none).run
+              fitProofs useExact k w hregs hP hn st.domV.size needIdx n none).run
                 (Array.replicate st.vals.size default)
             pure fits
           mkLambdaFVars #[w, v, hregs, hP, hn] (← fitChain fits)
