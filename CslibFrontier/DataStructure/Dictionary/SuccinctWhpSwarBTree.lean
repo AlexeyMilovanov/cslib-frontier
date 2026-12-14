@@ -71,8 +71,9 @@ standard arithmetic and bitwise word operations (`+`, `-`, `*`, `/`, `%`, `&&&`,
 * `Cslib.DataStructure.Dictionary.SuccinctWhp.ValidSubtree.two_mul_pow_height_sub_one_le_leafCount`:
   branching lower bound `2 * tMin ^ (T.height - 1) ≤ T.leafCount` for every valid subtree of height
   `≥ 1`.
-* `Cslib.DataStructure.Dictionary.SuccinctWhp.BTreeSlice.ext`: field-wise extensionality for
-  `BTreeSlice`.
+* `Cslib.DataStructure.Dictionary.SuccinctWhp.BTreeSlice.ext`,
+  `Cslib.DataStructure.Dictionary.SuccinctWhp.ensureRootSlice_idem`: field-wise extensionality and
+  idempotence of `ensureRootSlice`.
 
 ## References
 
@@ -571,6 +572,14 @@ in 1 node write at index `0`). -/
   if sl.alloc = 0 then
     { alloc := 1, root := 0, nodes := Function.update sl.nodes 0 ⟨mkNodeMeta true 0, 0, 0⟩ }
   else sl
+
+/-- Applying `ensureRootSlice` twice is idempotent. -/
+theorem ensureRootSlice_idem (sl : BTreeSlice) :
+    ensureRootSlice (ensureRootSlice sl) = ensureRootSlice sl := by
+  unfold ensureRootSlice
+  by_cases h0 : sl.alloc = 0
+  · simp only [ite_eq_left h0, ite_eq_right (by omega : 1 ≠ 0)]
+  · simp only [ite_eq_right h0]
 
 /-- Bounded root-to-leaf descent finding the leaf node containing interval `q`. -/
 @[expose] def descendToLeaf (fpBits W_val tMin : ℕ) (nodes : ℕ → BTreeNode) :
