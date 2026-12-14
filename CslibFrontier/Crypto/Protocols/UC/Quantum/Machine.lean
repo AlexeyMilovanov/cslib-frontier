@@ -657,7 +657,7 @@ variable {σ : Type}
 
 /-- A map of device states acting on densities by `Φ` commutes with a unitary, if `Φ` intertwines
 the two conjugations. -/
-private theorem evolve_map_of_density {m m' : ℕ} {R R' : Type} [Fintype R] [DecidableEq R]
+theorem evolve_map_of_density {m m' : ℕ} {R R' : Type} [Fintype R] [DecidableEq R]
     [Fintype R'] [DecidableEq R']
     (V : unitaryGroup (Fin m → Bool) ℂ) (V' : unitaryGroup (Fin m' → Bool) ℂ)
     (Φ : Matrix ((Fin m → Bool) × R) ((Fin m → Bool) × R) ℂ →
@@ -673,7 +673,7 @@ private theorem evolve_map_of_density {m m' : ℕ} {R R' : Type} [Fintype R] [De
 
 /-- A map of device states acting on densities by a trace-preserving, real-homogeneous `Φ` that
 carries each readout branch of `read` to the branch of `read'` commutes with the readout. -/
-private theorem measure_map_of_density {m m' : ℕ} {R R' O : Type} [Fintype R] [DecidableEq R]
+theorem measure_map_of_density {m m' : ℕ} {R R' O : Type} [Fintype R] [DecidableEq R]
     [Fintype R'] [DecidableEq R'] [DecidableEq O]
     (read : (Fin m → Bool) → O) (read' : (Fin m' → Bool) → O)
     (Φ : Matrix ((Fin m → Bool) × R) ((Fin m → Bool) × R) ℂ →
@@ -720,7 +720,7 @@ private theorem bitsEquiv_apply {c c' : ℕ} (p : Fin c ≃ Fin c') {Ref : Type}
 /-- A state of the register `V` as a state of the register `V'`, along `f : V ≃ V'`: the wire at
 position `Wires.equiv v` moves to position `Wires.equiv (f v)`. The reference and the service state
 are unchanged. -/
-private noncomputable def relabelState {V V' : Type} [Wires V] [Wires V'] (f : V ≃ V') {Ref : Type}
+noncomputable def relabelState {V V' : Type} [Wires V] [Wires V'] (f : V ≃ V') {Ref : Type}
     [Fintype Ref] (s : DeviceState (Wires.card V) Ref σ) : DeviceState (Wires.card V') Ref σ where
   density := s.density.submatrix (bitsEquiv (posEquiv f) Ref) (bitsEquiv (posEquiv f) Ref)
   isDensityMatrix :=
@@ -734,6 +734,23 @@ private theorem relabelState_density {V V' : Type} [Wires V] [Wires V'] (f : V �
     (relabelState f s).density =
       s.density.submatrix (bitsEquiv (posEquiv f) Ref) (bitsEquiv (posEquiv f) Ref) :=
   rfl
+
+/-- Moving wires along an equivalence preserves the all-zero state. -/
+theorem relabelState_basis_zero {V V' : Type} [Wires V] [Wires V'] (f : V ≃ V') :
+    relabelState f (basis fun _ => false) = basis fun _ => false := by
+  apply DeviceState.ext
+  · ext ⟨a, u⟩ ⟨b, v⟩
+    simp only [relabelState_density, Matrix.submatrix_apply, bitsEquiv_apply, basis,
+      pureState_apply, ket_apply, Prod.mk.injEq, and_true]
+    have h (x : Fin (Wires.card V') → Bool) :
+        x ∘ posEquiv f = (fun _ => false) ↔ x = (fun _ => false) :=
+      ⟨fun h => funext fun i => by
+        obtain ⟨j, rfl⟩ := (posEquiv f).surjective i
+        exact congrFun h j, fun h => by rw [h]; rfl⟩
+    congr 1
+    · exact if_congr (h a) rfl rfl
+    · exact congrArg star (if_congr (h b) rfl rfl)
+  · rfl
 
 /-- Placing a gate along positions moved by `p` is placing it before the move. -/
 private theorem place_trans_equiv {k c c' : ℕ} (w : Fin k ↪ Fin c) (p : Fin c ≃ Fin c')
@@ -792,7 +809,7 @@ private theorem closedHandler_relabelState (f : V ≃ V') (op : QOp V)
 
 /-- **Moving the wires of the closed register**: running a program on the register `V` and then
 moving the wires along `f : V ≃ V'` is running the renamed program on the moved state. -/
-private theorem runWith_closedHandler_wireMap {α : Type} (f : V ≃ V')
+theorem runWith_closedHandler_wireMap {α : Type} (f : V ≃ V')
     (p : ProbOracleComp (QPorts V (fun _ : Empty => Empty) OracleSpec.empty) α)
     (s : DeviceState (Wires.card V) Ref Unit) :
     (ProbOracleComp.runWith (closedHandler V) p s).map (fun x => (x.1, relabelState f x.2)) =

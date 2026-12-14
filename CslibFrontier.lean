@@ -5141,6 +5141,7 @@ public import CslibFrontier.Computability.Languages.TreeAdjoiningSeparation
 public import CslibFrontier.Crypto.Computational.GPVIBE.IBESim
 public import CslibFrontier.Algorithms.WordRAM.TwoSAT.Programs
 public import CslibFrontier.Computability.Complexity.Classes.ContinuousTime.Dynamics
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Closed
 public import CslibFrontier.Computability.Complexity.Problems.USTCON
 public import CslibFrontier.DataStructure.Rope.WordRAM.ToList
 public import CslibFrontier.Foundations.ModelTheory.Basic
