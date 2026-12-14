@@ -30,6 +30,11 @@ inductive Patch (V : Type)
   | single (a : Coupling V)
   | crossing (vertical across : Coupling V)
 
+/-- Number of original slots served by an instruction. -/
+@[expose] def Patch.portCount : Patch V → ℕ
+  | .single _ => 2
+  | .crossing _ _ => 4
+
 /-- Relabel the vertices of the patch's tagged slots, preserving their slot indices. -/
 @[expose] def Patch.map (f : V → W) : Patch V → Patch W :=
   let tag := fun (t : Tag V) => (f t.1, t.2)

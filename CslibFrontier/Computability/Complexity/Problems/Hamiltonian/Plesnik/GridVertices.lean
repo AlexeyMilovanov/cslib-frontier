@@ -43,9 +43,7 @@ private def stationPositions (F : Formula n) : List Point :=
   clausePositions F ++ (relayPositions F ++ railPositions F)
 
 /-- The number of boundary terminal labels before the new vertices of a patch. -/
-@[expose] def patchTerminalCount {V : Type} : Patch V → ℕ
-  | .single _ => 4
-  | .crossing _ _ => 8
+@[expose] def patchTerminalCount {V : Type} (op : Patch V) : ℕ := 2 * op.portCount
 
 /-- The boundary-augmented graph used to draw a patch of the given kind. -/
 @[expose] def patchTemplateGraph {V : Type} : Patch V → Graph
@@ -135,7 +133,7 @@ private theorem PlacedPatch.length_newPositions {V : Type} (p : PlacedPatch V) :
     p.newPositions.length = Numbering.added p.instruction := by
   rw [PlacedPatch.newPositions, List.length_drop, p.planar.vertexCount]
   cases p.instruction <;>
-    simp [patchTemplateGraph, patchTerminalCount, Numbering.added,
+    simp [patchTemplateGraph, patchTerminalCount, Patch.portCount, Numbering.added,
       ExclusiveOr.slabGraph_vertices, Crossover.graph_vertices]
 
 /-- Coordinates in compiler vertex order. Each tile contributes only its new vertices. -/
