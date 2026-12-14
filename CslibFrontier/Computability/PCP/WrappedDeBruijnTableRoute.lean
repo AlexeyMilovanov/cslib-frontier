@@ -43,6 +43,10 @@ the word, which determines the endpoint adjustment needed for a longer clock.
   returns the little-endian bits of the desired destination.
 * `Cslib.PCP.computableInPolyTime_wrappedDeBruijnRoutingEndpoint`: native compilation
   and traversal from the framed permutation table and unary step count.
+* `Cslib.PCP.wrappedDeBruijnTableWire_eq_some_iff`: a wire is emitted exactly at
+  the selected routes' vertices before their endpoints.
+* `Cslib.PCP.computableInPolyTime_wrappedDeBruijnTableWire`: native wire lookup
+  from precomputed gate tables and a framed list of source words.
 -/
 
 public section
@@ -311,6 +315,109 @@ theorem computableInPolyTime_wrappedDeBruijnRoutingEndpoint :
   have hrows := computableInPolyTime_wrappedDeBruijnRoutingTables.comp
     ((hword.length_bits_comp.prod hsteps).prod hperm)
   exact computableInPolyTime_wrappedDeBruijnTableRouteWord.comp (hrows.prod (hsteps.prod hword))
+
+/-- A wire query for a set of selected starting words in one routing segment. -/
+structure WrappedDeBruijnTableWireQuery where
+  /-- Precomputed descending gate rows. -/
+  rows : List (List ℕ)
+  /-- The selected starting words in little-endian order. -/
+  sources : List (List Bool)
+  /-- The number of steps in the segment. -/
+  steps : ℕ
+  /-- The queried layer's offset from the starting layer. -/
+  stage : ℕ
+  /-- The physical word at the queried vertex. -/
+  word : List Bool
+
+/-- Frame the binary gate rows and source words, then the unary segment length,
+unary layer offset and raw queried word. -/
+enc_structure encWrappedDeBruijnTableWireQuery : WrappedDeBruijnTableWireQuery where
+  rows : encWrappedDeBruijnRoutingTables, sources : (encList encBits),
+  steps : encUnary, stage : encUnary, word : encBits
+
+/-- Look up the outgoing wire at a vertex on a selected route before its endpoint. -/
+def wrappedDeBruijnTableWire (q : WrappedDeBruijnTableWireQuery) : Option Bool :=
+  if decide (q.stage < q.steps) &&
+      q.sources.any (fun w => decide (wrappedDeBruijnTableRouteWord q.rows q.stage w = q.word)) then
+    some (wrappedDeBruijnTableBit q.rows q.stage q.word)
+  else none
+
+/-- The raw query returns the typed switch bit precisely when a selected source
+reaches the queried vertex at a step strictly before the end of the segment. -/
+theorem wrappedDeBruijnTableWire_eq_some_iff {k m : ℕ} (rows : List (List ℕ))
+    (sources : List (Fin (k + 1) → ZMod 2)) (ℓ₀ : Fin (m + 1)) (steps : ℕ)
+    (hsteps : steps ≤ m + 1) (v : WrappedDeBruijnVertex k m) (b : Bool) :
+    let dir := wrappedDeBruijnTableSwitch (routingIndex (k + 1)) rows ℓ₀
+    let encode (w : Fin (k + 1) → ZMod 2) := List.ofFn fun i => BitString.bitEquiv (w i)
+    wrappedDeBruijnTableWire ⟨rows, sources.map encode, steps, (v.layer - ℓ₀).val, encode v.word⟩ =
+      some b ↔
+      (∃ w ∈ sources, ∃ s < steps, wrappedDeBruijnRoute dir ⟨w, ℓ₀⟩ s = v) ∧
+      b = BitString.bitEquiv (dir v) := by
+  intro dir encode
+  let stage := (v.layer - ℓ₀).val
+  have hinj : Function.Injective encode := fun _ _ h => funext fun i =>
+    BitString.bitEquiv.injective (congrFun (List.ofFn_inj.mp h) i)
+  have hguard : (decide (stage < steps) &&
+      (sources.map encode).any (fun w => decide (wrappedDeBruijnTableRouteWord rows stage w =
+        encode v.word))) = true ↔
+      ∃ w ∈ sources, ∃ s < steps, wrappedDeBruijnRoute dir ⟨w, ℓ₀⟩ s = v := by
+    simp only [Bool.and_eq_true, decide_eq_true_eq, List.any_eq_true]
+    constructor
+    · rintro ⟨hs, w, hw, he⟩
+      obtain ⟨u, hu, rfl⟩ := List.mem_map.mp hw
+      have hword := wrappedDeBruijnTableRouteWord_eq rows ℓ₀ u stage (hs.le.trans hsteps)
+      refine ⟨u, hu, stage, hs, WrappedDeBruijnVertex.ext (hinj (hword.symm.trans he)) ?_⟩
+      have hl : (wrappedDeBruijnRoute dir ⟨u, ℓ₀⟩ stage).layer - ℓ₀ = v.layer - ℓ₀ :=
+        Fin.ext ((val_wrappedDeBruijnRoute_sub_start dir ⟨u, ℓ₀⟩ stage).trans
+          (Nat.mod_eq_of_lt (hs.trans_le hsteps)))
+      simpa only [sub_add_cancel] using congrArg (· + ℓ₀) hl
+    · rintro ⟨u, hu, s, hs, he⟩
+      have hstage : stage = s := by
+        change (v.layer - ℓ₀).val = s
+        rw [← he, val_wrappedDeBruijnRoute_sub_start, Nat.mod_eq_of_lt (hs.trans_le hsteps)]
+      refine ⟨hstage ▸ hs, encode u, List.mem_map_of_mem hu, ?_⟩
+      rw [hstage]
+      exact (wrappedDeBruijnTableRouteWord_eq rows ℓ₀ u s (hs.le.trans hsteps)).trans
+        (congrArg (encode ∘ WrappedDeBruijnVertex.word) he)
+  have hbit : BitString.bitEquiv (dir v) = wrappedDeBruijnTableBit rows stage (encode v.word) :=
+    bitEquiv_wrappedDeBruijnTableSwitch rows ℓ₀ v
+  unfold wrappedDeBruijnTableWire
+  split_ifs with h
+  · rw [Option.some.injEq, ← hbit, iff_true_intro (hguard.mp h), true_and, eq_comm]
+  · exact ⟨(fun hn => nomatch hn), fun hr => (h (hguard.mpr hr.1)).elim⟩
+
+/-- Query wires in native polynomial time by scanning the selected sources.
+Each comparison follows the precomputed tables for the unary stage offset. -/
+theorem computableInPolyTime_wrappedDeBruijnTableWire :
+    ComputableInPolyTime wrappedDeBruijnTableWire encWrappedDeBruijnTableWireQuery
+      (encOption encBool) := by
+  let par := encProd encWrappedDeBruijnRoutingTables (encProd encUnary encBits)
+  let encTest := encProd par encBits
+  have hroute : ComputableInPolyTime
+      (fun p => wrappedDeBruijnTableRouteWord p.1.1 p.1.2.1 p.2) encTest encBits :=
+    computableInPolyTime_wrappedDeBruijnTableRouteWord.comp
+      (encIn := encTest) (g := fun p => (p.1.1, p.1.2.1, p.2))
+      (by polytime [encTest, par])
+  have hcmp : ComputableInPolyTime
+      (fun p => decide (wrappedDeBruijnTableRouteWord p.1.1 p.1.2.1 p.2 = p.1.2.2))
+      encTest encBool := decide_eq' hroute (by polytime [encTest, par])
+  have hpar : ComputableInPolyTime (fun q => (q.rows, q.stage, q.word))
+      encWrappedDeBruijnTableWireQuery par := by polytime [par]
+  have hscan := anyWith hcmp hpar (encWrappedDeBruijnTableWireQuery_sources_polyTime id')
+  have hstage : ComputableInPolyTime (fun q => decide (q.stage < q.steps))
+      encWrappedDeBruijnTableWireQuery encBool := by polytime
+  have hbit : ComputableInPolyTime (fun q => wrappedDeBruijnTableBit q.rows q.stage q.word)
+      encWrappedDeBruijnTableWireQuery encBool :=
+    computableInPolyTime_wrappedDeBruijnTableBit.comp hpar
+  exact ite (bool_and.comp (hstage.prod hscan)) ((optionSome encBool).comp hbit) (const none)
+
+/-- The selected source reaches the query word at step one. A different word
+or a segment ending at that step has no outgoing wire. -/
+private example :
+    let q : WrappedDeBruijnTableWireQuery := ⟨[[2, 3, 0, 1]], [[false, false]], 2, 1, [true, false]⟩
+    wrappedDeBruijnTableWire q = some false ∧
+      wrappedDeBruijnTableWire {q with word := [false, true]} = none ∧
+      wrappedDeBruijnTableWire {q with steps := 1} = none := by decide
 
 /-- Ten steps rotate three-bit destinations by a single place. This distinguishes
 the direction of the adjustment even when the input table is the identity. -/
