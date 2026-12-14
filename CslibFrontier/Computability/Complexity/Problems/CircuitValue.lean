@@ -16,8 +16,9 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 # The circuit value problem
 
 The *circuit value problem* asks whether a Boolean circuit outputs true on a given input
-[Arora and Barak, Section 6.1][AroraBarak09]. Here an instance is a De Morgan circuit with one
-output and `n` inputs together with an input in `BitString n`, so every instance is well formed.
+[Arora and Barak, Section 6.1][AroraBarak09]. Here an instance
+(`Cslib.Complexity.CircuitValueInstance`) is a De Morgan circuit with one output and `n` inputs
+together with an input in `BitString n`, so every instance is well formed.
 It is encoded by the binary encoding of the circuit (`Cslib.Circuits.Boolean.encCircuit`: the
 number of inputs in unary, the gates in program order with wire numbers in binary, the output
 wire) followed by the input bits.
@@ -31,6 +32,8 @@ evaluates the gate list with the polynomial-time evaluator
 
 ## Main definitions
 
+* `Cslib.Complexity.CircuitValueInstance`: an instance `(arity, circuit, input)` of the circuit
+  value problem.
 * `Cslib.Complexity.CircuitValue`: the instances whose circuit outputs true on the input.
 * `Cslib.Complexity.encCircuitValue`: the encoding of instances.
 
@@ -45,26 +48,36 @@ evaluates the gate list with the polynomial-time evaluator
 * [R. E. Ladner, *The circuit value problem is log space complete for P*][Ladner1975]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Complexity
 
 open Circuits Circuits.Boolean Turing.MultiTapeTM
 
+/-- An instance of the **circuit value problem**: an input arity, a single-output De Morgan
+Boolean circuit of that arity, and an input bit-string of length `arity`. -/
+@[ext]
+structure CircuitValueInstance where
+  /-- The number of input wires. -/
+  arity : ℕ
+  /-- The single-output De Morgan Boolean circuit on `arity` inputs. -/
+  circuit : Circuit signature arity 1
+  /-- The input bit-string of length `arity`. -/
+  input : BitString arity
+
 /-- **The circuit value problem**: the De Morgan circuits with one output, each with an input of
 its arity, whose output on that input is true. -/
-def CircuitValue : Set (Σ n, Circuit signature n 1 × BitString n) :=
-  {⟨_, c, x⟩ | c.eval interpretation x 0 = true}
+@[expose] def CircuitValue : Set CircuitValueInstance :=
+  {x | x.circuit.eval interpretation x.input 0 = true}
 
-theorem mem_CircuitValue {n : ℕ} {c : Circuit signature n 1} {x : BitString n} :
-    (⟨n, c, x⟩ : Σ n, Circuit signature n 1 × BitString n) ∈ CircuitValue ↔
-      c.eval interpretation x 0 = true :=
+@[simp] theorem mem_CircuitValue {x : CircuitValueInstance} :
+    x ∈ CircuitValue ↔ x.circuit.eval interpretation x.input 0 = true :=
   Iff.rfl
 
 /-- Instances of the circuit value problem encoded by the binary encoding of the circuit
 (`encCircuit`), followed by the input bits. -/
-def encCircuitValue : (Σ n, Circuit signature n 1 × BitString n) ↪ List Bool :=
-  ⟨fun ⟨n, c, x⟩ => encProd (encCircuit 1) encBits (⟨n, c⟩, List.ofFn x), by
+@[expose] def encCircuitValue : CircuitValueInstance ↪ List Bool :=
+  ⟨fun x => encProd (encCircuit 1) encBits (⟨x.arity, x.circuit⟩, List.ofFn x.input), by
     rintro ⟨n, c, x⟩ ⟨n', c', x'⟩ h
     obtain ⟨hc, hx⟩ := Prod.ext_iff.1 ((encProd (encCircuit 1) encBits).injective h)
     obtain ⟨rfl, hc⟩ := Sigma.mk.inj_iff.1 hc
@@ -72,28 +85,28 @@ def encCircuitValue : (Σ n, Circuit signature n 1 × BitString n) ↪ List Bool
     obtain rfl := List.ofFn_injective hx
     rfl⟩
 
-theorem encCircuitValue_apply {n : ℕ} (c : Circuit signature n 1) (x : BitString n) :
-    encCircuitValue ⟨n, c, x⟩ = encProd (encProd encUnary encCode) encBits
-      ((n, c.code), List.ofFn x) :=
+theorem encCircuitValue_apply (x : CircuitValueInstance) :
+    encCircuitValue x = encProd (encProd encUnary encCode) encBits
+      ((x.arity, x.circuit.code), List.ofFn x.input) :=
   rfl
 
 namespace CircuitValue
 
 /-- The output of a circuit is the output of its code: the output wire is the only entry of the
 list of output wires. -/
-private theorem eval_eq_evalOutput (x : Σ n, Circuit signature n 1 × BitString n) :
-    x.2.1.eval interpretation x.2.2 0 =
-      evalOutput (List.ofFn x.2.2) x.2.1.code.1 (x.2.1.code.2.headD 0) := by
+private theorem eval_eq_evalOutput (x : CircuitValueInstance) :
+    x.circuit.eval interpretation x.input 0 =
+      evalOutput (List.ofFn x.input) x.circuit.code.1 (x.circuit.code.2.headD 0) := by
   rw [Circuit.eval_eq_evalOutput]
   rfl
 
 /-- Evaluating a circuit on an input is polynomial-time, on the encoding `encCircuitValue`. -/
 @[fun_prop]
 theorem computableInPolyTime_eval :
-    ComputableInPolyTime (fun x : Σ n, Circuit signature n 1 × BitString n =>
-      x.2.1.eval interpretation x.2.2 0) encCircuitValue encBool := by
+    ComputableInPolyTime (fun x : CircuitValueInstance =>
+      x.circuit.eval interpretation x.input 0) encCircuitValue encBool := by
   have hraw : ComputableInPolyTime
-      (fun x : Σ n, Circuit signature n 1 × BitString n => ((x.1, x.2.1.code), List.ofFn x.2.2))
+      (fun x : CircuitValueInstance => ((x.arity, x.circuit.code), List.ofFn x.input))
       encCircuitValue (encProd (encProd encUnary encCode) encBits) :=
     .of_eq fun _ => rfl
   have hout : ComputableInPolyTime

@@ -79,6 +79,11 @@ unbounded-fan-in `{NOT, AND, OR, XOR}` circuit (`Unbounded.extSignature`,
   handles `{NOT, AND, OR, XOR}` and De Morgan circuits (not arbitrary non-commutative unbounded
   gates or general RAM models).
 
+## Main definitions
+
+* `Cslib.Complexity.UnboundedCircuitSpace.embedDeMorganInstance`: embeds a fan-in-2 De Morgan
+  `CircuitValueInstance` into `UnboundedXorCircuitValue` while preserving gate count and output.
+
 ## Main results
 
 * `Cslib.Complexity.UnboundedCircuitSpace.computableInSpace_eval_unboundedXorCircuit`:
@@ -2125,11 +2130,25 @@ private theorem computableInLogSpace_mapDeMorganGates :
     t4.run 0 (t3.run 0 (decodeOpT.run 0 (parseOpT.run (.expectT 0) (encList Boolean.encGate gs))))
   rw [hrun1, hrun2, hrun3, hrun4]
 
+/-- Mapping a De Morgan circuit instance into `UnboundedXorCircuitValue` preserves output and
+exact gate count. -/
+@[expose] def embedDeMorganInstance (x : CircuitValueInstance) :
+    Σ n, Circuit Unbounded.extSignature n 1 × BitString n :=
+  ⟨x.arity, x.circuit.mapOp deMorganToUnboundedXor, x.input⟩
+
+private theorem embedDeMorganInstance_eval (x : CircuitValueInstance) :
+    (x.circuit.mapOp deMorganToUnboundedXor).eval (Unbounded.extInterpretation (modGate 2))
+        x.input 0 =
+      x.circuit.eval Boolean.interpretation x.input 0 :=
+  congrFun (Circuit.eval_mapOp (φ := deMorganToUnboundedXor)
+    (I := Boolean.interpretation) (J := Unbounded.extInterpretation (modGate 2))
+    x.circuit x.input) 0
+
 private theorem computableInLogSpace_embedDeMorganInstance :
     ComputableInLogSpace embedDeMorganInstance encCircuitValue encUnboundedXorCircuitValue := by
   have hunpack : ComputableInLogSpace
-      (fun x : Σ n, Circuit Boolean.signature n 1 × BitString n =>
-        ((x.1, (x.2.1.code.1, x.2.1.code.2)), List.ofFn x.2.2))
+      (fun x : CircuitValueInstance =>
+        ((x.arity, (x.circuit.code.1, x.circuit.code.2)), List.ofFn x.input))
       encCircuitValue
       (encProd (encProd encUnary (encProd (encList Boolean.encGate) (encList encNat))) encBits) :=
     ComputableInLogSpace.of_eq fun _ => rfl
@@ -2142,12 +2161,11 @@ private theorem computableInLogSpace_embedDeMorganInstance :
     logspace
   refine (hinner.comp hunpack).congr fun x => ?_
   change encProd (encProd encUnary (Circuit.encCode Unbounded.encExtOp)) encBits
-    ((x.1, (x.2.1.mapOp deMorganToUnboundedXor).code), List.ofFn x.2.2) = _
+    ((x.arity, (x.circuit.mapOp deMorganToUnboundedXor).code), List.ofFn x.input) = _
   rw [Circuit.code_mapOp]
   rfl
 
-private theorem length_embedDeMorganInstance_le
-    (x : Σ n, Circuit Boolean.signature n 1 × BitString n) :
+private theorem length_embedDeMorganInstance_le (x : CircuitValueInstance) :
     (encUnboundedXorCircuitValue (embedDeMorganInstance x)).length ≤
       12 * (encCircuitValue x).length + 12 := by
   have hgate : ∀ g : Boolean.Op × List ℕ,
@@ -2193,20 +2211,20 @@ private theorem length_embedDeMorganInstance_le
 space `O(√(g · (⌊log₂ g⌋ + 1)) + ⌊log₂ |enc(c, x)|⌋ + 1)`. -/
 theorem computableInSpace_eval_circuitValue :
     ∃ time c, ComputableInTimeAndSpace
-      (fun x : Σ n, Circuit Boolean.signature n 1 × BitString n =>
-        x.2.1.eval Boolean.interpretation x.2.2 0)
+      (fun x : CircuitValueInstance =>
+        x.circuit.eval Boolean.interpretation x.input 0)
       encCircuitValue encBool time
-      (fun x => c * (Nat.sqrt (x.2.1.size * (Nat.log2 x.2.1.size + 1)) +
+      (fun x => c * (Nat.sqrt (x.circuit.size * (Nat.log2 x.circuit.size + 1)) +
         Nat.log2 (encCircuitValue x).length + 1)) := by
   obtain ⟨tf, cf, hf⟩ := computableInLogSpace_embedDeMorganInstance
   obtain ⟨tg, cg, hg⟩ := computableInSpace_eval_unboundedXorCircuit
   obtain ⟨cc, hcomp⟩ := hf.comp_space hg
-  have hfn : (fun x : Σ n, Circuit Boolean.signature n 1 × BitString n =>
-        x.2.1.eval Boolean.interpretation x.2.2 0) =
+  have hfn : (fun x : CircuitValueInstance =>
+        x.circuit.eval Boolean.interpretation x.input 0) =
       (fun x : Σ n, Circuit Unbounded.extSignature n 1 × BitString n =>
         x.2.1.eval (Unbounded.extInterpretation (modGate 2)) x.2.2 0) ∘
         embedDeMorganInstance :=
-    funext fun ⟨_, c, x⟩ => (embedDeMorganInstance_eval c x).symm
+    funext fun x => (embedDeMorganInstance_eval x).symm
   rw [hfn]
   refine ⟨_, cc * (cf + 7 * cg + 20), hcomp.mono (fun _ => le_rfl) fun x => ?_⟩
   have hlen := length_embedDeMorganInstance_le x
@@ -2225,10 +2243,10 @@ theorem computableInSpace_eval_circuitValue :
     length_encNat_le_log2_add_two le_rfl
   have hencM : (encNat (M + 1)).length ≤ Nat.log2 L + 8 :=
     (length_encNat_le_log2_add_two le_rfl).trans (by omega)
-  have hsz : (embedDeMorganInstance x).2.1.size = x.2.1.size := rfl
+  have hsz : (embedDeMorganInstance x).2.1.size = x.circuit.size := rfl
   rw [hsz, Nat.mul_assoc]
   refine Nat.mul_le_mul_left cc ?_
-  set R := Nat.sqrt (x.2.1.size * (Nat.log2 x.2.1.size + 1))
+  set R := Nat.sqrt (x.circuit.size * (Nat.log2 x.circuit.size + 1))
   nlinarith
 
 /-- **Class-level `DSPACE(√(L log L))` upper bound on canonical De Morgan `CircuitValue`**
@@ -2237,21 +2255,23 @@ theorem computableInSpace_eval_circuitValue :
 theorem circuitValue_mem_DSPACE_sqrt :
     CircuitValue ∈ DSPACE encCircuitValue (fun L => Nat.sqrt (L * (Nat.log2 L + 1))) := by
   obtain ⟨time, c, k, Q, hfin, tm, htm⟩ := computableInSpace_eval_circuitValue
-  refine mem_DSPACE_iff.mpr ⟨3 * c, 3 * c, time, k, Q, hfin, tm, fun ⟨n, circ, x⟩ => ?_⟩
-  have hx := htm ⟨n, circ, x⟩
-  have hout : indicator CircuitValue ⟨n, circ, x⟩ = circ.eval Boolean.interpretation x 0 := by
-    by_cases h : (⟨n, circ, x⟩ :
-        Σ n, Circuit Boolean.signature n 1 × BitString n) ∈ CircuitValue
-    · simp [indicator, h, mem_CircuitValue.mp h]
-    · simp only [indicator, h]
-      cases hv : circ.eval Boolean.interpretation x 0
+  refine mem_DSPACE_iff.mpr ⟨3 * c, 3 * c, time, k, Q, hfin, tm, fun x => ?_⟩
+  have hx := htm x
+  have hout : indicator CircuitValue x = x.circuit.eval Boolean.interpretation x.input 0 := by
+    by_cases h : x ∈ CircuitValue
+    · simp only [indicator, h, ↓reduceIte]
+      exact (mem_CircuitValue.mp h).symm
+    · simp only [indicator, h, ↓reduceIte]
+      cases hv : x.circuit.eval Boolean.interpretation x.input 0
       · rfl
       · exact absurd (mem_CircuitValue.mpr hv) h
   refine ⟨by rw [hout]; exact hx.1, hx.2.1, hx.2.2.mono ?_⟩
-  set L := (encCircuitValue ⟨n, circ, x⟩).length
-  have hg_le : circ.size ≤ L := by
-    have h1 : circ.size ≤ (encProd encUnary Boolean.encCode (n, circ.code)).length :=
-      Circuit.size_le_length_encCircuit (σ := Boolean.signature) (m := 1) Boolean.encOp ⟨n, circ⟩
+  set L := (encCircuitValue x).length
+  have hg_le : x.circuit.size ≤ L := by
+    have h1 :
+        x.circuit.size ≤ (encProd encUnary Boolean.encCode (x.arity, x.circuit.code)).length :=
+      Circuit.size_le_length_encCircuit (σ := Boolean.signature) (m := 1) Boolean.encOp
+        ⟨x.arity, x.circuit⟩
     dsimp only [L]
     rw [encCircuitValue_apply, length_encProd]
     dsimp only

@@ -92,8 +92,10 @@ def timeBound (C d n : ℕ) : ℕ := C * (n + 1) ^ d + n + 1
 
 /-- **The instance of the circuit value problem** for the input `w`: the tableau circuit of `tm`
 for `timeBound C d |w|` steps on inputs of length `|w|`, with the input `w`. -/
-noncomputable def tableauInstance (w : List Bool) : Σ n, Circuit signature n 1 × BitString n :=
-  ⟨w.length, Tableau.circuit tm w.length (timeBound C d w.length), fun i => w[i]⟩
+noncomputable def tableauInstance (w : List Bool) : CircuitValueInstance where
+  arity := w.length
+  circuit := Tableau.circuit tm w.length (timeBound C d w.length)
+  input := fun i => w[i]
 
 /-- Gate `i` of the tableau, as the writer emits it. -/
 noncomputable def gateChunk (n i : ℕ) : List Bool :=

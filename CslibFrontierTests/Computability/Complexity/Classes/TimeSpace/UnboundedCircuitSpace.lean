@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Computability.Complexity.Classes.TimeSpace.UnboundedCircuitSpace.Evaluator
 import CslibFrontier.Computability.Complexity.Classes.TimeSpace.UnboundedCircuitSpace.TreeReduction
 import CslibFrontier.Computability.Complexity.Classes.TimeSpace.UnboundedCircuitSpace.UniformLowerBound
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
@@ -64,7 +65,8 @@ example :
         ⟨Boolean.Op.and, ![.input 0, .input 1]⟩).gate
         ⟨Boolean.Op.or, ![.gate 0, .gate 1]⟩, ![.gate 2]⟩
     let evalEmb (x : BitString 2) : Bool :=
-      (embedDeMorganInstance ⟨2, c, x⟩).2.1.eval (Unbounded.extInterpretation (modGate 2)) x 0
+      (embedDeMorganInstance { arity := 2, circuit := c, input := x }).2.1.eval
+        (Unbounded.extInterpretation (modGate 2)) x 0
     evalEmb ![false, false] = true ∧
     evalEmb ![false, true] = true ∧
     evalEmb ![true, false] = false ∧

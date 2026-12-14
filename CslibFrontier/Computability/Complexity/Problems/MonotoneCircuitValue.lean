@@ -94,16 +94,17 @@ namespace MonotoneCircuitValue
 
 /-- A monotone instance read as an instance of the circuit value problem, in the De Morgan
 basis. -/
-@[expose] def toDeMorgan (x : MonotoneCircuitValueInstance) :
-    Σ n, Circuit signature n 1 × BitString n :=
-  ⟨x.arity, x.circuit.mapOp Monotone.toDeMorgan, x.input⟩
+@[expose] def toDeMorgan (x : MonotoneCircuitValueInstance) : CircuitValueInstance where
+  arity := x.arity
+  circuit := x.circuit.mapOp Monotone.toDeMorgan
+  input := x.input
 
 theorem toDeMorgan_injective : Function.Injective toDeMorgan := by
   rintro ⟨n, c, x⟩ ⟨n', c', x'⟩ h
-  simp only [toDeMorgan, Sigma.mk.injEq] at h
-  obtain ⟨rfl, h⟩ := h
-  obtain ⟨hc, rfl⟩ := Prod.ext_iff.1 (eq_of_heq h)
-  obtain rfl := Circuit.mapOp_injective _ Monotone.toDeMorgan_injective hc
+  simp only [toDeMorgan, CircuitValueInstance.mk.injEq] at h
+  obtain ⟨rfl, hc, hx⟩ := h
+  obtain rfl := eq_of_heq hx
+  obtain rfl := Circuit.mapOp_injective _ Monotone.toDeMorgan_injective (eq_of_heq hc)
   rfl
 
 /-- A monotone instance is a yes-instance exactly when its De Morgan reading is. -/

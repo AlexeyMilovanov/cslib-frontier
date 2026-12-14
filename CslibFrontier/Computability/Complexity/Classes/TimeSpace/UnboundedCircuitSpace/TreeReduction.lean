@@ -32,9 +32,10 @@ any `g`-gate circuit on `n` inputs with block width `b ≥ 1` to a height-`≤ g
   circuits (`Unbounded.extSignature` under `Unbounded.extInterpretation (modGate 2)`, where
   `modGate 2` is parity and arity-0 `AND`/`OR` encode constants `true`/`false`), paired with an
   input `BitString n`.
-* **De Morgan embedding**: `deMorganToUnboundedXor` and `embedDeMorganInstance` embed canonical
-  fan-in-2 De Morgan `CircuitValue` instances into `UnboundedXorCircuitValue` while preserving
-  gate count and output bit (`embedDeMorganInstance_eval`).
+* **De Morgan embedding**: `deMorganToUnboundedXor` embeds canonical fan-in-2 De Morgan operations
+  (`Boolean.signature`) into `Unbounded.extSignature` while preserving semantics
+  (`preserves_deMorganToUnboundedXor`); `Evaluator` lifts this to `CircuitValueInstance` via
+  `embedDeMorganInstance`.
 * **Binary Tree Evaluation reduction**: `circuitSubtree`, `evalBlockStep`, and `nodeCoords`
   realize the `b`-gate block-partition reduction to height-`≤ g / b` binary `TreeEval.Ary.Tree`
   without any fan-in or wire-count bound (`eval_circuitSubtree_output`, `nodeAt_circuitSubtree`).
@@ -130,20 +131,6 @@ instance preserves_deMorganToUnboundedXor :
     deMorganToUnboundedXor.Preserves Boolean.interpretation
       (Unbounded.extInterpretation (modGate 2)) :=
   ⟨fun op x => Unbounded.preserves_deMorganToUnbounded.interpret_eq op x⟩
-
-/-- Mapping a De Morgan circuit instance into `UnboundedXorCircuitValue` preserves output and
-exact gate count. -/
-@[expose] def embedDeMorganInstance :
-    (Σ n, Circuit Boolean.signature n 1 × BitString n) →
-    Σ n, Circuit Unbounded.extSignature n 1 × BitString n
-  | ⟨n, c, x⟩ => ⟨n, c.mapOp deMorganToUnboundedXor, x⟩
-
-theorem embedDeMorganInstance_eval {n : ℕ}
-    (c : Circuit Boolean.signature n 1) (x : BitString n) :
-    (c.mapOp deMorganToUnboundedXor).eval (Unbounded.extInterpretation (modGate 2)) x 0 =
-      c.eval Boolean.interpretation x 0 :=
-  congrFun (Circuit.eval_mapOp (φ := deMorganToUnboundedXor)
-    (I := Boolean.interpretation) (J := Unbounded.extInterpretation (modGate 2)) c x) 0
 
 /-! ### 2. Streaming accumulator semantics for `{NOT, AND, OR, XOR}` -/
 

@@ -383,9 +383,9 @@ private theorem computableInLogSpace_tableauCircuit {k : ℕ} {State : Type} [Fi
     (CircuitValue.computableInLogSpace_tableauInstance tm C d).comp
       (computableInLogSpace_delimit encUnary)
   have hproj : ComputableInLogSpace
-      (fun x : Σ n, Circuit signature n 1 × BitString n =>
-        (⟨x.1, x.2.1⟩ : Σ n, Circuit signature n 1)) encCircuitValue (encCircuit 1) :=
-    ComputableInLogSpace.of_undelimit fun ⟨_, _, _⟩ => by
+      (fun x : CircuitValueInstance =>
+        (⟨x.arity, x.circuit⟩ : Σ n, Circuit signature n 1)) encCircuitValue (encCircuit 1) :=
+    ComputableInLogSpace.of_undelimit fun _ => by
       simp only [encCircuitValue_apply, encCircuit_apply, encProd_apply, undelimit_delimit_append]
   refine (hproj.comp hraw).congr_fun fun N => ?_
   have hlen : (encUnary N).length = N := by simp only [encUnary_apply, List.length_replicate]

@@ -75,10 +75,24 @@ example :
 
 /-! ### The circuit value problem -/
 
+-- Encoded words of `CircuitValueInstance` match the pre-migration sigma-tuple encoding verbatim.
+example (x : CircuitValueInstance) :
+    encCircuitValue x =
+      encProd (encCircuit 1) encBits (⟨x.arity, x.circuit⟩, List.ofFn x.input) ∧
+    encCircuitValue x =
+      encProd (encProd encUnary encCode) encBits
+        ((x.arity, x.circuit.code), List.ofFn x.input) :=
+  ⟨rfl, rfl⟩
+
 example :
-    (⟨2, andNot, ![true, false]⟩ : Σ n, Circuit signature n 1 × BitString n) ∈ CircuitValue ∧
-      (⟨2, andNot, ![false, false]⟩ : Σ n, Circuit signature n 1 × BitString n) ∉ CircuitValue :=
-  ⟨mem_CircuitValue.2 (by decide), fun h => absurd (mem_CircuitValue.1 h) (by decide)⟩
+    ({ arity := 2, circuit := andNot, input := ![true, false] } : CircuitValueInstance) ∈
+      CircuitValue ∧
+    ({ arity := 2, circuit := andNot, input := ![false, false] } : CircuitValueInstance) ∉
+      CircuitValue ∧
+    encCircuitValue { arity := 2, circuit := andNot, input := ![true, false] } ≠
+      encCircuitValue { arity := 2, circuit := andNot, input := ![false, false] } :=
+  ⟨mem_CircuitValue.2 (by decide), fun h => absurd (mem_CircuitValue.1 h) (by decide),
+    by decide⟩
 
 /-! ### Circuit satisfiability -/
 

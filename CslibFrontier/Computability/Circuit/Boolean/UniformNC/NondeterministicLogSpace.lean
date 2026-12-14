@@ -302,7 +302,7 @@ theorem mem_P_of_isLogspaceUniform {A : Language Bool}
       (fun x : List Bool => ((⟨x.length, C x.length⟩ : Σ n, Circuit signature n 1), x))
       encBits (encProd (encCircuit 1) encBits) :=
     ComputableInLogSpace.pair (hgen.comp ComputableInLogSpace.bitsLength) ComputableInLogSpace.id
-  let toInst : List Bool → Σ n, Circuit signature n 1 × BitString n :=
+  let toInst : List Bool → CircuitValueInstance :=
     fun x => ⟨x.length, C x.length, fun j => x[j.val]⟩
   have hinst : ComputableInPolyTime toInst encBits encCircuitValue :=
     hpair.computableInPolyTime.of_enc_eq fun x => by
