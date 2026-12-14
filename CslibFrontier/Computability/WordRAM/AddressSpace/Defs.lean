@@ -64,7 +64,8 @@ of `Cslib.DataStructure.StateTransitionSpec`.
 
 ## Main results
 
-* `Cslib.WordRAM.AddressSpace.Op.eval_bounded`, `Cslib.WordRAM.AddressSpace.Op.eval_width_eq`,
+* `Cslib.WordRAM.AddressSpace.Op.eval_bounded`, `Cslib.WordRAM.AddressSpace.Op.eval_regs_fits`,
+  `Cslib.WordRAM.AddressSpace.Op.eval_width_eq`,
   `Cslib.WordRAM.AddressSpace.Op.eval_readOnly_eq`,
   `Cslib.WordRAM.AddressSpace.Op.eval_frontier_le`,
   `Cslib.WordRAM.AddressSpace.Op.eval_le_frontier_of_not_canShrink`,
@@ -310,6 +311,26 @@ theorem Op.eval_bounded [DecidableEq ι] {w : ℕ} {o : Op σ B r} {x y : Data �
   | shrink t _ =>
     obtain ⟨_, hp, rfl⟩ := Option.map_eq_some_iff.mp h
     exact hx.setAddressSpace ((hx.2 t).pop? hp)
+
+/-- A successful `Op.eval` preserves `w`-bit fitting of every CPU register. -/
+theorem Op.eval_regs_fits [DecidableEq ι] {w : ℕ} {o : Op σ B r} {x y : Data ι r}
+    (hx : ∀ i, Fits w (x.regs i)) (h : o.eval w x = some y) : ∀ i, Fits w (y.regs i) := by
+  have hset {d : Fin r} {v : ℕ} (hv : Fits w v) (i : Fin r) : Fits w ((x.set d v).regs i) := by
+    by_cases hi : i = d <;> simp [Data.set, hi, hv, hx i]
+  cases o with
+  | const | addressSpaceLen | addressSpaceWidth =>
+    obtain ⟨hv, rfl⟩ := Data.put_eq_some.mp h
+    exact hset hv
+  | copy _ s =>
+    cases h
+    exact hset (hx s)
+  | alu | load =>
+    obtain ⟨_, -, hput⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨hv, rfl⟩ := Data.put_eq_some.mp hput
+    exact hset hv
+  | store | shrink =>
+    obtain ⟨_, -, rfl⟩ := Option.map_eq_some_iff.mp h
+    exact hx
 
 /-- `Op.eval` preserves the cell width of every address space. -/
 theorem Op.eval_width_eq [DecidableEq ι] {w : ℕ} {o : Op σ B r} {x y : Data ι r}

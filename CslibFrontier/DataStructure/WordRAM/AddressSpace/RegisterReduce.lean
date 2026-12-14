@@ -83,16 +83,14 @@ theorem hasZeroPrefix_prependBank_zero (r : ℕ) (b : WordRAM.AddressSpace) :
 /-- Prepending `r` zeros reconstructs a bank satisfying `HasZeroPrefix r` from `dropBank r b`. -/
 theorem HasZeroPrefix.prependBank_dropBank {r : ℕ} {b : WordRAM.AddressSpace}
     (h : HasZeroPrefix r b) : prependBank (fun _ : Fin r => 0) (dropBank r b) = b := by
-  refine WordRAM.AddressSpace.ext rfl (Nat.sub_add_cancel h.1) (funext fun a => ?_)
-  dsimp only [prependBank, prependMem, dropBank]
-  split_ifs with ha
-  · exact (h.2 a ha).symm
-  · exact congrArg b.mem (Nat.sub_add_cancel (Nat.le_of_not_lt ha))
+  rw [show (fun _ : Fin r => 0) = fun j : Fin r => b.mem j.val from
+    funext fun j => (h.2 j.val j.isLt).symm]
+  exact WordRAM.AddressSpace.prependBank_dropBank h.1
 
 /-- A bank with `HasZeroPrefix r` is bounded whenever `dropBank r b` is bounded. -/
 theorem HasZeroPrefix.bounded {r : ℕ} {b : WordRAM.AddressSpace}
     (h : HasZeroPrefix r b) (hb : (dropBank r b).Bounded) : b.Bounded :=
-  h.prependBank_dropBank ▸ prependBank_bounded (fun _ => fits_zero _) hb
+  h.prependBank_dropBank ▸ hb.prependBank (fun _ => fits_zero _)
 
 /-- Prepending `r` zeros to a zero-filled bank increases its frontier by `r`. -/
 theorem prependBank_zeroAddressSpace (r width frontier : ℕ) :

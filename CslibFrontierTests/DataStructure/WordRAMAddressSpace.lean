@@ -630,7 +630,7 @@ section RegisterReduce
 
 open Cslib.WordRAM.RegisterReduce
   (exactAdditiveSimExact exactAdditiveSimStandard arity_le_two_exact arity_le_two_standard)
-open Cslib.WordRAM.AddressSpace.RegisterReduce (dilation clearCost growZeroCost dropBank)
+open Cslib.WordRAM.AddressSpace.RegisterReduce (dilation clearCost growZeroCost)
 open Cslib.DataStructure.WordRAM.AddressSpace.RegisterReduce
 
 private def latchCode : DSCode .full .exact 3 where

@@ -61,8 +61,9 @@ bodies (`initFullWordParamsCode`, `wrapAllocSpanBody`, `wrapInitPrefixBody`) ove
   `compileMixedSubCode_not_readsWidth`: deterministic and distributional lowering (plus width
   independence) for memory-confined capped code.
 - `initFullWordParamsCode_execWithin`, `wrapAllocSpanBody_execWithin`,
-  `wrapInitPrefix_execWithin`, `exists_fw_lower`: parameter-setup, allocation-span,
-  prefix-initialization, and shared `L = w` lowering-context lemmas.
+  `buildBankCode_sub_execBounded`, `wrapInitPrefix_execWithin`, `exists_fw_lower`: parameter-setup,
+  allocation-span, frame-instantiated bank-building, prefix-initialization, and shared `L = w`
+  lowering-context lemmas.
 -/
 
 public section
@@ -674,6 +675,11 @@ theorem subAuxRegs_eq_of {r_ds qTab mScr tabBase space' w Lc Lf : ℕ} (B : Bank
     · omega
   · exact (hz j (Nat.le_of_not_lt hj)).trans (subAuxRegs_of_ge B (Nat.le_of_not_lt hj)).symm
 
+/-- `subEnvReg` is injective on the `4 * qTab + 1` bank-environment indices. -/
+theorem subEnvReg_inj {r_ds qTab mScr : ℕ} :
+    Function.Injective (subEnvReg r_ds qTab mScr) :=
+  fun _ _ h => Fin.ext (Nat.add_left_cancel (congrArg Fin.val h))
+
 /-- `subScrReg` is injective on the active scratch indices. -/
 theorem subScrReg_inj {r_ds qTab mScr n : ℕ} (hn : n ≤ mScr) :
     Function.Injective (subScrReg r_ds qTab mScr hn) := fun _ _ h =>
@@ -1271,6 +1277,45 @@ theorem wrapAllocSpanBody_execWithin {F : MixedOpFamily} {r_ds k_init qTab mScr 
     Data.extend_regs_of_eq (Fin.castAdd_injective _ _) y₄ _ (P.initParams j) _ rfl]
   exact hy₄p j
 
+/-- Execute `buildBankCode` on the canonical auxiliary register frame (`subEnvReg`, `subBaseReg`,
+`subLcReg`, `subLfReg`, `subWReg`, and `subScrReg`). -/
+theorem buildBankCode_sub_execBounded {qTab r_ds mScr w tabBase Lc Lf : ℕ}
+    (B : BankSpec qTab) (hmB : B.buildScr ≤ mScr)
+    {x : Data (r_ds + subAuxCount qTab mScr)}
+    (hw0 : B.w₀ ≤ w) (hfit_ext : Fits w (tabBase + B.extraWords Lc Lf))
+    (hprog : ∀ t, (B.prog t).length ≤ 2 ^ w)
+    (hBase : x.regs (subBaseReg r_ds qTab mScr) = tabBase)
+    (hLc : x.regs (subLcReg r_ds qTab mScr) = Lc)
+    (hLf : x.regs (subLfReg r_ds qTab mScr) = Lf)
+    (hW : x.regs (subWReg r_ds qTab mScr) = w)
+    (hzero : ∀ a, tabBase + B.tableWords Lc Lf ≤ a → a < tabBase + B.extraWords Lc Lf →
+      x.mem a = 0) :
+    ∃ y, ExecBounded w (tabBase + B.extraWords Lc Lf)
+        (buildBankCode B (subEnvReg r_ds qTab mScr) (subBaseReg r_ds qTab mScr)
+          (subLcReg r_ds qTab mScr) (subLfReg r_ds qTab mScr) (subWReg r_ds qTab mScr)
+          (subScrReg r_ds qTab mScr hmB)) x y (B.buildTime Lc Lf) ∧
+      y.regs ∘ subEnvReg r_ds qTab mScr = (B.bank tabBase w Lc Lf).env ∧
+      (B.bank tabBase w Lc Lf).Rep y.mem ∧
+      (∀ a, tabBase + B.tableWords Lc Lf ≤ a → a < tabBase + B.extraWords Lc Lf → y.mem a = 0) ∧
+      (∀ a, a < tabBase ∨ tabBase + B.extraWords Lc Lf ≤ a → y.mem a = x.mem a) ∧
+      y.regs (subBaseReg r_ds qTab mScr) = tabBase ∧ y.regs (subLcReg r_ds qTab mScr) = Lc ∧
+      y.regs (subLfReg r_ds qTab mScr) = Lf ∧ y.regs (subWReg r_ds qTab mScr) = w ∧
+      ∀ reg, (∀ u, subEnvReg r_ds qTab mScr u ≠ reg) →
+        (∀ j, subScrReg r_ds qTab mScr hmB j ≠ reg) → y.regs reg = x.regs reg := by
+  have hlt (k : ℕ) (hk : k < 5) : r_ds + k < r_ds + 5 := Nat.add_lt_add_left hk r_ds
+  exact buildBankCode_execBounded B (subEnvReg r_ds qTab mScr) (subBaseReg r_ds qTab mScr)
+    (subLcReg r_ds qTab mScr) (subLfReg r_ds qTab mScr) (subWReg r_ds qTab mScr)
+    (subScrReg r_ds qTab mScr hmB) hw0 hfit_ext hprog subEnvReg_inj (subScrReg_inj hmB)
+    (fun u j => (subScr_ne_env hmB j u).symm)
+    (fun u => ⟨(sub_lt5_ne_env (hlt 2 (by decide)) u).symm,
+      (sub_lt5_ne_env (hlt 0 (by decide)) u).symm, (sub_lt5_ne_env (hlt 1 (by decide)) u).symm,
+      (sub_lt5_ne_env (hlt 3 (by decide)) u).symm⟩)
+    (fun j => ⟨(sub_lt5_ne_scr hmB (hlt 2 (by decide)) j).symm,
+      (sub_lt5_ne_scr hmB (hlt 0 (by decide)) j).symm,
+      (sub_lt5_ne_scr hmB (hlt 1 (by decide)) j).symm,
+      (sub_lt5_ne_scr hmB (hlt 3 (by decide)) j).symm⟩)
+    hBase hLc hLf hW hzero
+
 private theorem wrapInitPrefix_bank {qTab r_ds mScr w base space' Lc Lf : ℕ}
     (B : BankSpec qTab) (hmB : B.buildScr ≤ mScr)
     {x₁ : Data (r_ds + subAuxCount qTab mScr)}
@@ -1292,18 +1337,9 @@ private theorem wrapInitPrefix_bank {qTab r_ds mScr w base space' Lc Lf : ℕ}
       x₂.regs (subLfReg r_ds qTab mScr) = Lf ∧ x₂.regs (subWReg r_ds qTab mScr) = w ∧
       ∀ reg, (∀ u, subEnvReg r_ds qTab mScr u ≠ reg) →
         (∀ j, subScrReg r_ds qTab mScr hmB j ≠ reg) → x₂.regs reg = x₁.regs reg := by
-  have hlt (k : ℕ) (hk : k < 5 := by decide) : r_ds + k < r_ds + 5 := Nat.add_lt_add_left hk r_ds
   obtain ⟨x₂, hx₂, henv₂, hrep₂, hz₂, hout₂, hb₂, hlc₂, hlf₂, hw₂, hpres₂⟩ :=
-    buildBankCode_execBounded B (subEnvReg r_ds qTab mScr) (subBaseReg r_ds qTab mScr)
-      (subLcReg r_ds qTab mScr) (subLfReg r_ds qTab mScr) (subWReg r_ds qTab mScr)
-      (subScrReg r_ds qTab mScr hmB) hw0 (by fits) hprog
-      (fun _ _ h => Fin.ext (Nat.add_left_cancel (congrArg Fin.val h))) (subScrReg_inj hmB)
-      (fun _ j => (subScr_ne_env hmB j _).symm)
-      (fun u => ⟨(sub_lt5_ne_env (hlt 2) u).symm, (sub_lt5_ne_env (hlt 0) u).symm,
-        (sub_lt5_ne_env (hlt 1) u).symm, (sub_lt5_ne_env (hlt 3) u).symm⟩)
-      (fun j => ⟨(sub_lt5_ne_scr hmB (hlt 2) j).symm, (sub_lt5_ne_scr hmB (hlt 0) j).symm,
-        (sub_lt5_ne_scr hmB (hlt 1) j).symm, (sub_lt5_ne_scr hmB (hlt 3) j).symm⟩)
-      hBase hLc hLf hW (fun a ha1 ha2 => hzero a (by omega) (by omega))
+    buildBankCode_sub_execBounded B hmB hw0 (by fits) hprog hBase hLc hLf hW
+      (fun a ha1 ha2 => hzero a (by omega) (by omega))
   refine ⟨x₂, hx₂.toExecWithin, henv₂, hrep₂, fun a ha1 ha2 => ?_, fun a ha => ?_, hb₂, hlc₂,
     hlf₂, hw₂, hpres₂⟩
   · by_cases ha_ext : a < base + B.extraWords Lc Lf

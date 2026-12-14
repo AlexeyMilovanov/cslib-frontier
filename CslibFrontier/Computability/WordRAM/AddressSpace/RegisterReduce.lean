@@ -29,9 +29,6 @@ subtracts `r` from the returned index. Ports other than `t_park` are untouched b
 ## Main definitions
 
 * `Cslib.WordRAM.AddressSpace.RegisterReduce.dilation`: uniform `9`-step dilation bound.
-* `Cslib.WordRAM.AddressSpace.RegisterReduce.prependMem`,
-  `Cslib.WordRAM.AddressSpace.RegisterReduce.prependBank`,
-  `Cslib.WordRAM.AddressSpace.RegisterReduce.dropBank`: memory and bank prefix operations.
 * `Cslib.WordRAM.AddressSpace.RegisterReduce.embWith`,
   `Cslib.WordRAM.AddressSpace.RegisterReduce.emb`,
   `Cslib.WordRAM.AddressSpace.RegisterReduce.embCond`,
@@ -84,18 +81,6 @@ abbrev r1 : Fin 2 := 1
 /-- Uniform per-step and per-instruction dilation factor. -/
 abbrev dilation : ℕ := 9
 
-/-- Prepend `r` register values below `mem`, shifting `mem` indices upward by `r`. -/
-@[expose] def prependMem (regs : Fin r → ℕ) (mem : ℕ → ℕ) (a : ℕ) : ℕ :=
-  if h : a < r then regs ⟨a, h⟩ else mem (a - r)
-
-/-- Prepend `regs` as an `r`-cell prefix of bank `b`, enlarging `frontier` by `r`. -/
-@[expose] def prependBank (regs : Fin r → ℕ) (b : AddressSpace) : AddressSpace :=
-  ⟨b.width, b.frontier + r, prependMem regs b.mem⟩
-
-/-- Drop an `r`-cell prefix from bank `b`. -/
-@[expose] def dropBank (r : ℕ) (b : AddressSpace) : AddressSpace :=
-  ⟨b.width, b.frontier - r, fun a => b.mem (a + r)⟩
-
 /-- Embed `x` with scratch values `v0`, `v1`, parking `x.regs` at the front of `t_park`. -/
 @[expose] def embWith [DecidableEq ι] (t_park : ι) (v0 v1 : ℕ) (x : Data ι r) : Data ι 2 :=
   ⟨![v0, v1], Function.update x.addressSpaces t_park (prependBank x.regs (x.addressSpaces t_park))⟩
@@ -126,16 +111,6 @@ def condOp : Cond r → Cond 2
 @[expose] def embCond [DecidableEq ι] (t_park : ι) (c : Cond r) (x : Data ι r) : Data ι 2 :=
   embWith t_park (x.regs (condRegs c).1) (x.regs (condRegs c).2) x
 
-/-- Reading a parked slot in `prependMem` yields the corresponding register. -/
-@[simp] theorem prependMem_lt (regs : Fin r → ℕ) (mem : ℕ → ℕ) (j : Fin r) :
-    prependMem regs mem j.val = regs j := by
-  simp [prependMem, j.isLt]
-
-/-- Reading above the prefix in `prependMem` accesses the shifted original memory. -/
-@[simp] theorem prependMem_add (regs : Fin r → ℕ) (mem : ℕ → ℕ) (a : ℕ) :
-    prependMem regs mem (a + r) = mem a := by
-  simp [prependMem]
-
 private theorem update_prependMem_lt (regs : Fin r → ℕ) (mem : ℕ → ℕ) (j : Fin r) (v : ℕ) :
     Function.update (prependMem regs mem) j.val v =
       prependMem (Function.update regs j v) mem := by
@@ -148,24 +123,6 @@ private theorem update_prependMem_lt (regs : Fin r → ℕ) (mem : ℕ → ℕ) 
     split_ifs with h
     · rw [Function.update_of_ne (fun heq => ha (congrArg Fin.val heq))]
     · rfl
-
-private theorem update_prependMem_add (regs : Fin r → ℕ) (mem : ℕ → ℕ) (a v : ℕ) :
-    Function.update (prependMem regs mem) (a + r) v =
-      prependMem regs (Function.update mem a v) := by
-  funext b
-  by_cases hb : b = a + r
-  · subst hb
-    simp [prependMem_add]
-  · rw [Function.update_of_ne hb]
-    unfold prependMem
-    split_ifs with h
-    · rfl
-    · rw [Function.update_of_ne (by omega)]
-
-/-- Dropping the prefix inverts `prependBank`. -/
-@[simp] theorem dropBank_prependBank (regs : Fin r → ℕ) (b : AddressSpace) :
-    dropBank r (prependBank regs b) = b := by
-  ext a <;> simp [dropBank, prependBank]
 
 /-- Port `t_park` of `embWith` is `prependBank` applied to the source bank. -/
 @[simp] theorem embWith_park [DecidableEq ι] (t_park : ι) (v0 v1 : ℕ) (x : Data ι r) :
@@ -259,19 +216,6 @@ theorem shiftPeak_mono [DecidableEq ι] {r : ℕ} {t_park : ι} {p₁ p₂ : ι 
   · simp [shiftPeak, hi, h t_park]
   · simp [shiftPeak, hi, h i]
 
-/-- `prependBank` preserves `AddressSpace.Bounded` when every parked value fits `b.width`. -/
-theorem prependBank_bounded {regs : Fin r → ℕ} {b : AddressSpace}
-    (hr : ∀ j, Fits b.width (regs j)) (hb : b.Bounded) :
-    (prependBank regs b).Bounded := by
-  refine ⟨fun a ha => ?_, fun a ha => ?_⟩
-  · dsimp only [prependBank, prependMem] at ha ⊢
-    split_ifs with h
-    · exact hr ⟨a, h⟩
-    · exact hb.1 (a - r) (by omega)
-  · dsimp only [prependBank, prependMem] at ha ⊢
-    rw [dite_eq_right_iff.mpr (fun ha' => absurd ha' (by omega))]
-    exact hb.2 (a - r) (by omega)
-
 /-- `emb t_park x` is bounded at width `w` when `x` is and `t_park` is at least `w` bits wide. -/
 theorem emb_bounded [DecidableEq ι] {w : ℕ} {t_park : ι} {x : Data ι r}
     (hx : x.Bounded w) (hwid : w ≤ (x.addressSpaces t_park).width) :
@@ -279,7 +223,7 @@ theorem emb_bounded [DecidableEq ι] {w : ℕ} {t_park : ι} {x : Data ι r}
   refine ⟨fun i => by fin_cases i <;> exact fits_zero w, fun i => ?_⟩
   by_cases hi : i = t_park
   · subst hi
-    simpa [emb, embWith] using prependBank_bounded (fun j => (hx.1 j).mono hwid) (hx.2 i)
+    simpa [emb, embWith] using (hx.2 i).prependBank (fun j => (hx.1 j).mono hwid)
   · simpa [emb, embWith, Function.update_of_ne hi] using hx.2 i
 
 /-! ## Gadgets and structured `r`-to-`2` compiler -/
@@ -699,22 +643,8 @@ private theorem set_regs_fit {w v : ℕ} {x : Data ι r} {d : Fin r}
   by_cases hj : j = d <;> simp [Data.set, hj, hv, hx j]
 
 private theorem eval_okState {w : ℕ} {t_park : ι} {o : Op σ B r} {x y : Data ι r}
-    (hx : OkState w t_park x) (he : o.eval w x = some y) : OkState w t_park y := by
-  refine ⟨?_, (Op.eval_width_eq he t_park).symm ▸ hx.2⟩
-  cases o with
-  | const | addressSpaceLen | addressSpaceWidth =>
-    obtain ⟨hv, rfl⟩ := Data.put_eq_some.mp he
-    exact set_regs_fit hx.1 hv
-  | copy _ s =>
-    cases he
-    exact set_regs_fit hx.1 (hx.1 s)
-  | alu | load =>
-    obtain ⟨_, _, hput⟩ := Option.bind_eq_some_iff.mp he
-    obtain ⟨hv, rfl⟩ := Data.put_eq_some.mp hput
-    exact set_regs_fit hx.1 hv
-  | store | shrink =>
-    obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.mp he
-    exact hx.1
+    (hx : OkState w t_park x) (he : o.eval w x = some y) : OkState w t_park y :=
+  ⟨Op.eval_regs_fits hx.1 he, (Op.eval_width_eq he t_park).symm ▸ hx.2⟩
 
 private theorem eval_alu_loaded {w v : ℕ} {t_park : ι} {x : Data ι r}
     {f : B.Op} {args : Fin (B.Arity f) → Fin r} {v0 v1 : ℕ}
