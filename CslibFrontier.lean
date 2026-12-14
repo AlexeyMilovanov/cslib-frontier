@@ -3865,6 +3865,7 @@ public import CslibFrontier.Foundations.Analysis.Fourier.FiniteAbelian
 public import CslibFrontier.Logics.Propositional.CSP.Boolean.FiniteSignature
 public import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDrawing.Translate
 public import CslibFrontier.Computability.WordRAM.Turing.ListOutput
+public import CslibFrontier.Crypto.Computational.BatchVerify.Concrete
 public import CslibFrontier.GameTheory.Strategic.Correlated
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.EdgeDeletion
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.ParityInput
