@@ -6873,6 +6873,7 @@ public import CslibFrontier.GameTheory.SocialChoice.GibbardSatterthwaiteReductio
 public import CslibFrontier.Crypto.Protocols.StructureAwarePSI.TwoStage
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.IndependentSet.ProcessNodes
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.Correctness
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorPayloadRead
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.PatersonZwick.OneStep
 public import CslibFrontier.GameTheory.Mechanism.BudgetedAuction.Impossibility
 public import CslibFrontier.Computability.WordRAM.Randomized.LoopSegment
