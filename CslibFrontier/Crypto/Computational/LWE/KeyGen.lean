@@ -22,7 +22,6 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.UniformNat.Residue
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
-import Mathlib.Algebra.BigOperators.Group.List.Basic
 
 /-!
 # Generic LWE key generation, sampling, and serialization
@@ -61,6 +60,8 @@ distributional bridges to `DecisionLWE`, and uniform strict polynomial-time cert
 * `Cslib.Crypto.LWE.mem_support_sampleKeyInputs_iff`: exact coordinatewise error bound on
   supported key inputs.
 * `Cslib.Crypto.LWE.exists_uniform_seed_sampleKeyInputs`: flat uniform bit-tape realization.
+* `Cslib.Crypto.LWE.noiseLaw_zero`, `Cslib.Crypto.LWE.pi_noiseLaw_zero`: zero-parameter
+  centered-binomial modular noise and its independent product are the point mass at `0`.
 * `Cslib.Crypto.LWE.eval_keyGen_publicMatrix`, `Cslib.Crypto.LWE.eval_keyGen_publicWord`,
   `Cslib.Crypto.LWE.eval_keyGenSerialized_publicWord`: exact match with `LWE.publicMatrixLaw`
   and `LWE.realEnsemble`.
@@ -504,6 +505,10 @@ theorem eval_keyGenSerialized (n m w η : ℕ) :
 noncomputable def noiseLaw (w η : ℕ) : PMF (ZMod (2 ^ w)) :=
   (ProbComp.eval (sampleCenteredBinomial η)).map (fun error : ℤ => (error : ZMod (2 ^ w)))
 
+/-- Zero-parameter centered-binomial modular noise is the point mass at `0`. -/
+@[simp] theorem noiseLaw_zero (w : ℕ) : noiseLaw w 0 = PMF.pure 0 := by
+  simp [noiseLaw]
+
 /-- Reducing independent integer errors preserves the complete independent modular error law. -/
 theorem eval_errorVector_mod (m w η : ℕ) :
     (ProbComp.eval (OracleComp.replicateFin m (sampleCenteredBinomial η))).map
@@ -511,6 +516,14 @@ theorem eval_errorVector_mod (m w η : ℕ) :
         PMF.pi (fun _ : Fin m => noiseLaw w η) := by
   rw [← ProbComp.eval_replicateFin_map_coords, ProbComp.eval_replicateFin]
   simp only [noiseLaw, ProbComp.eval_map]
+
+/-- An independent vector of zero-parameter modular errors is the point mass at `0`. -/
+theorem pi_noiseLaw_zero (m w : ℕ) :
+    PMF.pi (fun _ : Fin m => noiseLaw w 0) = PMF.pure 0 := by
+  rw [← eval_errorVector_mod]
+  simp only [ProbComp.sampleCenteredBinomial_zero, OracleComp.replicateFin, ProbComp.eval_pi_pure,
+    PMF.pure_map, Int.cast_zero]
+  rfl
 
 /-- The generated public matrix is an exact decision-LWE sample. -/
 theorem eval_keyGen_publicMatrix (n m w η : ℕ) :

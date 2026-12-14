@@ -13030,6 +13030,7 @@ public import CslibFrontier.Computability.Complexity.Classes.AverageCase.Complet
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.DrawingProfileBounds
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.PerfectCompleteness
 public import CslibFrontier.MachineLearning.PACLearning.SampleComplexityLower.AdversarialMeasure
+public import CslibFrontier.Crypto.Computational.LWE.Concrete
 public import CslibFrontier.Probability.PMF.BindCompare
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ScheduleReadRow
 public import CslibFrontier.Computability.Complexity.Classes.Constructible.UnaryClock
@@ -15019,6 +15020,7 @@ public import CslibFrontier.Crypto.Computational.LubyRackoff
 public import CslibFrontier.Foundations.Combinatorics.SetFamily.KruskalKatonaAndHarperIsoperimetry
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.PairBound.Majorant.PlanarCert
 public import CslibFrontier.Foundations.GroupTheory.CompositionFactors
+public import CslibFrontier.Crypto.Computational.GPVIBE.Concrete
 public import CslibFrontier.Computability.PropertyTesting.DenseGraph.Canonical
 public import CslibFrontier.Computability.Complexity.Classes.QIP.Amplification.Soundness
 public import CslibFrontier.Foundations.Data.List.AllSome
