@@ -11525,6 +11525,7 @@ public import CslibFrontier.Computability.Complexity.Problems.USAT
 public import CslibFrontier.Computability.PCP.TwoProverGame.CheckedAnswerRegister
 public import CslibFrontier.Languages.Probabilistic.BoundedUniform
 public import CslibFrontier.Crypto.Protocols.MPC.BatchOT
+public import CslibFrontier.Computability.Complexity.Classes.Time.Subexp
 public import CslibFrontier.Computability.Circuit.DagProtocol
 public import CslibFrontier.Crypto.Protocols.UC.DynamicMultiSession
 public import CslibFrontier.Foundations.BooleanAnalysis.MultilinearExtension

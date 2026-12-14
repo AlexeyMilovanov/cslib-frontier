@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Circuit.Boolean.CodeSubstitution
 import CslibFrontier.Computability.Circuit.Boolean.Encoding.Certificate
 import CslibFrontier.Computability.Circuit.Boolean.Tseitin
 import CslibFrontier.Computability.Complexity.Classes.NP.Projection
+import CslibFrontier.Computability.Complexity.Classes.Time.Subexp
 import CslibFrontier.Computability.Complexity.Problems.CircuitSAT
 import CslibFrontier.Computability.Complexity.Problems.CircuitValue
 import CslibFrontier.Computability.MCSP.NP
@@ -29,7 +30,8 @@ restricted-axiom guard for `Circuit.ofCode_code`, and integer arithmetic circuit
 and decoding with constants of unbounded length, `IntPIT` membership, evaluation modulo a runtime
 modulus, a family without circuits of polynomial bit size, Laplace self-reducibility checks
 for permanent circuits and their polynomial-time code builders, permanent bit-graph boundary checks,
-and bounded existential projection in `NP`.
+and bounded existential projection in `NP`, plus subexponential permanent verification and
+`NSUBEXP` closure.
 Also checks the `2 ^ size` formal degree bound and concrete rational `PIT` witnesses.
 -/
 
@@ -653,6 +655,48 @@ example (hPIT : PITInP) (hperm : (permFamily ℤ).HasPolyBitSizeIntCircuits) :
   PWithOracle_bitGraph_zeroOnePermanent_subset
     (polyTimeReducible_IntPIT_PIT.mem_NP (P_subset_NP hPIT)) hperm encBits
     (mem_PWithOracle_self _)
+
+-- External client checks for both subexponential verification regimes via
+-- `polyTimeReducible_IntPIT_PIT`: `PIT ∈ NSUBEXP` with polynomial bit-size circuits, and `PITInP`
+-- with subexponential bit-size circuits.
+example (hPIT : PIT ∈ NSUBEXP (encRatArithCircuit 1))
+    (hperm : (permFamily ℤ).HasPolyBitSizeIntCircuits) :
+    bitGraph encBoolTable ZeroOnePermanent ∈ NSUBEXP encBits ∧
+      (bitGraph encBoolTable ZeroOnePermanent)ᶜ ∈ NSUBEXP encBits :=
+  let hInt : IntPIT ∈ NSUBEXP (encIntArithCircuit 1) :=
+    polyTimeReducible_IntPIT_PIT.polyTimeCTTReducible.mem_NSUBEXP hPIT
+  ⟨bitGraph_zeroOnePermanent_mem_NSUBEXP_of_IntPIT_mem_NSUBEXP hInt hperm,
+    compl_bitGraph_zeroOnePermanent_mem_NSUBEXP_of_IntPIT_mem_NSUBEXP hInt hperm⟩
+
+example (hPIT : PITInP) (hperm : (permFamily ℤ).HasSubexpBitSizeIntCircuits) :
+    bitGraph encBoolTable ZeroOnePermanent ∈ NSUBEXP encBits ∧
+      (bitGraph encBoolTable ZeroOnePermanent)ᶜ ∈ NSUBEXP encBits :=
+  let hInt : IntPIT ∈ NP (encIntArithCircuit 1) :=
+    polyTimeReducible_IntPIT_PIT.mem_NP (P_subset_NP hPIT)
+  ⟨bitGraph_zeroOnePermanent_mem_NSUBEXP_of_hasSubexpBitSizeIntCircuits hInt hperm,
+    compl_bitGraph_zeroOnePermanent_mem_NSUBEXP_of_hasSubexpBitSizeIntCircuits hInt hperm⟩
+
+-- Non-vacuous check of `NSUBEXP` witness projection, image, and complement-image closure on
+-- `encBool '' {true}`: `[true]` lies in the image, while `[false]` and the non-canonical word `[]`
+-- lie in its complement.
+example :
+    encBool '' {true} ∈ NSUBEXP encBits ∧
+      (encBool '' {true})ᶜ ∈ NSUBEXP encBits ∧
+      [true] ∈ encBool '' {true} ∧
+      [false] ∈ (encBool '' {true})ᶜ ∧
+      ([] : List Bool) ∈ (encBool '' {true})ᶜ := by
+  have hmem (b : Bool) : ({b} : Set Bool) ∈ NSUBEXP encBool :=
+    mem_NSUBEXP_of_NP_subexp_witness Decoder.bool (B := {p : Bool × Bool | p.1 = b})
+      (P_subset_NP ⟨fun p => decide (p.1 = b),
+        ComputableInPolyTime.decide_eq' (.fst _ _) (.const b), fun p => by simp⟩)
+      (fun _ _ h => h)
+      fun _ _ => ⟨0, fun _ h _ => ⟨b, h, by simp⟩⟩
+  refine ⟨mem_NSUBEXP_image Decoder.bool (hmem true),
+    compl_image_mem_NSUBEXP Decoder.bool
+      (by convert hmem false using 1; ext b; cases b <;> simp),
+    ⟨true, rfl, rfl⟩, ?_, ?_⟩
+  · rintro ⟨b, rfl, hb⟩; cases hb
+  · rintro ⟨b, -, hb⟩; cases hb
 
 end PermanentVerification
 
