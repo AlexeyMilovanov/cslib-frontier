@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.WordRAM.ExpandCode
 public import CslibFrontier.Computability.WordRAM.Resizable.Randomized
 public import CslibFrontier.Computability.WordRAM.Randomized.Expected
 public import CslibFrontier.Computability.WordRAM.Trace
@@ -31,7 +32,7 @@ bounded, trace, randomized, and resizable Word-RAM judgments, and flat-to-struct
   table insertion.
 * `Cslib.WordRAM.FourRussians.clearRangeCode`, `Cslib.WordRAM.FourRussians.clearScratchCode`:
   zeroing consecutive registers or trailing scratch registers.
-* `Cslib.WordRAM.FourRussians.expandCode`, `Cslib.WordRAM.FourRussians.expandRCodeWithGrow`,
+* `Cslib.WordRAM.expandCode`, `Cslib.WordRAM.FourRussians.expandRCodeWithGrow`,
   `Cslib.WordRAM.FourRussians.expandRCode`, `Cslib.WordRAM.FourRussians.Code.AllOps`,
   `Cslib.WordRAM.FourRussians.RCode.AllOps`, `Cslib.WordRAM.FourRussians.RCode.IsShrinkFree`:
   basis-polymorphic macro-expansion and static code predicates.
@@ -272,20 +273,6 @@ theorem clearScratchCode_execWithin {B : Basis} {r nEnv nScr w : ℕ}
   exact heq ▸ hy.toExecWithin
 
 /-! ## §2. Generic Macro-Expansion (`expandCode` / `expandRCode`) -/
-
-/-- Replace every `.op o` in `Code B r` by `compileOp o` and rename conditions and `rand`
-registers along `liftReg`. -/
-@[expose] def expandCode {B B' : Basis} {r r' : ℕ}
-    (compileOp : Op B r → Code B' r') (liftReg : Fin r → Fin r') : Code B r → Code B' r'
-  | .skip => .skip
-  | .op o => compileOp o
-  | .rand dst src => .rand (liftReg dst) (liftReg src)
-  | .seq c₁ c₂ => .seq (expandCode compileOp liftReg c₁) (expandCode compileOp liftReg c₂)
-  | .branch t pos neg =>
-    .branch (t.rename liftReg) (expandCode compileOp liftReg pos)
-      (expandCode compileOp liftReg neg)
-  | .loop t body => .loop (t.rename liftReg) (expandCode compileOp liftReg body)
-  | .loopUntil t body => .loopUntil (t.rename liftReg) (expandCode compileOp liftReg body)
 
 /-- General resizable code expansion replacing `.op o` by `compileOp o` and `.grow dst` by
 `compileGrow dst`, and renaming conditions and `rand` registers along `liftReg`. -/

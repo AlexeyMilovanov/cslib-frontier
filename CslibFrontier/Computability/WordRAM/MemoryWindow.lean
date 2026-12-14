@@ -7,7 +7,7 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.WordRAM.Structured
+public import CslibFrontier.Computability.WordRAM.ExpandCode
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Tactic.WramOmega
 
@@ -23,6 +23,9 @@ instructions and all branch decisions retain the source register values.
 in the caller's window is allowed: no bulk initialization or copying of that window is implicit
 in the translation. The view is only a relation between ordinary native data, not a new machine
 or execution semantics. Source executions must still be established using `WordRAM.Exec`.
+
+`expandCode` handles the control structure. Both window compilers share the register
+instruction proof and supply their own load and store simulations.
 
 This compiler is original native program work. It does not supply an algorithm, an execution
 certificate or a bound for any source program.
@@ -47,26 +50,25 @@ namespace Reg
 
 end Reg
 
+/-- Translate memory operations and rename all other instructions into the target bank. -/
+@[expose] def mapMemory {B : Basis} {R : ℕ} (bank : Fin r → Fin R)
+    (load store : Fin r → Fin r → Code B R) : Op B r → Code B R
+  | .load d a => load d a
+  | .store a s => store a s
+  | o => .op (o.rename bank)
+
 /-- One source instruction with actual address additions and load normalization. -/
-@[expose] def compileOp : Op .standard r → Code .standard (r + 3)
-  | .load d a =>
-      .seq (.op (.bin .add Reg.address Reg.base (a.castAdd 3)))
-        (.seq (.op (.load (d.castAdd 3) Reg.address))
-          (.op (.bin .mod (d.castAdd 3) (d.castAdd 3) Reg.modulus)))
-  | .store a s =>
-      .seq (.op (.bin .add Reg.address Reg.base (a.castAdd 3)))
-        (.op (.store Reg.address (s.castAdd 3)))
-  | o => .op (o.rename (Fin.castAdd 3))
+@[expose] def compileOp : Op .standard r → Code .standard (r + 3) :=
+  mapMemory (Fin.castAdd 3)
+    (fun d a => .seq (.op (.bin .add Reg.address Reg.base (a.castAdd 3)))
+      (.seq (.op (.load (d.castAdd 3) Reg.address))
+        (.op (.bin .mod (d.castAdd 3) (d.castAdd 3) Reg.modulus))))
+    (fun a s => .seq (.op (.bin .add Reg.address Reg.base (a.castAdd 3)))
+      (.op (.store Reg.address (s.castAdd 3))))
 
 /-- Rebase all memory accesses, retaining ordinary native branching and loop control. -/
-@[expose] def compile : Code .standard r → Code .standard (r + 3)
-  | .skip => .skip
-  | .op o => compileOp o
-  | .seq a b => .seq (compile a) (compile b)
-  | .branch c a b => .branch (c.rename (Fin.castAdd 3)) (compile a) (compile b)
-  | .loop c a => .loop (c.rename (Fin.castAdd 3)) (compile a)
-  | .loopUntil c a => .loopUntil (c.rename (Fin.castAdd 3)) (compile a)
-  | .rand d s => .rand (d.castAdd 3) (s.castAdd 3)
+@[expose] def compile : Code .standard r → Code .standard (r + 3) :=
+  expandCode compileOp (Fin.castAdd 3)
 
 /-- Source data represented by a target register bank and clipped, shifted memory. -/
 @[expose] def view (w b : ℕ) (x : Data (r + 3)) : Data r :=
@@ -83,23 +85,23 @@ structure Matches (w b : ℕ) (x : Data r) (y : Data (r + 3)) : Prop where
 
 /-- The compiler expands a flat instruction into at most three instructions. -/
 theorem size_compileOp (o : Op .standard r) : (compileOp o).size ≤ 3 := by
-  cases o <;> simp [compileOp]
+  cases o <;> simp [compileOp, mapMemory]
 
 /-- Branches and loop overhead also satisfy the factor-three code-size bound. -/
 theorem size_compile (c : Code .standard r) : (compile c).size ≤ 3 * c.size := by
   induction c with
   | op o => exact size_compileOp o
   | seq _ _ _ _ | branch _ _ _ _ _ | loop _ _ _ | loopUntil _ _ _ =>
-    simp only [compile, Code.size, Cslib.Program.Code.size] at *; omega
-  | skip | rand => simp [compile, Code.size, Cslib.Program.Code.size]
+    simp only [compile, expandCode, Code.size, Cslib.Program.Code.size] at *; omega
+  | skip | rand => simp [compile, expandCode, Code.size, Cslib.Program.Code.size]
 
 /-- Memory rebasing introduces no reads of the physical word width. -/
 theorem readsWidth_compileOp (o : Op .standard r) : (compileOp o).ReadsWidth ↔ o.ReadsWidth := by
-  cases o <;> simp [compileOp, Code.ReadsWidth, Op.rename, Op.ReadsWidth, Op.bin]
+  cases o <;> simp [compileOp, mapMemory, Code.ReadsWidth, Op.rename, Op.ReadsWidth, Op.bin]
 
 /-- The compiled code reads the word width exactly when the source does. -/
 theorem readsWidth_compile (c : Code .standard r) : (compile c).ReadsWidth ↔ c.ReadsWidth := by
-  induction c <;> simp_all [compile, Code.ReadsWidth, readsWidth_compileOp]
+  induction c <;> simp_all [compile, expandCode, Code.ReadsWidth, readsWidth_compileOp]
 
 private theorem view_set (w b : ℕ) (x : Data (r + 3)) (i : Fin r) (v : ℕ) :
     view w b (x.set (i.castAdd 3) v) = (view w b x).set i v := by
@@ -151,6 +153,44 @@ private theorem Matches.write {w b : ℕ} {x : Data r} {y : Data (r + 3)}
     Matches w b (x.write a v) (y.write (b + a) v) :=
   ⟨by rw [view_write _ _ _ _ _ hv, h.view_eq], h.base_eq, h.modulus_eq⟩
 
+/-- Register agreement suffices to transfer all tests, even if the memories differ. -/
+theorem holds_of_regs {R : ℕ} {bank : Fin r → Fin R} {x : Data r} {y : Data R}
+    (h : ∀ i, y.regs (bank i) = x.regs i) (c : Cond r) :
+    (c.rename bank).Holds y ↔ c.Holds x := by
+  cases c <;> simp only [Cond.rename, Cond.Holds, h]
+
+/-- Register-only instructions run unchanged on a wider target. A window compiler
+only needs to verify the two memory translations for its particular invariant. -/
+theorem exec_mapMemory {B : Basis} {R w W factor : ℕ} {bank : Fin r → Fin R}
+    {load store : Fin r → Fin r → Code B R}
+    {rel : Data r → Data R → Prop} {frame : ℕ → Prop}
+    {o : Op B r} {x x' : Data r} {y : Data R} (ho : ¬o.ReadsWidth)
+    (he : o.eval w x = some x') (hw : w ≤ W) (hf : 0 < factor)
+    (regs : ∀ i, y.regs (bank i) = x.regs i)
+    (set : ∀ i v, rel (x.set i v) (y.set (bank i) v))
+    (read : ∀ d a, ∃ z, ExecWithin W (load d a) y z factor ∧
+      rel (x.set d (x.mem (x.regs a))) z ∧ ∀ i, frame i → z.mem i = y.mem i)
+    (write : ∀ a s, ∃ z, ExecWithin W (store a s) y z factor ∧
+      rel (x.write (x.regs a) (x.regs s)) z ∧ ∀ i, frame i → z.mem i = y.mem i) :
+    ∃ z, ExecWithin W (mapMemory bank load store o) y z factor ∧ rel x' z ∧
+      ∀ i, frame i → z.mem i = y.mem i := by
+  cases o with
+  | const d v =>
+    obtain ⟨hv, rfl⟩ := Data.put_eq_some.1 he
+    exact ⟨_, (ExecWithin.const (hv.mono hw)).mono hf, set d v, fun _ _ => rfl⟩
+  | copy d s =>
+    obtain rfl := Option.some.inj he
+    refine ⟨_, ?_, set d (x.regs s), fun _ _ => rfl⟩
+    simpa only [mapMemory, Op.rename, regs s] using
+      (ExecWithin.copy (B := B) (w := W) (d := bank d) (s := bank s) (x := y)).mono hf
+  | alu f d args =>
+    obtain ⟨v, h, hv, rfl⟩ := Op.eval_alu_eq_some.1 he
+    have hargs : y.regs ∘ (bank ∘ args) = x.regs ∘ args := funext fun i => regs (args i)
+    have h' := B.interp_mono_of_not_readsWidth f ho hw h hv
+    exact ⟨_, (ExecWithin.alu (hargs ▸ h') (hv.mono hw)).mono hf, set d v, fun _ _ => rfl⟩
+  | load d a => exact (Option.some.inj he) ▸ read d a
+  | store a s => exact (Option.some.inj he) ▸ write a s
+
 /-- A translated source instruction has actual native execution within three instructions.
 All source addresses fit the bounded source word, so the only writes are inside the runtime
 window. Dirty words are normalized by the translated load itself. -/
@@ -160,41 +200,18 @@ theorem exec_compileOp {w W b : ℕ} {o : Op .standard r} {x x' : Data r}
     (hfit : Fits W (b + 2 ^ w)) :
     ∃ y', ExecWithin W (compileOp o) y y' 3 ∧ Matches w b x' y' ∧
       ∀ a, a < b ∨ b + 2 ^ w ≤ a → y'.mem a = y.mem a := by
-  cases o with
-  | const d v =>
-    obtain ⟨hv, rfl⟩ := Data.put_eq_some.1 he
-    refine ⟨y.set (d.castAdd 3) v, (ExecWithin.const (hv.mono hw)).mono (by omega),
-      hxy.set d v, fun _ _ => rfl⟩
-  | copy d s =>
-    obtain rfl := Option.some.inj he
-    refine ⟨y.set (d.castAdd 3) (x.regs s), ?_, hxy.set d _, fun _ _ => rfl⟩
-    simpa only [compileOp, Op.rename, hxy.regs s] using
-      (ExecWithin.copy (w := W) (B := .standard) (d := d.castAdd 3)
-        (s := s.castAdd 3) (x := y)).mono (by omega)
-  | alu f d args =>
-    obtain ⟨v, hf, hv, rfl⟩ := Op.eval_alu_eq_some.1 he
-    have hargs : y.regs ∘ (Fin.castAdd 3 ∘ args) = x.regs ∘ args :=
-      funext fun i => hxy.regs (args i)
-    have hf' := Basis.standard.interp_mono_of_not_readsWidth f ho hw hf hv
-    exact ⟨y.set (d.castAdd 3) v, (ExecWithin.alu (hargs ▸ hf') (hv.mono hw)).mono (by omega),
-      hxy.set d v, fun _ _ => rfl⟩
-  | load d a =>
-    obtain rfl := Option.some.inj he
+  refine exec_mapMemory ho he hw (by decide) hxy.regs hxy.set ?_ ?_
+  · intro d a
     have ha : Fits W (b + x.regs a) := hfit.of_le (by wram_omega [hx.1 a])
     have hfm : Fits W (x.mem (x.regs a)) := (hx.2 (x.regs a)).mono hw
-    wram_exec [compileOp, hxy.base_eq, hxy.regs, hxy.modulus_eq, hxy.mem, ha, hfm]
+    wram_exec [hxy.base_eq, hxy.regs, hxy.modulus_eq, hxy.mem, ha, hfm]
     rw [Data.set_set]
     exact ⟨(hxy.address _).set d _, fun _ _ => rfl⟩
-  | store a s =>
-    obtain rfl := Option.some.inj he
+  · intro a s
     have ha : Fits W (b + x.regs a) := hfit.of_le (by wram_omega [hx.1 a])
-    wram_exec [compileOp, hxy.base_eq, hxy.regs, ha]
+    wram_exec [hxy.base_eq, hxy.regs, ha]
     exact ⟨(hxy.address _).write _ _ (hx.1 s),
       fun j hj => Function.update_of_ne (by wram_omega [hx.1 a]) _ _⟩
-
-private theorem Matches.holds {w b : ℕ} {x : Data r} {y : Data (r + 3)}
-    (h : Matches w b x y) (c : Cond r) : (c.rename (Fin.castAdd 3)).Holds y ↔ c.Holds x := by
-  cases c <;> simp only [Cond.rename, Cond.Holds, h.regs]
 
 /-- Clipped memory is source-word bounded whenever the represented register bank is bounded.
 No condition is imposed on the unnormalized physical memory words. -/
@@ -212,37 +229,11 @@ theorem exec {w W b : ℕ} {c : Code .standard r} {x x' : Data r} {n : ℕ}
     {y : Data (r + 3)} (hxy : Matches w b x y) (hw : w ≤ W)
     (hfit : Fits W (b + 2 ^ w)) :
     ∃ y', ExecWithin W (compile c) y y' (3 * n) ∧ Matches w b x' y' ∧
-      ∀ a, a < b ∨ b + 2 ^ w ≤ a → y'.mem a = y.mem a := by
-  induction he generalizing y with
-  | skip => exact ⟨y, Cslib.Program.ExecWithin.skip, hxy, fun _ _ => rfl⟩
-  | op ho => exact exec_compileOp hc ho hx hxy hw hfit
-  | seq h₁ h₂ ih₁ ih₂ =>
-    obtain ⟨z, hz, hzm, hzf⟩ := ih₁ (fun h => hc (Or.inl h)) hx hxy
-    obtain ⟨z', hz', hz'm, hz'f⟩ := ih₂ (fun h => hc (Or.inr h)) (h₁.bounded hx) hzm
-    exact ⟨z', (hz.seq hz').mono (by omega), hz'm, fun a ha => (hz'f a ha).trans (hzf a ha)⟩
-  | branch_pos hp h ih =>
-    obtain ⟨z, hz, hzm, hzf⟩ := ih (fun h => hc (Or.inl h)) hx hxy
-    exact ⟨z, (ExecWithin.branch_pos ((hxy.holds _).2 hp) hz).mono (by omega), hzm, hzf⟩
-  | branch_neg hp h ih =>
-    obtain ⟨z, hz, hzm, hzf⟩ := ih (fun h => hc (Or.inr h)) hx hxy
-    exact ⟨z, (ExecWithin.branch_neg (fun h => hp ((hxy.holds _).1 h)) hz).mono (by omega),
-      hzm, hzf⟩
-  | loop_exit hp =>
-    exact ⟨y, (Exec.loop_exit (fun h => hp ((hxy.holds _).1 h))).within.mono (by omega),
-      hxy, fun _ _ => rfl⟩
-  | loop_iter hp h₁ h₂ ih₁ ih₂ =>
-    obtain ⟨z, hz, hzm, hzf⟩ := ih₁ hc hx hxy
-    obtain ⟨z', hz', hz'm, hz'f⟩ := ih₂ hc (h₁.bounded hx) hzm
-    exact ⟨z', (ExecWithin.loop_iter ((hxy.holds _).2 hp) hz hz').mono (by omega), hz'm,
-      fun a ha => (hz'f a ha).trans (hzf a ha)⟩
-  | loopUntil_exit hp =>
-    exact ⟨y, (Cslib.Program.ExecWithin.loopUntil_exit ((hxy.holds _).2 hp)).mono (by omega),
-      hxy, fun _ _ => rfl⟩
-  | loopUntil_iter hp h₁ _ ih₁ ih₂ =>
-    obtain ⟨z, hz, hzm, hzf⟩ := ih₁ hc hx hxy
-    obtain ⟨z', hz', hz'm, hz'f⟩ := ih₂ hc (h₁.bounded hx) hzm
-    exact ⟨z', (Cslib.Program.ExecWithin.loopUntil_iter (fun h => hp ((hxy.holds _).1 h))
-      hz hz').mono (by omega), hz'm, fun a ha => (hz'f a ha).trans (hzf a ha)⟩
+      ∀ a, a < b ∨ b + 2 ^ w ≤ a → y'.mem a = y.mem a :=
+  exec_expandCode compileOp (Fin.castAdd 3) (Matches w b)
+    (fun a => a < b ∨ b + 2 ^ w ≤ a) (factor := 3) (by decide)
+    (fun h => holds_of_regs h.regs) (fun ho ho' hx hy => exec_compileOp ho ho' hx hy hw hfit)
+    he hc hx hxy
 
 /-- The bounded-time form of memory-window compiler correctness. -/
 theorem execWithin {w W b T : ℕ} {c : Code .standard r} {x x' : Data r}
