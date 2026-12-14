@@ -2261,6 +2261,7 @@ public import CslibFrontier.Algorithms.SAT.F2PolySystemSAT.Probabilistic
 public import CslibFrontier.Computability.Complexity.Reduction.OneOne
 public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.BlockNetworks
 public import CslibFrontier.Foundations.Algebra.EngelLieCartan.Lie
+public import CslibFrontier.Crypto.Computational.Lattice.ScoreDecoder
 public import CslibFrontier.Foundations.GroupTheory.SymplecticBruhat.GLSchubertCells
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Linear
 public import CslibFrontier.GameTheory.Bimatrix.CoNPBarrier
@@ -7984,6 +7985,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Mod6.ModSixORDegree
 public import CslibFrontier.Computability.Complexity.FineGrained.PPSZ.Defs
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.Separation
 public import CslibFrontier.Logics.SecondOrder.Horn
+public import CslibFrontier.Foundations.Probability.MetricMedianOfMeans
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Blossom.Ports
 public import CslibFrontier.Crypto.Computational.IndexedSignature.Concrete
 public import CslibFrontier.Algorithms.WordRAM.OptimalBST
