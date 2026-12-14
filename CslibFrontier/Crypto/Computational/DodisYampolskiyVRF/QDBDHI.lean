@@ -27,9 +27,14 @@ symmetric `q`-DBDHI assumption of [DodisYampolskiy2005] (Section 3.2 and Section
 - `Cslib.Crypto.PairingGroupFamily.qDbdhiRealGame`
 - `Cslib.Crypto.PairingGroupFamily.qDbdhiRandomGame`
 - `Cslib.Crypto.PairingGroupFamily.QDBDHI`
+- `Cslib.Crypto.PairingGroupFamily.qDbdhiIdentityTest`
 
 ## Main results
 
+- `Cslib.Crypto.PairingGroupFamily.isPPT_qDbdhiIdentityTest`
+- `Cslib.Crypto.PairingGroupFamily.qDbdhiReal_identity_apply`
+- `Cslib.Crypto.PairingGroupFamily.qDbdhiRandom_identity_apply`
+- `Cslib.Crypto.PairingGroupFamily.expected_inv_order_le_two_mul_advantage_qdbdhi`
 - `Cslib.Crypto.PairingGroupFamily.QDBDHI.negligible_expected_inv_order`
 -/
 
@@ -126,10 +131,11 @@ plausible in the generic bilinear group model (no bilinear pairing of `α^i • 
     QDBDHIDistinguisher.IsPPT
 
 /-- Accept when both `u₁ = α • g₁ ∈ G₁` and `z ∈ GT` are the group identity `0`. -/
-private def qDbdhiIdentityTest (P : PairingGroupFamily) : P.QDBDHIDistinguisher :=
+@[expose] def qDbdhiIdentityTest (P : PairingGroupFamily) : P.QDBDHIDistinguisher :=
   fun _ _ _ u₁ z => pure (decide (u₁ = 0) && decide (z = 0))
 
-private theorem isPPT_qDbdhiIdentityTest (P : PairingGroupFamily) :
+/-- `qDbdhiIdentityTest` runs in probabilistic polynomial time. -/
+theorem isPPT_qDbdhiIdentityTest (P : PairingGroupFamily) :
     (qDbdhiIdentityTest P).IsPPT := by
   have hd := P.encQDBDHIInput_groupParameters_polyTime .id'
   refine (((P.encQDBDHIInput_leftOne_polyTime .id').beq
@@ -140,7 +146,9 @@ private theorem isPPT_qDbdhiIdentityTest (P : PairingGroupFamily) :
   simp only [qDbdhiIdentityTest, ProbComp.eval_pure, Bool.beq_eq_decide_eq,
     (P.G₁.encode_injective _).eq_iff, (P.GT.encode_injective _).eq_iff]
 
-private theorem qDbdhiReal_identity_apply (P : PairingGroupFamily) (degree : ℕ → ℕ)
+/-- On parameter `d`, `qDbdhiIdentityTest` accepts the real `q`-DBDHI challenge with probability
+`(P.G₀.order d : ℝ≥0∞)⁻¹`. -/
+theorem qDbdhiReal_identity_apply (P : PairingGroupFamily) (degree : ℕ → ℕ)
     (d : P.G₀.Desc) (n : ℕ) :
     ((PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun α =>
       ProbComp.eval (qDbdhiIdentityTest P n d
@@ -152,7 +160,9 @@ private theorem qDbdhiReal_identity_apply (P : PairingGroupFamily) (degree : ℕ
     and_self]
   rw [PMF.bind_pure_decide_eq_apply_true', PMF.uniformOfFintype_apply, ZMod.card]
 
-private theorem qDbdhiRandom_identity_apply (P : PairingGroupFamily) (degree : ℕ → ℕ)
+/-- On parameter `d`, `qDbdhiIdentityTest` accepts the random `q`-DBDHI challenge with probability
+`(P.G₀.order d : ℝ≥0∞)⁻¹ * (P.G₀.order d : ℝ≥0∞)⁻¹`. -/
+theorem qDbdhiRandom_identity_apply (P : PairingGroupFamily) (degree : ℕ → ℕ)
     (d : P.G₀.Desc) (n : ℕ) :
     ((PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun α =>
       (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun β =>
@@ -164,7 +174,9 @@ private theorem qDbdhiRandom_identity_apply (P : PairingGroupFamily) (degree : �
     P.GT.generator_ne_zero, or_false]
   rw [PMF.bind_bind_pure_decide_eq_and_decide_eq_apply_true, PMF.uniformOfFintype_apply, ZMod.card]
 
-private theorem expected_inv_order_le_two_mul_advantage_qdbdhi (P : PairingGroupFamily)
+/-- The expected inverse group order is bounded above by `2` times the `q`-DBDHI advantage of
+`qDbdhiIdentityTest`. -/
+theorem expected_inv_order_le_two_mul_advantage_qdbdhi (P : PairingGroupFamily)
     (degree : ℕ → ℕ) (setup : ℕ → PMF P.G₀.Desc) (n : ℕ) :
     (∑' d, setup n d * (P.G₀.order d : ℝ≥0∞)⁻¹).toNNReal ≤
       2 * Game.advantage (P.qDbdhiRealGame degree setup (qDbdhiIdentityTest P) n)

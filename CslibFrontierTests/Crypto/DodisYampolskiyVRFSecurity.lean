@@ -9,7 +9,7 @@ module
 
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.TwoStageSecurity
+import CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.Concrete
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF.Bind
@@ -978,6 +978,173 @@ example (P : PairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
     Filter.Eventually.of_forall fun _ => le_rfl
   exact QDBDHI.dyWordAdaptiveSecure P hB hdeg hQDBDHI
     (twoStageQueryVrfAdversary P) (twoStageQueryVrfAdversary_isPPT P)
+
+/- ### Concrete finite-control, `< 1` regime, and `0`-query refutation tests (`#4088`) -/
+
+private theorem dyVrf_concrete_lt_one_regime :
+    let B : ℕ → ℕ := fun _ => 4
+    let εQ : ℝ≥0 := 1 / 100
+    let εId : ℝ≥0 := 1 / 1000
+    dyVrfConcreteError B 8 εQ εId < 1 ∧
+      dyWordSelectiveConcreteError B 8 εQ εId < 1 ∧
+      dyWordAdaptiveConcreteError B 8 εQ εId < 1 := by
+  have hds : dyadicSize (4 - 1) = 4 := by decide
+  refine ⟨?_, ?_, ?_⟩
+  · refine dyVrfConcreteError_lt_one (fun _ => 4) 8 (1 / 100) (1 / 1000)
+      (by rw [hds]; norm_num) ?_ ?_ <;> (rw [hds]; norm_num)
+  · exact dyWordSelectiveConcreteError_lt_one (fun _ => 4) 8 (1 / 100) (1 / 1000)
+      (by norm_num) (by norm_num) (by norm_num)
+  · refine dyWordAdaptiveConcreteError_lt_one (fun _ => 4) 8 (1 / 100) (1 / 1000)
+      (by norm_num) (by norm_num) ?_
+    rw [hds]
+    norm_num
+
+private theorem qDbdhiIdentityTest_d5 :
+    ∃ b₀ : Probability.ControlTime.ControlProfile,
+      PolynomiallyBounded b₀.profile ∧
+      (qDbdhiIdentityTest primePairing).IsPPT ∧
+      (∀ n, primePairing.WithinQDBDHIControl n b₀ (qDbdhiIdentityTest primePairing)) ∧
+      Game.advantage
+        (primePairing.qDbdhiRealGame (fun _ => 1) (fun _ => PMF.pure d5)
+          (qDbdhiIdentityTest primePairing) 0)
+        (primePairing.qDbdhiRandomGame (fun _ => 1) (fun _ => PMF.pure d5)
+          (qDbdhiIdentityTest primePairing) 0) = 4 / 25 ∧
+      ¬ Game.IndistinguishableWithin
+        (primePairing.qDbdhiRealGame (fun _ => 1) fun _ => PMF.pure d5)
+        (primePairing.qDbdhiRandomGame (fun _ => 1) fun _ => PMF.pure d5)
+        primePairing.WithinQDBDHIControl (fun _ _ => 1 / 10) := by
+  obtain ⟨b₀, hb₀Poly, hb₀⟩ :=
+    PairingGroupFamily.exists_withinQDBDHIControl_qDbdhiIdentityTest primePairing
+  have hord : primePairing.G₀.order d5 = 5 := rfl
+  have hrealTrue := PairingGroupFamily.qDbdhiReal_identity_apply primePairing (fun _ => 1) d5 0
+  have hrandTrue := PairingGroupFamily.qDbdhiRandom_identity_apply primePairing (fun _ => 1) d5 0
+  have _ := hrealTrue
+  have _ := hrandTrue
+  have _ := PairingGroupFamily.expected_inv_order_le_two_mul_advantage_qdbdhi
+    primePairing (fun _ => 1) (fun _ => PMF.pure d5) 0
+  have hadv : Game.advantage
+      (primePairing.qDbdhiRealGame (fun _ => 1) (fun _ => PMF.pure d5)
+        (qDbdhiIdentityTest primePairing) 0)
+      (primePairing.qDbdhiRandomGame (fun _ => 1) (fun _ => PMF.pure d5)
+        (qDbdhiIdentityTest primePairing) 0) = 4 / 25 := by
+    rw [PairingGroupFamily.advantage_qDbdhi_qDbdhiIdentityTest_pure, hord]
+    norm_num
+  refine ⟨b₀, hb₀Poly, PairingGroupFamily.isPPT_qDbdhiIdentityTest primePairing, hb₀, hadv,
+    PairingGroupFamily.not_qdbdhi_indistinguishableWithin_of_identityTest
+      primePairing (fun _ => 1) d5 (hb₀ 0) (by rw [hord]; norm_num)⟩
+
+private theorem dyVrfZeroOutputDistinguisher_d5 :
+    ∃ b₀ : Probability.ControlTime.ControlProfile,
+      PolynomiallyBounded b₀.profile ∧
+      (dyVrfZeroOutputDistinguisher primePairing).IsPPT ∧
+      (∀ n, WithinVRFControl primePairing (fun _ => 4) n b₀
+        (dyVrfZeroOutputDistinguisher primePairing)) ∧
+      (4 / 25 - 1 / 256 : ℝ≥0) ≤ Game.advantage
+        (dyVrfRealGame primePairing (fun _ => 4) (fun _ => PMF.pure d5)
+          (dyVrfZeroOutputDistinguisher primePairing) 8)
+        (dyVrfIdealGame primePairing (fun _ => 4) (fun _ => PMF.pure d5)
+          (dyVrfZeroOutputDistinguisher primePairing) 8) ∧
+      ¬ Game.IndistinguishableWithin
+        (dyVrfRealGame primePairing (fun _ => 4) fun _ => PMF.pure d5)
+        (dyVrfIdealGame primePairing (fun _ => 4) fun _ => PMF.pure d5)
+        (WithinVRFControl primePairing (fun _ => 4)) (fun _ _ => 1 / 10) := by
+  obtain ⟨b₀, hb₀, hw⟩ := exists_withinVRFControl_dyVrfZeroOutputDistinguisher
+    primePairing (B := fun _ => 4) (ComputableInPolyTime.const 4)
+  have hord : primePairing.G₀.order d5 = 5 := rfl
+  have hge := advantage_dyVrfZeroOutputDistinguisher_ge primePairing (fun _ => 4) d5 8 (by omega)
+  rw [hord] at hge
+  norm_num at hge
+  refine ⟨b₀, hb₀, isPPT_dyVrfZeroOutputDistinguisher primePairing, hw, tsub_le_iff_right.mpr hge,
+    not_dyVrf_indistinguishableWithin_of_zeroOutput primePairing (fun _ => 4) d5
+      (n := 8) (by omega) (hw 8)
+      (lt_tsub_iff_right.mpr (by rw [hord]; norm_num))⟩
+
+private theorem dyWordSelectiveZeroOutput_d5 :
+    ∃ b₀ : Probability.ControlTime.ControlProfile,
+      PolynomiallyBounded b₀.profile ∧
+      (dyWordSelectiveZeroOutputDistinguisher primePairing).IsPPT ∧
+      (∀ n, WithinWordSelectiveControl primePairing (fun _ => 4) (fun _ => 1) n b₀
+        (dyWordSelectiveZeroOutputDistinguisher primePairing)) ∧
+      (4 / 25 - 1 / 256 : ℝ≥0) ≤ Game.advantage
+        (dyWordSelectiveGame primePairing (fun _ => 4) (fun _ => 1) false (fun _ => PMF.pure d5)
+          (dyWordSelectiveZeroOutputDistinguisher primePairing) 8)
+        (dyWordSelectiveGame primePairing (fun _ => 4) (fun _ => 1) true (fun _ => PMF.pure d5)
+          (dyWordSelectiveZeroOutputDistinguisher primePairing) 8) ∧
+      ¬ Game.IndistinguishableWithin
+        (dyWordSelectiveGame primePairing (fun _ => 4) (fun _ => 1) false fun _ => PMF.pure d5)
+        (dyWordSelectiveGame primePairing (fun _ => 4) (fun _ => 1) true fun _ => PMF.pure d5)
+        (WithinWordSelectiveControl primePairing (fun _ => 4) (fun _ => 1))
+        (fun _ _ => 1 / 10) := by
+  obtain ⟨b₀, hb₀, hw⟩ := exists_withinWordSelectiveControl_dyWordSelectiveZeroOutput
+    primePairing (B := fun _ => 4) (xStar := fun _ => 1)
+    (ComputableInPolyTime.const 4) (ComputableInPolyTime.const 1)
+  have hord : primePairing.G₀.order d5 = 5 := rfl
+  have hge := advantage_dyWordSelectiveZeroOutputDistinguisher_ge
+    primePairing (fun _ => 4) (fun _ => 1) d5 8 (by omega)
+  rw [hord] at hge
+  norm_num at hge
+  refine ⟨b₀, hb₀, isPPT_dyWordSelectiveZeroOutputDistinguisher primePairing, hw,
+    tsub_le_iff_right.mpr hge,
+    not_dyWordSelective_indistinguishableWithin_of_zeroOutput
+      primePairing (fun _ => 4) (fun _ => 1) d5 (n := 8) (by omega) (hw 8)
+      (lt_tsub_iff_right.mpr (by rw [hord]; norm_num))⟩
+
+private theorem dyWordAdaptiveZeroOutput_d5 :
+    ∃ b₀ : Probability.ControlTime.ControlProfile,
+      PolynomiallyBounded b₀.profile ∧
+      (dyWordAdaptiveZeroOutputDistinguisher primePairing).IsPPT ∧
+      (∀ n, WithinWordAdaptiveControl primePairing (fun _ => 4) n b₀
+        (dyWordAdaptiveZeroOutputDistinguisher primePairing)) ∧
+      (4 / 25 - 1 / 256 : ℝ≥0) ≤ Game.advantage
+        (dyWordAdaptiveGame primePairing (fun _ => 4) false (fun _ => PMF.pure d5)
+          (dyWordAdaptiveZeroOutputDistinguisher primePairing) 8)
+        (dyWordAdaptiveGame primePairing (fun _ => 4) true (fun _ => PMF.pure d5)
+          (dyWordAdaptiveZeroOutputDistinguisher primePairing) 8) ∧
+      ¬ Game.IndistinguishableWithin
+        (dyWordAdaptiveGame primePairing (fun _ => 4) false fun _ => PMF.pure d5)
+        (dyWordAdaptiveGame primePairing (fun _ => 4) true fun _ => PMF.pure d5)
+        (WithinWordAdaptiveControl primePairing (fun _ => 4)) (fun _ _ => 1 / 10) := by
+  obtain ⟨b₀, hb₀, hw⟩ := exists_withinWordAdaptiveControl_dyWordAdaptiveZeroOutput
+    primePairing (B := fun _ => 4) (ComputableInPolyTime.const 4)
+  have hord : primePairing.G₀.order d5 = 5 := rfl
+  have hge := advantage_dyWordAdaptiveZeroOutputDistinguisher_ge
+    primePairing (fun _ => 4) d5 8 (by omega)
+  rw [hord] at hge
+  norm_num at hge
+  refine ⟨b₀, hb₀, isPPT_dyWordAdaptiveZeroOutputDistinguisher primePairing, hw,
+    tsub_le_iff_right.mpr hge,
+    not_dyWordAdaptive_indistinguishableWithin_of_zeroOutput primePairing (fun _ => 4) d5
+      (n := 8) (by omega) (hw 8)
+      (lt_tsub_iff_right.mpr (by rw [hord]; norm_num))⟩
+
+private theorem dyVrf_reductionTransfers_and_qdbdhi_recovery
+    (P : PairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
+    {εQ : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0}
+    (hQ : Game.IndistinguishableWithin (P.qDbdhiRealGame (fun _ => 4) setup)
+      (P.qDbdhiRandomGame (fun _ => 4) setup) P.WithinQDBDHIControl εQ)
+    (hneg : ∀ b : Probability.ControlTime.ControlProfile,
+      PolynomiallyBounded b.profile → Negligible fun n => εQ n b) :
+    (∃ b₀ : Probability.ControlTime.ControlProfile,
+      (∀ n, (∑' d, setup n d * (P.G₀.order d : ℝ≥0∞)⁻¹).toNNReal ≤ 2 * εQ n b₀) ∧
+      Game.IndistinguishableWithin (dyVrfRealGame P (fun _ => 4) setup)
+        (dyVrfIdealGame P (fun _ => 4) setup) (WithinVRFControl P fun _ => 4)
+        (fun n b => dyVrfConcreteError (fun _ => 4) n (εQ n b) (εQ n b₀)) ∧
+      Game.IndistinguishableWithin (dyWordSelectiveGame P (fun _ => 4) (fun _ => 1) false setup)
+        (dyWordSelectiveGame P (fun _ => 4) (fun _ => 1) true setup)
+        (WithinWordSelectiveControl P (fun _ => 4) (fun _ => 1))
+        (fun n b => dyWordSelectiveConcreteError (fun _ => 4) n (εQ n b) (εQ n b₀)) ∧
+      Game.IndistinguishableWithin (dyWordAdaptiveGame P (fun _ => 4) false setup)
+        (dyWordAdaptiveGame P (fun _ => 4) true setup)
+        (WithinWordAdaptiveControl P (fun _ => 4))
+        (fun n b => dyWordAdaptiveConcreteError (fun _ => 4) n (εQ n b) (εQ n b₀))) ∧
+    P.QDBDHI (fun _ => 4) setup := by
+  obtain ⟨b₀, -, hb₀⟩ := PairingGroupFamily.exists_withinQDBDHIControl_qDbdhiIdentityTest P
+  exact ⟨⟨b₀,
+      fun n => PairingGroupFamily.expected_inv_order_le_two_mul_epsilon_of_controlWithin hQ (hb₀ n),
+      dyVrf_indistinguishableWithin_of_reduction_le (fun _ => le_rfl) hQ hb₀,
+      dyWordSelective_indistinguishableWithin_of_reduction_le (fun _ => by omega) hQ hb₀,
+      dyWordAdaptive_indistinguishableWithin_of_reduction_le (fun _ => by omega) hQ hb₀⟩,
+    PairingGroupFamily.qdbdhi_of_controlWithin hQ hneg⟩
 
 end CslibFrontierTests.Crypto.DodisYampolskiyVRFSecurity
 
