@@ -228,6 +228,71 @@ theorem patchProgram_dest_of_not_replaced {V W : Type} [DecidableEq W] (g : Slot
       (a.original t.1, t.2) restAway
     exact ih.trans (congrArg (patchProgram a.graph (a.original ∘ loc) rest).original step)
 
+/-- Include the vertices of a patch program in the program with more patches appended. -/
+@[expose] def patchProgramInclusion {V W : Type} [DecidableEq W] (g : SlotGraph W)
+    (loc : V → W) (before after : List (Patch V)) :
+    (patchProgram g loc before).Vertex → (patchProgram g loc (before ++ after)).Vertex :=
+  match before with
+  | [] => (patchProgram g loc after).original
+  | op :: rest =>
+    let step := install g (op.map loc)
+    letI := step.decEq
+    patchProgramInclusion step.graph (step.original ∘ loc) rest after
+
+/-- Appending patches preserves distinct vertices of the prefix. -/
+theorem patchProgramInclusion_injective {V W : Type} [DecidableEq W] (g : SlotGraph W)
+    (loc : V → W) (before after : List (Patch V)) :
+    Function.Injective (patchProgramInclusion g loc before after) := by
+  match before with
+  | [] => exact fun _ _ => (patchProgram g loc after).injective
+  | op :: rest =>
+    let step := install g (op.map loc)
+    let _ := step.decEq
+    exact patchProgramInclusion_injective step.graph (step.original ∘ loc) rest after
+
+/-- The prefix inclusion sends an original vertex to the same original vertex of the
+complete program. -/
+theorem patchProgramInclusion_original {V W : Type} [DecidableEq W] (g : SlotGraph W)
+    (loc : V → W) (before after : List (Patch V)) (v : W) :
+    patchProgramInclusion g loc before after ((patchProgram g loc before).original v) =
+      (patchProgram g loc (before ++ after)).original v := by
+  match before with
+  | [] => rfl
+  | op :: rest =>
+    let step := install g (op.map loc)
+    let _ := step.decEq
+    exact patchProgramInclusion_original step.graph (step.original ∘ loc) rest after
+      (step.original v)
+
+/-- The suffix preserves all slot flags of vertices already present after the prefix. -/
+theorem patchProgramInclusion_enabled {V W : Type} [DecidableEq W] (g : SlotGraph W)
+    (loc : V → W) (before after : List (Patch V)) (v : (patchProgram g loc before).Vertex)
+    (s : Bool) :
+    let incl := patchProgramInclusion g loc before after
+    (patchProgram g loc (before ++ after)).graph.enabled (incl v) s =
+      (patchProgram g loc before).graph.enabled v s := by
+  match before with
+  | [] => exact patchProgram_enabled g loc after v s
+  | op :: rest =>
+    let step := install g (op.map loc)
+    let _ := step.decEq
+    exact patchProgramInclusion_enabled step.graph (step.original ∘ loc) rest after v s
+
+/-- A slot at the prefix stage retains its destination if the suffix never replaces it. -/
+theorem patchProgramInclusion_dest_of_not_replaced {V W : Type} [DecidableEq W] (g : SlotGraph W)
+    (loc : V → W) (before after : List (Patch V)) (t : Tag (patchProgram g loc before).Vertex)
+    (untouched : ∀ op ∈ after, t ∉ (op.map ((patchProgram g loc before).original ∘ loc)).ports) :
+    let incl := patchProgramInclusion g loc before after
+    (patchProgram g loc (before ++ after)).graph.dest (incl t.1) t.2 =
+      incl ((patchProgram g loc before).graph.dest t.1 t.2) := by
+  match before with
+  | [] => exact patchProgram_dest_of_not_replaced g loc after t untouched
+  | op :: rest =>
+    let step := install g (op.map loc)
+    let _ := step.decEq
+    exact patchProgramInclusion_dest_of_not_replaced step.graph (step.original ∘ loc)
+      rest after t untouched
+
 -- The alternate slot at a replaced source can still go straight to its old destination.
 private example (g : SlotGraph (Fin 2)) :
     let op : Patch (Fin 2) := .single ((0, false), (1, false))
