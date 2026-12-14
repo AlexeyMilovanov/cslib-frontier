@@ -1249,6 +1249,7 @@ public import CslibFrontier.Crypto.Protocols.SigmaProtocol.UniqueResponses
 public import CslibFrontier.Foundations.Analysis.ODE.Interconnection
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.ReducedKWise
 public import CslibFrontier.Foundations.Data.BitString.CyclicDifference
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkRoleSites
 public import CslibFrontier.Foundations.Algebra.InvariantTheory.NoetherMolien.SymmetricDiscriminant
 public import CslibFrontier.Computability.Automata.PDA.Basic
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.VertexOrientation
