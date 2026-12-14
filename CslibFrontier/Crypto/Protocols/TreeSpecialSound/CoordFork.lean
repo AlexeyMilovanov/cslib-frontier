@@ -65,8 +65,13 @@ file checks `C = Fin 7`, `r = 2`, `S = Finset.univ.erase 0` (`|S| = 48`, density
   probability and (`ℝ≥0∞` / `ℝ`) expected cost of a `PMF (Option α × ℕ)` extractor.
 * `Cslib.Crypto.Protocols.TreeSpecialSound.ScanResult`, `fiberScan`: single-fiber
   without-replacement scan over `C \ {x₀}` using `TailPerm` and `scanChallenges`.
-* `Cslib.Crypto.Protocols.TreeSpecialSound.CoordStar`, `CoordStar.All`: 2-level coordinate-wise
-  challenge star and its pointwise validity predicate.
+* `Cslib.Crypto.Protocols.TreeSpecialSound.sequenceFinSum`, `sequenceUpperTriSum`: sequence a
+  `Fin k`-family or strictly upper-triangular `(i < j)` family of fallible `α ⊕ E` results,
+  stopping at the first `.inr` error (opaque behind `sequenceFinSum_sound` /
+  `sequenceUpperTriSum_sound`).
+* `Cslib.Crypto.Protocols.TreeSpecialSound.CoordStar`, `CoordStar.All`, `CoordStar.mapOrBreak`:
+  2-level coordinate-wise challenge star, its pointwise validity predicate, and fallible pointwise
+  map (opaque behind `CoordStar.mapOrBreak_sound`).
 * `Cslib.Crypto.Protocols.TreeSpecialSound.coordStarFork`: composed `O(r²)` coordinate-wise star
   extractor.
 
@@ -79,6 +84,8 @@ file checks `C = Fin 7`, `r = 2`, `S = Finset.univ.erase 0` (`|S| = 48`, density
   `coordStarFork_prob_ge`, `coordStarFork_expCost_le`: soundness, worst-case cost, success
   probability (`≥ 𝔼 extSuccProb - 3 * r / |C|`), and expected cost
   (`≤ (1 + 2 * r) * (1 + r) * 𝔼 extExpCost`).
+* `Cslib.Crypto.Protocols.TreeSpecialSound.sequenceFinSum_sound`, `sequenceUpperTriSum_sound`,
+  `CoordStar.mapOrBreak_sound`: soundness of fallible sequencing and `CoordStar.mapOrBreak`.
 * `Cslib.Crypto.Protocols.TreeSpecialSound.coordStar_exists_of_density`: density threshold
   `> 3 * r / |C|` implies existence of a `CoordStar` inside `S`.
 
@@ -487,6 +494,148 @@ structure CoordStar (C : Type) (r : ℕ) (α : Type) where
   (∀ (i j : Fin r) (hij : i < j),
     P (Function.update (Function.update st.base j (st.alt1 j)) i (st.altCross i j hij))
       (st.valCross i j hij))
+
+/-- Sequence a `Fin k`-family of fallible results, returning the first `.inr` error. Kept opaque
+behind `sequenceFinSum_sound`. -/
+def sequenceFinSum {α E : Type*} : (k : ℕ) → (Fin k → α ⊕ E) → (Fin k → α) ⊕ E
+  | 0, _ => .inl Fin.elim0
+  | k + 1, f => match f 0 with
+    | .inr e => .inr e
+    | .inl a0 => match sequenceFinSum k (fun i => f i.succ) with
+      | .inr e => .inr e
+      | .inl as => .inl (Fin.cons a0 as)
+
+/-- Soundness of `sequenceFinSum`: if every entry satisfies `P i` on `.inl` and `R` on `.inr`, then
+the sequenced result satisfies `∀ i, P i (as i)` on `.inl as` and `R e` on `.inr e`. -/
+theorem sequenceFinSum_sound {α E : Type*} {R : E → Prop} :
+    ∀ {k : ℕ} {P : Fin k → α → Prop} {f : Fin k → α ⊕ E},
+      (∀ i, match f i with | .inl a => P i a | .inr e => R e) →
+      match sequenceFinSum k f with
+      | .inl as => ∀ i, P i (as i)
+      | .inr e => R e
+  | 0, _, _, _ => fun i => i.elim0
+  | k + 1, P, f, hf => by
+    rw [sequenceFinSum]
+    have h0 := hf 0
+    cases hf0 : f 0 with
+    | inr _ => rwa [hf0] at h0
+    | inl a0 =>
+      rw [hf0] at h0
+      have hih := sequenceFinSum_sound (P := fun i => P i.succ) (f := fun i => f i.succ)
+        (fun i => hf i.succ)
+      cases hs : sequenceFinSum k (fun i => f i.succ) with
+      | inr _ => rwa [hs] at hih
+      | inl as =>
+        rw [hs] at hih
+        intro i
+        exact Fin.cases (by simpa only [Fin.cons_zero] using h0)
+          (fun j => by simpa only [Fin.cons_succ] using hih j) i
+
+/-- Sequence a fallible computation over all strictly-ordered pairs `(i, j)` with `i < j` in
+`Fin r`, filling the off-triangle with `dflt` and stopping at the first `.inr` error. Kept opaque
+behind `sequenceUpperTriSum_sound`. -/
+def sequenceUpperTriSum {α E : Type*} (r : ℕ) (dflt : α)
+    (f : (i j : Fin r) → i < j → α ⊕ E) : (Fin r → Fin r → α) ⊕ E :=
+  sequenceFinSum r fun j =>
+    sequenceFinSum r fun i =>
+      if hij : i < j then f i j hij else .inl dflt
+
+/-- Soundness of `sequenceUpperTriSum`: verifies `P i j hij (vals j i)` for every `i < j` on
+`.inl vals`, or `R e` on `.inr e`. -/
+theorem sequenceUpperTriSum_sound {α E : Type*} {r : ℕ} {dflt : α}
+    {P : (i j : Fin r) → i < j → α → Prop} {R : E → Prop}
+    {f : (i j : Fin r) → i < j → α ⊕ E}
+    (hf : ∀ i j (hij : i < j), match f i j hij with | .inl a => P i j hij a | .inr e => R e) :
+    match sequenceUpperTriSum r dflt f with
+    | .inl vals => ∀ i j (hij : i < j), P i j hij (vals j i)
+    | .inr e => R e := by
+  have h := sequenceFinSum_sound (R := R)
+    (P := fun (j : Fin r) (row : Fin r → α) => ∀ (i : Fin r) (hij : i < j), P i j hij (row i))
+    (f := fun j => sequenceFinSum r fun i => if hij : i < j then f i j hij else .inl dflt)
+    fun j => by
+      have hj := sequenceFinSum_sound (R := R)
+        (P := fun i a => ∀ hij : i < j, P i j hij a)
+        (f := fun i => if hij : i < j then f i j hij else .inl dflt) fun i => by
+          split_ifs with hij
+          · have hfi := hf i j hij
+            cases hm : f i j hij with
+            | inr _ => rwa [hm] at hfi
+            | inl _ =>
+              rw [hm] at hfi
+              exact fun _ => hfi
+          · exact fun hlt => absurd hlt hij
+      cases hmj : sequenceFinSum r (fun i => if hij : i < j then f i j hij else .inl dflt) with
+      | inr _ => rwa [hmj] at hj
+      | inl _ => rwa [hmj] at hj
+  dsimp only [sequenceUpperTriSum]
+  cases hm : sequenceFinSum r (fun j => sequenceFinSum r fun i =>
+      if hij : i < j then f i j hij else .inl dflt) with
+  | inr _ => rwa [hm] at h
+  | inl _ =>
+    rw [hm] at h
+    exact fun i j hij => h j i hij
+
+/-- Map a fallible function `f : α → β ⊕ E` over every point of a `CoordStar`, stopping at the
+first `.inr` error. Kept opaque behind `CoordStar.mapOrBreak_sound`. -/
+def CoordStar.mapOrBreak {C α β E : Type} {r : ℕ} (f : α → β ⊕ E) (st : CoordStar C r α) :
+    CoordStar C r β ⊕ E :=
+  match f st.baseVal with
+  | .inr e => .inr e
+  | .inl b0 =>
+    match sequenceFinSum r (fun i => f (st.val1 i)) with
+    | .inr e => .inr e
+    | .inl v1 =>
+      match sequenceFinSum r (fun i => f (st.val2 i)) with
+      | .inr e => .inr e
+      | .inl v2 =>
+        match sequenceUpperTriSum r b0 (fun i j hij => f (st.valCross i j hij)) with
+        | .inr e => .inr e
+        | .inl vc =>
+          .inl { base := st.base, baseVal := b0, alt1 := st.alt1, alt2 := st.alt2
+                 ne10 := st.ne10, ne20 := st.ne20, ne21 := st.ne21, val1 := v1, val2 := v2
+                 altCross := st.altCross, neCross := st.neCross
+                 valCross := fun i j _ => vc j i }
+
+/-- Soundness of `CoordStar.mapOrBreak`: transforms `st.All P` into `st'.All Q` on `.inl st'` or
+`R e` on `.inr e`. -/
+theorem CoordStar.mapOrBreak_sound {C α β E : Type} {r : ℕ} {f : α → β ⊕ E}
+    {P : (Fin r → C) → α → Prop} {Q : (Fin r → C) → β → Prop} {R : E → Prop}
+    {st : CoordStar C r α} (hAll : st.All P)
+    (hf : ∀ c a, P c a → match f a with | .inl b => Q c b | .inr e => R e) :
+    match st.mapOrBreak f with | .inl st' => st'.All Q | .inr e => R e := by
+  rcases hAll with ⟨h0, h1, h2, hc⟩
+  dsimp only [CoordStar.mapOrBreak]
+  have hs0 := hf st.base st.baseVal h0
+  cases hm0 : f st.baseVal with
+  | inr _ => rwa [hm0] at hs0
+  | inl b0 =>
+    dsimp only
+    rw [hm0] at hs0
+    have hs1 := sequenceFinSum_sound (P := fun i b => Q (Function.update st.base i (st.alt1 i)) b)
+      (R := R) fun i => hf _ _ (h1 i)
+    cases hm1 : sequenceFinSum r (fun i => f (st.val1 i)) with
+    | inr _ => rwa [hm1] at hs1
+    | inl v1 =>
+      dsimp only
+      rw [hm1] at hs1
+      have hs2 := sequenceFinSum_sound
+        (P := fun i b => Q (Function.update st.base i (st.alt2 i)) b)
+        (R := R) fun i => hf _ _ (h2 i)
+      cases hm2 : sequenceFinSum r (fun i => f (st.val2 i)) with
+      | inr _ => rwa [hm2] at hs2
+      | inl v2 =>
+        dsimp only
+        rw [hm2] at hs2
+        have hsc := sequenceUpperTriSum_sound (dflt := b0) (R := R)
+          (P := fun i j hij b =>
+            Q (Function.update (Function.update st.base j (st.alt1 j)) i (st.altCross i j hij)) b)
+          fun i j hij => hf _ _ (hc i j hij)
+        cases hmc : sequenceUpperTriSum r b0 (fun i j hij => f (st.valCross i j hij)) with
+        | inr _ => rwa [hmc] at hsc
+        | inl _ =>
+          dsimp only
+          rw [hmc] at hsc
+          exact ⟨hs0, hs1, hs2, hsc⟩
 
 /-- Run `m` independent cost-tracking optional computations, summing all costs and succeeding iff
 every coordinate succeeds. -/

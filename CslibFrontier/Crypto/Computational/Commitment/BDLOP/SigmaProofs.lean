@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Commitment.BDLOP.Basic
+import CslibFrontier.Foundations.Algebra.UnitDiffVanishing
 
 /-!
 # BDLOP Algebraic Sigma Relation Checks (Non-ZK)
@@ -71,7 +72,7 @@ algebraic transcript reconstruction for BDLOP sigma relation checks over `ℤ_q[
   `(c₁, c₂)` and `(c₁, c₃)`: if any commitment opens to distinct messages,
   `bdlop_binding_of_moduleSIS` returns a short `ModuleSIS.IsSolution`; otherwise the verifier
   equation yields a quadratic polynomial vanishing at three pairwise-unit-separated points
-  (`quadratic_eq_zero_of_three_units`), forcing `m₁ * m₂ - m₃ = 0`.
+  (`Cslib.quad_zero_of_three_unit_diff`), forcing `m₁ * m₂ - m₃ = 0`.
 
 ## References
 
@@ -739,16 +740,6 @@ private theorem bdlop_mulProof_extractOpenings {B_c B_z : ℕ}
    bdlop_hiddenOpeningProof_specialSound key com₃ msg.w₃ hc₁ hc₂ hunit h₁.opening₃ h₂.opening₃,
    bdlop_hiddenOpeningProof_specialSound key msg.com₀ msg.w₀ hc₁ hc₂ hunit h₁.opening₀ h₂.opening₀⟩
 
-private theorem quadratic_eq_zero_of_three_units {R : Type*} [CommRing R]
-    {x₁ x₂ x₃ A B C : R}
-    (hu₁₂ : IsUnit (x₁ - x₂)) (hu₁₃ : IsUnit (x₁ - x₃)) (hu₂₃ : IsUnit (x₂ - x₃))
-    (h₁ : x₁ ^ 2 * A + x₁ * B + C = 0)
-    (h₂ : x₂ ^ 2 * A + x₂ * B + C = 0)
-    (h₃ : x₃ ^ 2 * A + x₃ * B + C = 0) : A = 0 := by
-  have h12 : (x₁ + x₂) * A + B = 0 := hu₁₂.mul_right_eq_zero.mp (by linear_combination h₁ - h₂)
-  have h13 : (x₁ + x₃) * A + B = 0 := hu₁₃.mul_right_eq_zero.mp (by linear_combination h₁ - h₃)
-  exact hu₂₃.mul_right_eq_zero.mp (by linear_combination h12 - h13)
-
 private theorem bdlopMaskedEval_affine (key : BDLOPKey d q n_b 1 k)
     (com : BDLOPCommitment d q n_b 1)
     {c₁ c : Fin d → ℤ} {z₁ z : Fin k → Fin d → ℤ} {m : Fin 1 → Fin d → ZMod q}
@@ -800,20 +791,21 @@ private theorem bdlop_mulProof_rel_eq {B_z : ℕ} (key : BDLOPKey d q n_b 1 k)
   have he03 := bdlopMaskedEval_affine key msg.com₀ hu₁₃ hm₀
   -- Apply the 3-point quadratic vanishing lemma to the verifier equations at `c₁`, `c₂`, and `c₃`.
   have hq : bdlopMsgPoly m₁ * bdlopMsgPoly m₂ - bdlopMsgPoly m₃ = 0 := by
-    refine quadratic_eq_zero_of_three_units
-      (x₁ := BDLOP.castPoly (q := q) c₁) (x₂ := BDLOP.castPoly (q := q) c₂)
-      (x₃ := BDLOP.castPoly (q := q) c₃)
-      (B := u₃ - bdlopMsgPoly m₁ * u₂ - bdlopMsgPoly m₂ * u₁ - bdlopMsgPoly m₀)
-      (C := u₁ * u₂ + u₀ - msg.v)
-      (by rwa [← castPoly_sub]) (by rwa [← castPoly_sub]) (by rwa [← castPoly_sub]) ?_ ?_ ?_
-    · dsimp only [u₁, u₂, u₃, u₀]
-      linear_combination h₁.relation_eq
-    · have hv := h₂.relation_eq
-      rw [he12, he22, he32, he02] at hv
-      linear_combination hv
+    refine (Cslib.quad_zero_of_three_unit_diff
+      (a₀ := u₁ * u₂ + u₀ - msg.v)
+      (a₁ := u₃ - bdlopMsgPoly m₁ * u₂ - bdlopMsgPoly m₂ * u₁ - bdlopMsgPoly m₀)
+      (a₂ := bdlopMsgPoly m₁ * bdlopMsgPoly m₂ - bdlopMsgPoly m₃)
+      (x₀ := BDLOP.castPoly (q := q) c₃) (x₁ := BDLOP.castPoly (q := q) c₂)
+      (x₂ := BDLOP.castPoly (q := q) c₁)
+      (by rwa [← castPoly_sub]) (by rwa [← castPoly_sub]) (by rwa [← castPoly_sub]) ?_ ?_ ?_).2.2
     · have hv := h₃.relation_eq
       rw [he13, he23, he33, he03] at hv
       linear_combination hv
+    · have hv := h₂.relation_eq
+      rw [he12, he22, he32, he02] at hv
+      linear_combination hv
+    · dsimp only [u₁, u₂, u₃, u₀]
+      linear_combination h₁.relation_eq
   exact (sub_eq_zero.mp hq).symm
 
 /-- **3-Challenge Relaxed Soundness of the Auxiliary-Commitment Multiplicative Check**: from three

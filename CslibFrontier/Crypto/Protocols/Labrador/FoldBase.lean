@@ -218,7 +218,8 @@ private theorem dvd_sub_valMinAbs (b : ℕ) (x : ℤ) :
   (ZMod.intCast_zmod_eq_zero_iff_dvd _ b).mp
     (by simp only [Int.cast_sub, ZMod.coe_valMinAbs, sub_self])
 
-private theorem two_mul_abs_valMinAbs_le {q : ℕ} [NeZero q] (a : ZMod q) :
+/-- Every centered representative `a.valMinAbs` satisfies `2 * |a.valMinAbs| ≤ q` for `q ≠ 0`. -/
+theorem two_mul_abs_valMinAbs_le {q : ℕ} [NeZero q] (a : ZMod q) :
     2 * |a.valMinAbs| ≤ (q : ℤ) := by
   rw [← Int.natCast_natAbs]
   exact_mod_cast (Nat.mul_le_mul_left 2 (ZMod.natAbs_valMinAbs_le a)).trans (Nat.mul_div_le q 2)
