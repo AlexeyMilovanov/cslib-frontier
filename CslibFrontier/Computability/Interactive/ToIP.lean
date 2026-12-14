@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Interactive.Plain
+public import CslibFrontier.Computability.Interactive.Sequential
 public import CslibFrontier.Computability.Interactive.Efficient
 public import CslibFrontier.Computability.Complexity.Classes.IP
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
@@ -22,6 +23,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Bridge from Public-Coin Interactive Reductions to `IP`
@@ -77,6 +79,9 @@ This module bridges the two models:
   word-level provers by backwards induction.
 * `Cslib.Interactive.RoundEncodings`, `Cslib.Interactive.RoundCodecs.IsPolyTime`: uniform
   polynomial-time certificates for round codecs and challenge samplers.
+* `Cslib.Interactive.roundCodecsAppend`, `Cslib.Interactive.runWordState`,
+  `Cslib.Interactive.PerChallenge.SuppSub`: sequential composition and intermediate-state execution
+  for word-compiled verifiers.
 
 ## Main results
 
@@ -91,6 +96,9 @@ This module bridges the two models:
 * `Cslib.Interactive.mem_IP_of_reduction_closeTo`, `Cslib.Interactive.Reduction.mem_IP`: a language
   admitting an efficient public-coin interactive reduction with completeness and soundness errors
   at most `1 / 3` lies in `IP`.
+* `Cslib.Interactive.runWordState_sound`, `Cslib.Interactive.runWordState_append`,
+  `Cslib.Interactive.acceptProb_wordVerifierWith_honestWordProver`: word-level soundness,
+  sequential stage composition, and completeness with approximate challenge samplers.
 
 ## References
 
@@ -1022,5 +1030,257 @@ theorem Reduction.mem_IP
     (PerChallenge.closeTo_refl s R.verifier.samplers) hComp hSound
     (by simpa [PerChallenge.sum_zero] using hεc)
     (by simpa [PerChallenge.sum_zero] using hεs)
+
+/-! ### Sequential word-level composition and intermediate-state execution -/
+
+/-- Concatenate round codecs along two sequential protocol specifications. -/
+@[expose] def roundCodecsAppend :
+    (s₁ : Spec) → {s₂ : Spec} → RoundCodecs s₁ → RoundCodecs s₂ → RoundCodecs (s₁ ++ s₂)
+  | [], _, (), cs₂ => cs₂
+  | .prover _ _ :: s₁, _, (c, cs₁), cs₂ => (c, roundCodecsAppend s₁ cs₁ cs₂)
+  | .verifier _ :: s₁, _, (c, cs₁), cs₂ => (c, roundCodecsAppend s₁ cs₁ cs₂)
+
+private theorem runWordRounds_append :
+    ∀ (s₁ : Spec) {s₂ : Spec} (c₁ : RoundCodecs s₁) (c₂ : RoundCodecs s₂)
+      (smp₁ : PerChallenge ProbComp s₁) (smp₂ : PerChallenge ProbComp s₂),
+      runWordRounds (s₁ ++ s₂) (roundCodecsAppend s₁ c₁ c₂)
+          (PerChallenge.append s₁ s₂ smp₁ smp₂) =
+        runWordRounds s₁ c₁ smp₁ >>= fun (ok₁, τ₁) =>
+          (fun (ok₂, τ₂) => (ok₁ && ok₂, Spec.Transcript.append s₁ s₂ τ₁ τ₂)) <$>
+            runWordRounds s₂ c₂ smp₂
+  | [], _, (), _, (), _ => by
+      simp [runWordRounds, roundCodecsAppend, PerChallenge.append, Spec.Transcript.append]
+  | .prover _ _ :: s₁, _, (c, c₁), c₂, smp₁, smp₂ => by
+      simp only [List.cons_append, runWordRounds, roundCodecsAppend, PerChallenge.append,
+        bind_assoc]
+      congr 1 with raw : 1
+      rw [runWordRounds_append s₁ c₁ c₂ smp₁ smp₂]
+      simp [map_bind, bind_map_left, Functor.map_map, Spec.Transcript.append, Bool.and_assoc]
+  | .verifier _ :: s₁, _, (c, c₁), c₂, (smp, smp₁), smp₂ => by
+      simp only [List.cons_append, runWordRounds, roundCodecsAppend, PerChallenge.append,
+        bind_assoc]
+      congr 1 with ch : 1
+      congr 1 with _ : 1
+      rw [runWordRounds_append s₁ c₁ c₂ smp₁ smp₂]
+      simp [map_bind, bind_map_left, Functor.map_map, Spec.Transcript.append]
+
+/-- Stateful execution of an interactive verifier passing an optional intermediate statement. -/
+@[expose] noncomputable def runWordState {s : Spec} {S₁ S₂ : Type}
+    (V : Verifier OracleSpec.empty s S₁ S₂) (codecs : RoundCodecs s)
+    (smp : PerChallenge ProbComp s) (x? : Option S₁) : FunctionOracleComp Unit (Option S₂) :=
+  (fun out : Bool × Transcript s => if out.1 then x?.bind (V.outputOn · out.2) else none) <$>
+    runWordRounds s codecs smp
+
+/-- **Soundness on words.** If the interactive verifier `V` is sound with error `ε`, then on a
+start claim outside `L` every stateful word prover makes `runWordState` output a claim of `K` with
+probability at most `ε` plus the closeness errors of the samplers. -/
+theorem runWordState_sound {s : Spec} {A B : Type}
+    (V : Verifier OracleSpec.empty s A B) (codecs : RoundCodecs s)
+    {smp : PerChallenge ProbComp s} {δ : PerChallenge (fun _ => ℝ≥0∞) s}
+    (hclose : PerChallenge.CloseTo s V.samplers smp δ) {L : Set A} {K : Set B} {ε : ℝ≥0∞}
+    (hsound : V.Sound (oP := OracleSpec.empty) World.plain L K ε)
+    (a : Option A) (ha : ∀ x ∈ a, x ∉ L) (P : Complexity.Prover Unit) (st : P.State) :
+    (P.run (runWordState V codecs smp a) st).toOuterMeasure
+      {r | ∃ y ∈ K, r.1 = some y} ≤ ε + PerChallenge.sum s δ := by
+  classical
+  rw [Complexity.Prover.run_eq_runWith, runWordState, ProbOracleComp.runWith_map,
+    PMF.toOuterMeasure_map_apply]
+  cases a with
+  | none => simp
+  | some x =>
+    let wins (τ : Transcript s) : Bool := decide (∃ y ∈ K, V.outputOn x τ = some y)
+    let event : Set ((Bool × Transcript s) × P.State) :=
+      Set.ofPred fun ((ok, τ), _) => (ok && wins τ) = true
+    have hevent : (Prod.map (fun out : Bool × Transcript s =>
+        if out.1 then (some x).bind (V.outputOn · out.2) else none) id) ⁻¹'
+        {r : Option B × P.State | ∃ y ∈ K, r.1 = some y} = event := by
+      ext ⟨⟨ok, τ⟩, st'⟩
+      cases ok <;> simp [event, wins]
+    rw [hevent]
+    apply (closeTo_runWordRounds s codecs hclose P st).symm event |>.trans
+    apply add_le_add_left
+    apply (runWith_runWordRounds_le_optimalTypedStrategy s codecs V.samplers wins P st).trans
+    have h := hsound x (ha x rfl) Unit (pure (optimalTypedStrategy s codecs V.samplers wins))
+    rw [World.plain_eval_execute, pure_bind, PMF.toOuterMeasure_map_apply] at h
+    simpa only [wins, decide_eq_true_eq, Set.preimage_ofPred_eq] using h
+
+/-- The compiled word verifier accepts exactly when `runWordState` outputs a claim. -/
+theorem wordVerifierWith_eq_runWordState {s : Spec} {S₁ S₂ : Type}
+    (V : Verifier OracleSpec.empty s S₁ S₂) (codecs : RoundCodecs s)
+    (smp : PerChallenge ProbComp s) (x : S₁) :
+    V.wordVerifierWith codecs smp x =
+      Option.isSome <$> runWordState V codecs smp (some x) := by
+  simp only [Verifier.wordVerifierWith, runWordState, Functor.map_map]
+  congr 1 with ⟨ok, τ⟩ : 1
+  cases ok <;> simp
+
+/-- `runWordState` of an appended verifier runs the two stages in sequence. -/
+theorem runWordState_append {s₁ s₂ : Spec} {S₁ S₂ S₃ : Type}
+    (V₁ : Verifier OracleSpec.empty s₁ S₁ S₂) (V₂ : Verifier OracleSpec.empty s₂ S₂ S₃)
+    (c₁ : RoundCodecs s₁) (c₂ : RoundCodecs s₂)
+    (smp₁ : PerChallenge ProbComp s₁) (smp₂ : PerChallenge ProbComp s₂)
+    (x? : Option S₁) :
+    runWordState (V₁.append V₂) (roundCodecsAppend s₁ c₁ c₂)
+        (PerChallenge.append s₁ s₂ smp₁ smp₂) x? =
+      runWordState V₁ c₁ smp₁ x? >>= runWordState V₂ c₂ smp₂ := by
+  simp only [runWordState, runWordRounds_append, map_bind, bind_map_left, Functor.map_map]
+  congr 1 with ⟨ok₁, τ₁⟩ : 1
+  congr 1 with ⟨ok₂, τ₂⟩ : 1
+  cases ok₁ <;> cases ok₂ <;>
+    simp [outputOn_append, Spec.Transcript.split_append, Option.bind_assoc]
+
+/-- Closeness of samplers is preserved by appending specifications. -/
+theorem closeTo_perChallenge_append {s₁ s₂ : Spec}
+    {smp₁ smp₁' : PerChallenge ProbComp s₁} {smp₂ smp₂' : PerChallenge ProbComp s₂}
+    {δ₁ : PerChallenge (fun _ => ℝ≥0∞) s₁} {δ₂ : PerChallenge (fun _ => ℝ≥0∞) s₂}
+    (h1 : PerChallenge.CloseTo s₁ smp₁ smp₁' δ₁)
+    (h2 : PerChallenge.CloseTo s₂ smp₂ smp₂' δ₂) :
+    PerChallenge.CloseTo (s₁ ++ s₂)
+      (PerChallenge.append s₁ s₂ smp₁ smp₂)
+      (PerChallenge.append s₁ s₂ smp₁' smp₂')
+      (PerChallenge.append s₁ s₂ δ₁ δ₂) := by
+  induction s₁ with
+  | nil => exact h2
+  | cons r s₁ ih =>
+    cases r with
+    | prover _ _ => exact ih h1
+    | verifier _ => exact ⟨h1.1, ih h1.2⟩
+
+/-- Lawful challenge codecs are preserved by appending specifications. -/
+theorem challengeCodecsLawful_append :
+    ∀ {s₁ s₂ : Spec} {c₁ : RoundCodecs s₁} {c₂ : RoundCodecs s₂},
+      RoundCodecs.ChallengesLawful c₁ → RoundCodecs.ChallengesLawful c₂ →
+      RoundCodecs.ChallengesLawful (roundCodecsAppend s₁ c₁ c₂)
+  | [], _, (), _, _, h2 => h2
+  | .prover _ _ :: s₁, _, (_, _), _, h1, h2 => challengeCodecsLawful_append (s₁ := s₁) h1 h2
+  | .verifier _ :: s₁, _, (_, _), _, ⟨hc, h1⟩, h2 =>
+      ⟨hc, challengeCodecsLawful_append (s₁ := s₁) h1 h2⟩
+
+/-- An appended honest strategy is valid for the appended codecs if the first strategy is valid
+and every continuation from an admissible result is valid. -/
+theorem validStrat_append {α β : Type} {Q : α → Prop} {R : β → Prop} :
+    ∀ (s₁ : Spec) {s₂ : Spec} (c₁ : RoundCodecs s₁) (c₂ : RoundCodecs s₂)
+      (st₁ : ProverStrategy (ProbOracleComp OracleSpec.empty) s₁ α)
+      (next : α → ProbOracleComp OracleSpec.empty
+        (ProverStrategy (ProbOracleComp OracleSpec.empty) s₂ β)),
+      ProverStrategy.ValidForCodecs Q s₁ c₁ st₁ →
+      (∀ a, Q a → ∀ st₂ ∈ OracleComp.support (next a), ProverStrategy.ValidForCodecs R s₂ c₂ st₂) →
+      ∀ st ∈ OracleComp.support (ProverStrategy.append s₁ s₂ st₁ next),
+        ProverStrategy.ValidForCodecs R (s₁ ++ s₂) (roundCodecsAppend s₁ c₁ c₂) st
+  | [], _, (), _, a, next, h1, h2, st, hst => h2 a h1 st hst
+  | .prover _ _ :: s₁, s₂, (c, cs₁), c₂, st₁, next, h1, h2, st, hst => by
+      simp only [ProverStrategy.append] at hst
+      supp_cases hst
+      intro m rest hm
+      supp_cases hm with ⟨⟨m', st₁'⟩, hst1, rest', hrest', hEq⟩
+      rcases hEq with ⟨rfl, rfl⟩
+      obtain ⟨hdec, hvalid1⟩ := h1 m st₁' hst1
+      exact ⟨hdec, validStrat_append s₁ cs₁ c₂ st₁' next hvalid1 h2 rest hrest'⟩
+  | .verifier _ :: s₁, s₂, (_, cs₁), c₂, st₁, next, h1, h2, st, hst => by
+      simp only [ProverStrategy.append, OracleComp.supportWith_pure, Set.mem_singleton_iff] at hst
+      subst hst
+      intro ch rest hrest
+      simp only [OracleComp.mem_supportWith_bind_iff] at hrest
+      obtain ⟨st₁', hst1, hrest'⟩ := hrest
+      exact validStrat_append s₁ cs₁ c₂ st₁' next (h1 ch st₁' hst1) h2 rest hrest'
+
+/-- Each challenge sampler of `smp₁` has support inside that of the corresponding sampler of
+`smp₂`. -/
+@[expose] def PerChallenge.SuppSub :
+    (s : Spec) → PerChallenge ProbComp s → PerChallenge ProbComp s → Prop
+  | [], (), () => True
+  | .prover _ _ :: s, smp₁, smp₂ => PerChallenge.SuppSub s smp₁ smp₂
+  | .verifier _ :: s, (d₁, smp₁), (d₂, smp₂) =>
+      (ProbComp.eval d₁).support ⊆ (ProbComp.eval d₂).support ∧ PerChallenge.SuppSub s smp₁ smp₂
+
+private theorem support_runStrategy_mono {α : Type} :
+    ∀ (s : Spec) (smp₁ smp₂ : PerChallenge ProbComp s),
+      PerChallenge.SuppSub s smp₁ smp₂ →
+      ∀ (st : ProverStrategy (ProbOracleComp OracleSpec.empty) s α),
+        (plainLaw (runStrategy s smp₁ st)).support ⊆
+          (plainLaw (runStrategy s smp₂ st)).support
+  | [], (), (), _, _, _, hx => hx
+  | .prover _ _ :: s, smp₁, smp₂, hsub, st, ⟨⟨m, τ⟩, a⟩, hx => by
+      simp only [runStrategy, plainLaw_bind, plainLaw_pure, PMF.mem_support_bind_iff,
+        PMF.mem_support_pure_iff, Prod.mk.injEq] at hx ⊢
+      obtain ⟨⟨m', st'⟩, hst', ⟨τ', a'⟩, hr, ⟨rfl, rfl⟩, rfl⟩ := hx
+      exact ⟨⟨m, st'⟩, hst', (τ, a),
+        support_runStrategy_mono s smp₁ smp₂ hsub st' hr, ⟨rfl, rfl⟩, rfl⟩
+  | .verifier _ :: s, (d₁, smp₁), (d₂, smp₂), ⟨hd, hsub⟩, st, ⟨⟨ch, τ⟩, a⟩, hx => by
+      simp only [runStrategy, plainLaw_bind, plainLaw_sample, plainLaw_pure,
+        PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, Prod.mk.injEq] at hx ⊢
+      obtain ⟨ch', hch', st', hst', ⟨τ', a'⟩, hr, ⟨rfl, rfl⟩, rfl⟩ := hx
+      exact ⟨ch, hd hch', st', hst', (τ, a),
+        support_runStrategy_mono s smp₁ smp₂ hsub st' hr, ⟨rfl, rfl⟩, rfl⟩
+
+private theorem support_plainLaw_runStrategy_mono {α : Type}
+    (s : Spec) {smp₁ smp₂ : PerChallenge ProbComp s} (hsub : PerChallenge.SuppSub s smp₁ smp₂)
+    (P : ProbOracleComp OracleSpec.empty (ProverStrategy (ProbOracleComp OracleSpec.empty) s α)) :
+    (plainLaw (P >>= runStrategy s smp₁)).support ⊆
+      (plainLaw (P >>= runStrategy s smp₂)).support := by
+  intro x hx
+  simp only [plainLaw_bind, PMF.mem_support_bind_iff] at hx ⊢
+  obtain ⟨st, hst, hx'⟩ := hx
+  exact ⟨st, hst, support_runStrategy_mono s smp₁ smp₂ hsub st hx'⟩
+
+/-- Inclusion of sampler supports is preserved by appending specifications. -/
+theorem suppSub_perChallenge_append :
+    ∀ {s₁ s₂ : Spec} {a₁ b₁ : PerChallenge ProbComp s₁} {a₂ b₂ : PerChallenge ProbComp s₂},
+      PerChallenge.SuppSub s₁ a₁ b₁ → PerChallenge.SuppSub s₂ a₂ b₂ →
+      PerChallenge.SuppSub (s₁ ++ s₂) (PerChallenge.append s₁ s₂ a₁ a₂)
+        (PerChallenge.append s₁ s₂ b₁ b₂)
+  | [], _, _, _, _, _, _, h2 => h2
+  | .prover _ _ :: s₁, _, _, _, _, _, h1, h2 =>
+      suppSub_perChallenge_append (s₁ := s₁) h1 h2
+  | .verifier _ :: s₁, _, _, _, _, _, ⟨hd, h1⟩, h2 =>
+      ⟨hd, suppSub_perChallenge_append (s₁ := s₁) h1 h2⟩
+
+/-- **Perfect completeness with approximate samplers.** If `R` is perfectly complete, every honest
+prover strategy is valid for `codecs`, the challenge codecs are lawful and the samplers `smp` have
+support inside `R.verifier.samplers`, then the compiled honest prover makes
+`R.verifier.wordVerifierWith codecs smp x` accept with certainty. -/
+theorem acceptProb_wordVerifierWith_honestWordProver {s : Spec} {S W S' W' : Type}
+    {R : Reduction OracleSpec.empty OracleSpec.empty s S W S' W'}
+    {relIn : S → W → Prop} {relOut : S' → W' → Prop}
+    (hComp : R.Complete World.plain relIn relOut 0) {codecs : RoundCodecs s}
+    (hChal : codecs.ChallengesLawful) {smp : PerChallenge ProbComp s}
+    (hsub : PerChallenge.SuppSub s smp R.verifier.samplers) {x : S} {w : W} (hxw : relIn x w)
+    {Q : S' × W' → Prop}
+    (hValid : ∀ st ∈ OracleComp.support (R.prover x w),
+      ProverStrategy.ValidForCodecs Q s codecs st) :
+    Complexity.acceptProb (R.verifier.wordVerifierWith codecs smp x)
+      (honestWordProver codecs (R.prover x w)) = 1 := by
+  let Pcomp := R.prover x w
+  let P : Complexity.Prover Unit := honestWordProver codecs Pcomp
+  have hLaw :
+      (P.run (R.verifier.wordVerifierWith codecs smp x) P.init).map Prod.fst =
+        (plainLaw (Pcomp >>= runStrategy s smp)).map
+          (fun r => true && (R.verifier.outputOn x r.1).isSome) := by
+    have hEmbed := runWith_honestWordState_runWordRounds_embed_of_valid s codecs hChal smp Pcomp
+      (HonestWordState.respond s codecs) id (fun _ _ => by simp [Prod.map_id, PMF.map_id]) hValid
+    have hMap := congrArg (PMF.map (fun out : Bool × Transcript s =>
+      out.1 && (R.verifier.outputOn x out.2).isSome)) hEmbed
+    simpa only [Complexity.Prover.run_eq_runWith, Verifier.wordVerifierWith,
+      ProbOracleComp.runWith_map, P, honestWordProver, PMF.map_comp, Function.comp_def,
+      Prod.map, id_eq] using hMap
+  have hFalse :
+      ((P.run (R.verifier.wordVerifierWith codecs smp x) P.init).map Prod.fst) false = 0 := by
+    rw [hLaw, PMF.apply_eq_zero_iff, PMF.support_map]
+    rintro ⟨r, hr, hfalse⟩
+    have hrFull := support_plainLaw_runStrategy_mono s hsub Pcomp hr
+    have hC := hComp x w hxw
+    rw [Reduction.run, World.plain_eval_execute, PMF.toOuterMeasure_map_apply] at hC
+    have hNotIn : Execution.mk r.1 (R.verifier.outputOn x r.1) r.2 ∉
+        {e | ¬ (e.output = some e.result.1 ∧ relOut e.result.1 e.result.2)} :=
+      Set.disjoint_left.mp ((PMF.toOuterMeasure_apply_eq_zero_iff _ _).mp
+        (le_antisymm hC zero_le)) hrFull
+    simp only [Set.mem_ofPred_eq, not_not] at hNotIn
+    obtain ⟨hout, _⟩ := hNotIn
+    dsimp only at hfalse
+    rw [hout] at hfalse
+    simp at hfalse
+  have hSum := ((P.run (R.verifier.wordVerifierWith codecs smp x) P.init).map Prod.fst).tsum_coe
+  rw [tsum_bool, hFalse, zero_add] at hSum
+  exact hSum
 
 end Cslib.Interactive
