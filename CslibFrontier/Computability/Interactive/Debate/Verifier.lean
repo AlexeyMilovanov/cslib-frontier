@@ -7,7 +7,7 @@ Authors: Richard Dodson
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Interactive.Debate.AbortCheck
+public import CslibFrontier.Computability.Interactive.Debate.Sampling
 public import CslibFrontier.Computability.Interactive.Debate.Machine
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
 import CslibFrontier.Computability.Probabilistic.Oracle.Time

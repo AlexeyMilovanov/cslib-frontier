@@ -281,6 +281,16 @@ noncomputable def honestChallenger (P : Params) : Challenger P.grid where
       |(round.claim : ℝ) / P.grid - (count : ℝ) / P.challengerSamples|))
   coin _ _ := uniformCoin P.grid
 
+/-- The honest challenger's decision to abort, unfolded: `P.challengerSamples` samples of the step
+after the bits written so far, and an abort exactly when the claim is at least
+`P.challengerTolerance` from their mean. -/
+theorem honestChallenger_abort (P : Params) (history : History P.grid) (round : Round P.grid) :
+    (honestChallenger P).abort history round = StateT.lift (do
+      let count ← countTrue history.bits P.challengerSamples
+      pure (decide (P.challengerTolerance ≤
+        |(round.claim : ℝ) / P.grid - (count : ℝ) / P.challengerSamples|))) := by
+  simp only [honestChallenger]
+
 /-- The number of samples after which a sample mean of a `Bool`-valued step is within `error` of
 its probability except with probability at most `failure` (Hoeffding's inequality). -/
 @[expose] noncomputable def sampleCount (error failure : ℝ) : ℕ :=

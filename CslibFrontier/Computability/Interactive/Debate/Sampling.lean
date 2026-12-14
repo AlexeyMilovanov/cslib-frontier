@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Probabilistic.Oracle.Time.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Probabilistic.Oracle.Time.Countdown
 import CslibFrontier.Computability.Probabilistic.Oracle.Time
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.EncLen
@@ -25,7 +26,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 
 /-!
-# The verifier's abort check and the honest proposer's count as oracle machines
+# Sampling programs of the debate as oracle machines
 
 After an abort in the round after the prefix `bits`, the verifier of `Debate.run`
 (`Cslib.Interactive.Debate.verdict`: the rule of [BrownCohenIrvingPiliouras2024, Figure 1] after an
@@ -33,8 +34,11 @@ abort, with the claim on a grid) samples the step after `bits` `r` times and acc
 `claim / N` and the sample mean differ by less than its tolerance. This module takes the tolerance
 as `1 / (4 d)` for a natural number `d`, as at `Params.figure1`. Over the naturals the test is
 `|X - acc| < Z` with `X = 4 d claim r`, `acc = 4 d N count` and `Z = N r`, so the machine keeps a
-running sum and adds `B = 4 d N` on each `true` reply. The honest proposer's count in one round
-(`proposerCount`) is the same sampling loop with increment `1`, and outputs the sum.
+running sum and adds `B = 4 d N` on each `true` reply. The test at a general tolerance `1 / k`
+(`toleranceTest`) is the same loop with increment `k N`, and the abort check is its instance at
+`k = 4 d`. The honest proposer's count in one round (`proposerCount`) is the same loop with
+increment `1`, and outputs the sum. The honest challenger's abort in one round (`challengerAbort`)
+is the test at the challenger's tolerance, negated.
 
 ## Main definitions
 
@@ -42,8 +46,11 @@ running sum and adds `B = 4 d N` on each `true` reply. The honest proposer's cou
 * `abortCheck`: the whole check as a function oracle program, `r` rounds of
   `Cslib.Probability.countdownStep`.
 * `stepCodec`: the step law's queries on word requests, with one-bit replies.
+* `ToleranceTestInput`, `encToleranceTestInput`, `toleranceTest`: the sampling test at tolerance
+  `1 / k`; `abortCheck` is its instance at `k = 4 d`.
 * `ProposerCountInput`, `encProposerCountInput`, `proposerCount`: the honest proposer's count in
   one round, the same loop with increment `1` and the count as output.
+* `challengerAbort`: the honest challenger's abort in one round, the test negated.
 
 ## Main results
 
@@ -60,6 +67,14 @@ running sum and adds `B = 4 d N` on each `true` reply. The honest proposer's cou
 * `exists_computesOracleInTimeAndQueriesOn_proposerCount`: one machine computes the proposer's
   count within a constant times `(R + 1) (|bits| + ℓ + 1)` steps with at most `R` queries, where
   `ℓ` is the bit length of `R`, a step toward the source's prover time.
+* `evalWith_toleranceTest`, `exists_computesOracleInTimeAndQueriesOn_toleranceTest`: the test's law
+  against any stateless function oracle, and its running time within a constant times
+  `(r + 1) (|bits| + ℓ + 1) + (ℓ + 1) ^ 3` steps with at most `r` queries, a step toward the
+  source's verifier and prover times.
+* `evalWith_adapt_challengerAbort`: read through `stepCodec`, the challenger's abort has the law of
+  the honest challenger's decision, when its tolerance is `1 / k`.
+* `exists_computesOracleInTimeAndQueriesOn_challengerAbort`: one machine computes the challenger's
+  abort within the test's clock with at most `R'` queries, a step toward the source's prover time.
 
 ## References
 
@@ -102,6 +117,34 @@ enc_structure encAbortCheckInput : AbortCheckInput where
   (encNat v.claim).length + (encNat v.grid).length + (encNat v.samples).length +
     (encNat v.d).length
 
+/-- The input of a sampling test at tolerance `1 / k`: the prefix, the claim, the grid size `N`,
+the number of samples `r` and `k`. -/
+structure ToleranceTestInput where
+  /-- The prefix after which the step is sampled. -/
+  bits : List Bool
+  /-- The claim, a number of grid points. -/
+  claim : ℕ
+  /-- The grid size `N`. -/
+  grid : ℕ
+  /-- The number of samples `r`. -/
+  samples : ℕ
+  /-- The tolerance is `1 / k`. -/
+  k : ℕ
+
+/-- The test's input as the framed tuple `(bits, claim, N, r, k)`, with the four numbers in
+binary. -/
+enc_structure encToleranceTestInput : ToleranceTestInput where
+  bits : encBits,
+  claim : encNat,
+  grid : encNat,
+  samples : encNat,
+  k : encNat
+
+/-- The total bit length of the four numbers of the input. -/
+@[expose] def ToleranceTestInput.numLength (w : ToleranceTestInput) : ℕ :=
+  (encNat w.claim).length + (encNat w.grid).length + (encNat w.samples).length +
+    (encNat w.k).length
+
 /-- The state of the abort check's loop: the prefix, the increment `B`, the running sum and the
 number of samples left. -/
 private structure AbortLoopState where
@@ -128,27 +171,36 @@ only the first bit of a longer reply is read. -/
 private def abortUpdate (p : AbortLoopState × List Bool) : AbortLoopState :=
   ⟨p.1.bits, p.1.inc, if p.2.headD false then p.1.acc + p.1.inc else p.1.acc, p.1.remaining - 1⟩
 
-/-- The loop's initial state: the prefix, the increment `4 d N`, an empty sum and `r` samples. -/
-private def abortPrepare (v : AbortCheckInput) : AbortLoopState :=
-  ⟨v.bits, 4 * v.d * v.grid, 0, v.samples⟩
+/-- The loop's initial state for the test at tolerance `1 / k`: the prefix, the increment `k N`,
+an empty sum and `r` samples. -/
+private def testPrepare (w : ToleranceTestInput) : AbortLoopState :=
+  ⟨w.bits, w.k * w.grid, 0, w.samples⟩
 
-/-- The two numbers the final comparison needs, `X = 4 d claim r` and `Z = N r`. -/
-private def abortKeep (v : AbortCheckInput) : ℕ × ℕ :=
-  (4 * v.d * v.claim * v.samples, v.grid * v.samples)
+/-- The two numbers the test's final comparison needs, `X = k claim r` and `Z = N r`. -/
+private def testKeep (w : ToleranceTestInput) : ℕ × ℕ :=
+  (w.k * w.claim * w.samples, w.grid * w.samples)
 
 /-- The final comparison `X < acc + Z ∧ acc < X + Z`, from the kept pair and the final state. -/
 private def abortPost : (ℕ × ℕ) × AbortLoopState → Bool
   | ((X, Z), z) => decide (X < z.acc + Z ∧ z.acc < X + Z)
 
-/-- The abort check: from the initial state `abortPrepare v` (the prefix, the increment `4 d N`, an
-empty sum and `r` samples left), `r` rounds of `countdownStep` (query the step after `bits`, keep
-the first bit of the reply, update), then `abortPost`, the comparison `X < acc + Z ∧ acc < X + Z`
-with the pair `(X, Z) = (4 d claim r, N r)` of `abortKeep v`. The products are computed by the
-machine. -/
+/-- **A sampling test at tolerance `1 / k`.** From the prefix `bits`, `r` rounds of
+`countdownStep` adding `B = k N` on each `true` reply, then the comparison
+`X < acc + Z ∧ acc < X + Z` with `X = k claim r` and `Z = N r`, which is
+`|claim / N - count / r| < 1 / k` multiplied by `k N r`. The abort check is its instance at
+`k = 4 d`. -/
+def toleranceTest (w : ToleranceTestInput) : FunctionOracleComp Unit Bool :=
+  (fun s => abortPost (testKeep w, s)) <$>
+    OracleComp.iterate (testPrepare w).remaining
+      (countdownStep () AbortLoopState.bits (fun _ => 1) abortUpdate) (testPrepare w)
+
+/-- The abort check: the test `toleranceTest` at `k = 4 d`, from the initial state (the prefix, the
+increment `4 d N`, an empty sum and `r` samples left), `r` rounds of `countdownStep` (query the step
+after `bits`, keep the first bit of the reply, update), then `abortPost`, the comparison
+`X < acc + Z ∧ acc < X + Z` with the pair `(X, Z) = (4 d claim r, N r)`. The products are computed
+by the machine. -/
 def abortCheck (v : AbortCheckInput) : FunctionOracleComp Unit Bool :=
-  (fun s => abortPost (abortKeep v, s)) <$>
-    OracleComp.iterate (abortPrepare v).remaining
-      (countdownStep () AbortLoopState.bits (fun _ => 1) abortUpdate) (abortPrepare v)
+  toleranceTest ⟨v.bits, v.claim, v.grid, v.samples, 4 * v.d⟩
 
 /-- The law of a reply's first bit, `false` for an empty reply. -/
 private noncomputable def firstBitLaw (O : Unit × List Bool → PMF (List Bool)) (bits : List Bool) :
@@ -207,18 +259,36 @@ private theorem stepCodec_functionOracle (law : List Bool → PMF Bool) :
   simp only [OracleCodec.functionOracle, stepCodec, PMF.monad_map_eq_map]
   rfl
 
-/-- The abort check's test over the naturals is the verifier's test over the reals: multiply
-`|claim / N - c / r| < 1 / (4 d)` by `4 d N r`. -/
-private theorem abortTest_iff {claim N r d c : ℕ} (hN : 0 < N) (hr : 0 < r) (hd : 0 < d) :
-    (4 * d * claim * r < 4 * d * N * c + N * r ∧ 4 * d * N * c < 4 * d * claim * r + N * r) ↔
-      |(claim : ℝ) / N - (c : ℝ) / r| < 1 / (4 * d) := by
+/-- Read through `stepCodec` under a step law, a program has its law against the function oracle
+that answers each request with the step law's bit as a one-bit reply. -/
+private theorem evalWith_adapt_stepCodec {α : Type} (law : List Bool → PMF Bool)
+    (p : FunctionOracleComp Unit α) :
+    OracleComp.evalWith (sumHandler ProbComp.unifOracle law) (stepCodec.adapt p) =
+      OracleComp.evalWith
+        (sumHandler ProbComp.unifOracle fun q : Unit × List Bool => (law q.2).map fun b => [b])
+        p := by
+  rw [OracleComp.evalWith_eq_interpret, stepCodec.interpret_adapt,
+    ← OracleComp.evalWith_eq_interpret, stepCodec_functionOracle]
+
+/-- The first bit of the step law's one-bit reply has the step law's law. -/
+private theorem firstBit_stepCodec (law : List Bool → PMF Bool) :
+    (fun bits => ((law bits).map fun b => [b]).map (·.headD false)) = law := by
+  funext bits
+  rw [PMF.map_comp]
+  exact PMF.map_id _
+
+/-- The test over the naturals is the test over the reals at tolerance `1 / k`: multiply
+`|claim / N - c / r| < 1 / k` by `k N r`. -/
+private theorem abortTest_iff {claim N r k c : ℕ} (hN : 0 < N) (hr : 0 < r) (hk : 0 < k) :
+    (k * claim * r < k * N * c + N * r ∧ k * N * c < k * claim * r + N * r) ↔
+      |(claim : ℝ) / N - (c : ℝ) / r| < 1 / k := by
   have hN' : (0 : ℝ) < N := Nat.cast_pos.2 hN
   have hr' : (0 : ℝ) < r := Nat.cast_pos.2 hr
-  have h4d : (0 : ℝ) < 4 * d := by positivity
+  have hk' : (0 : ℝ) < k := Nat.cast_pos.2 hk
   have key : (claim : ℝ) / N - c / r = ((claim : ℝ) * r - N * c) / (N * r) := by
     field_simp
-  rw [key, abs_div, abs_of_pos (mul_pos hN' hr'), div_lt_div_iff₀ (mul_pos hN' hr') h4d, one_mul,
-    ← abs_of_pos h4d, ← abs_mul, abs_lt]
+  rw [key, abs_div, abs_of_pos (mul_pos hN' hr'), div_lt_div_iff₀ (mul_pos hN' hr') hk', one_mul,
+    ← abs_of_pos hk', ← abs_mul, abs_lt]
   constructor
   · rintro ⟨h1, h2⟩
     constructor <;> cast_linarith [h1, h2]
@@ -275,64 +345,53 @@ private theorem length_encNat_four_le : (encNat 4).length ≤ 3 := by
 
 open Turing.MultiTapeTM (ComputableInO ComputableInDegree) in
 /-- The initial state within the input's length plus the cube of the numbers' length. -/
-private theorem abortPrepare_inO :
-    ComputableInO abortPrepare encAbortCheckInput encAbortLoopState
-      (fun v => (encAbortCheckInput v).length + (v.numLength + 1) ^ 3)
-      (fun v => (encAbortCheckInput v).length + (v.numLength + 1) ^ 3) := by
-  have h4d := Turing.MultiTapeTM.ComputableInO.natMul.comp
-    (ComputableInO.prod (ComputableInO.const (encMid := encNat) 4) encAbortCheckInput_d_inO)
+private theorem testPrepare_inO :
+    ComputableInO testPrepare encToleranceTestInput encAbortLoopState
+      (fun w => (encToleranceTestInput w).length + (w.numLength + 1) ^ 3)
+      (fun w => (encToleranceTestInput w).length + (w.numLength + 1) ^ 3) := by
   have hinc := Turing.MultiTapeTM.ComputableInO.natMul.comp
-    (ComputableInO.prod h4d encAbortCheckInput_grid_inO)
-  have h := encAbortLoopState_mk_inO encAbortCheckInput_bits_inO hinc
-    (ComputableInO.const (encMid := encNat) 0) encAbortCheckInput_samples_inO
-  refine h.mono 2000 (fun v => ?_) (fun v => ?_)
+    (ComputableInO.prod encToleranceTestInput_k_inO encToleranceTestInput_grid_inO)
+  have h := encAbortLoopState_mk_inO encToleranceTestInput_bits_inO hinc
+    (ComputableInO.const (encMid := encNat) 0) encToleranceTestInput_samples_inO
+  refine h.mono 2000 (fun w => ?_) (fun w => ?_)
   all_goals
-    obtain ⟨b, c, g, r, d⟩ := v
-    simp only [Function.comp_apply, encAbortCheckInput_apply, encAbortCheckInputFields,
-      encProd_apply, List.length_append, length_delimit, AbortCheckInput.numLength]
-    have h4 := length_encNat_four_le
-    have m4 := Turing.MultiTapeTM.length_encNat_mul_le 4 d
-    set n := (encNat c).length + (encNat g).length + (encNat r).length + (encNat d).length with hn
-    have k1 : (2 * (encNat 4).length + 1 + (encNat d).length + 1) ^ 3 ≤ 512 * (n + 1) ^ 3 :=
-      cube_le_of_le (by omega)
-    have k2 : (2 * (encNat (4 * d)).length + 1 + (encNat g).length + 1) ^ 3 ≤ 512 * (n + 1) ^ 3 :=
+    obtain ⟨b, c, g, r, k⟩ := w
+    simp only [encToleranceTestInput_apply, encToleranceTestInputFields, encProd_apply,
+      List.length_append, length_delimit, ToleranceTestInput.numLength]
+    set n := (encNat c).length + (encNat g).length + (encNat r).length + (encNat k).length with hn
+    have k1 : (2 * (encNat k).length + 1 + (encNat g).length + 1) ^ 3 ≤ 512 * (n + 1) ^ 3 :=
       cube_le_of_le (by omega)
     omega
 
 open Turing.MultiTapeTM (ComputableInO ComputableInDegree) in
 /-- The framed pair `(X, Z)` within the input's length plus the cube of the numbers' length. -/
-private theorem abortKeep_inO :
-    ComputableInO (fun v => delimit (encProd encNat encNat (abortKeep v))) encAbortCheckInput
+private theorem testKeep_inO :
+    ComputableInO (fun w => delimit (encProd encNat encNat (testKeep w))) encToleranceTestInput
       encBits
-      (fun v => (encAbortCheckInput v).length + (v.numLength + 1) ^ 3)
-      (fun v => (encAbortCheckInput v).length + (v.numLength + 1) ^ 3) := by
+      (fun w => (encToleranceTestInput w).length + (w.numLength + 1) ^ 3)
+      (fun w => (encToleranceTestInput w).length + (w.numLength + 1) ^ 3) := by
   have hmul := Turing.MultiTapeTM.ComputableInO.natMul
-  have h4d := hmul.comp
-    (ComputableInO.prod (ComputableInO.const (encMid := encNat) 4) encAbortCheckInput_d_inO)
-  have h4dc := hmul.comp (ComputableInO.prod h4d encAbortCheckInput_claim_inO)
-  have hX := hmul.comp (ComputableInO.prod h4dc encAbortCheckInput_samples_inO)
+  have hkc := hmul.comp
+    (ComputableInO.prod encToleranceTestInput_k_inO encToleranceTestInput_claim_inO)
+  have hX := hmul.comp (ComputableInO.prod hkc encToleranceTestInput_samples_inO)
   have hZ := hmul.comp
-    (ComputableInO.prod encAbortCheckInput_grid_inO encAbortCheckInput_samples_inO)
+    (ComputableInO.prod encToleranceTestInput_grid_inO encToleranceTestInput_samples_inO)
   have hpair := (ComputableInO.prod hX hZ).of_enc_eq (encC := encBits)
-    (g := fun v => encProd encNat encNat (abortKeep v)) fun v => by
-      simp only [encBits_apply, id_eq, abortKeep, Function.comp_apply]
+    (g := fun w => encProd encNat encNat (testKeep w)) fun w => by
+      simp only [encBits_apply, id_eq, testKeep, Function.comp_apply]
   have h := ComputableInO.delimit' hpair
-  refine h.mono 4000 (fun v => ?_) (fun v => ?_)
+  refine h.mono 4000 (fun w => ?_) (fun w => ?_)
   all_goals
-    obtain ⟨b, c, g, r, d⟩ := v
-    simp only [Function.comp_apply, encAbortCheckInput_apply, encAbortCheckInputFields,
-      encProd_apply, List.length_append, length_delimit, AbortCheckInput.numLength]
-    have h4 := length_encNat_four_le
-    have m1 := Turing.MultiTapeTM.length_encNat_mul_le 4 d
-    have m2 := Turing.MultiTapeTM.length_encNat_mul_le (4 * d) c
-    have m3 := Turing.MultiTapeTM.length_encNat_mul_le (4 * d * c) r
+    obtain ⟨b, c, g, r, k⟩ := w
+    simp only [Function.comp_apply, encToleranceTestInput_apply, encToleranceTestInputFields,
+      encProd_apply, List.length_append, length_delimit, ToleranceTestInput.numLength]
+    have m2 := Turing.MultiTapeTM.length_encNat_mul_le k c
+    have m3 := Turing.MultiTapeTM.length_encNat_mul_le (k * c) r
     have m4 := Turing.MultiTapeTM.length_encNat_mul_le g r
-    set n := (encNat c).length + (encNat g).length + (encNat r).length + (encNat d).length with hn
-    have k1 : (2 * (encNat 4).length + 1 + (encNat d).length + 1) ^ 3 ≤ 512 * (n + 1) ^ 3 :=
+    set n := (encNat c).length + (encNat g).length + (encNat r).length + (encNat k).length with hn
+    have k2 : (2 * (encNat k).length + 1 + (encNat c).length + 1) ^ 3 ≤ 512 * (n + 1) ^ 3 :=
       cube_le_of_le (by omega)
-    have k2 : (2 * (encNat (4 * d)).length + 1 + (encNat c).length + 1) ^ 3 ≤ 512 * (n + 1) ^ 3 :=
-      cube_le_of_le (by omega)
-    have k3 : (2 * (encNat (4 * d * c)).length + 1 + (encNat r).length + 1) ^ 3 ≤
+    have k3 : (2 * (encNat (k * c)).length + 1 + (encNat r).length + 1) ^ 3 ≤
         512 * (n + 1) ^ 3 :=
       cube_le_of_le (by omega)
     have k4 : (2 * (encNat g).length + 1 + (encNat r).length + 1) ^ 3 ≤ 512 * (n + 1) ^ 3 :=
@@ -367,6 +426,20 @@ private theorem abortPost_inO :
     have a2 := Turing.MultiTapeTM.length_encNat_add_le_add X Z
     split <;> omega
 
+/-- **The test against a stateless function oracle:** it counts a reply by its first bit, an
+empty reply as `false`, and compares over the naturals. -/
+theorem evalWith_toleranceTest (O : Unit × List Bool → PMF (List Bool)) (w : ToleranceTestInput) :
+    OracleComp.evalWith (sumHandler ProbComp.unifOracle O) (toleranceTest w) =
+      (OracleComp.evalWith
+          (sumHandler ProbComp.unifOracle fun bits => (O ((), bits)).map (·.headD false))
+          (countTrue w.bits w.samples)).map fun c : Fin (w.samples + 1) =>
+        decide (w.k * w.claim * w.samples < w.k * w.grid * (c : ℕ) + w.grid * w.samples ∧
+          w.k * w.grid * (c : ℕ) < w.k * w.claim * w.samples + w.grid * w.samples) := by
+  change _ = PMF.map _ (OracleComp.evalWith (sumHandler ProbComp.unifOracle (firstBitLaw O)) _)
+  simp only [toleranceTest, testPrepare, testKeep, abortPost, OracleComp.evalWith_map,
+    evalWith_iterate_abortStep, PMF.map_comp, zero_add]
+  rfl
+
 /-- **The abort check against any stateless function oracle.** Against a function oracle `O` that
 answers each query with a law on words and keeps no state, the abort check counts a reply by its
 first bit, an empty reply counting as `false`: its law is that of `countTrue` under the law of that
@@ -380,10 +453,7 @@ theorem evalWith_abortCheck (O : Unit × List Bool → PMF (List Bool)) (v : Abo
           (countTrue v.bits v.samples)).map fun c : Fin (v.samples + 1) =>
         decide (4 * v.d * v.claim * v.samples < 4 * v.d * v.grid * (c : ℕ) + v.grid * v.samples ∧
           4 * v.d * v.grid * (c : ℕ) < 4 * v.d * v.claim * v.samples + v.grid * v.samples) := by
-  change _ = PMF.map _ (OracleComp.evalWith (sumHandler ProbComp.unifOracle (firstBitLaw O)) _)
-  simp only [abortCheck, abortPrepare, abortKeep, abortPost, OracleComp.evalWith_map,
-    evalWith_iterate_abortStep, PMF.map_comp, zero_add]
-  rfl
+  exact evalWith_toleranceTest O _
 
 -- Boundary witnesses for empty and overlong replies. `abortCheck` runs against a function oracle,
 -- which may answer with any word, while the step law's oracle answers with one bit. These
@@ -431,19 +501,16 @@ theorem evalWith_adapt_abortCheck (law : List Bool → PMF Bool) (P : Params) {d
     OracleComp.evalWith (sumHandler ProbComp.unifOracle law)
         (stepCodec.adapt (abortCheck ⟨bits, claim, P.grid, P.verifierSamples, d⟩)) =
       OracleComp.evalWith (sumHandler ProbComp.unifOracle law) (verdict P bits claim) := by
-  rw [OracleComp.evalWith_eq_interpret, stepCodec.interpret_adapt,
-    ← OracleComp.evalWith_eq_interpret, stepCodec_functionOracle, evalWith_abortCheck]
-  have hlaw : (fun bits => ((law bits).map fun b => [b]).map (·.headD false)) = law := by
-    funext bits
-    rw [PMF.map_comp]
-    exact PMF.map_id _
-  simp only [hlaw, verdict, OracleComp.evalWith_bind, OracleComp.evalWith_pure]
+  rw [evalWith_adapt_stepCodec, evalWith_abortCheck]
+  simp only [firstBit_stepCodec, verdict, OracleComp.evalWith_bind, OracleComp.evalWith_pure]
   rw [← PMF.bind_pure_comp]
   congr 1
   funext c
   simp only [Function.comp_apply, htol]
   congr 2
-  exact propext (abortTest_iff hN hr hd)
+  have h := abortTest_iff (k := 4 * d) (claim := claim) (c := c) hN hr (by positivity)
+  push_cast at h
+  exact propext h
 
 /-- The bound on the abort loop's states: the state's word, and twice the length of the largest
 sum the loop can reach. -/
@@ -505,6 +572,46 @@ private theorem exists_computesOracleInTimeAndQueriesOn_abortLoop {α κ δ : Ty
     (L := abortLoopBound) hinvL (finish := finish)
     (fun a s hs => hfinish a s (hinvL _ _ s le_rfl hs))
 
+/-- **The sampling test's running time, as a step.** A step toward the verifier and prover times
+of [BrownCohenIrvingPiliouras2024, Theorem 6.2], not those bounds; the gap is tracked in
+cslib-frontier issue #7579. One machine runs the test within a constant times
+`(r + 1) (|bits| + ℓ + 1) + (ℓ + 1) ^ 3` steps, where `ℓ` is the bit length of the four numbers,
+and makes at most `r` queries. In the current prefix model each of the `r` samples writes the
+whole prefix as its query, which is the summand `(r + 1) |bits|`; the cube is the products. -/
+theorem exists_computesOracleInTimeAndQueriesOn_toleranceTest : ∃ c,
+    ComputesOracleInTimeAndQueriesOn encToleranceTestInput encBool
+      (fun w => c * ((w.samples + 1) * (w.bits.length + w.numLength + 1) +
+        (w.numLength + 1) ^ 3))
+      (fun w => w.samples) toleranceTest := by
+  obtain ⟨c, h⟩ := exists_computesOracleInTimeAndQueriesOn_abortLoop testPrepare_inO
+    testKeep_inO abortPost_inO
+    (finish := fun w => 2 * (encProd encNat encNat (testKeep w)).length + 1 +
+      abortLoopBound (testPrepare w))
+    (fun w x hx => by
+      simp only [encProd_apply, List.length_append, length_delimit]
+      omega)
+  refine ⟨c * 400, h.mono (fun w => ?_) (fun w => le_rfl)⟩
+  have h0 : (encNat 0).length = 0 := rfl
+  have l2 := Turing.MultiTapeTM.length_encNat_mul_le w.k w.grid
+  have l3 := Turing.MultiTapeTM.length_encNat_mul_le (w.k * w.grid) w.samples
+  have l4 := Turing.MultiTapeTM.length_encNat_mul_le w.k w.claim
+  have l5 := Turing.MultiTapeTM.length_encNat_mul_le (w.k * w.claim) w.samples
+  have l6 := Turing.MultiTapeTM.length_encNat_mul_le w.grid w.samples
+  have hL : abortLoopBound (testPrepare w) ≤ 20 * (w.bits.length + w.numLength + 1) := by
+    enc_len [abortLoopBound, testPrepare, encAbortLoopState_apply, encAbortLoopStateFields,
+      encBits_apply, id_eq, ToleranceTestInput.numLength, zero_add]
+  have hK : (encProd encNat encNat (testKeep w)).length ≤ 20 * (w.numLength + 1) := by
+    enc_len [testKeep, ToleranceTestInput.numLength]
+  have hI : (encToleranceTestInput w).length ≤ 20 * (w.bits.length + w.numLength + 1) := by
+    enc_len [encToleranceTestInput_apply, encToleranceTestInputFields, encBits_apply, id_eq,
+      ToleranceTestInput.numLength]
+  refine (Nat.mul_le_mul_left c ?_).trans_eq (Nat.mul_assoc _ _ _).symm
+  rw [show (testPrepare w).remaining = w.samples from rfl]
+  linarith [Nat.mul_le_mul_left (w.samples + 1) hL,
+    Nat.le_mul_of_pos_left (w.bits.length + w.numLength + 1) (by omega : 0 < w.samples + 1),
+    Nat.le_mul_of_pos_right (w.samples + 1) (by omega : 0 < w.bits.length + w.numLength + 1),
+    Nat.zero_le ((w.numLength + 1) ^ 3)]
+
 /-- **The abort check's running time, as a step.** A step toward the verifier time of
 [BrownCohenIrvingPiliouras2024, Theorem 6.2], not that bound; the gap is tracked in cslib-frontier
 issue #7579. One machine runs the abort check within a constant times
@@ -522,36 +629,57 @@ theorem exists_computesOracleInTimeAndQueriesOn_abortCheck : ∃ c,
       (fun v => c * ((v.samples + 1) * (v.bits.length + v.numLength + 1) +
         (v.numLength + 1) ^ 3))
       (fun v => v.samples) abortCheck := by
-  obtain ⟨c, h⟩ := exists_computesOracleInTimeAndQueriesOn_abortLoop abortPrepare_inO
-    abortKeep_inO abortPost_inO
-    (finish := fun v => 2 * (encProd encNat encNat (abortKeep v)).length + 1 +
-      abortLoopBound (abortPrepare v))
-    (fun v x hx => by
-      simp only [encProd_apply, List.length_append, length_delimit]
-      omega)
-  refine ⟨c * 400, h.mono (fun v => ?_) (fun v => le_rfl)⟩
+  obtain ⟨c, h⟩ := exists_computesOracleInTimeAndQueriesOn_toleranceTest
+  have hprep : Turing.MultiTapeTM.ComputableInO
+      (fun v : AbortCheckInput => (⟨v.bits, v.claim, v.grid, v.samples, 4 * v.d⟩ :
+        ToleranceTestInput)) encAbortCheckInput encToleranceTestInput
+      (fun v => (encAbortCheckInput v).length + (v.numLength + 1) ^ 3)
+      (fun v => (encAbortCheckInput v).length + (v.numLength + 1) ^ 3) := by
+    have h4d := Turing.MultiTapeTM.ComputableInO.natMul.comp
+      (Turing.MultiTapeTM.ComputableInO.prod
+        (Turing.MultiTapeTM.ComputableInO.const (encMid := encNat) 4) encAbortCheckInput_d_inO)
+    have h := encToleranceTestInput_mk_inO encAbortCheckInput_bits_inO
+      encAbortCheckInput_claim_inO encAbortCheckInput_grid_inO encAbortCheckInput_samples_inO h4d
+    refine h.mono 2000 (fun v => ?_) (fun v => ?_)
+    all_goals
+      obtain ⟨b, c, g, r, d⟩ := v
+      simp only [encAbortCheckInput_apply, encAbortCheckInputFields, encProd_apply,
+        List.length_append, length_delimit, AbortCheckInput.numLength]
+      have h4 := length_encNat_four_le
+      set n := (encNat c).length + (encNat g).length + (encNat r).length + (encNat d).length
+        with hn
+      have k1 : (2 * (encNat 4).length + 1 + (encNat d).length + 1) ^ 3 ≤ 512 * (n + 1) ^ 3 :=
+        cube_le_of_le (by omega)
+      omega
+  obtain ⟨cp, hp, -⟩ := hprep
+  refine ⟨2 * cp * 50 + 64 * c + 8, (h.preprocess hp).mono (fun v => ?_) (fun v => le_rfl)⟩
   have h4 := length_encNat_four_le
-  have h0 : (encNat 0).length = 0 := rfl
-  have l1 := Turing.MultiTapeTM.length_encNat_mul_le 4 v.d
-  have l2 := Turing.MultiTapeTM.length_encNat_mul_le (4 * v.d) v.grid
-  have l3 := Turing.MultiTapeTM.length_encNat_mul_le (4 * v.d * v.grid) v.samples
-  have l4 := Turing.MultiTapeTM.length_encNat_mul_le (4 * v.d) v.claim
-  have l5 := Turing.MultiTapeTM.length_encNat_mul_le (4 * v.d * v.claim) v.samples
-  have l6 := Turing.MultiTapeTM.length_encNat_mul_le v.grid v.samples
-  have hL : abortLoopBound (abortPrepare v) ≤ 20 * (v.bits.length + v.numLength + 1) := by
-    enc_len [abortLoopBound, abortPrepare, encAbortLoopState_apply, encAbortLoopStateFields,
-      encBits_apply, id_eq, AbortCheckInput.numLength, zero_add]
-  have hK : (encProd encNat encNat (abortKeep v)).length ≤ 20 * (v.numLength + 1) := by
-    enc_len [abortKeep, AbortCheckInput.numLength]
+  have m1 := Turing.MultiTapeTM.length_encNat_mul_le 4 v.d
   have hI : (encAbortCheckInput v).length ≤ 20 * (v.bits.length + v.numLength + 1) := by
     enc_len [encAbortCheckInput_apply, encAbortCheckInputFields, encBits_apply, id_eq,
       AbortCheckInput.numLength]
-  refine (Nat.mul_le_mul_left c ?_).trans_eq (Nat.mul_assoc _ _ _).symm
-  rw [show (abortPrepare v).remaining = v.samples from rfl]
-  linarith [Nat.mul_le_mul_left (v.samples + 1) hL,
-    Nat.le_mul_of_pos_left (v.bits.length + v.numLength + 1) (by omega : 0 < v.samples + 1),
-    Nat.le_mul_of_pos_right (v.samples + 1) (by omega : 0 < v.bits.length + v.numLength + 1),
-    Nat.zero_le ((v.numLength + 1) ^ 3)]
+  have hn : (⟨v.bits, v.claim, v.grid, v.samples, 4 * v.d⟩ : ToleranceTestInput).numLength ≤
+      v.numLength + 3 := by
+    simp only [ToleranceTestInput.numLength, AbortCheckInput.numLength]
+    omega
+  have hcube : ((⟨v.bits, v.claim, v.grid, v.samples, 4 * v.d⟩ : ToleranceTestInput).numLength +
+      1) ^ 3 ≤ 64 * (v.numLength + 1) ^ 3 := by
+    calc _ ≤ (4 * (v.numLength + 1)) ^ 3 := Nat.pow_le_pow_left (by omega) 3
+      _ = 64 * (v.numLength + 1) ^ 3 := by ring
+  dsimp only
+  set X := v.bits.length + v.numLength + 1
+  set Y := (v.numLength + 1) ^ 3
+  have hX : 1 ≤ X := by omega
+  have hrX : X ≤ (v.samples + 1) * X := Nat.le_mul_of_pos_left X (by omega)
+  have hmid : (v.samples + 1) * (v.bits.length +
+      (⟨v.bits, v.claim, v.grid, v.samples, 4 * v.d⟩ : ToleranceTestInput).numLength + 1) ≤
+      4 * ((v.samples + 1) * X) := by
+    have : v.bits.length + (⟨v.bits, v.claim, v.grid, v.samples, 4 * v.d⟩ :
+        ToleranceTestInput).numLength + 1 ≤ 4 * X := by omega
+    calc _ ≤ (v.samples + 1) * (4 * X) := Nat.mul_le_mul_left _ this
+      _ = 4 * ((v.samples + 1) * X) := by ring
+  nlinarith [Nat.mul_le_mul_left c hmid, Nat.mul_le_mul_left c hcube,
+    Nat.mul_le_mul_left cp hI, Nat.zero_le Y, Nat.zero_le (cp * X), Nat.zero_le (c * Y)]
 
 /-! ### The honest proposer's count in one round -/
 
@@ -602,13 +730,8 @@ theorem evalWith_adapt_proposerCount (law : List Bool → PMF Bool) (P : Params)
         (stepCodec.adapt (proposerCount ⟨history.bits, P.grid⟩)) =
       (OracleComp.evalWith (sumHandler ProbComp.unifOracle law)
         (((honestProposer P).claim history).run state)).map fun p => (p.1 : ℕ) := by
-  rw [OracleComp.evalWith_eq_interpret, stepCodec.interpret_adapt,
-    ← OracleComp.evalWith_eq_interpret, stepCodec_functionOracle, evalWith_proposerCount]
-  have hlaw : (fun bits => ((law bits).map fun b => [b]).map (·.headD false)) = law := by
-    funext bits
-    rw [PMF.map_comp]
-    exact PMF.map_id _
-  simp only [hlaw]
+  rw [evalWith_adapt_stepCodec, evalWith_proposerCount]
+  simp only [firstBit_stepCodec]
   simp [honestProposer, StateT.run, StateT.lift, PMF.map_comp, Function.comp_def]
 
 /-- **The honest proposer's count in one round, its running time as a step.** A step toward the
@@ -657,5 +780,82 @@ theorem exists_computesOracleInTimeAndQueriesOn_proposerCount : ∃ c,
   nlinarith [Nat.mul_le_mul_left (v.samples + 1) hL,
     Nat.le_mul_of_pos_left (v.bits.length + (encNat v.samples).length + 1)
       (by omega : 0 < v.samples + 1)]
+
+/-! ### The honest challenger's abort in one round -/
+
+/-- **The honest challenger's abort in one round:** the sampling test at tolerance `1 / k`,
+negated; the challenger aborts exactly when the claim is at least the tolerance from the mean. -/
+def challengerAbort (w : ToleranceTestInput) : FunctionOracleComp Unit Bool :=
+  Bool.not <$> toleranceTest w
+
+/-- **The challenger's abort has the law of the honest challenger's decision.** Read through
+`stepCodec`, under the step law, the challenger's abort on the bits of the history, the round's
+claim, `N`, `R'` and `k` has the law of the abort decision of `honestChallenger P` after `history`
+and `round`, when its tolerance is `1 / k` for a positive `k` and the grid and the sample count
+are positive. At `Params.figure1 K T` the tolerance is `1 / (2 ⌈150 K⌉)`; at `Params.default` it
+is `7 / (200 K)`, and the theorem applies only for those `K` at which that is the reciprocal of a
+natural number. -/
+theorem evalWith_adapt_challengerAbort (law : List Bool → PMF Bool) (P : Params) {k : ℕ}
+    (hk : 0 < k) (htol : P.challengerTolerance = 1 / k) (hN : 0 < P.grid)
+    (hr : 0 < P.challengerSamples) (history : History P.grid) (round : Round P.grid)
+    (state : (honestChallenger P).State) :
+    OracleComp.evalWith (sumHandler ProbComp.unifOracle law)
+        (stepCodec.adapt (challengerAbort
+          ⟨history.bits, round.claim, P.grid, P.challengerSamples, k⟩)) =
+      (OracleComp.evalWith (sumHandler ProbComp.unifOracle law)
+        (((honestChallenger P).abort history round).run state)).map Prod.fst := by
+  rw [evalWith_adapt_stepCodec, challengerAbort, OracleComp.evalWith_map, evalWith_toleranceTest,
+    honestChallenger_abort]
+  dsimp only
+  simp only [firstBit_stepCodec]
+  simp only [StateT.run, StateT.lift, OracleComp.evalWith_bind, OracleComp.evalWith_pure,
+    PMF.map_comp, PMF.bind_bind, PMF.pure_bind, PMF.map_bind, PMF.pure_map]
+  rw [← PMF.bind_pure_comp]
+  congr 1
+  funext c
+  simp only [Function.comp_apply, htol]
+  congr 1
+  have h := abortTest_iff (k := k) (claim := round.claim) (c := c) hN hr hk
+  rw [← decide_not]
+  exact decide_eq_decide.mpr (by rw [h, not_lt])
+
+/-- The hypotheses of `evalWith_adapt_challengerAbort` hold at `Params.figure1 K T` for `0 < K` and
+`1 ≤ T`, with `k = 2 ⌈150 K⌉`. -/
+private example (law : List Bool → PMF Bool) {K : NNReal} (hK : 0 < K) {T : ℕ} (hT : 1 ≤ T)
+    (history : History (Params.figure1 K T).grid) (round : Round (Params.figure1 K T).grid)
+    (state : (honestChallenger (Params.figure1 K T)).State) :
+    OracleComp.evalWith (sumHandler ProbComp.unifOracle law)
+        (stepCodec.adapt (challengerAbort ⟨history.bits, round.claim, (Params.figure1 K T).grid,
+          (Params.figure1 K T).challengerSamples, 2 * ⌈150 * (K : ℝ)⌉₊⟩)) =
+      (OracleComp.evalWith (sumHandler ProbComp.unifOracle law)
+        (((honestChallenger (Params.figure1 K T)).abort history round).run state)).map
+          Prod.fst := by
+  have hd : 0 < ⌈150 * (K : ℝ)⌉₊ := Nat.ceil_pos.2 (by positivity)
+  have hgrid : 0 < (Params.figure1 K T).grid :=
+    Nat.ceil_pos.2 (mul_pos (by positivity) (Real.log_pos (by cast_linarith)))
+  refine evalWith_adapt_challengerAbort law _ (by omega) ?_ hgrid hgrid history round state
+  simp [Params.figure1]
+
+/-- **The honest challenger's abort in one round, its running time as a step.** A step toward the
+prover time of [BrownCohenIrvingPiliouras2024, Theorem 6.2], not that bound; the gap is tracked in
+cslib-frontier issue #7579, where a whole run and the coins of the players' copies also stay open.
+One machine computes the challenger's abort within a constant times
+`(R' + 1) (|bits| + ℓ + 1) + (ℓ + 1) ^ 3` steps, where `ℓ` is the bit length of the four numbers,
+and makes at most `R'` queries. In the current prefix model each of the `R'` samples writes the
+whole prefix as its query, which is the summand `(R' + 1) |bits|`. -/
+theorem exists_computesOracleInTimeAndQueriesOn_challengerAbort : ∃ c,
+    ComputesOracleInTimeAndQueriesOn encToleranceTestInput encBool
+      (fun w => c * ((w.samples + 1) * (w.bits.length + w.numLength + 1) +
+        (w.numLength + 1) ^ 3))
+      (fun w => w.samples) challengerAbort := by
+  obtain ⟨c, h⟩ := exists_computesOracleInTimeAndQueriesOn_toleranceTest
+  obtain ⟨dn, en, hneg⟩ := Turing.MultiTapeTM.ComputableInPolyTime.bool_not.exists_degree
+  obtain ⟨cn, hn, -⟩ := hneg.inO
+  refine ⟨2 * c + cn * (2 ^ dn + 1) + 4,
+    (h.map hn (tf' := fun _ => cn * (2 ^ dn + 1)) fun _ _ _ _ _ b _ => by
+      cases b <;> simp).mono (fun w => ?_) (fun w => le_rfl)⟩
+  generalize hS : (w.samples + 1) * (w.bits.length + w.numLength + 1) + (w.numLength + 1) ^ 3 = S
+  have h1 : 1 ≤ S := by rw [← hS]; exact le_add_of_le_right (Nat.one_le_pow _ _ (by omega))
+  nlinarith [Nat.mul_le_mul_left (cn * (2 ^ dn + 1)) h1]
 
 end Cslib.Interactive.Debate
