@@ -54,6 +54,31 @@ variable {K E : Type*} [Field K] [AddCommGroup E] [Module K E] [FiniteDimensiona
   if h : finrank K E = 0 then h.symm ▸ exteriorPower.zeroEquiv K E
   else LinearEquiv.ofFinrankEq _ _ (by simp)
 
+/-- With no suppliers the sole entry is one precisely when the target has dimension zero. -/
+theorem supplierSector_entry_fin_zero (A : Fin 0 → Submodule K E) (h : ℕ) (p : Fin 0 → ℕ)
+    (x : ∀ i, (supplierSector A h p (topVolume K (Fin h → E))).Index i) :
+    (supplierSector A h p (topVolume K (Fin h → E))).entry x =
+      if h * finrank K E = 0 then 1 else 0 := by
+  split
+  · rename_i he
+    have hd : finrank K (Fin h → E) = 0 := by simpa [Module.finrank_pi_fintype] using he
+    let V := Fin h → E
+    let G := fun j : ℕ => ⋀[K]^j V
+    change topVolume K V (DirectSum.decompose G 1 (finrank K V)) = 1
+    change finrank K V = 0 at hd
+    rw [topVolume, dite_eq_left hd]
+    suffices ∀ d (h : d = 0), (h.symm ▸ exteriorPower.zeroEquiv K V : ⋀[K]^d V ≃ₗ[K] K)
+        (DirectSum.decompose G 1 d) = 1 from this _ hd
+    rintro _ rfl
+    refine (congrArg (exteriorPower.zeroEquiv K V) ?_).trans
+      (exteriorPower.zeroEquiv_ιMulti (Fin.elim0 : Fin 0 → V))
+    apply Subtype.ext
+    rw [DirectSum.decompose_of_mem_same G (SetLike.one_mem_graded G),
+      exteriorPower.ιMulti_apply_coe, ExteriorAlgebra.ιMulti_zero_apply]
+  · rename_i he
+    by_contra hx
+    exact he (by simpa using (sum_degree_of_supplierSector_ne_zero _ _ _ _ x hx).symm)
+
 /-- A nonzero fixed-degree sector at a positive number of copies. -/
 structure SupplierSectorIndex (A : Fin n → Submodule K E) where
   /-- Number of copies used by the sector. -/
@@ -102,24 +127,11 @@ theorem price_bounds (F : SpectralPoint K (Fin n)) :
     1 ≤ F w.tensor ∧
     Real.log (F w.tensor) ≤ ∑ i, (w.copies * finrank K (A i) : ℕ) * Real.log 2 := by
   obtain rfl | hn := eq_or_ne n 0
-  · have hd : finrank K (Fin w.copies → E) = 0 := by
-      simpa [Module.finrank_pi_fintype] using w.sum_degree.symm
-    have he : AntisymmRel (· ≤ ·) w.tensor 1 := by
+  · have he : AntisymmRel (· ≤ ·) w.tensor 1 := by
       apply antisymmRel_of_equiv (fun i => Fin.elim0 i)
       intro x
-      let V := Fin w.copies → E
-      let G := fun j : ℕ => ⋀[K]^j V
-      change topVolume K V (DirectSum.decompose G 1 (finrank K V)) = 1
-      change finrank K V = 0 at hd
-      rw [topVolume, dite_eq_left hd]
-      suffices ∀ d (h : d = 0), (h.symm ▸ exteriorPower.zeroEquiv K V : ⋀[K]^d V ≃ₗ[K] K)
-          (DirectSum.decompose G 1 d) = 1 from this _ hd
-      rintro _ rfl
-      refine (congrArg (exteriorPower.zeroEquiv K V) ?_).trans
-        (exteriorPower.zeroEquiv_ιMulti (Fin.elim0 : Fin 0 → V))
-      apply Subtype.ext
-      rw [DirectSum.decompose_of_mem_same G (SetLike.one_mem_graded G),
-        exteriorPower.ιMulti_apply_coe, ExteriorAlgebra.ιMulti_zero_apply]
+      simpa only [tensor, one_entry, ite_eq_left (show w.copies * finrank K E = 0 by
+        simpa using w.sum_degree.symm)] using supplierSector_entry_fin_zero A w.copies w.degree x
     have hf : F w.tensor = 1 := (F.toUpperFunctional.congr he).trans F.map_one
     simp [hf]
   have : Nonempty (Fin n) := Fin.pos_iff_nonempty.mp (Nat.pos_of_ne_zero hn)
