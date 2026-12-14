@@ -16755,6 +16755,7 @@ public import CslibFrontier.Foundations.Geometry.CAT0.GridLawRestrict
 public import CslibFrontier.Foundations.Data.Nat.Choose.Two
 public import CslibFrontier.Crypto.Protocols.MPC.OTCombiner.Concrete
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.EqMin
+public import CslibFrontier.Computability.Circuit.Encoding.ArgumentBounds
 public import CslibFrontier.Probability.MarkovChain.SparseObstruction
 public import CslibFrontier.Computability.Probabilistic.Oracle.StatefulSubstitution
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Emit.Source

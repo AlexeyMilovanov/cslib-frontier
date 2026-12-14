@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.CopyChain.GateRows
+public import CslibFrontier.Computability.Circuit.Encoding.ArgumentBounds
 public import CslibFrontier.Foundations.Data.BitString.ZModTwo
 import CslibFrontier.Foundations.Data.BitString.ZModTwo.EquivFin
 import CslibFrontier.Computability.Circuit.Program
@@ -210,6 +211,12 @@ namespace Cslib.Circuits
 
 open Boolean
 
+/-- A width that fits the copy-chain budget also fits the original program wires. -/
+theorem Program.copyChainWordRoom {σ : Signature} {n k w : ℕ} (p : Program σ n k)
+    (hroom : n + 5 * p.code.length ≤ 2 ^ w) : n + k ≤ 2 ^ w := by
+  rw [p.length_code] at hroom
+  omega
+
 /-- With enough word labels for the emitted rows and spares, a valuation of the
 program wires extends to the executable word equations exactly when it is the program
 trace at its input values. -/
@@ -219,17 +226,10 @@ theorem Program.exists_copyChainWordValuation_iff {n k w : ℕ}
     (hroom : n + 5 * p.code.length ≤ 2 ^ w) (v : Wire n k → Bool) :
     let gates := p.code
     let rows := copyChainGateRows n gates
-    let hargs : ∀ gate ∈ gates, ∀ j ∈ gate.2, j < n + gates.length :=
-      Eq.mpr (congrArg (fun code => ∀ g ∈ code, ∀ j ∈ g.2, j < n + gates.length)
-        p.code_eq_ofFn_lines)
-        (List.forall_mem_ofFn_iff.mpr fun line =>
-          List.forall_mem_ofFn_iff.mpr fun arg => ((p.lines line).wires arg).toNat_lt.trans_eq
-            (congrArg (n + ·) p.length_code.symm))
+    let hargs := p.code_arguments_lt
     let gate := copyChainWordGate index n rows
     let supply := copyChainWordSupply index n gates hargs hroom
-    let room : n + k ≤ 2 ^ w :=
-      (Nat.add_le_add_left (Nat.le_mul_of_pos_left k (Nat.zero_lt_succ 4)) n).trans
-        (Eq.mp (congrArg (fun count => n + 5 * count ≤ 2 ^ w) (Program.length_code p)) hroom)
+    let room := p.copyChainWordRoom hroom
     let word (i : Wire n k) := index.symm ((Wire.equivFin n k i).castLE room)
     (∃ val : (Fin w → ZMod 2) → Bool, (∀ i, val (word i) = v i) ∧
       ∀ g f (hf : gate g = some f),

@@ -31,13 +31,15 @@ wires run from layer zero to layer `m - 1`, leaving the last layer for gates.
 * `Cslib.PCP.exists_color_wrappedDeBruijnCopyChainColoring_iff`: the compiled
   wires and gates admit precisely the assignments satisfying the copy-chain
   gate equations.
+* `Cslib.PCP.exists_color_wrappedDeBruijnCopyChainProgram_iff`: restricting a
+  valid coloring to the original wire labels recovers the program trace.
 -/
 
 public section
 
 namespace Cslib.PCP
 
-open Cslib.Circuits.Boolean
+open Cslib.Circuits Cslib.Circuits.Boolean
 
 private def copyChainSourceWord {width : ℕ}
     (gate : (Fin width → ZMod 2) → Option (Bool → Bool → Bool)) :
@@ -282,6 +284,64 @@ theorem exists_color_wrappedDeBruijnCopyChainColoring_iff {m : ℕ}
       have hsrc : srcWord p ∈ sources := (hsource (srcWord p)).mpr ⟨p, rfl⟩
       exact ⟨⟨srcWord p, hsrc, s.val, hs, hp⟩,
         hb.symm.trans ((ite_eq_left hs).trans (congrArg dir hp))⟩
+
+/-- A valuation of the original wires extends to the compiled coloring exactly
+when it is the Boolean program trace at its input values. -/
+theorem exists_color_wrappedDeBruijnCopyChainProgram_iff {n k m : ℕ}
+    (p : Program signature n k)
+    (hclock : (wrappedDeBruijnCopyChainWidth n p.code.length + 2) ^ 2 + 1 ≤ m)
+    (v : Wire n k → Bool) :
+    let width := wrappedDeBruijnCopyChainWidth n p.code.length
+    let index := BitString.zmodEquivFin width
+    let room := p.copyChainWordRoom (wrappedDeBruijnCopyChainWidth_spec n p.code.length).1
+    let word (i : Wire n k) := index.symm ((Wire.equivFin n k i).castLE room)
+    (∃ color : WrappedDeBruijnVertex (width + 1) m → Bool,
+      (∀ i, color ⟨wrappedDeBruijnGateWord width (word i), Fin.last m⟩ = v i) ∧
+        ∀ q, (wrappedDeBruijnCopyChainColoring n p.code m).Valid color q) ↔
+      v = p.trace interpretation (fun i => v (.input i)) := by
+  intro width index room word
+  have hc := exists_color_wrappedDeBruijnCopyChainColoring_iff n p.code p.code_arguments_lt hclock
+  have ht := p.exists_copyChainWordValuation_iff index
+    (wrappedDeBruijnCopyChainWidth_spec n p.code.length).1 v
+  constructor
+  · rintro ⟨color, hlabels, hvalid⟩
+    let val (w : Fin width → ZMod 2) := color ⟨wrappedDeBruijnGateWord width w, Fin.last m⟩
+    exact ht.mp ⟨val, hlabels, (hc val).mp ⟨color, fun _ => rfl, hvalid⟩⟩
+  · intro htrace
+    obtain ⟨val, hlabels, hgates⟩ := ht.mpr htrace
+    obtain ⟨color, hcolor, hvalid⟩ := (hc val).mpr hgates
+    exact ⟨color, fun i => (hcolor (word i)).trans (hlabels i), hvalid⟩
+
+/-- With inputs `true` and `false`, the compiled AND circuit admits the false
+output and rejects the true output at the minimum routing clock. -/
+private example :
+    let p : Program signature 2 1 := Program.empty.gate ⟨.and, fun i => .input i⟩
+    let width := wrappedDeBruijnCopyChainWidth 2 p.code.length
+    let room := p.copyChainWordRoom (wrappedDeBruijnCopyChainWidth_spec 2 p.code.length).1
+    let word (i : Wire 2 1) :=
+      (BitString.zmodEquivFin width).symm ((Wire.equivFin 2 1 i).castLE room)
+    let input (i : Fin 2) := decide (i = 0)
+    let admits (out : Bool) := ∃ color : WrappedDeBruijnVertex (width + 1) 26 → Bool,
+      (∀ i, color ⟨wrappedDeBruijnGateWord width (word i), Fin.last 26⟩ =
+        Wire.elim input (fun _ => out) i) ∧
+      ∀ q, (wrappedDeBruijnCopyChainColoring 2 p.code 26).Valid color q
+    admits false ∧ ¬ admits true := by
+  intro p width room word input admits
+  have hclock : (wrappedDeBruijnCopyChainWidth 2 p.code.length + 2) ^ 2 + 1 ≤ 26 := by
+    rw [p.length_code]
+    decide
+  have he (out : Bool) : admits out ↔
+      (Wire.elim input (fun _ => out) : Wire 2 1 → Bool) = p.trace interpretation input :=
+    exists_color_wrappedDeBruijnCopyChainProgram_iff p hclock _
+  refine ⟨(he false).mpr ?_, fun h => Bool.false_ne_true
+    (congrFun ((he true).mp h) (.gate 0)).symm⟩
+  funext i
+  cases i with
+  | input j => rfl
+  | gate j =>
+    have hj := Fin.eq_zero j
+    subst j
+    rfl
 
 /-- A supplying port with the high bit set returns along edge one.
 The adjacent word is absent from the port table. -/
