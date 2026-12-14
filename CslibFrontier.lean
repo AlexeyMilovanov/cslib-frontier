@@ -14449,6 +14449,7 @@ public import CslibFrontier.Algorithms.WordRAM.VariableElimination.Instance
 public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.Serial
 public import CslibFrontier.Foundations.Data.List.IsSortedLT
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DecisionTree.PrecompEnv
+public import CslibFrontier.Computability.Circuit.Boolean.CircuitDagSortTrace
 public import CslibFrontier.Crypto.Protocols.SecretSharing.RampScheme
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthThreeFiniteField.RankSplitting
 public import CslibFrontier.Foundations.NumberTheory.FiniteField.Enumeration

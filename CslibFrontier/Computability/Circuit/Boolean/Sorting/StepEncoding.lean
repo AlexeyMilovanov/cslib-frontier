@@ -40,37 +40,30 @@ private theorem output_width {α : Type} {enc : α ↪ List Bool} {n m : α → 
 
 private theorem collect_val (a b n m r : ℕ)
     (i : Fin ((a + b) * 2 + (n + m) * r)) :
-    ((let src := ((layout a n r).sumCongr (layout b m r)).trans finSumFinEquiv
-     let dst := (((finSumFinEquiv.prodCongr (Equiv.refl _)).sumCongr
-        (finSumFinEquiv.prodCongr (Equiv.refl _))).trans (layout (a + b) (n + m) r))
-     let perm := (((Equiv.sumProdDistrib (Fin a) (Fin b) (Fin 2)).sumCongr
-        (Equiv.sumProdDistrib (Fin n) (Fin m) (Fin r))).trans (Equiv.sumSumSumComm _ _ _ _))
-     src (perm (dst.symm i))) : Fin ((a * 2 + n * r) + (b * 2 + m * r))).val =
+    (collectWiring a b n m r i).val =
       if i.val < (a + b) * 2 then
         if i.val < a * 2 then i.val else a * 2 + n * r + (i.val - a * 2)
       else
         let j := i.val - (a + b) * 2
         if j < n * r then a * 2 + j else (a * 2 + n * r) + b * 2 + (j - n * r) := by
-  refine Fin.addCases (fun v => ?_) (fun v => ?_) i
-  · obtain ⟨⟨j, bit⟩, rfl⟩ := finProdFinEquiv.surjective v
+  refine Fin.addCases (fun v => ?_) (fun v => ?_) i <;>
+    obtain ⟨⟨j, bit⟩, rfl⟩ := finProdFinEquiv.surjective v <;>
     refine Fin.addCases (fun lo => ?_) (fun hi => ?_) j
-    · have hl : bit.val + 2 * lo.val < a * 2 := by omega
-      have hs : bit.val + 2 * lo.val < (a + b) * 2 := by omega
-      simp [layout, Equiv.sumSumSumComm, -finProdFinEquiv_symm_apply,
-        -Fin.natAdd_eq_addNat, hl, hs]
-    · have h : bit.val + 2 * (a + hi.val) < (a + b) * 2 := by omega
-      have hl : ¬bit.val + 2 * (a + hi.val) < a * 2 := by omega
-      simp [layout, Equiv.sumSumSumComm, -finProdFinEquiv_symm_apply,
-        -Fin.natAdd_eq_addNat, h, hl]; omega
-  · obtain ⟨⟨j, bit⟩, rfl⟩ := finProdFinEquiv.surjective v
-    refine Fin.addCases (fun lo => ?_) (fun hi => ?_) j
-    · have h := (finProdFinEquiv (lo, bit)).isLt
-      simp only [finProdFinEquiv_apply_val] at h
-      simp [layout, Equiv.sumSumSumComm, -finProdFinEquiv_symm_apply,
-        -Fin.natAdd_eq_addNat, h]
-    · have h : ¬bit.val + (n * r + r * hi.val) < n * r := by omega
-      simp [layout, Equiv.sumSumSumComm, -finProdFinEquiv_symm_apply,
-        -Fin.natAdd_eq_addNat, h, Nat.mul_add, Nat.mul_comm r n]; omega
+  · have hl : bit.val + 2 * lo.val < a * 2 := by omega
+    have hs : bit.val + 2 * lo.val < (a + b) * 2 := by omega
+    simp [collectWiring, layout, Equiv.sumSumSumComm, -finProdFinEquiv_symm_apply,
+      -Fin.natAdd_eq_addNat, hl, hs]
+  · have h : bit.val + 2 * (a + hi.val) < (a + b) * 2 := by omega
+    have hl : ¬bit.val + 2 * (a + hi.val) < a * 2 := by omega
+    simp [collectWiring, layout, Equiv.sumSumSumComm, -finProdFinEquiv_symm_apply,
+      -Fin.natAdd_eq_addNat, h, hl]; omega
+  · have h := (finProdFinEquiv (lo, bit)).isLt
+    simp only [finProdFinEquiv_apply_val] at h
+    simp [collectWiring, layout, Equiv.sumSumSumComm, -finProdFinEquiv_symm_apply,
+      -Fin.natAdd_eq_addNat, h]
+  · have h : ¬bit.val + (n * r + r * hi.val) < n * r := by omega
+    simp [collectWiring, layout, Equiv.sumSumSumComm, -finProdFinEquiv_symm_apply,
+      -Fin.natAdd_eq_addNat, h, Nat.mul_add, Nat.mul_comm r n]; omega
 
 private theorem collect_uniform {α : Type} {enc : α ↪ List Bool} {input a b n r : α → ℕ}
     {left : (x : α) → Circuit signature (input x) (a x * 2 + n x * r x)}
@@ -84,7 +77,7 @@ private theorem collect_uniform {α : Type} {enc : α ↪ List Bool} {input a b 
     simpa only [Nat.add_sub_cancel] using unary_sub' (output_width hl) hw
   have hb : ComputableInPolyTime (fun x => b x * 2) enc encUnary := by
     simpa only [Nat.add_sub_cancel] using unary_sub' (output_width hh) hw
-  unfold collect Circuit.wiringOn
+  unfold collect
   apply Circuit.computableInPolyTime_code_comp hi _
     (Circuit.computableInPolyTime_code_append hi hl hh)
   apply Circuit.computableInPolyTime_code_wiring
@@ -96,7 +89,7 @@ private theorem collect_uniform {α : Type} {enc : α ↪ List Bool} {input a b 
     have hbr := hb.comp hp
     have hnr := hw.comp hp
     simp only [Function.comp_def] at hal hbr hnr
-    simp only [Function.comp_def, collect_val, Nat.add_mul]
+    simp only [collect_val, Nat.add_mul]
     exact unary_to_binary.comp (by polytime)
 
 /-- Emit the two halves given only their common input width in binary. -/
@@ -125,19 +118,13 @@ theorem halves_uniform {α : Type} {enc : α ↪ List Bool} {a b n r : α → �
     exact binary_add.comp (off.prod (by polytime))
 
 private theorem chain_val (a b m r : ℕ) (i : Fin ((a + b) * 2 + m * r)) :
-    ((let src := (finProdFinEquiv.sumCongr (layout b m r)).trans finSumFinEquiv
-      let dst := (((finSumFinEquiv.prodCongr (Equiv.refl _)).sumCongr (Equiv.refl _)).trans
-        (layout (a + b) m r))
-      let perm := (((Equiv.sumProdDistrib (Fin a) (Fin b) (Fin 2)).sumCongr (Equiv.refl _)).trans
-        (Equiv.sumAssoc _ _ _))
-      src (perm (dst.symm i))) : Fin (a * 2 + (b * 2 + m * r))).val = i.val := by
-  refine Fin.addCases (fun v => ?_) (fun v => ?_) i
-  · obtain ⟨⟨j, bit⟩, rfl⟩ := finProdFinEquiv.surjective v
-    refine Fin.addCases (fun lo => ?_) (fun hi => ?_) j
-    · simp [layout, Equiv.sumAssoc, -finProdFinEquiv_symm_apply, -Fin.natAdd_eq_addNat]
-    · simp [layout, Equiv.sumAssoc, -finProdFinEquiv_symm_apply, -Fin.natAdd_eq_addNat]; omega
-  · obtain ⟨⟨j, bit⟩, rfl⟩ := finProdFinEquiv.surjective v
-    simp [layout, Equiv.sumAssoc, -finProdFinEquiv_symm_apply, -Fin.natAdd_eq_addNat]; omega
+    (chainWiring a b m r i).val = i.val := by
+  refine Fin.addCases (fun v => ?controls) (fun v => ?records) i <;>
+    obtain ⟨⟨j, bit⟩, rfl⟩ := finProdFinEquiv.surjective v
+  case' controls => cases j using Fin.addCases
+  all_goals
+    simp [chainWiring, layout, Equiv.sumAssoc, -finProdFinEquiv_symm_apply, -Fin.natAdd_eq_addNat]
+  all_goals omega
 
 /-- Emit the traced composition from the binary input and first-stage control counts.
 The remaining widths follow from the two lists of output wires. -/
@@ -155,12 +142,12 @@ theorem chain_uniform {α : Type} {enc : α ↪ List Bool} {input a b n m r : α
   have hparallel := computableInPolyTime_parallelCode (unary_to_binary.comp ht)
     (unary_to_binary.comp hw) (Circuit.computableInPolyTime_code_id (σ := signature) ht) hs
   simp only [parallelCode_code] at hparallel
-  unfold chain Circuit.wiringOn
+  unfold chain
   apply Circuit.computableInPolyTime_code_comp hi _
     (Circuit.computableInPolyTime_code_comp hi hparallel hf)
   apply Circuit.computableInPolyTime_code_wiring
   · simpa only [Nat.add_mul, Nat.add_assoc] using unary_add' ht (output_width hs)
-  · simp only [Function.comp_def, chain_val]
+  · simp only [chain_val]
     polytime
 
 private theorem select_val {a t n m r : ℕ} {cs : Fin a → Fin t} {rs : Fin n → Fin m}
@@ -194,14 +181,11 @@ private theorem select_uniform {α : Type} {enc : α ↪ List Bool} {a t n m r f
   exact unary_to_binary.comp (by polytime)
 
 private theorem unhalves_val (n r : ℕ) (i : Fin ((n + n) * r)) :
-    ((let src := (finProdFinEquiv.sumCongr finProdFinEquiv).trans finSumFinEquiv
-      let dst := (finSumFinEquiv.prodCongr (Equiv.refl (Fin r))).trans finProdFinEquiv
-      src (Equiv.sumProdDistrib (Fin n) (Fin n) (Fin r) (dst.symm i))) :
-        Fin (n * r + n * r)).val = i.val := by
+    (unhalvesWiring n r i).val = i.val := by
   obtain ⟨⟨j, bit⟩, rfl⟩ := finProdFinEquiv.surjective i
   refine Fin.addCases (fun lo => ?_) (fun hi => ?_) j
-  · simp [Equiv.sumProdDistrib, -finProdFinEquiv_symm_apply, -Fin.natAdd_eq_addNat]
-  · simp [Equiv.sumProdDistrib, -finProdFinEquiv_symm_apply, -Fin.natAdd_eq_addNat,
+  · simp [unhalvesWiring, Equiv.sumProdDistrib, -finProdFinEquiv_symm_apply, -Fin.natAdd_eq_addNat]
+  · simp [unhalvesWiring, Equiv.sumProdDistrib, -finProdFinEquiv_symm_apply, -Fin.natAdd_eq_addNat,
       Nat.mul_add, Nat.mul_comm r n]; omega
 
 /-- Emit the exact reverse circuit on both halves of the controls and records. -/
@@ -219,10 +203,10 @@ theorem unhalves_uniform {α : Type} {enc : α ↪ List Bool} {a b n r : α → 
     polytime
   have hi : ComputableInPolyTime (fun x => (a x + b x) * 2 + (n x + n x) * r x) enc encNat :=
     by polytime
-  unfold unhalves Circuit.wiringOn
+  unfold unhalves
   apply Circuit.computableInPolyTime_code_comp hi
   · apply Circuit.computableInPolyTime_code_wiring hrows
-    simp only [Function.comp_def, unhalves_val]
+    simp only [unhalves_val]
     polytime
   · apply Circuit.computableInPolyTime_code_append hi
     · apply Circuit.computableInPolyTime_code_comp hi hl
@@ -232,10 +216,9 @@ theorem unhalves_uniform {α : Type} {enc : α ↪ List Bool} {a b n r : α → 
         (select_uniform hb ht hw ha hw (fun _ _ => rfl) (fun _ _ => rfl))
 
 private theorem unchain_val (a b n r : ℕ) (i : Fin (a * 2)) :
-    ((layout (a + b) n r) (Sum.inl (Fin.castAdd b (finProdFinEquiv.symm i).1,
-      (finProdFinEquiv.symm i).2))).val = i.val := by
+    (unchainWiring a b n r i).val = i.val := by
   obtain ⟨⟨j, bit⟩, rfl⟩ := finProdFinEquiv.surjective i
-  simp [layout, -finProdFinEquiv_symm_apply, -Fin.natAdd_eq_addNat]
+  simp [unchainWiring, layout, -finProdFinEquiv_symm_apply, -Fin.natAdd_eq_addNat]
 
 /-- Emit the exact reverse sequential circuit, feeding the first stage its saved decisions. -/
 theorem unchain_uniform {α : Type} {enc : α ↪ List Bool} {a b n r : α → ℕ}
@@ -252,9 +235,8 @@ theorem unchain_uniform {α : Type} {enc : α ↪ List Bool} {a b n r : α → �
   unfold unchain
   apply Circuit.computableInPolyTime_code_comp hi hf
   apply Circuit.computableInPolyTime_code_append hi
-  · unfold Circuit.wiringOn
-    apply Circuit.computableInPolyTime_code_wiring (by polytime)
-    simp only [Function.comp_def, unchain_val]
+  · apply Circuit.computableInPolyTime_code_wiring (by polytime)
+    simp only [unchain_val]
     polytime
   · apply Circuit.computableInPolyTime_code_comp hi hs
     exact select_uniform (fr := fun _ => 0) hb ht hw ha (by simp only [zero_mul]; polytime)

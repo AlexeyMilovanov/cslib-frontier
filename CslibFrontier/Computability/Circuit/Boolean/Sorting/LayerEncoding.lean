@@ -121,26 +121,19 @@ private theorem gather_uniform {α : Type} {enc : α ↪ List Bool} {n r : α �
 
 /-- Wire index for a control or payload bit in the forward layer. -/
 theorem scatterTrace_val (n r : ℕ) (i : Fin (n * 2 + (n + n) * r)) :
-    (Fin.addCases (motive := fun _ => Fin (n * (2 + (r + r))))
-      (fun j => let p := finProdFinEquiv.symm j
-        finProdFinEquiv (p.1, Fin.castAdd (r + r) p.2))
-      (fun j => let p := finProdFinEquiv.symm j
-        Fin.addCases
-          (fun a => finProdFinEquiv (a, Fin.natAdd 2 (Fin.castAdd r p.2)))
-          (fun a => finProdFinEquiv (a, Fin.natAdd 2 (Fin.natAdd r p.2))) p.1) i).val =
-    if i.val < n * 2 then i.val % 2 + (2 + (r + r)) * (i.val / 2)
-    else
-      let j := (i.val - n * 2) / r
-      let b := (i.val - n * 2) % r
-      if j < n then 2 + b + (2 + (r + r)) * j
-      else 2 + (r + b) + (2 + (r + r)) * (j - n) := by
+    (layerScatter n r i).val =
+      if i.val < n * 2 then i.val % 2 + (2 + (r + r)) * (i.val / 2)
+      else
+        let j := (i.val - n * 2) / r
+        let b := (i.val - n * 2) % r
+        if j < n then 2 + b + (2 + (r + r)) * j
+        else 2 + (r + b) + (2 + (r + r)) * (j - n) := by
   refine Fin.addCases (fun j => ?_) (fun j => ?_) i
-  · simp [finProdFinEquiv_apply_val, j.isLt, -Fin.natAdd_eq_addNat]
+  · simp [layerScatter, finProdFinEquiv_apply_val, j.isLt, -Fin.natAdd_eq_addNat]
   · obtain ⟨⟨a, b⟩, rfl⟩ := finProdFinEquiv.surjective j
-    have hd := finProdFinEquiv_val_div (a, b)
-    have hm := finProdFinEquiv_val_mod (a, b)
-    simp only [Fin.addCases_right, Fin.val_natAdd, Nat.not_lt_of_ge (Nat.le_add_right _ _),
-      ite_false, Nat.add_sub_cancel_left, hd, hm, Equiv.symm_apply_apply]
+    simp only [layerScatter, Fin.addCases_right, Fin.val_natAdd,
+      Nat.not_lt_of_ge (Nat.le_add_right _ _), ite_false, Nat.add_sub_cancel_left,
+      finProdFinEquiv_val_div, finProdFinEquiv_val_mod, Equiv.symm_apply_apply]
     refine Fin.addCases (fun lo => ?_) (fun hi => ?_) a <;>
       simp [finProdFinEquiv_apply_val, -Fin.natAdd_eq_addNat]
 
@@ -181,22 +174,15 @@ theorem scatter_val (n r : ℕ) (i : Fin ((n + n) * r)) :
     simp [scatter, finProdFinEquiv_apply_val, -Fin.natAdd_eq_addNat]
 
 private theorem gatherTrace_val (n r : ℕ) (i : Fin (n * (2 + (r + r)))) :
-    ((let jb := finProdFinEquiv.symm i
-      Fin.addCases
-        (fun bit => Fin.castAdd ((n + n) * r) (finProdFinEquiv (jb.1, bit)))
-        (Fin.addCases
-          (fun bit => Fin.natAdd (n * 2) (finProdFinEquiv (Fin.castAdd n jb.1, bit)))
-          (fun bit => Fin.natAdd (n * 2) (finProdFinEquiv (Fin.natAdd n jb.1, bit)))) jb.2) :
-      Fin (n * 2 + (n + n) * r)).val =
-    let j := i.val / (2 + (r + r))
-    let b := i.val % (2 + (r + r))
-    if b < 2 then b + 2 * j
-    else if b - 2 < r then n * 2 + (b - 2 + r * j)
-    else n * 2 + (b - 2 - r + r * (n + j)) := by
+    (unlayerGather n r i).val =
+      let j := i.val / (2 + (r + r))
+      let b := i.val % (2 + (r + r))
+      if b < 2 then b + 2 * j
+      else if b - 2 < r then n * 2 + (b - 2 + r * j)
+      else n * 2 + (b - 2 - r + r * (n + j)) := by
   obtain ⟨⟨j, b⟩, rfl⟩ := finProdFinEquiv.surjective i
-  have hd := finProdFinEquiv_val_div (j, b)
-  have hm := finProdFinEquiv_val_mod (j, b)
-  simp only [Equiv.symm_apply_apply, hd, hm]
+  simp only [unlayerGather, Equiv.symm_apply_apply, finProdFinEquiv_val_div,
+    finProdFinEquiv_val_mod]
   refine Fin.addCases (fun lo => ?_) (Fin.addCases (fun l => ?_) (fun h => ?_)) b
   · simp [finProdFinEquiv_apply_val, lo.isLt, -Fin.natAdd_eq_addNat]
   · simp [finProdFinEquiv_apply_val, l.isLt, -Fin.natAdd_eq_addNat]; omega

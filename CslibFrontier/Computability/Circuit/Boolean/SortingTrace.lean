@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.Sorting
+public import CslibFrontier.Computability.Circuit.Wiring
 import Mathlib.Tactic.Ring
 import CslibFrontier.Computability.Circuit.Boolean.Simps
 
@@ -33,6 +34,10 @@ wiring, not bounds on retained storage or the circuit constructor's runtime.
   `Cslib.Circuits.Boolean.bitonicSortTraceCircuit.unhalves`,
   `Cslib.Circuits.Boolean.bitonicSortTraceCircuit.unchain`: wiring and combinators for reversing
   comparison layers and recursive sorting stages using saved controls.
+* `Cslib.Circuits.Boolean.bitonicSortTraceCircuit.unlayerGather`,
+  `Cslib.Circuits.Boolean.bitonicSortTraceCircuit.unhalvesWiring` and
+  `Cslib.Circuits.Boolean.bitonicSortTraceCircuit.unchainWiring` select the input indices for
+  switches, reassembled record halves and saved controls.
 * `Cslib.Circuits.Boolean.bitonicUnmergeCircuit`,
   `Cslib.Circuits.Boolean.bitonicUnsortCircuit`: reverse saved merge and sort decisions on new
   payloads.
@@ -73,31 +78,32 @@ private theorem eval_select {a t n m r : ℕ} (cs : Fin a → Fin t) (rs : Fin n
     simp [circuit_simps, controls, records, select, layout, pack, BitString.block,
       BitString.blocksEquiv_symm_apply, -finProdFinEquiv_symm_apply, -Fin.natAdd_eq_addNat]
 
+/-- The input wiring of `bitonicSortTraceCircuit.unlayer`: each switch reads its control pair and
+its two records. -/
+def unlayerGather (n r : ℕ) : Fin (n * (2 + (r + r))) → Fin (n * 2 + (n + n) * r) :=
+  fun i =>
+    let jb := finProdFinEquiv.symm i
+    Fin.addCases
+      (fun bit => Fin.castAdd ((n + n) * r) (finProdFinEquiv (jb.1, bit)))
+      (Fin.addCases
+        (fun bit => Fin.natAdd (n * 2) (finProdFinEquiv (Fin.castAdd n jb.1, bit)))
+        (fun bit => Fin.natAdd (n * 2) (finProdFinEquiv (Fin.natAdd n jb.1, bit)))) jb.2
+
 /-- Reverse a comparison layer, reading the saved decision and its complement. -/
 def unlayer (n r : ℕ) : Circuit signature (n * 2 + (n + n) * r) ((n + n) * r) :=
   (Circuit.wiring signature (bitonicLayerCircuit.scatter n r)).comp
     (((compareSwapCircuit.switch r).replicate n).comp
-      (Circuit.wiring signature (fun i =>
-        let jb := finProdFinEquiv.symm i
-        Fin.addCases
-          (fun bit => Fin.castAdd ((n + n) * r) (finProdFinEquiv (jb.1, bit)))
-          (Fin.addCases
-            (fun bit => Fin.natAdd (n * 2) (finProdFinEquiv (Fin.castAdd n jb.1, bit)))
-            (fun bit => Fin.natAdd (n * 2) (finProdFinEquiv (Fin.natAdd n jb.1, bit)))) jb.2)))
+      (Circuit.wiring signature (unlayerGather n r)))
 
 private theorem unlayer_input {n r : ℕ} (flags : BitString n)
     (x : Fin (n + n) → BitString r) (j : Fin n) :
-    (fun bit : Fin (2 + (r + r)) =>
-      pack (pairs flags) x (Fin.addCases
-        (fun bit => Fin.castAdd ((n + n) * r) (finProdFinEquiv (j, bit)))
-        (Fin.addCases
-          (fun bit => Fin.natAdd (n * 2) (finProdFinEquiv (Fin.castAdd n j, bit)))
-          (fun bit => Fin.natAdd (n * 2) (finProdFinEquiv (Fin.natAdd n j, bit)))) bit)) =
+    BitString.block (pack (pairs flags) x ∘ unlayerGather n r) j =
       Fin.append ![flags j, !flags j] (Fin.append (x (Fin.castAdd n j)) (x (Fin.natAdd n j))) := by
   funext bit
   refine Fin.addCases (fun bit => ?_) (Fin.addCases (fun bit => ?_) (fun bit => ?_)) bit <;>
-    simp only [Fin.addCases_left, Fin.addCases_right, pack, Fin.append_left, Fin.append_right,
-      BitString.blocksEquiv_symm_apply, Equiv.symm_apply_apply, pairs]
+    simp only [BitString.block, Function.comp_apply, unlayerGather, Fin.addCases_left,
+      Fin.addCases_right, pack, Fin.append_left, Fin.append_right, BitString.blocksEquiv_symm_apply,
+      Equiv.symm_apply_apply, pairs]
 
 private theorem eval_unlayer (n r : ℕ) (flags : BitString n) (x : Fin (n + n) → BitString r) :
     BitString.block ((unlayer n r).eval interpretation (pack (pairs flags) x)) =
@@ -107,25 +113,26 @@ private theorem eval_unlayer (n r : ℕ) (flags : BitString n) (x : Fin (n + n) 
     simp only [circuit_simps, unlayer, BitString.block, bitonicLayerCircuit.scatter,
       Equiv.symm_apply_apply, Fin.addCases_left, Fin.addCases_right, Circuit.eval_replicate_apply]
   all_goals
-    unfold BitString.block
-    simp only [Function.comp_def, Equiv.symm_apply_apply]
-    erw [unlayer_input, compareSwapCircuit.eval_switch]
+    rw [unlayer_input, compareSwapCircuit.eval_switch]
     simp only [BitonicSort.routeLayer, Fin.append_left, Fin.append_right]
     split_ifs <;> simp only [Fin.append_left, Fin.append_right]
 
 private theorem cost_unlayer (n r : ℕ) (cost : signature.Op → ℕ) :
     (unlayer n r).program.cost cost = n * (2 * r * (2 * cost .and + cost .or)) := by
-  simp only [circuit_simps, unlayer, Circuit.cost_program_replicate, compareSwapCircuit.cost_switch,
-    Nat.zero_add, Nat.add_zero]
+  simp only [circuit_simps, unlayer, Circuit.cost_program_replicate,
+    compareSwapCircuit.cost_switch, Nat.zero_add, Nat.add_zero]
+
+/-- Map a record bit in the combined array to its wire in the two concatenated outputs. -/
+def unhalvesWiring (n r : ℕ) : Fin ((n + n) * r) → Fin (n * r + n * r) :=
+  let src := (finProdFinEquiv.sumCongr finProdFinEquiv).trans finSumFinEquiv
+  let dst := (finSumFinEquiv.prodCongr (Equiv.refl (Fin r))).trans finProdFinEquiv
+  src ∘ Equiv.sumProdDistrib (Fin n) (Fin n) (Fin r) ∘ dst.symm
 
 /-- Reverse two independent circuits using the matching halves of their controls and records. -/
 def unhalves {a b n r : ℕ} (left : Circuit signature (a * 2 + n * r) (n * r))
     (right : Circuit signature (b * 2 + n * r) (n * r)) :
     Circuit signature ((a + b) * 2 + (n + n) * r) ((n + n) * r) :=
-  (Circuit.wiringOn signature
-    ((finProdFinEquiv.sumCongr finProdFinEquiv).trans finSumFinEquiv)
-    ((finSumFinEquiv.prodCongr (Equiv.refl (Fin r))).trans finProdFinEquiv)
-    (Equiv.sumProdDistrib (Fin n) (Fin n) (Fin r))).comp
+  (Circuit.wiring signature (unhalvesWiring n r)).comp
     ((left.comp (select (Fin.castAdd b) (Fin.castAdd n))).append
       (right.comp (select (Fin.natAdd a) (Fin.natAdd n))))
 
@@ -140,7 +147,7 @@ private theorem eval_unhalves {a b n r : ℕ} (left : Circuit signature (a * 2 +
           (pack (c ∘ Fin.natAdd a) (x ∘ Fin.natAdd n)))) := by
   funext j bit
   cases j using Fin.addCases <;>
-    simp [circuit_simps, unhalves, BitString.block, eval_select,
+    simp [circuit_simps, unhalves, unhalvesWiring, BitString.block, eval_select,
       -finProdFinEquiv_symm_apply, -Fin.natAdd_eq_addNat]
 
 private theorem cost_unhalves {a b n r : ℕ} (left : Circuit signature (a * 2 + n * r) (n * r))
@@ -149,13 +156,18 @@ private theorem cost_unhalves {a b n r : ℕ} (left : Circuit signature (a * 2 +
       left.program.cost cost + right.program.cost cost := by
   simp only [circuit_simps, unhalves, select, Nat.zero_add, Nat.add_zero]
 
+/-- The wiring keeping the first-stage controls in `bitonicSortTraceCircuit.unchain`. -/
+def unchainWiring (a b n r : ℕ) : Fin (a * 2) → Fin ((a + b) * 2 + n * r) :=
+  fun i =>
+    let jb := finProdFinEquiv.symm i
+    layout (a + b) n r (Sum.inl (Fin.castAdd b jb.1, jb.2))
+
 /-- Preserve the first controls while undoing the second stage, then undo the first stage. -/
 def unchain {a b n r : ℕ} (first : Circuit signature (a * 2 + n * r) (n * r))
     (second : Circuit signature (b * 2 + n * r) (n * r)) :
     Circuit signature ((a + b) * 2 + n * r) (n * r) :=
-  first.comp ((Circuit.wiringOn signature (layout (a + b) n r) finProdFinEquiv
-    (fun (j, bit) => Sum.inl (Fin.castAdd b j, bit))).append
-      (second.comp (select (Fin.natAdd a) id)))
+  first.comp ((Circuit.wiring signature (unchainWiring a b n r)).append
+    (second.comp (select (Fin.natAdd a) id)))
 
 private theorem eval_unchain {a b n r : ℕ} (first : Circuit signature (a * 2 + n * r) (n * r))
     (second : Circuit signature (b * 2 + n * r) (n * r))
@@ -167,7 +179,7 @@ private theorem eval_unchain {a b n r : ℕ} (first : Circuit signature (a * 2 +
   congr 1 with i : 1
   cases i using Fin.addCases with
   | left i =>
-    simp [circuit_simps, layout, pack, BitString.blocksEquiv_symm_apply,
+    simp [circuit_simps, unchainWiring, layout, pack, BitString.blocksEquiv_symm_apply,
       -finProdFinEquiv_symm_apply, -Fin.natAdd_eq_addNat]
   | right i =>
     simp only [Fin.append_right, pack, BitString.blocksEquiv_symm_apply, BitString.block,
