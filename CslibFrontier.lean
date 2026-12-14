@@ -1573,6 +1573,7 @@ public import CslibFrontier.Computability.Kolmogorov.KtNonBlackBox.PaddedKt
 public import CslibFrontier.Computability.Circuit.Boolean.AuxiliaryFormula
 public import CslibFrontier.Foundations.GroupTheory.SL2F4Fourier
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.DrawingPorts
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SixPartySlotEnergy
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.Pure
 public import CslibFrontier.Computability.Probabilistic.ExponentialIterate
 public import CslibFrontier.Languages.Probabilistic.UntilBad.Flag

@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Christian Reitwiessner. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Christian Reitwiessner
+Authors: Christian Reitwiessner, Vincent Liew
 -/
 
 module
@@ -9,6 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Fin
+public import Mathlib.Algebra.Order.Field.Basic
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.Ring
 
 /-!
 # Balanced block sizes
@@ -27,6 +30,7 @@ positive `k`, not only when `k` divides `n`.
 * `Fin.sum_balancedBlockSize`: the block sizes add up to `n` when `0 < k`.
 * `Fin.div_le_balancedBlockSize`, `Fin.balancedBlockSize_le_div_add_one`: every block has
   size `n / k` or `n / k + 1`.
+* `Fin.sum_sq_balancedBlockSize` bounds the excess in the sum of squares by `k / 4`.
 -/
 
 public section
@@ -57,5 +61,25 @@ theorem sum_balancedBlockSize (n : ℕ) {k : ℕ} (hk : 0 < k) :
   simp only [balancedBlockSize, Finset.sum_add_distrib, hcount, Finset.sum_const,
     Finset.card_univ, Fintype.card_fin, smul_eq_mul]
   exact Nat.div_add_mod n k
+
+/-- Splitting a string as evenly as possible adds at most a quarter of the number of slots
+to the sum of squared widths, compared with equal fractional widths. -/
+theorem sum_sq_balancedBlockSize {K : Type*} [Field K] [LinearOrder K] [IsStrictOrderedRing K]
+    (b : ℕ) {m : ℕ} (hm : 0 < m) :
+    ∑ i : Fin m, (balancedBlockSize b m i : K) ^ 2 ≤ (b : K) ^ 2 / m + (m : K) / 4 := by
+  let q : K := (b / m : ℕ)
+  have he (i : Fin m) : (balancedBlockSize b m i : K) ^ 2 =
+      (2 * q + 1) * balancedBlockSize b m i - q * (q + 1) := by
+    unfold balancedBlockSize
+    split_ifs <;> simp [q] <;> ring
+  have hsum : ∑ i : Fin m, (balancedBlockSize b m i : K) = b := by
+    exact_mod_cast sum_balancedBlockSize b hm
+  simp_rw [he]
+  rw [Finset.sum_sub_distrib, ← Finset.mul_sum, hsum]
+  simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
+  have hm' : 0 < (m : K) := by exact_mod_cast hm
+  apply (mul_le_mul_iff_of_pos_right hm').mp
+  rw [add_mul ((b : K) ^ 2 / m), div_mul_cancel₀ _ hm'.ne']
+  nlinarith [sq_nonneg ((b : K) - m * (q + 1 / 2))]
 
 end Fin
