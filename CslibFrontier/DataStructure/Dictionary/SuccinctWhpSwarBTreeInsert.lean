@@ -74,14 +74,6 @@ private theorem sum_potential_update_add {n : ℕ} (cs : Fin n → BTreeTree) (r
     ← Finset.add_sum_erase univ (fun i => (cs i).potential tMin) (mem_univ r)]
   omega
 
-/-- The root node of a valid subtree holds at most `2 * tMin - 1` keys. -/
-private theorem ValidSubtree.metaCount_rootIdx_le {isRoot : Bool} {fpBits W_val tMin alloc : ℕ}
-    {nodes : ℕ → BTreeNode} {lo hi : ℕ} {mapFn : ℕ → Option ℕ} {T : BTreeTree}
-    (hv : ValidSubtree isRoot fpBits W_val tMin alloc nodes lo hi mapFn T) :
-    metaCount (nodes T.rootIdx).metaWord ≤ 2 * tMin - 1 := by
-  cases T <;> rw [BTreeTree.rootIdx, hv.2.1, metaCount_mkNodeMeta]
-  exacts [hv.2.2.1, hv.2.2.2.1]
-
 /-! ### Lanes and child intervals after `wordInsertAt`
 
 Splitting child `r` of a branch inserts the promoted separator at key lane `r` and the new right
@@ -280,7 +272,7 @@ private theorem finishLeafInsert_descendSplitToLeaf_spec {isRoot : Bool}
       have hstep : descendSplitToLeaf fpBits W_val tMin (fuel' + 1) sl idx q =
           descendSplitToLeaf fpBits W_val tMin fuel' sl (cs r).rootIdx q := by
         simp [descendSplitToLeaf, hmeta, ← hr, (hcs r).1, hfull_c]
-      have hcnt_c := (hcs r).2.metaCount_rootIdx_le
+      have hcnt_c := (hcs r).2.root_metaCount_le
       rw [hstep]
       exact lift_branch_child_insert hvT hother
         (ih (hchi_le.trans_lt hhi) hclo_q hq_chi (hcs r).2 (by omega) (by rw [hht r]; omega)

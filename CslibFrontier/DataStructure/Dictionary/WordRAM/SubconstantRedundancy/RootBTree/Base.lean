@@ -83,6 +83,15 @@ layouts.
   (`cost ≤ 262`), deletion (`cost ≤ 274`), and value update (`cost ≤ 274`) certificates preserving
   `BTreeSliceRep`.
 
+## Implementation notes
+
+* `BTreeEnvValid.two_fits`, `BTreeEnvValid.keysBits_lt`, `BTreeEnvValid.slice_header_fits`,
+  `slice_header_lt_totalBits`, `disjoint_slice_imp_disjoint_node`,
+  `nodeValsOff_lt`, `nodeKeysOff_lt`, `nodeOff_lt`, `node_meta_bitAccess`,
+  `node_keys_bitAccess`, `node_vals_bitAccess`, `node_field_fits`, and
+  `clientState_writeBTreeNodeGenProg_frontier` expose the bitstream geometry, word-fit,
+  `BitAccessPre`, and frontier-preservation obligations shared with downstream `RootBTree` modules.
+
 ## References
 
 * [T. Li, J. Liang, H. Yu, and R. Zhou,
@@ -176,14 +185,6 @@ instance : WordEncoding BTreeSliceEnv := ⟨7, encBTreeSliceEnv⟩
   root := readBitsAt e.streamBase (e.sliceBitOff + e.valLaneBits) e.valLaneBits e.w mem
   nodes := fun v => if v < nSlice then extractBTreeNode e mem v else ⟨0, 0, 0⟩
 
-private theorem btreeSlice_ext {a b : BTreeSlice}
-    (ha : a.alloc = b.alloc) (hr : a.root = b.root) (hn : ∀ v, a.nodes v = b.nodes v) :
-    a = b := by
-  cases a
-  cases b
-  simp only [BTreeSlice.mk.injEq]
-  exact ⟨ha, hr, funext hn⟩
-
 /-- `extractBTreeSlice` depends only on `readBitsAt` values inside
 `[e.sliceBitOff, e.sliceBitOff + btreeSliceBits e nSlice)`. -/
 theorem extractBTreeSlice_congr {e : BTreeSliceEnv} {nSlice : ℕ} {mem mem' : ℕ → ℕ}
@@ -192,7 +193,7 @@ theorem extractBTreeSlice_congr {e : BTreeSliceEnv} {nSlice : ℕ} {mem mem' : �
       readBitsAt e.streamBase off width e.w mem' =
         readBitsAt e.streamBase off width e.w mem) :
     extractBTreeSlice e nSlice mem' = extractBTreeSlice e nSlice mem := by
-  refine btreeSlice_ext
+  refine BTreeSlice.ext
     (heq e.sliceBitOff e.valLaneBits le_rfl (by
       dsimp only [btreeSliceBits]
       omega))
@@ -335,6 +336,31 @@ theorem hMaxBTree_lt (hv : BTreeEnvValid w totalBits nSlice e s) : hMaxBTree < 2
   (hMaxBTree_eq ▸ by decide : hMaxBTree < 2 ^ 36).trans_le
     (Nat.pow_le_pow_right Nat.two_pos hv.w_ge)
 
+/-- Constant `2` fits in a `w`-bit word. -/
+theorem two_fits (hv : BTreeEnvValid w totalBits nSlice e s) : Fits w 2 :=
+  (by decide : 2 < 2 ^ 36).trans_le (Nat.pow_le_pow_right Nat.two_pos hv.w_ge)
+
+/-- `btreeKeysBits e < w`. -/
+theorem keysBits_lt (hv : BTreeEnvValid w totalBits nSlice e s) : btreeKeysBits e < w := by
+  have h2k : 2 * btreeKeysBits e ≤ w :=
+    (le_of_eq (Nat.mul_assoc 2 (2 * e.tMin) (e.fpBits + 2)).symm).trans hv.two_keysBits_le
+  have ht := hv.tMin_ge
+  have hkb : 0 < btreeKeysBits e := by
+    dsimp only [btreeKeysBits]
+    stride_omega
+  omega
+
+/-- Slice header bit offsets `e.sliceBitOff + e.valLaneBits` and
+`e.sliceBitOff + 2 * e.valLaneBits` fit in a `w`-bit word. -/
+theorem slice_header_fits (hv : BTreeEnvValid w totalBits nSlice e s) :
+    Fits w (e.sliceBitOff + e.valLaneBits) ∧ Fits w (e.sliceBitOff + 2 * e.valLaneBits) := by
+  have hvl := hv.valLaneBits_pos
+  have h2 : Fits w (e.sliceBitOff + 2 * e.valLaneBits) := by
+    have hle : e.sliceBitOff + 2 * e.valLaneBits ≤ e.sliceBitOff + btreeSliceBits e nSlice := by
+      wram_omega
+    exact hle.trans_lt hv.sliceEnd_lt_pow
+  exact ⟨(by omega : e.sliceBitOff + e.valLaneBits < _).trans h2, h2⟩
+
 end BTreeEnvValid
 
 /-- Height-bounded representation invariant equating a slice `sl = extractBTreeSlice e nSlice mem`
@@ -370,7 +396,17 @@ private theorem nodeValsOff_end_le {nSlice v : ℕ} (e : BTreeSliceEnv) (hv_lt :
   have hmul : v * btreeNodeBits e + btreeNodeBits e ≤ nSlice * btreeNodeBits e := by stride_omega
   wram_omega
 
-private theorem nodeValsOff_lt {w totalBits nSlice v : ℕ} {e : BTreeSliceEnv}
+/-- Bit intervals disjoint from `[e.sliceBitOff, e.sliceBitOff + btreeSliceBits e nSlice)` are
+disjoint from node `v`'s bit interval whenever `v < nSlice`. -/
+theorem disjoint_slice_imp_disjoint_node {nSlice v off width : ℕ} {e : BTreeSliceEnv}
+    (hv_lt : v < nSlice)
+    (hdisj : off + width ≤ e.sliceBitOff ∨ e.sliceBitOff + btreeSliceBits e nSlice ≤ off) :
+    off + width ≤ btreeNodeOff e v ∨ btreeNodeOff e v + btreeNodeBits e ≤ off := by
+  have hnd := nodeValsOff_end_le e hv_lt
+  wram_omega
+
+/-- Bit offset `btreeNodeValsOff e v` is strictly below `totalBits` whenever `v < nSlice`. -/
+theorem nodeValsOff_lt {w totalBits nSlice v : ℕ} {e : BTreeSliceEnv}
     {s : Memory.State} (hv : BTreeEnvValid w totalBits nSlice e s) (hv_lt : v < nSlice) :
     btreeNodeValsOff e v < totalBits := by
   have hvs := nodeValsOff_end_le e hv_lt
@@ -382,7 +418,8 @@ private theorem nodeValsOff_lt {w totalBits nSlice v : ℕ} {e : BTreeSliceEnv}
   have hbd := hv.sliceEnd_le_totalBits
   omega
 
-private theorem slice_header_lt_totalBits {w totalBits nSlice : ℕ} {e : BTreeSliceEnv}
+/-- Header fields `alloc` and `root` sit strictly before `totalBits` under `BTreeEnvValid`. -/
+theorem slice_header_lt_totalBits {w totalBits nSlice : ℕ} {e : BTreeSliceEnv}
     {s : Memory.State} (hv : BTreeEnvValid w totalBits nSlice e s) :
     e.sliceBitOff + 2 * e.valLaneBits < totalBits := by
   have hn := hv.nSlice_pos
@@ -394,29 +431,34 @@ private theorem slice_header_lt_totalBits {w totalBits nSlice : ℕ} {e : BTreeS
     stride_omega
   wram_omega
 
-private theorem nodeKeysOff_lt {w totalBits nSlice v : ℕ} {e : BTreeSliceEnv}
+/-- Bit offset `btreeNodeKeysOff e v` is strictly below `totalBits` whenever `v < nSlice`. -/
+theorem nodeKeysOff_lt {w totalBits nSlice v : ℕ} {e : BTreeSliceEnv}
     {s : Memory.State} (hv : BTreeEnvValid w totalBits nSlice e s) (hv_lt : v < nSlice) :
     btreeNodeKeysOff e v < totalBits :=
   Nat.lt_of_le_of_lt (Nat.le_add_right _ _) (nodeValsOff_lt hv hv_lt)
 
-private theorem nodeOff_lt {w totalBits nSlice v : ℕ} {e : BTreeSliceEnv}
+/-- Bit offset `btreeNodeOff e v` is strictly below `totalBits` whenever `v < nSlice`. -/
+theorem nodeOff_lt {w totalBits nSlice v : ℕ} {e : BTreeSliceEnv}
     {s : Memory.State} (hv : BTreeEnvValid w totalBits nSlice e s) (hv_lt : v < nSlice) :
     btreeNodeOff e v < totalBits :=
   Nat.lt_of_le_of_lt (Nat.le_add_right _ _) (nodeKeysOff_lt hv hv_lt)
 
-private theorem node_meta_bitAccess {totalBits nSlice v : ℕ} {e : BTreeSliceEnv}
+/-- `BitAccessPre` obligation for reading node `v`'s `metaWord`. -/
+theorem node_meta_bitAccess {totalBits nSlice v : ℕ} {e : BTreeSliceEnv}
     {s s' : Memory.State} (hv : BTreeEnvValid e.w totalBits nSlice e s) (hv_lt : v < nSlice)
     (hfr : s'.frontier = s.frontier) :
     BitAccessPre e.w ⟨e.streamBase, btreeNodeOff e v, e.nodeMetaBits, e.w⟩ s' :=
   ⟨totalBits, rfl, hv.w_pos, hv.nodeMetaBits_le, nodeOff_lt hv hv_lt, hfr ▸ hv.frontier_le⟩
 
-private theorem node_keys_bitAccess {totalBits nSlice v : ℕ} {e : BTreeSliceEnv}
+/-- `BitAccessPre` obligation for reading node `v`'s `keysWord`. -/
+theorem node_keys_bitAccess {totalBits nSlice v : ℕ} {e : BTreeSliceEnv}
     {s s' : Memory.State} (hv : BTreeEnvValid e.w totalBits nSlice e s) (hv_lt : v < nSlice)
     (hfr : s'.frontier = s.frontier) :
     BitAccessPre e.w ⟨e.streamBase, btreeNodeOff e v + e.nodeMetaBits, btreeKeysBits e, e.w⟩ s' :=
   ⟨totalBits, rfl, hv.w_pos, hv.keysBits_le, nodeKeysOff_lt hv hv_lt, hfr ▸ hv.frontier_le⟩
 
-private theorem node_vals_bitAccess {totalBits nSlice v : ℕ} {e : BTreeSliceEnv}
+/-- `BitAccessPre` obligation for reading node `v`'s `valsWord`. -/
+theorem node_vals_bitAccess {totalBits nSlice v : ℕ} {e : BTreeSliceEnv}
     {s s' : Memory.State} (hv : BTreeEnvValid e.w totalBits nSlice e s) (hv_lt : v < nSlice)
     (hfr : s'.frontier = s.frontier) :
     BitAccessPre e.w
@@ -424,10 +466,11 @@ private theorem node_vals_bitAccess {totalBits nSlice v : ℕ} {e : BTreeSliceEn
       s' :=
   ⟨totalBits, rfl, hv.w_pos, hv.valsBits_lt.le, nodeValsOff_lt hv hv_lt, hfr ▸ hv.frontier_le⟩
 
-private theorem node_field_fits {totalBits nSlice v : ℕ} {e : BTreeSliceEnv} {s : Memory.State}
+/-- Any offset at or below the end of node `v` fits in an `e.w`-bit word. -/
+theorem node_field_fits {totalBits nSlice v : ℕ} {e : BTreeSliceEnv} {s : Memory.State}
     (hv : BTreeEnvValid e.w totalBits nSlice e s) (hv_lt : v < nSlice) {x : ℕ}
     (hx : x ≤ btreeNodeValsOff e v + btreeValsBits e) : Fits e.w x :=
-  Fits.of_le hv.sliceEnd_lt_pow (hx.trans (nodeValsOff_end_le e hv_lt))
+  (hx.trans (nodeValsOff_end_le e hv_lt)).trans_lt hv.sliceEnd_lt_pow
 
 /-- Exact read-only `Memory.FramedTriple` specification of `readBTreeNodeGenProg`. -/
 theorem readBTreeNodeGenProg_framedTriple {w totalBits nSlice v : ℕ} {e : BTreeSliceEnv}
@@ -480,6 +523,16 @@ def writeBTreeNodeGenProg : (BTreeSliceEnv × ℕ) × BTreeNode → Memory.Prog 
     writeBitsAtGenProg
       (⟨e.streamBase, off0 + e.nodeMetaBits + btreeKeysBits e, btreeValsBits e, e.w⟩, nd.valsWord)
 
+/-- `writeBTreeNodeGenProg` leaves `s.frontier` unchanged. -/
+theorem clientState_writeBTreeNodeGenProg_frontier (a : (BTreeSliceEnv × ℕ) × BTreeNode)
+    (s : Memory.State) :
+    ((Memory.spec 0).clientState s (writeBTreeNodeGenProg a)).frontier = s.frontier := by
+  rcases a with ⟨⟨e, v⟩, nd⟩
+  dsimp only [writeBTreeNodeGenProg]
+  rw [StateTransitionSpec.clientState_bind, clientState_writeBitsAtGenProg,
+    StateTransitionSpec.clientState_bind, clientState_writeBitsAtGenProg,
+    clientState_writeBitsAtGenProg]
+
 private def writeBTreeNodeMem (e : BTreeSliceEnv) (mem : ℕ → ℕ) (v : ℕ) (nd : BTreeNode) :
     ℕ → ℕ :=
   let m1 := writeBitsAt e.streamBase (btreeNodeOff e v) e.nodeMetaBits e.w mem nd.metaWord
@@ -519,7 +572,7 @@ private theorem writeBTreeNodeMem_eq_extract {w totalBits nSlice v : ℕ} {e : B
   rcases hv.w_eq with rfl
   have hmem_fr := fun off wid h =>
     writeBTreeNodeMem_disjoint hv (v := v) nd (off := off) (width := wid) h
-  refine ⟨btreeSlice_ext ?_ ?_ fun u => ?_, hmem_fr, fun a ha => ?_⟩
+  refine ⟨BTreeSlice.ext ?_ ?_ fun u => ?_, hmem_fr, fun a ha => ?_⟩
   · exact hmem_fr e.sliceBitOff e.valLaneBits (Or.inl (by
       dsimp only [btreeNodeOff]
       omega))
@@ -1272,13 +1325,6 @@ def btreeDeleteGenProg : BTreeSliceEnv × ℕ → Memory.Prog Unit
       let k' ← wordDeleteAtGenProg ((e.fpBits + 2, loc.rank), loc.node.keysWord)
       let v' ← wordDeleteAtGenProg ((e.valLaneBits, loc.rank), loc.node.valsWord)
       writeBTreeNodeGenProg ((e, loc.leafIdx), ⟨m', k', v'⟩)
-
-private theorem disjoint_slice_imp_disjoint_node {nSlice v off width : ℕ} {e : BTreeSliceEnv}
-    (hv_lt : v < nSlice)
-    (hdisj : off + width ≤ e.sliceBitOff ∨ e.sliceBitOff + btreeSliceBits e nSlice ≤ off) :
-    off + width ≤ btreeNodeOff e v ∨ btreeNodeOff e v + btreeNodeBits e ≤ off := by
-  have hnd_end := nodeValsOff_end_le e hv_lt
-  wram_omega
 
 /-- `Memory.FramedTriple` specification of `btreeDeleteGenProg`, updating `mapFn` to
 `Function.update mapFn q none` while preserving `BTreeSliceRep` and disjoint bitstream bits. -/

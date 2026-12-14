@@ -71,6 +71,8 @@ standard arithmetic and bitwise word operations (`+`, `-`, `*`, `/`, `%`, `&&&`,
 * `Cslib.DataStructure.Dictionary.SuccinctWhp.ValidSubtree.two_mul_pow_height_sub_one_le_leafCount`:
   branching lower bound `2 * tMin ^ (T.height - 1) ≤ T.leafCount` for every valid subtree of height
   `≥ 1`.
+* `Cslib.DataStructure.Dictionary.SuccinctWhp.BTreeSlice.ext`: field-wise extensionality for
+  `BTreeSlice`.
 
 ## References
 
@@ -548,6 +550,14 @@ structure BTreeSlice where
   root : ℕ
   /-- Node array indexed by `0 .. alloc - 1`. -/
   nodes : ℕ → BTreeNode
+
+/-- Extensionality lemma for `BTreeSlice`. -/
+theorem BTreeSlice.ext {a b : BTreeSlice} (ha : a.alloc = b.alloc) (hr : a.root = b.root)
+    (hn : ∀ v, a.nodes v = b.nodes v) : a = b := by
+  cases a
+  cases b
+  simp only [BTreeSlice.mk.injEq]
+  exact ⟨ha, hr, funext hn⟩
 
 /-- Empty initialized 1-leaf `BTreeSlice` (`alloc = 1`, `root = 0`, empty leaf at `0`). -/
 @[expose] def emptyBTreeSlice : BTreeSlice where
