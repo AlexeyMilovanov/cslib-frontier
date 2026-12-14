@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Combinatorics.BitGate
-public import CslibFrontier.Foundations.Data.BitString.Basic
-public import CslibFrontier.Foundations.Data.BitString.ZModTwo
+public import CslibFrontier.Foundations.Data.BitString.ZModTwo.EquivFin
 public import CslibFrontier.Foundations.GroupTheory.Perm.Table
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
@@ -369,8 +368,7 @@ the target bit and each bit kept by the input permutation. All three tables have
 length and represent these maps at every little-endian word index. -/
 theorem bitGateSplitTables_spec {n : ℕ} (π : Equiv.Perm (Fin n → ZMod 2)) (i : Fin n)
     (perm : List ℕ) (hlen : perm.length = 2 ^ n) :
-    let idx := (Equiv.piCongrRight fun _ : Fin n => BitString.bitEquiv.toEquiv).trans
-      (BitString.equivFin n)
+    let idx := BitString.zmodEquivFin n
     (∀ w, perm.getD (idx w).val 0 = (idx (π w)).val) →
       ∃ A B C : (Fin n → ZMod 2) → Fin n → ZMod 2,
         IsBitGate i A ∧ IsBitGate i C ∧ Function.Bijective B ∧ (∀ w, B w i = w i) ∧

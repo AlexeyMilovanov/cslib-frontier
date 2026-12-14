@@ -9,9 +9,8 @@ module
 
 public import CslibFrontier.Computability.PCP.WrappedDeBruijnRouting
 public import CslibFrontier.Foundations.Combinatorics.BitGateProduct
-public import CslibFrontier.Foundations.Data.BitString.Basic
 public import CslibFrontier.Foundations.Data.BitString.Counter
-public import CslibFrontier.Foundations.Data.BitString.ZModTwo
+public import CslibFrontier.Foundations.Data.BitString.ZModTwo.EquivFin
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.List.Flatten
 import CslibFrontier.Foundations.Data.List.Fold
@@ -433,8 +432,7 @@ the starting layer. A stage after the available rows uses the zero switch. -/
 the target bit of the selected table entry. A missing stage uses the zero switch. -/
 theorem bitEquiv_wrappedDeBruijnTableSwitch (rows : List (List ℕ)) (ℓ₀ : Fin (m + 1))
     (v : WrappedDeBruijnVertex k m) :
-    let index := (Equiv.piCongrRight fun _ : Fin (k + 1) => BitString.bitEquiv.toEquiv).trans
-      (BitString.equivFin (k + 1))
+    let index := BitString.zmodEquivFin (k + 1)
     let bits := List.ofFn fun i => BitString.bitEquiv (v.word i)
     let s := (v.layer - ℓ₀).val
     BitString.bitEquiv (wrappedDeBruijnTableSwitch index rows ℓ₀ v) =

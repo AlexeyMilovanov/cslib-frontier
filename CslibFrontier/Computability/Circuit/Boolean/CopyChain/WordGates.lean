@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.CopyChain.GateRows
 public import CslibFrontier.Foundations.Data.BitString.ZModTwo
-import CslibFrontier.Foundations.Data.BitString.Basic
+import CslibFrontier.Foundations.Data.BitString.ZModTwo.EquivFin
 import CslibFrontier.Computability.Circuit.Program
 import CslibFrontier.Foundations.Data.List.Lookup
 
@@ -194,8 +194,7 @@ theorem copyChainWordGate_equations_iff {w : ℕ} (index : (Fin w → ZMod 2) �
 /-- The input and spare have no gate. The original AND uses both inputs, while a copy
 keeps its first input even when the second is false. -/
 private example :
-    let index := (Equiv.piCongrRight fun _ : Fin 3 => BitString.bitEquiv.toEquiv).trans
-      (BitString.equivFin 3)
+    let index := BitString.zmodEquivFin 3
     let rows : List CopyChainGateRow :=
       [⟨some .and, (2, false), (0, true)⟩, ⟨none, (0, false), (3, false)⟩]
     let gate := copyChainWordGate index 1 rows
@@ -289,8 +288,7 @@ theorem Program.exists_copyChainWordValuation_iff {n k w : ℕ}
 /-- A one-gate program reading the same true input twice admits exactly its true output. -/
 private example :
     let p : Program signature 1 1 := Program.empty.gate ⟨.and, fun _ => .input 0⟩
-    let index := (Equiv.piCongrRight fun _ : Fin 3 => BitString.bitEquiv.toEquiv).trans
-      (BitString.equivFin 3)
+    let index := BitString.zmodEquivFin 3
     let gates := p.code
     let gate := copyChainWordGate index 1 (copyChainGateRows 1 gates)
     let supply := copyChainWordSupply index 1 gates (by decide) (by decide)

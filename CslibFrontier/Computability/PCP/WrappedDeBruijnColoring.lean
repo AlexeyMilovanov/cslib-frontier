@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pi
 public import CslibFrontier.Computability.PCP.AffineConstraintComposition
 public import CslibFrontier.Computability.PCP.AffineLabelReads
 public import CslibFrontier.Computability.PCP.WrappedDeBruijn
+public import CslibFrontier.Foundations.Data.BitString.ZModTwo.EquivFin
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BinaryNat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
@@ -229,10 +230,9 @@ theorem computableInPolyTime_wrappedDeBruijnConstraintTable {I A : Type}
 /-- Number the identity and translation queries first, then the sixteen corrections in
 little-endian bit order. -/
 @[expose] def wrappedDeBruijnQueryIndex : (Unit ⊕ (Unit ⊕ (Fin 4 → ZMod 2))) ≃ Fin 18 :=
-  let correction := (Equiv.piCongrRight fun _ : Fin 4 => BitString.bitEquiv.toEquiv).trans
-    (BitString.equivFin 4)
   (Equiv.sumCongr finOneEquiv.symm
-    ((Equiv.sumCongr finOneEquiv.symm correction).trans finSumFinEquiv)).trans finSumFinEquiv
+    ((Equiv.sumCongr finOneEquiv.symm (BitString.zmodEquivFin 4)).trans finSumFinEquiv)).trans
+    finSumFinEquiv
 
 /-- Slot one translates the second copy of the vertices back to the original copy. -/
 theorem wrappedDeBruijnQueryIndex_translate :
@@ -247,8 +247,8 @@ theorem wrappedDeBruijnQueryIndex_self :
 /-- The correction's little-endian code is its query index after the two fixed queries. -/
 theorem wrappedDeBruijnQueryIndex_correction (c : Fin 4 → ZMod 2) :
     (wrappedDeBruijnQueryIndex (.inr (.inr c))).val =
-      2 + (BitString.equivFin 4 (fun j => BitString.bitEquiv (c j))).val := by
-  let j := BitString.equivFin 4 (fun j => BitString.bitEquiv (c j))
+      2 + (BitString.zmodEquivFin 4 c).val := by
+  let j := BitString.zmodEquivFin 4 c
   change 1 + (1 + j.val) = 2 + j.val
   omega
 
@@ -310,6 +310,7 @@ theorem wrappedDeBruijnLocalQueryIndices_vertexWord {l : List Bool}
       (wrappedDeBruijnQueryIndex (.inr (.inr (wrappedDeBruijnShiftIndex g w i b)))).val := by
     rw [wrappedDeBruijnCorrectionBits_eq g hg w i b, Turing.MultiTapeTM.ofBits_ofFn,
       wrappedDeBruijnQueryIndex_correction]
+    rfl
   unfold wrappedDeBruijnLocalQueryIndices
   change ![0, 2 + Turing.MultiTapeTM.ofBits (wrappedDeBruijnCorrectionBits l.length (orderOf g)
     i.val packed (BitString.bitEquiv 0)),

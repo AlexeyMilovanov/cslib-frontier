@@ -6028,6 +6028,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.UniformFanIn
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Sparse
 public import CslibFrontier.Probability.BitString.AffineHash
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ExplicitBlockNetwork.Table
+public import CslibFrontier.Foundations.Data.BitString.ZModTwo.EquivFin
 public import CslibFrontier.Foundations.Combinatorics.PermutationPattern.Basic
 public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.MatrixPowering
 public import CslibFrontier.Crypto.Computational.DiscreteLog.Decodable
@@ -7762,6 +7763,7 @@ public import CslibFrontier.Foundations.Analysis.Fourier.ZModProd
 public import CslibFrontier.Foundations.Probability.AzumaPi
 public import CslibFrontier.Crypto.Primitives.PuncturablePRF.Concrete
 public import CslibFrontier.Probability.FDivergence.Basic
+public import CslibFrontier.Computability.PCP.WrappedDeBruijnCopyChainPlacement
 public import CslibFrontier.Foundations.Data.BitString.Combination
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplayLoadCorrect
 public import CslibFrontier.Logics.Propositional.CuttingPlanes.CliqueColoringLowerBound

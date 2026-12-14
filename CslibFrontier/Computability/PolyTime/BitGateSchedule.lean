@@ -62,8 +62,7 @@ Successive row lookups send each word index to its image under `π`. -/
 theorem bitGateVShapeTables_spec {n : ℕ} (ts : List (Fin n))
     (π : Equiv.Perm (Fin n → ZMod 2)) (perm : List ℕ) (hlen : perm.length = 2 ^ n)
     (hπ : ∀ j, j ∉ ts → ∀ w, π w j = w j) :
-    let idx := (Equiv.piCongrRight fun _ : Fin n => BitString.bitEquiv.toEquiv).trans
-      (BitString.equivFin n)
+    let idx := BitString.zmodEquivFin n
     (∀ w, perm.getD (idx w).val 0 = (idx (π w)).val) →
       let rows := bitGateVShapeTables perm (ts.map Fin.val)
       List.Forall₂ (fun i table =>
@@ -160,8 +159,7 @@ def bitGateDownTables (n : ℕ) (perm : List ℕ) : List (List ℕ) :=
 corresponding descending target. Successive lookups recover the input permutation. -/
 theorem bitGateDownTables_spec {n : ℕ} (π : Equiv.Perm (Fin n → ZMod 2))
     (perm : List ℕ) (hlen : perm.length = 2 ^ n) :
-    let idx := (Equiv.piCongrRight fun _ : Fin n => BitString.bitEquiv.toEquiv).trans
-      (BitString.equivFin n)
+    let idx := BitString.zmodEquivFin n
     (∀ w, perm.getD (idx w).val 0 = (idx (π w)).val) →
       List.Forall₂ (fun i table =>
         table.length = perm.length ∧

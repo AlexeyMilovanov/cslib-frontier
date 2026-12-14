@@ -58,25 +58,10 @@ namespace Cslib.PCP
 
 open Turing.MultiTapeTM ComputableInPolyTime
 
-local notation "routingIndex" => (fun n : ℕ =>
-  Equiv.trans (Equiv.piCongrRight fun _ : Fin n => RingEquiv.toEquiv BitString.bitEquiv)
-    (BitString.equivFin n))
-
-private theorem lowBits_routingIndex_symm {n : ℕ} (x : Fin (2 ^ n)) :
-    BitString.lowBits n x.val =
-      List.ofFn (fun i => BitString.bitEquiv ((routingIndex n).symm x i)) := by
-  rw [BitString.lowBits_eq_ofFn]
-  apply congrArg List.ofFn
-  funext i
-  have h := BitString.testBit_equivFin
-    (fun j => BitString.bitEquiv ((routingIndex n).symm x j)) i
-  change ((routingIndex n) ((routingIndex n).symm x)).val.testBit i.val = _ at h
-  rwa [Equiv.apply_symm_apply] at h
-
 /-- Build the wrapped switch setting from a binary word table and a starting layer. -/
 def wrappedDeBruijnPermutationTableSwitch {k m : ℕ} (perm : List ℕ) (ℓ₀ : Fin (m + 1)) :
     WrappedDeBruijnVertex k m → ZMod 2 :=
-  wrappedDeBruijnTableSwitch (routingIndex (k + 1)) (bitGateDownTables (k + 1) perm) ℓ₀
+  wrappedDeBruijnTableSwitch (BitString.zmodEquivFin (k + 1)) (bitGateDownTables (k + 1) perm) ℓ₀
 
 /-- A complete word permutation table routes every word from the chosen layer.
 The endpoint includes the rotation by the elapsed number of steps. At each fixed
@@ -84,12 +69,13 @@ step through the endpoint the reached vertex is injective in the starting word. 
 theorem wrappedDeBruijnRoute_permutationTableSwitch {k m : ℕ} (perm : List ℕ)
     (π : Equiv.Perm (Fin (k + 1) → ZMod 2)) (ℓ₀ : Fin (m + 1)) (t : ℕ)
     (hmin : (k + 1) ^ 2 ≤ t) (hmax : t ≤ m + 1) (hlen : perm.length = 2 ^ (k + 1))
-    (hperm : ∀ w, perm.getD (routingIndex (k + 1) w).val 0 = (routingIndex (k + 1) (π w)).val) :
+    (hperm : ∀ w, perm.getD (BitString.zmodEquivFin (k + 1) w).val 0 =
+      (BitString.zmodEquivFin (k + 1) (π w)).val) :
     let dir := wrappedDeBruijnPermutationTableSwitch perm ℓ₀
     (∀ w j, (wrappedDeBruijnRoute dir ⟨w, ℓ₀⟩ t).word j = π w (j - Fin.ofNat (k + 1) t)) ∧
       ∀ s ≤ t, Function.Injective fun w => wrappedDeBruijnRoute dir ⟨w, ℓ₀⟩ s := by
   obtain ⟨hrows, hfold⟩ := bitGateDownTables_spec π perm hlen hperm
-  exact wrappedDeBruijnRoute_tableSwitch (routingIndex (k + 1)) _ π ℓ₀ t hmin hmax
+  exact wrappedDeBruijnRoute_tableSwitch (BitString.zmodEquivFin (k + 1)) _ π ℓ₀ t hmin hmax
     (hrows.imp fun _ _ h => h.2) hfold
 
 /-- The raw bit lookup implements the switch setting of the compiled permutation
@@ -169,7 +155,7 @@ private theorem tableWordStep_eq {k : ℕ} (rows : List (List ℕ)) (s : ℕ)
 at most one clock cycle. The table at step zero belongs to the starting layer. -/
 theorem wrappedDeBruijnTableRouteWord_eq {k m : ℕ} (rows : List (List ℕ))
     (ℓ₀ : Fin (m + 1)) (w : Fin (k + 1) → ZMod 2) (steps : ℕ) (hsteps : steps ≤ m + 1) :
-    let dir := wrappedDeBruijnTableSwitch (routingIndex (k + 1)) rows ℓ₀
+    let dir := wrappedDeBruijnTableSwitch (BitString.zmodEquivFin (k + 1)) rows ℓ₀
     wrappedDeBruijnTableRouteWord rows steps (List.ofFn fun i => BitString.bitEquiv (w i)) =
       List.ofFn (fun i =>
         BitString.bitEquiv ((wrappedDeBruijnRoute dir ⟨w, ℓ₀⟩ steps).word i)) := by
@@ -227,14 +213,15 @@ Different starting words reach different vertices at each fixed step. -/
 theorem wrappedDeBruijnRoute_rotateTable {k m : ℕ} (perm : List ℕ)
     (π : Equiv.Perm (Fin (k + 1) → ZMod 2)) (ℓ₀ : Fin (m + 1)) (t : ℕ)
     (hmin : (k + 1) ^ 2 ≤ t) (hmax : t ≤ m + 1) (hlen : perm.length = 2 ^ (k + 1))
-    (hperm : ∀ w, perm.getD (routingIndex (k + 1) w).val 0 = (routingIndex (k + 1) (π w)).val) :
-    let dir := wrappedDeBruijnTableSwitch (routingIndex (k + 1))
+    (hperm : ∀ w, perm.getD (BitString.zmodEquivFin (k + 1) w).val 0 =
+      (BitString.zmodEquivFin (k + 1) (π w)).val) :
+    let dir := wrappedDeBruijnTableSwitch (BitString.zmodEquivFin (k + 1))
       (wrappedDeBruijnRoutingTables (k + 1) t perm) ℓ₀
     (∀ w, (wrappedDeBruijnRoute dir ⟨w, ℓ₀⟩ t).word = π w) ∧
       ∀ s ≤ t, Function.Injective fun w => wrappedDeBruijnRoute dir ⟨w, ℓ₀⟩ s := by
   let δ := Fin.ofNat (k + 1) t
   let undo := Equiv.piCongrLeft' (fun _ : Fin (k + 1) => ZMod 2) (Equiv.subRight δ)
-  let index := routingIndex (k + 1)
+  let index := BitString.zmodEquivFin (k + 1)
   let table := wrappedDeBruijnRotateTable (k + 1) t perm
   have htable : ∀ w, table.getD (index w).val 0 = (index (π.trans undo w)).val := by
     intro w
@@ -247,7 +234,9 @@ theorem wrappedDeBruijnRoute_rotateTable {k m : ℕ} (perm : List ℕ)
       _ = ofBits ((List.ofFn fun j => BitString.bitEquiv (π w j)).rotate t) := by
         have hbits : BitString.lowBits (k + 1) (index (π w)).val =
             List.ofFn (fun j => BitString.bitEquiv (π w j)) := by
-          simpa only [index, Equiv.symm_apply_apply] using lowBits_routingIndex_symm (index (π w))
+          change BitString.lowBits (k + 1)
+            (BitString.equivFin _ (fun j => BitString.bitEquiv (π w j))).val = _
+          rw [BitString.lowBits_eq_ofFn_equivFin_symm, Equiv.symm_apply_apply]
         exact congrArg (fun bits : List Bool => ofBits (bits.rotate t)) hbits
       _ = _ := by
         rw [List.rotate_ofFn, ofBits_ofFn]
@@ -292,7 +281,8 @@ raw starting word to the bits of its specified destination. -/
 theorem wrappedDeBruijnRoutingEndpoint_eq {k : ℕ} (perm : List ℕ)
     (π : Equiv.Perm (Fin (k + 1) → ZMod 2)) (t : ℕ) (hmin : (k + 1) ^ 2 ≤ t)
     (hlen : perm.length = 2 ^ (k + 1))
-    (hperm : ∀ w, perm.getD (routingIndex (k + 1) w).val 0 = (routingIndex (k + 1) (π w)).val)
+    (hperm : ∀ w, perm.getD (BitString.zmodEquivFin (k + 1) w).val 0 =
+      (BitString.zmodEquivFin (k + 1) (π w)).val)
     (w : Fin (k + 1) → ZMod 2) :
     wrappedDeBruijnRoutingEndpoint t perm (List.ofFn fun i => BitString.bitEquiv (w i)) =
       List.ofFn (fun i => BitString.bitEquiv (π w i)) := by
@@ -300,7 +290,7 @@ theorem wrappedDeBruijnRoutingEndpoint_eq {k : ℕ} (perm : List ℕ)
   have h := wrappedDeBruijnTableRouteWord_eq rows (0 : Fin (t + 1)) w t (Nat.le_succ t)
   change wrappedDeBruijnTableRouteWord rows t (List.ofFn fun i => BitString.bitEquiv (w i)) =
     List.ofFn (fun i => BitString.bitEquiv
-      ((wrappedDeBruijnRoute (wrappedDeBruijnTableSwitch (routingIndex (k + 1)) rows 0)
+      ((wrappedDeBruijnRoute (wrappedDeBruijnTableSwitch (BitString.zmodEquivFin (k + 1)) rows 0)
         ⟨w, (0 : Fin (t + 1))⟩ t).word i)) at h
   rw [(wrappedDeBruijnRoute_rotateTable perm π (0 : Fin (t + 1)) t hmin (Nat.le_succ t) hlen
     hperm).1 w] at h
@@ -350,7 +340,7 @@ reaches the queried vertex at a step strictly before the end of the segment. -/
 theorem wrappedDeBruijnTableWire_eq_some_iff {k m : ℕ} (rows : List (List ℕ))
     (sources : List (Fin (k + 1) → ZMod 2)) (ℓ₀ : Fin (m + 1)) (steps : ℕ)
     (hsteps : steps ≤ m + 1) (v : WrappedDeBruijnVertex k m) (b : Bool) :
-    let dir := wrappedDeBruijnTableSwitch (routingIndex (k + 1)) rows ℓ₀
+    let dir := wrappedDeBruijnTableSwitch (BitString.zmodEquivFin (k + 1)) rows ℓ₀
     wrappedDeBruijnTableWire
       ⟨rows, sources.map BitString.zmodToBits, steps, (v.layer - ℓ₀).val,
         BitString.zmodToBits v.word⟩ = some b ↔
@@ -429,7 +419,7 @@ the direction of the compiled switch. -/
 theorem wrappedDeBruijnSelectedWire_eq_some_iff {k m : ℕ} (rows : List (List ℕ))
     (sources : List (Fin (k + 1) → ZMod 2)) (ℓ₀ : Fin (m + 1)) (steps : ℕ)
     (hsteps : steps ≤ m + 1) (v : WrappedDeBruijnVertex k m) (d : ZMod 2) :
-    let dir := wrappedDeBruijnTableSwitch (routingIndex (k + 1)) rows ℓ₀
+    let dir := wrappedDeBruijnTableSwitch (BitString.zmodEquivFin (k + 1)) rows ℓ₀
     wrappedDeBruijnSelectedWire rows sources ℓ₀ steps v = some d ↔
       (∃ w ∈ sources, ∃ s < steps, wrappedDeBruijnRoute dir ⟨w, ℓ₀⟩ s = v) ∧ d = dir v := by
   intro dir
@@ -452,7 +442,8 @@ theorem exists_color_wrappedDeBruijnSelectedWire {A : Type*} [Inhabited A] {k m 
     (perm : List ℕ) (π : Equiv.Perm (Fin (k + 1) → ZMod 2))
     (sources : List (Fin (k + 1) → ZMod 2)) (ℓ₀ : Fin (m + 1)) (steps : ℕ)
     (hmin : (k + 1) ^ 2 ≤ steps) (hsteps : steps ≤ m) (hlen : perm.length = 2 ^ (k + 1))
-    (hperm : ∀ w, perm.getD (routingIndex (k + 1) w).val 0 = (routingIndex (k + 1) (π w)).val)
+    (hperm : ∀ w, perm.getD (BitString.zmodEquivFin (k + 1) w).val 0 =
+      (BitString.zmodEquivFin (k + 1) (π w)).val)
     (val : {w // w ∈ sources} → A) :
     let rows := wrappedDeBruijnRoutingTables (k + 1) steps perm
     let wire := wrappedDeBruijnSelectedWire rows sources ℓ₀ steps
@@ -461,7 +452,7 @@ theorem exists_color_wrappedDeBruijnSelectedWire {A : Type*} [Inhabited A] {k m 
       (∀ v, (wrappedDeBruijnWireInstance A k m wire).Valid color v) ∧
       ∀ w : {w // w ∈ sources}, color ⟨π w.val, ℓ₀ + Fin.ofNat (m + 1) steps⟩ = val w := by
   intro rows wire
-  let dir := wrappedDeBruijnTableSwitch (routingIndex (k + 1)) rows ℓ₀
+  let dir := wrappedDeBruijnTableSwitch (BitString.zmodEquivFin (k + 1)) rows ℓ₀
   let src (w : {w // w ∈ sources}) : WrappedDeBruijnVertex k m := ⟨w.val, ℓ₀⟩
   have hcycle := hsteps.trans (Nat.le_succ m)
   have hroute := wrappedDeBruijnRoute_rotateTable perm π ℓ₀ steps hmin hcycle hlen hperm
@@ -489,7 +480,7 @@ theorem exists_color_wrappedDeBruijnSelectedWire {A : Type*} [Inhabited A] {k m 
 /-- Two selected words with different colors swap across the clock boundary in
 one step on a two-layer graph. -/
 private example :
-    let index := routingIndex 1
+    let index := BitString.zmodEquivFin 1
     let sources := [index.symm 0, index.symm 1]
     let rows := wrappedDeBruijnRoutingTables 1 1 [1, 0]
     let wire := wrappedDeBruijnSelectedWire rows sources (1 : Fin 2) 1
@@ -551,7 +542,7 @@ private example :
 rotation moves the set bit to the high position. The adjusted table reaches the
 same destination word as the supplied swap. -/
 private example :
-    let index := routingIndex 2
+    let index := BitString.zmodEquivFin 2
     let dir : WrappedDeBruijnVertex 1 5 → ZMod 2 :=
       wrappedDeBruijnPermutationTableSwitch [1, 0, 2, 3] 4
     let dest := wrappedDeBruijnRoute dir ⟨index.symm 0, 4⟩ 5
@@ -580,11 +571,11 @@ private example :
       change index.symm (swap (index (index.symm 0))) = index.symm 1
       rw [Equiv.apply_symm_apply]
       rfl
-    have hstart : (List.ofFn fun i => BitString.bitEquiv (index.symm 0 i)) = [false, false] :=
-      (lowBits_routingIndex_symm (n := 2) 0).symm
-    have hdest : (List.ofFn fun i => BitString.bitEquiv (index.symm 1 i)) = [true, false] :=
-      (lowBits_routingIndex_symm (n := 2) 1).symm
-    rw [hv, hstart, hdest] at h
+    have hbits (i : Fin 4) :
+        (List.ofFn fun j => BitString.bitEquiv (index.symm i j)) = BitString.lowBits 2 i.val := by
+      rw [BitString.lowBits_eq_ofFn_equivFin_symm]
+      exact congrArg List.ofFn (funext fun _ => BitString.bitEquiv.apply_symm_apply _)
+    rw [hv, hbits, hbits] at h
     exact h
 
 end Cslib.PCP
