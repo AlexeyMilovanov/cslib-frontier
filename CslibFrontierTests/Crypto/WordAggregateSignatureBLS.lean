@@ -8,7 +8,9 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Crypto.Computational.WordAggregateSignature.BLS
+import CslibFrontier.Crypto.Computational.WordAggregateSignature.Concrete
+import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.PolyTime
 import CslibFrontierTests.Crypto.Pairing
 
 /-!
@@ -34,8 +36,9 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.Crypto.WordAggregateSignatureBLS
 
 open Cslib Cslib.Crypto Cslib.Crypto.AggregateSignature Cslib.Crypto.WordAggregateSignatureScheme
-  Probability Turing.MultiTapeTM
+  Probability Probability.ControlTime Turing.MultiTapeTM
 open CslibFrontierTests.Crypto.PrimeFieldGroups CslibFrontierTests.Crypto.Pairing
+open scoped NNReal
 
 /-- Constant group-parameter schedule selecting `ZMod 7`. -/
 private abbrev d7Schedule : ℕ → PrimeDesc := fun _ => d7
@@ -326,5 +329,117 @@ private theorem naiveBLS_sampled_keys_aggregate :
       Option.elim_some, Option.elim_some, biDecodablePrimePairing.G₀.add_encode,
       show (3 : ZMod d7.val) + 3 = (6 : ZMod d7.val) by decide, Option.getD_some]
     exact h6
+
+/-! ### Concrete regime, rogue-key, swap, and collapsed-hash attacks (`Concrete.lean`) -/
+
+private theorem computableInPolyTime_constEmpty :
+    ComputableInPolyTime (fun _ : List Bool × List Bool => ([] : List Bool))
+      (encProd encBits encBits) encBits := by
+  polytime
+
+private theorem primeEncode_d7_length_le (y : ZMod d7.val) :
+    (biDecodablePrimePairing.G₀.encode d7 y).length ≤ 3 := by
+  change y.val.bits.length ≤ 3
+  have hy : y.val < 7 := y.isLt
+  interval_cases h : y.val <;> decide
+
+/-- `0`-query concrete ASIG impossibility on `naiveBLS` and `(naiveBLS ...).appendHash` via
+`rogueKeyForger` and `appendHashRogueKeyForger`. -/
+private theorem concrete_rogueKey_naiveBLS_and_appendHash :
+    WithinASIGQueries 1 0
+        (rogueKeyForger biDecodablePrimePairing.toPairingGroupFamily d7Schedule ofBitsHash 2
+          msg₂) ∧
+      (∃ T : ℕ → ℕ, PolynomiallyBounded T ∧ ∀ n,
+        WithinASIGTimeAndQueries n ⟨T, 0⟩
+          (rogueKeyForger biDecodablePrimePairing.toPairingGroupFamily d7Schedule ofBitsHash 2
+            msg₂)) ∧
+      ¬ Game.SuccWithin
+          (fun A n => ProbComp.eval ((naiveBLS biDecodablePrimePairing d7Schedule
+            computableInPolyTime_d7Schedule ofBitsHash computableInPolyTime_ofBitsHash).asigGame
+            A n))
+          WithinASIGQueries (fun _ _ => (1 : ℝ≥0) / 2) ∧
+      Game.succProbability (ProbComp.eval
+          (((naiveBLS biDecodablePrimePairing d7Schedule computableInPolyTime_d7Schedule ofBitsHash
+              computableInPolyTime_ofBitsHash).appendHash encBits Decoder.bits (fun _ => encBits)
+              (fun _ => pure []) (by ppt) (fun _ _ => [])
+              computableInPolyTime_constEmpty).asigGame
+            (appendHashRogueKeyForger biDecodablePrimePairing.toPairingGroupFamily d7Schedule
+              ofBitsHash 2 msg₂ encBits Decoder.bits (fun _ => encBits) (fun _ _ => [])) 1)) =
+        1 ∧
+      ¬ ((naiveBLS biDecodablePrimePairing d7Schedule computableInPolyTime_d7Schedule ofBitsHash
+            computableInPolyTime_ofBitsHash).appendHash encBits Decoder.bits (fun _ => encBits)
+            (fun _ => pure []) (by ppt) (fun _ _ => []) computableInPolyTime_constEmpty).ASIG :=
+  ⟨withinASIGQueries_rogueKeyForger _ _ _ _ _ _,
+    exists_withinASIGTimeAndQueries_rogueKeyForger _ computableInPolyTime_d7Schedule
+      computableInPolyTime_ofBitsHash 2 msg₂,
+    not_succWithin_asigGame_naiveBLS biDecodablePrimePairing computableInPolyTime_d7Schedule
+      computableInPolyTime_ofBitsHash 2 msg₂ 1 0
+      (withinASIGQueries_rogueKeyForger _ _ _ _ _ 1) (by norm_num),
+    succProbability_asigGame_appendHash_naiveBLS_rogueKey_eq_one biDecodablePrimePairing
+      computableInPolyTime_d7Schedule computableInPolyTime_ofBitsHash 2 msg₂ encBits Decoder.bits
+      (fun _ => encBits) (fun _ => pure []) (by ppt) (fun _ _ => [])
+      computableInPolyTime_constEmpty 1,
+    not_asig_appendHash_naiveBLS biDecodablePrimePairing computableInPolyTime_d7Schedule
+      computableInPolyTime_ofBitsHash encBits Decoder.bits (fun _ => encBits) (fun _ => pure [])
+      (by ppt) (fun _ _ => []) computableInPolyTime_constEmpty⟩
+
+/-- Deterministic PPT order-swap strong-binding break against `naiveBLS` (`[ [], [true] ]`),
+witnessing a concrete polynomially bounded `ControlProfile` inside `WithinSBAdversaryControl`
+and proving unconditional `¬ Game.SuccWithin ... WithinSBAdversaryControl (fun _ _ => 1 / 2)`. -/
+private theorem concrete_swap_strongBinding_naiveBLS :
+    Game.succProbability (ProbComp.eval
+        ((naiveBLS biDecodablePrimePairing d7Schedule computableInPolyTime_d7Schedule ofBitsHash
+            computableInPolyTime_ofBitsHash).sbAsigGame
+          (naiveBLSSwapSBAdversary biDecodablePrimePairing.toPairingGroupFamily d7Schedule []
+            [true]) 1)) = 1 ∧
+      (∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+        ∀ n, WithinSBAdversaryControl n B
+          (naiveBLSSwapSBAdversary biDecodablePrimePairing.toPairingGroupFamily d7Schedule []
+            [true])) ∧
+      ¬ Game.SuccWithin
+          (fun A n => ProbComp.eval ((naiveBLS biDecodablePrimePairing d7Schedule
+            computableInPolyTime_d7Schedule ofBitsHash
+            computableInPolyTime_ofBitsHash).sbAsigGame A n))
+          WithinSBAdversaryControl (fun _ _ => (1 : ℝ≥0) / 2) ∧
+      ¬ (naiveBLS biDecodablePrimePairing d7Schedule computableInPolyTime_d7Schedule ofBitsHash
+          computableInPolyTime_ofBitsHash).StrongBinding := by
+  obtain ⟨B, hpoly, hB⟩ := exists_withinSBAdversaryControl_naiveBLSSwapSBAdversary
+    biDecodablePrimePairing.toPairingGroupFamily computableInPolyTime_d7Schedule [] [true]
+  exact ⟨succProbability_sbAsigGame_naiveBLSSwap_eq_one biDecodablePrimePairing
+      computableInPolyTime_d7Schedule computableInPolyTime_ofBitsHash (by decide) 1,
+    ⟨B, hpoly, hB⟩,
+    not_succWithin_sbAsigGame_naiveBLS biDecodablePrimePairing
+      computableInPolyTime_d7Schedule computableInPolyTime_ofBitsHash 1 B (hB 1) (by norm_num),
+    not_strongBinding_naiveBLS biDecodablePrimePairing computableInPolyTime_d7Schedule
+      computableInPolyTime_ofBitsHash⟩
+
+/-- `1`-query collapsed-hash `= 1` forgery witnesses for `blsBase` and `naiveBLS` on
+`m₀ = []`, `m₁ = [false]` (`ofBitsHash d7 [] = ofBitsHash d7 [false] = 0`). -/
+private theorem concrete_collapsedHash_forgeries :
+    (1 : ℝ≥0) / (biDecodablePrimePairing.G₀.order d7 : ℝ≥0) < 1 ∧
+      Game.WithinAllQueries 1 1 (WordSignatureScheme.fixedPairForger (fun _ => 3) [] [false]) ∧
+      Game.succProbability (ProbComp.eval
+          ((blsBase biDecodablePrimePairing d7Schedule computableInPolyTime_d7Schedule ofBitsHash
+              computableInPolyTime_ofBitsHash).eufCmaGame
+            (WordSignatureScheme.fixedPairForger (fun _ => 3) [] [false]) 1)) = 1 ∧
+      WithinASIGQueries 1 1 (naiveBLSCollapsedHashForger (fun _ => 3) [] [false]) ∧
+      IsOraclePPTOn asigInputEnc asigOutputEnc
+        (naiveBLSCollapsedHashForger (fun _ => 3) [] [false]) ∧
+      Game.succProbability (ProbComp.eval
+          ((naiveBLS biDecodablePrimePairing d7Schedule computableInPolyTime_d7Schedule ofBitsHash
+              computableInPolyTime_ofBitsHash).asigGame
+            (naiveBLSCollapsedHashForger (fun _ => 3) [] [false]) 1)) = 1 :=
+  ⟨by
+      rw [div_lt_one (by exact_mod_cast (biDecodablePrimePairing.G₀.prime_order d7).pos)]
+      exact_mod_cast (biDecodablePrimePairing.G₀.prime_order d7).one_lt,
+    fun _ => WordSignatureScheme.isQueryBounded_fixedPairForger (fun _ => 3) [] [false] 1 _,
+    succProbability_eufCmaGame_blsBase_collapsed_eq_one biDecodablePrimePairing
+      computableInPolyTime_d7Schedule computableInPolyTime_ofBitsHash
+      primeEncode_d7_length_le (by decide) (by decide),
+    withinASIGQueries_naiveBLSCollapsedHashForger (fun _ => 3) [] [false] 1,
+    isOraclePPT_naiveBLSCollapsedHashForger (ComputableInPolyTime.const 3) [] [false],
+    succProbability_asigGame_naiveBLS_collapsed_eq_one biDecodablePrimePairing
+      computableInPolyTime_d7Schedule computableInPolyTime_ofBitsHash
+      primeEncode_d7_length_le (by decide) (by decide)⟩
 
 end CslibFrontierTests.Crypto.WordAggregateSignatureBLS

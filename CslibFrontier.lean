@@ -3620,6 +3620,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Ker
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.AuxiliaryTape
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler.Sum
 public import CslibFrontier.Crypto.Computational.FlipHeadBit
+public import CslibFrontier.Crypto.Computational.WordAggregateSignature.Concrete
 public import CslibFrontier.Logics.Propositional.CSP.PrimitivePositive.ExpansionNames
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.NoCloning
 public import CslibFrontier.DataStructure.WordRAM.Resizable.StateTransition

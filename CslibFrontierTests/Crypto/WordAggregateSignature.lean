@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Computational.WordAggregateSignature.AppendHash
+import CslibFrontier.Crypto.Computational.WordAggregateSignature.Concrete
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.PPT
@@ -29,7 +29,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.Crypto.WordAggregateSignature
 
 open Cslib Cslib.Crypto Cslib.Crypto.AggregateSignature Cslib.Crypto.WordAggregateSignatureScheme
-  Probability Turing.MultiTapeTM
+  Probability Probability.ControlTime Turing.MultiTapeTM
 open scoped NNReal
 
 /-- The scheme whose signatures and aggregate signatures are empty and whose verifiers accept
@@ -164,5 +164,97 @@ example : sbAsigWin true true [[true]] ([] : List (List Bool)) [[true]] [[false]
 
 /-- Two equal pairs do not win the binding game. -/
 example : sbAsigWin true true [[true]] [[false]] [[true]] [[false]] = false := by decide
+
+/-! ### Concrete bounds, finite-control transfers, and sharpness witnesses (`Concrete.lean`) -/
+
+/-- Concrete `(t, q, ε)` ASIG transfer and `< 1` regime on `constantHash rejectAll`, plus
+asymptotic `ASIG` recovery and `0`-query preservation via `appendHashASIGForger`. -/
+private theorem concrete_appendHash_asig_rejectAll :
+    (constantHash rejectAll).ASIG ∧
+      (∀ (adversary : ASIGForger) (n q : ℕ), WithinASIGQueries n q adversary →
+        WithinASIGQueries n q (appendHashASIGForger encBits (fun _ => pure []) adversary)) ∧
+      (∃ c₁ d₁ c₂ d₂ c₃ d₃ : ℕ, 1 ≤ c₁ ∧ 1 ≤ d₁ ∧ 1 ≤ c₂ ∧ 1 ≤ d₂ ∧ 1 ≤ c₃ ∧ 1 ≤ d₃ ∧
+        ∀ (n : ℕ) (B : ASIGTimeQueryBudget) (adversary : ASIGForger),
+          WithinASIGTimeAndQueries n B adversary →
+          Game.succProbability (ProbComp.eval ((constantHash rejectAll).asigGame adversary n)) <
+            1) := by
+  have hS : Game.SuccWithin (fun A n => ProbComp.eval (rejectAll.asigGame A n))
+      WithinASIGTimeAndQueries (fun _ _ => 0) := fun A n _ _ => by
+    simp [asigGame, rejectAll, Game.succProbability]
+  obtain ⟨c₁, d₁, c₂, d₂, c₃, d₃, hc₁, hd₁, hc₂, hd₂, hc₃, hd₃, hle⟩ :=
+    appendHash_asig_succWithin_timeAndQueries rejectAll encBits Decoder.bits (fun _ => encBits)
+      (fun _ => pure []) (by ppt) (fun _ _ => []) constHash_polyTime hS
+  refine ⟨appendHash_asig rejectAll encBits Decoder.bits (fun _ => encBits)
+      (fun _ => pure []) (by ppt) (fun _ _ => []) constHash_polyTime asig_rejectAll,
+    fun adversary n q hq => withinASIGQueries_appendHashASIGForger _ _ adversary hq,
+    c₁, d₁, c₂, d₂, c₃, d₃, hc₁, hd₁, hc₂, hd₂, hc₃, hd₃, fun n B adversary hA =>
+      (hle n B adversary hA).trans_lt (by norm_num)⟩
+
+/-- Concrete strong-binding finite-control transfer, birthday `< 1` regime, and asymptotic
+strong-binding recovery from any collision-resistant hash family. -/
+private theorem concrete_appendHash_strongBinding_transfers
+    {Param : Type} {Digest : Param → Type} [∀ d, DecidableEq (Digest d)]
+    (encParam : Param ↪ List Bool) (decParam : Decoder encParam)
+    (encDigest : (d : Param) → Digest d ↪ List Bool)
+    (setupH : ℕ → ProbComp Param) (hsetupH : IsPPTOn encUnary encParam setupH)
+    (H : (d : Param) → List Bool → Digest d)
+    (hH : ComputableInPolyTime (fun p : Param × List Bool => encDigest p.1 (H p.1 p.2))
+      (encProd encParam encBits) encBits)
+    (qH : ℕ → ControlProfile → ℕ) (ℓ : ℕ → ℕ) (ε₀ : ℕ → ControlProfile → ℝ≥0)
+    (hCR : Game.SuccWithin
+      (collisionGameFor (fun m => ProbComp.eval (setupH m)) H (fun _ _ _ => true))
+      (WithinCollisionControl encParam)
+      (fun n B => ((qH n B).choose 2 : ℝ≥0) / (2 : ℝ≥0) ^ ℓ n + ε₀ n B))
+    (hCR_asymp : CollisionResistantForOn encParam (fun m => ProbComp.eval (setupH m)) H
+      (fun _ _ _ => true)) :
+    (acceptAll.appendHash encParam decParam encDigest setupH hsetupH H hH).StrongBinding ∧
+      ((4 : ℕ).choose 2 : ℝ≥0) / (2 : ℝ≥0) ^ 8 < 1 ∧
+      ∃ kGlue sGlue cPrep dPrep cPost dPost : ℕ,
+        1 ≤ cPrep ∧ 1 ≤ dPrep ∧ 1 ≤ cPost ∧ 1 ≤ dPost ∧
+        ∀ (n : ℕ) (B : ControlProfile),
+          ((qH n (appendHashSBControlProfile kGlue sGlue cPrep dPrep cPost dPost B)).choose 2 :
+              ℝ≥0) / (2 : ℝ≥0) ^ ℓ n +
+            ε₀ n (appendHashSBControlProfile kGlue sGlue cPrep dPrep cPost dPost B) < 1 →
+          ∀ adversary : SBAdversary, WithinSBAdversaryControl n B adversary →
+            Game.succProbability (ProbComp.eval
+              ((acceptAll.appendHash encParam decParam encDigest setupH hsetupH H hH).sbAsigGame
+                adversary n)) < 1 := by
+  obtain ⟨kGlue, sGlue, cPrep, dPrep, cPost, dPost, hcP, hdP, hcQ, hdQ, hSB⟩ :=
+    appendHash_strongBinding_controlWithin acceptAll encParam decParam encDigest setupH hsetupH H
+      hH hCR
+  exact ⟨appendHash_strongBinding acceptAll encParam decParam encDigest setupH hsetupH H hH
+      hCR_asymp,
+    by rw [div_lt_one (by norm_num)]; exact_mod_cast (by decide : Nat.choose 4 2 < 2 ^ 8),
+    kGlue, sGlue, cPrep, dPrep, cPost, dPost, hcP, hdP, hcQ, hdQ,
+    fun n B hlt adversary hA => (hSB n B adversary hA).trans_lt hlt⟩
+
+/-- Concrete collision sharpness on `constantHash acceptAll`: `appendHashCollisionSBAdversary` is
+strict PPT, qualifies inside `WithinSBAdversaryControl`, wins `sbAsigGame` with probability `1`,
+and refutes any `< 1` `WithinSBAdversaryControl` `SuccWithin` bound. -/
+private theorem concrete_appendHash_collision_sharpness :
+    let A := appendHashCollisionSBAdversary encBits Decoder.bits (fun _ => encBits)
+      (fun _ _ => ([] : List Bool)) [[]] [[]] [[]] [[true]] []
+    IsPPTOn sbAsigInputEnc sbAsigOutputEnc A ∧
+      (∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+        ∀ n, WithinSBAdversaryControl n B A) ∧
+      Game.succProbability (ProbComp.eval ((constantHash acceptAll).sbAsigGame A 0)) = 1 ∧
+      ¬ Game.SuccWithin (fun adv n => ProbComp.eval ((constantHash acceptAll).sbAsigGame adv n))
+          WithinSBAdversaryControl (fun _ _ => (1 : ℝ≥0) / 2) := by
+  dsimp only
+  obtain ⟨B, hpoly, hB⟩ := exists_withinSBAdversaryControl_appendHashCollisionSBAdversary
+    encBits Decoder.bits (fun _ => encBits) (fun _ _ => ([] : List Bool)) constHash_polyTime
+    [[]] [[]] [[]] [[true]] []
+  exact ⟨isPPT_appendHashCollisionSBAdversary encBits Decoder.bits (fun _ => encBits)
+      (fun _ _ => ([] : List Bool)) constHash_polyTime _ _ _ _ _,
+    ⟨B, hpoly, hB⟩,
+    succProbability_sbAsigGame_appendHash_collision_eq_one acceptAll encBits Decoder.bits
+      (fun _ => encBits) (fun _ => pure []) (by ppt) (fun _ _ => []) constHash_polyTime
+      (by decide : (([[]], [[]]) : List (List Bool) × List (List Bool)) ≠ ([[]], [[true]]))
+      rfl rfl (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl),
+    not_succWithin_sbAsigGame_appendHash_of_collision acceptAll encBits Decoder.bits
+      (fun _ => encBits) (fun _ => pure []) (by ppt) (fun _ _ => []) constHash_polyTime
+      (n := 0) (by decide : (([[]], [[]]) : List (List Bool) × List (List Bool)) ≠ ([[]], [[true]]))
+      rfl rfl (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) B (hB 0)
+      (by norm_num)⟩
 
 end CslibFrontierTests.Crypto.WordAggregateSignature
