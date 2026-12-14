@@ -34,11 +34,16 @@ Stationarity makes the expected step charge the same at every step.
 ## Main results
 
 * `Cslib.Probability.MarkovChain.blockEntropy_le_of_tracker`.
+* `Cslib.Probability.PMF.conditionalEntropy_le_of_kraft` bounds the entropy of a single
+  step by real-valued description lengths on its possible transitions.
 
 ## References
 
 * [OpenAI, *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, proof of Lemma 7.2
   ][OpenAI2026HamiltonianPermanent]
+* [OpenAI2026HamiltonianPermanent], coding hypothesis of Lemma 7.3,
+  `build/lamps.tex` lines 192–196. The single-step bound treats the case of a
+  description of each transition given its starting state.
 -/
 
 public section
@@ -78,6 +83,33 @@ private theorem entropy_le_of_kraft {α : Type*} [Fintype α] (p : PMF α) (q : 
     _ = ∑ a, (p a).toReal * -logb 2 (q a) * Real.log 2 + (∑ a, q a - 1) := by
         rw [sum_add_distrib, sum_sub_distrib, sum_toReal]
     _ ≤ ∑ a, (p a).toReal * -logb 2 (q a) * Real.log 2 := by linarith
+
+open scoped Classical in
+/-- A Kraft inequality for each observation bounds conditional entropy by expected length.
+Only pairs in the support are charged. Real-valued lengths suffice. -/
+theorem conditionalEntropy_le_of_kraft {α β : Type*} [Fintype α] [Fintype β]
+    (p : PMF (α × β)) (len : α → β → ℝ)
+    (h : ∀ x, ∑ y, (if p (x, y) = 0 then 0 else (2 : ℝ) ^ (-len x y)) ≤ 1) :
+    conditionalEntropy p ≤ ∑ t, (p t).toReal * len t.1 t.2 := by
+  classical
+  rw [conditionalEntropy_eq_sum, Fintype.sum_prod_type]
+  refine sum_le_sum fun x _ => ?_
+  by_cases hx : p.map Prod.fst x = 0
+  · simp [← marginal_mul_conditionalSnd p x, hx]
+  let q (y : β) := if p (x, y) = 0 then 0 else (2 : ℝ) ^ (-len x y)
+  have hq (y : β) : 0 ≤ q y := by unfold q; split <;> positivity
+  have hs (y) (hy : conditionalSnd p x y ≠ 0) : 0 < q y := by
+    have hp : p (x, y) ≠ 0 := (marginal_mul_conditionalSnd p x y) ▸ mul_ne_zero hx hy
+    simp only [q, hp, ↓reduceIte]
+    positivity
+  refine (mul_le_mul_of_nonneg_left (entropy_le_of_kraft _ q hq (h x) hs)
+    ENNReal.toReal_nonneg).trans_eq ?_
+  rw [mul_sum]
+  refine sum_congr rfl fun y _ => ?_
+  rw [← mul_assoc, ← ENNReal.toReal_mul, marginal_mul_conditionalSnd]
+  by_cases hy : p (x, y) = 0
+  · simp [hy]
+  simp [q, hy, Real.logb_rpow (by norm_num : (0 : ℝ) < 2) (by norm_num)]
 
 end Cslib.Probability.PMF
 
