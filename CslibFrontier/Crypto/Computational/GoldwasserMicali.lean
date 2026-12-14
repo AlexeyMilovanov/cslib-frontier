@@ -66,7 +66,7 @@ modulus `N = p * q` and public nonresidue `z ∈ QNR_N^{+1}`:
   (`decryptWord_encryptWord_blumKeyGen`).
 * **Ideal-key-law reduction steps** (after [KatzLindell2020], Section 15.4.4, Theorem 15.29,
   locator not verified; toward #5293): for public keys drawn from the exact uniform `QNR_N^{+1}`
-  distribution `publicKeyLaw` rather than a key-generation algorithm, `qrDistinguisher` bounds
+  distribution `qrIdealEnsemble` rather than a key-generation algorithm, `qrDistinguisher` bounds
   single-bit chosen-plaintext advantage by twice its QR advantage plus
   `2 / 2 ^ n + 2 * expectedNonUnitFraction (...)` (`advantage_idealPublicKeyGame_le_qr_nonUnits`,
   specializing to `10 / 2 ^ n` in `advantage_idealPublicKeyGame_le_qr`), and `qrWordDistinguisher`
@@ -74,10 +74,10 @@ modulus `N = p * q` and public nonresidue `z ∈ QNR_N^{+1}`:
   step to bounded equal-length bit words (`encryptWord`) with factor-`2` QR loss independent of
   message length (`advantage_idealPublicKeyWordGame_le_qr`).
   `CslibFrontier.Crypto.Computational.GoldwasserMicali.TextbookKeyGen` constructs the strict-PPT
-  textbook key generator `textbookKeyGen` within `1 / 2 ^ n` statistical distance of `publicKeyLaw`
-  and proves single-bit and multi-bit IND-CPA steps (`indcpa_textbookGoldwasserMicali`,
-  `wordINDCPA_textbookGoldwasserMicali`) toward #5293 for a caller-supplied modulus generator
-  `gen : ℕ → ProbComp ModulusDesc`.
+  textbook key generator `textbookKeyGen` within `1 / 2 ^ n` statistical distance of
+  `qrIdealEnsemble` and proves single-bit and multi-bit IND-CPA steps
+  (`indcpa_textbookGoldwasserMicali`, `wordINDCPA_textbookGoldwasserMicali`) toward #5293 for a
+  caller-supplied modulus generator `gen : ℕ → ProbComp ModulusDesc`.
 * **Necessity of `J_N(z) = +1`**: `jacobiAttackAdversary` is a certified uniform strict-PPT
   adversary achieving exact IND-CPA advantage `1` whenever `z ∈ jacobiNegSet p q`
   (`advantage_jacobiAttackAdversary_eq_one`).
@@ -541,32 +541,6 @@ theorem expectedNonUnitFraction_modulusDesc_le_of_size {setup : PMF ModulusDesc}
 
 /-! ### Ideal-key-law single-bit QR reduction step -/
 
-/-- Ideal Goldwasser–Micali public-key distribution ([KatzLindell2020], Construction 15.28): sample
-`d ← setup n` and `z` uniformly from `positiveNonresidues d.p d.q`. -/
-noncomputable def publicKeyLaw (setup : ℕ → PMF ModulusDesc) (n : ℕ) : PMF (List Bool) := do
-  let d ← setup n
-  let z ← PMF.uniformOfFintype (positiveNonresidues d.p d.q)
-  pure (encProd encNat encNat (d.p * d.q, z.val.val.val))
-
-/-- Lossy quadratic-residue public-key distribution ([KatzLindell2020], proof of Theorem 15.29):
-sample `d ← setup n` and `y` uniformly from `quadResidueSet d.p d.q`. -/
-noncomputable def qrPublicKeyLaw (setup : ℕ → PMF ModulusDesc) (n : ℕ) : PMF (List Bool) := do
-  let d ← setup n
-  let y ← PMF.uniformOfFintype (quadResidueSet d.p d.q)
-  pure (encProd encNat encNat (d.p * d.q, y.val.val.val))
-
-private theorem distinguishingGame_publicKeyLaw (setup : ℕ → PMF ModulusDesc) (D : Distinguisher)
-    (n : ℕ) :
-    distinguishingGame (publicKeyLaw setup n) (D n) =
-      qrIdealGame setup (fun n input => D n (encProd encNat encNat input)) n := by
-  simp only [distinguishingGame_eq_bind, publicKeyLaw, qrIdealGame, pmf_norm]
-
-private theorem distinguishingGame_qrPublicKeyLaw (setup : ℕ → PMF ModulusDesc)
-    (D : Distinguisher) (n : ℕ) :
-    distinguishingGame (qrPublicKeyLaw setup n) (D n) =
-      qrRealGame setup (fun n input => D n (encProd encNat encNat input)) n := by
-  simp only [distinguishingGame_eq_bind, qrPublicKeyLaw, qrRealGame, pmf_norm]
-
 /-- **Single-bit QR reduction distinguisher** ([KatzLindell2020], proof of Theorem 15.29). -/
 noncomputable def qrDistinguisher (adversary : Encryption.Adversary) (n : ℕ)
     (input : ℕ × ℕ) : ProbComp Bool :=
@@ -579,13 +553,13 @@ theorem isPPTOn_qrDistinguisher {adversary : Encryption.Adversary} (hA : adversa
   have _ := (Encryption.isPPT_keyDistinguisher isPPTOn_encrypt hA).on
   realize_ppt [qrDistinguisher]
 
-/-- Under `qrPublicKeyLaw`, the chosen-message advantage is at most
+/-- Under `qrRealEnsemble`, the chosen-message advantage is at most
 `2 / 2 ^ n + 2 * expectedNonUnitFraction ((setup n).map ModulusDesc.modulus)`. -/
 private theorem advantage_publicKeyGame_qrPublicKeyLaw_le_nonUnits {setup : ℕ → PMF ModulusDesc}
     {n : ℕ} (adversary : Encryption.Adversary) :
     Game.advantage
-      (Encryption.publicKeyGame (qrPublicKeyLaw setup n) encrypt adversary false n)
-      (Encryption.publicKeyGame (qrPublicKeyLaw setup n) encrypt adversary true n) ≤
+      (Encryption.publicKeyGame (qrRealEnsemble setup n) encrypt adversary false n)
+      (Encryption.publicKeyGame (qrRealEnsemble setup n) encrypt adversary true n) ≤
       2 / 2 ^ n + 2 * expectedNonUnitFraction ((setup n).map ModulusDesc.modulus) := by
   let idealGame (bit : Bool) : Game := do
     let d ← setup n
@@ -603,10 +577,10 @@ private theorem advantage_publicKeyGame_qrPublicKeyLaw_le_nonUnits {setup : ℕ 
     cases choice.msg₀ <;> cases choice.msg₁ <;>
       simp only [↓reduceIte, Bool.false_eq_true, htrue]
   have hhop (bit : Bool) :
-      Game.advantage (Encryption.publicKeyGame (qrPublicKeyLaw setup n) encrypt adversary bit n)
+      Game.advantage (Encryption.publicKeyGame (qrRealEnsemble setup n) encrypt adversary bit n)
         (idealGame bit) ≤
         1 / 2 ^ n + 1 * expectedNonUnitFraction ((setup n).map ModulusDesc.modulus) := by
-    simp only [Encryption.publicKeyGame, Encryption.publicKeyGameOn, ↓reduceIte, qrPublicKeyLaw,
+    simp only [Encryption.publicKeyGame, Encryption.publicKeyGameOn, ↓reduceIte, qrRealEnsemble,
       idealGame, pmf_norm]
     refine advantage_bind_le_add_mul_expectedNonUnitFraction (setup n) ModulusDesc.modulus
       (1 / 2 ^ n) 1 _ _ fun d _ => ?_
@@ -614,33 +588,33 @@ private theorem advantage_publicKeyGame_qrPublicKeyLaw_le_nonUnits {setup : ℕ 
     simpa only [one_mul] using advantage_encrypt_idealEncrypt_le_nonUnits d n y.val _ _
   game_trans [idealGame false, idealGame true] using [hhop false, hideal_eq, hhop true]
 
-/-- Under `qrPublicKeyLaw`, the chosen-message advantage is at most `10 / 2 ^ n`. -/
+/-- Under `qrRealEnsemble`, the chosen-message advantage is at most `10 / 2 ^ n`. -/
 theorem advantage_publicKeyGame_qrPublicKeyLaw_le {setup : ℕ → PMF ModulusDesc} {n : ℕ}
     (hsize : ∀ d ∈ (setup n).support, n ≤ d.p.size ∧ n ≤ d.q.size)
     (adversary : Encryption.Adversary) :
     Game.advantage
-      (Encryption.publicKeyGame (qrPublicKeyLaw setup n) encrypt adversary false n)
-      (Encryption.publicKeyGame (qrPublicKeyLaw setup n) encrypt adversary true n) ≤
+      (Encryption.publicKeyGame (qrRealEnsemble setup n) encrypt adversary false n)
+      (Encryption.publicKeyGame (qrRealEnsemble setup n) encrypt adversary true n) ≤
       10 / 2 ^ n :=
   (advantage_publicKeyGame_qrPublicKeyLaw_le_nonUnits adversary).trans
     ((add_le_add le_rfl (mul_le_mul_of_nonneg_left
       (expectedNonUnitFraction_modulusDesc_le_of_size hsize) zero_le)).trans_eq (by ring))
 
 /-- Ideal-key-law single-bit QR reduction step without a prime bit-length hypothesis: when public
-keys are drawn from the exact uniform `QNR_N^{+1}` distribution `publicKeyLaw setup n`, single-bit
-chosen-plaintext advantage is at most twice `qrDistinguisher adversary`'s QR advantage plus
-`2 / 2 ^ n + 2 * expectedNonUnitFraction ((setup n).map ModulusDesc.modulus)`. -/
+keys are drawn from the exact uniform `QNR_N^{+1}` distribution `qrIdealEnsemble setup n`,
+single-bit chosen-plaintext advantage is at most twice `qrDistinguisher adversary`'s QR advantage
+plus `2 / 2 ^ n + 2 * expectedNonUnitFraction ((setup n).map ModulusDesc.modulus)`. -/
 theorem advantage_idealPublicKeyGame_le_qr_nonUnits {setup : ℕ → PMF ModulusDesc} {n : ℕ}
     (adversary : Encryption.Adversary) :
     Game.advantage
-      (Encryption.publicKeyGame (publicKeyLaw setup n) encrypt adversary false n)
-      (Encryption.publicKeyGame (publicKeyLaw setup n) encrypt adversary true n) ≤
+      (Encryption.publicKeyGame (qrIdealEnsemble setup n) encrypt adversary false n)
+      (Encryption.publicKeyGame (qrIdealEnsemble setup n) encrypt adversary true n) ≤
       2 * Game.advantage (qrRealGame setup (qrDistinguisher adversary) n)
         (qrIdealGame setup (qrDistinguisher adversary) n) +
       2 / 2 ^ n + 2 * expectedNonUnitFraction ((setup n).map ModulusDesc.modulus) := by
   have hrep := Encryption.advantage_publicKeyGame_le
-    (publicKeyLaw setup n) (qrPublicKeyLaw setup n) encrypt adversary n
-  rw [distinguishingGame_publicKeyLaw, distinguishingGame_qrPublicKeyLaw,
+    (qrIdealEnsemble setup n) (qrRealEnsemble setup n) encrypt adversary n
+  rw [distinguishingGame_qrIdealEnsemble, distinguishingGame_qrRealEnsemble,
     Game.advantage_comm (qrIdealGame _ _ n)] at hrep
   exact (hrep.trans (add_le_add le_rfl
     (advantage_publicKeyGame_qrPublicKeyLaw_le_nonUnits adversary))).trans_eq
@@ -648,15 +622,15 @@ theorem advantage_idealPublicKeyGame_le_qr_nonUnits {setup : ℕ → PMF Modulus
 
 /-- Ideal-key-law step toward `indcpa_textbookGoldwasserMicali` and #5293 (after
 [KatzLindell2020], Section 15.4.4, Theorem 15.29, locator not verified; not the cited result):
-when public keys are drawn from the exact uniform `QNR_N^{+1}` distribution `publicKeyLaw setup n`
-rather than a key-generation algorithm, single-bit chosen-plaintext advantage is at most twice
-`qrDistinguisher adversary`'s QR advantage plus `10 / 2 ^ n`. -/
+when public keys are drawn from the exact uniform `QNR_N^{+1}` distribution
+`qrIdealEnsemble setup n` rather than a key-generation algorithm, single-bit chosen-plaintext
+advantage is at most twice `qrDistinguisher adversary`'s QR advantage plus `10 / 2 ^ n`. -/
 theorem advantage_idealPublicKeyGame_le_qr {setup : ℕ → PMF ModulusDesc} {n : ℕ}
     (hsize : ∀ d ∈ (setup n).support, n ≤ d.p.size ∧ n ≤ d.q.size)
     (adversary : Encryption.Adversary) :
     Game.advantage
-      (Encryption.publicKeyGame (publicKeyLaw setup n) encrypt adversary false n)
-      (Encryption.publicKeyGame (publicKeyLaw setup n) encrypt adversary true n) ≤
+      (Encryption.publicKeyGame (qrIdealEnsemble setup n) encrypt adversary false n)
+      (Encryption.publicKeyGame (qrIdealEnsemble setup n) encrypt adversary true n) ≤
       2 * Game.advantage (qrRealGame setup (qrDistinguisher adversary) n)
         (qrIdealGame setup (qrDistinguisher adversary) n) +
       10 / 2 ^ n :=
@@ -1114,9 +1088,9 @@ theorem isPPTOn_qrWordDistinguisher {maxLen : ℕ → ℕ}
 
 /-- Ideal-key-law step toward `wordINDCPA_textbookGoldwasserMicali` and #5293 (after
 [KatzLindell2020], Section 15.4.4, Theorem 15.29, locator not verified; not the cited result):
-when public keys are drawn from the exact uniform `QNR_N^{+1}` distribution `publicKeyLaw setup n`
-rather than a key-generation algorithm, chosen-plaintext advantage against `encryptWord` on
-equal-length words of length at most `maxLen n` is at most twice
+when public keys are drawn from the exact uniform `QNR_N^{+1}` distribution
+`qrIdealEnsemble setup n` rather than a key-generation algorithm, chosen-plaintext advantage
+against `encryptWord` on equal-length words of length at most `maxLen n` is at most twice
 `qrWordDistinguisher maxLen adversary`'s QR advantage (independent of `maxLen n`) plus
 `(10 * maxLen n) / 2 ^ n`. -/
 theorem advantage_idealPublicKeyWordGame_le_qr (maxLen : ℕ → ℕ) {setup : ℕ → PMF ModulusDesc}
@@ -1124,14 +1098,14 @@ theorem advantage_idealPublicKeyWordGame_le_qr (maxLen : ℕ → ℕ) {setup : �
     (hsize : ∀ d ∈ (setup n).support, n ≤ d.p.size ∧ n ≤ d.q.size)
     (adversary : Encryption.WordAdversary) :
     Game.advantage
-      (publicKeyWordGame maxLen (publicKeyLaw setup n) adversary false n)
-      (publicKeyWordGame maxLen (publicKeyLaw setup n) adversary true n) ≤
+      (publicKeyWordGame maxLen (qrIdealEnsemble setup n) adversary false n)
+      (publicKeyWordGame maxLen (qrIdealEnsemble setup n) adversary true n) ≤
       2 * Game.advantage (qrRealGame setup (qrWordDistinguisher maxLen adversary) n)
         (qrIdealGame setup (qrWordDistinguisher maxLen adversary) n) +
       (10 * maxLen n : ℝ≥0) / 2 ^ n := by
   have hrep := Encryption.advantage_publicKeyGameOn_le (validBoundedWords maxLen)
-    (publicKeyLaw setup n) (qrPublicKeyLaw setup n) encryptWord adversary n
-  rw [distinguishingGame_publicKeyLaw, distinguishingGame_qrPublicKeyLaw,
+    (qrIdealEnsemble setup n) (qrRealEnsemble setup n) encryptWord adversary n
+  rw [distinguishingGame_qrIdealEnsemble, distinguishingGame_qrRealEnsemble,
     Game.advantage_comm (qrIdealGame _ _ n)] at hrep
   let idealWordGame (bit : Bool) : Game := do
     let d ← setup n
@@ -1154,9 +1128,9 @@ theorem advantage_idealPublicKeyWordGame_le_qr (maxLen : ℕ → ℕ) {setup : �
       idealEncryptBits_eq_of_isSquare_of_length_eq (d.p * d.q) hy_sq hv.1]
   have hhop (bit : Bool) :
       Game.advantage
-        (publicKeyWordGame maxLen (qrPublicKeyLaw setup n) adversary bit n)
+        (publicKeyWordGame maxLen (qrRealEnsemble setup n) adversary bit n)
         (idealWordGame bit) ≤ (maxLen n : ℝ≥0) * (5 / 2 ^ n) := by
-    simp only [publicKeyWordGame, Encryption.publicKeyGameOn, qrPublicKeyLaw, idealWordGame,
+    simp only [publicKeyWordGame, Encryption.publicKeyGameOn, qrRealEnsemble, idealWordGame,
       encryptWord, pmf_norm]
     peel_binds d y choice
     split <;> rename_i hv

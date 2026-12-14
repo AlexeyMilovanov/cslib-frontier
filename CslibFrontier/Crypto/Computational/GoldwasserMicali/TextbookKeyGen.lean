@@ -47,7 +47,7 @@ Construction 15.28 and Theorem 15.29, locator not verified, #5578):
   `exists_posNonresidue_crtCombine`, `KeyDesc.ofNonresidues`).
 * **Statistical closeness and correctness**: for every modulus sampler `gen : ℕ → ProbComp
   ModulusDesc`, `(ProbComp.eval (textbookKeyGen gen n)).map Prod.fst` is within `1 / 2 ^ n`
-  statistical distance (`CloseTo`) of the exact uniform law `publicKeyLaw`
+  statistical distance (`CloseTo`) of the exact uniform law `qrIdealEnsemble`
   (`closeTo_textbookKeyGen_publicKeyLaw`), decryption succeeds deterministically whenever both
   rejection loops accept (`decrypt_encrypt_of_isNonresidueModPrime`,
   `decryptWord_encryptWord_of_isNonresidueModPrime`), and key generation produces a valid `KeyDesc`
@@ -93,7 +93,7 @@ Construction 15.28 and Theorem 15.29, locator not verified, #5578):
   `Cslib.Crypto.GoldwasserMicali.closeTo_decryptWord_encryptWord_textbookKeyGen`: conditional
   deterministic and statistical round-trip decryption correctness.
 * `Cslib.Crypto.GoldwasserMicali.closeTo_textbookKeyGen_publicKeyLaw`: `1 / 2 ^ n` statistical
-  closeness between `(ProbComp.eval (textbookKeyGen gen n)).map Prod.fst` and `publicKeyLaw`.
+  closeness between `(ProbComp.eval (textbookKeyGen gen n)).map Prod.fst` and `qrIdealEnsemble`.
 * `Cslib.Crypto.GoldwasserMicali.advantage_textbookGame_le_qr_nonUnits`,
   `Cslib.Crypto.GoldwasserMicali.advantage_textbookGame_le_qr`,
   `Cslib.Crypto.GoldwasserMicali.indcpa_textbookGoldwasserMicali`,
@@ -311,7 +311,7 @@ theorem isPPTOn_textbookKeyGen {gen : ℕ → ProbComp ModulusDesc}
   have _ := computableInPolyTime_modulusDesc_q
   realize_ppt [textbookKeyGen, textbookPublicKey]
 
-/-! ### Rejection-sampling law, `1 / 2 ^ n` closeness to `publicKeyLaw`, and correctness -/
+/-! ### Rejection-sampling law, `1 / 2 ^ n` closeness to `qrIdealEnsemble`, and correctness -/
 
 open Classical in
 private def primeNonresidues (p : ℕ) [NeZero p] : Finset (ZMod p)ˣ :=
@@ -426,14 +426,14 @@ private theorem one_div_two_pow_succ_add (n : ℕ) :
   congr 1
   rw [pow_succ]; ring
 
-/-- Statistical closeness of `textbookKeyGen gen` to `publicKeyLaw` (after [KatzLindell2020],
+/-- Statistical closeness of `textbookKeyGen gen` to `qrIdealEnsemble` (after [KatzLindell2020],
 Section 15.4.4, Construction 15.28, locator not verified): for any modulus sampler
 `gen : ℕ → ProbComp ModulusDesc` (without any Blum or bit-length hypothesis), the public-key
 marginal of `textbookKeyGen gen n` is within `1 / 2 ^ n` statistical distance (`CloseTo`) of the
-exact uniform `QNR_N^{+1}` law `publicKeyLaw (fun k => ProbComp.eval (gen k)) n`. -/
+exact uniform `QNR_N^{+1}` law `qrIdealEnsemble (fun k => ProbComp.eval (gen k)) n`. -/
 theorem closeTo_textbookKeyGen_publicKeyLaw (gen : ℕ → ProbComp ModulusDesc) (n : ℕ) :
     CloseTo ((ProbComp.eval (textbookKeyGen gen n)).map Prod.fst)
-      (publicKeyLaw (fun k => ProbComp.eval (gen k)) n) ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
+      (qrIdealEnsemble (fun k => ProbComp.eval (gen k)) n) ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
   have hperModulus (d : ModulusDesc) :
       CloseTo
         ((ProbComp.eval (sampleNonresidueModPrime n d.p)).bind fun z_p =>
@@ -497,7 +497,7 @@ theorem closeTo_textbookKeyGen_publicKeyLaw (gen : ℕ → ProbComp ModulusDesc)
           (ProbComp.eval (sampleNonresidueModPrime n d.q)).map fun z_q =>
             textbookPublicKey d.p d.q z_p z_q := by
     simp only [textbookKeyGen, pmf_norm, PMF.map, Function.comp_def]
-  have hpub : publicKeyLaw (fun k => ProbComp.eval (gen k)) n =
+  have hpub : qrIdealEnsemble (fun k => ProbComp.eval (gen k)) n =
       (ProbComp.eval (gen n)).bind fun d =>
         (PMF.uniformOfFintype (positiveNonresidues d.p d.q)).map fun z =>
           encProd encNat encNat (d.p * d.q, z.val.val.val) := rfl
@@ -649,7 +649,7 @@ theorem advantage_textbookGame_le_qr_nonUnits {gen : ℕ → ProbComp ModulusDes
       4 / 2 ^ n +
       2 * expectedNonUnitFraction ((ProbComp.eval (gen n)).map ModulusDesc.modulus) := by
   let ideal (bit : Bool) :=
-    Encryption.publicKeyGame (publicKeyLaw (fun k => ProbComp.eval (gen k)) n)
+    Encryption.publicKeyGame (qrIdealEnsemble (fun k => ProbComp.eval (gen k)) n)
       encrypt adversary bit n
   have hhop (bit : Bool) :
       Game.advantage
@@ -725,7 +725,7 @@ theorem advantage_textbookWordGame_le_qr (maxLen : ℕ → ℕ) {gen : ℕ → P
         (qrIdealGame (fun k => ProbComp.eval (gen k)) (qrWordDistinguisher maxLen adversary) n) +
       (10 * maxLen n + 2 : ℝ≥0) / 2 ^ n := by
   let ideal (bit : Bool) :=
-    publicKeyWordGame maxLen (publicKeyLaw (fun k => ProbComp.eval (gen k)) n) adversary bit n
+    publicKeyWordGame maxLen (qrIdealEnsemble (fun k => ProbComp.eval (gen k)) n) adversary bit n
   have hhop (bit : Bool) :
       Game.advantage
         (ProbComp.eval

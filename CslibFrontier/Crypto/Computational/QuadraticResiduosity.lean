@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 public import CslibFrontier.Computability.Probabilistic.Parameter
+public import CslibFrontier.Crypto.Computational.Basic
 public import CslibFrontier.Crypto.Computational.Factoring
 public import CslibFrontier.Crypto.Computational.Factoring.NonUnitFraction
 public import CslibFrontier.Crypto.Game
@@ -18,6 +19,7 @@ public import Mathlib.Algebra.Group.Subgroup.Even
 public import Mathlib.Data.ZMod.Units
 public import Mathlib.NumberTheory.LegendreSymbol.JacobiSymbol
 import CslibFrontier.Crypto.Computational.Factoring.ResiduosityReduction
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Symmetry
 import CslibFrontier.Tactic.RealizePPT
 
@@ -39,9 +41,11 @@ computational quadratic residuosity assumption.
   Blum moduli, and principal square-root extraction.
 * `Cslib.Crypto.ModulusDesc`, `Cslib.Crypto.ModulusDesc.modulus`, `Cslib.Crypto.encModulusDesc`,
   `Cslib.Crypto.encQRInput`, `Cslib.Crypto.qrRealGame`, `Cslib.Crypto.qrIdealGame`,
+  `Cslib.Crypto.qrRealEnsemble`, `Cslib.Crypto.qrIdealEnsemble`,
   `Cslib.Crypto.QuadraticResiduosityHard`: modulus descriptions, their composite modulus
-  `N = p * q`, their binary encoding as `(p, q)`, the distinguisher input `(1ⁿ, (N, y))`, and the
-  computational quadratic residuosity experiment and assumption.
+  `N = p * q`, their binary encoding as `(p, q)`, the distinguisher input `(1ⁿ, (N, y))`, the
+  encoded `(N, y)` challenge ensembles, and the computational quadratic residuosity experiment and
+  assumption.
 * `Cslib.Crypto.isQuadResidueNat`, `Cslib.Crypto.qrEulerTest`, `Cslib.Crypto.factorToQR`:
   Euler-criterion quadratic-residuosity test modulo `(p, q)` and explicit PPT reduction from
   quadratic residuosity distinguishing to integer factoring.
@@ -523,6 +527,36 @@ noncomputable def qrIdealGame (setup : ℕ → PMF ModulusDesc)
   let d ← setup n
   let y ← PMF.uniformOfFintype (positiveNonresidues d.p d.q)
   ProbComp.eval (adversary n (d.p * d.q, y.val.val.val))
+
+/-- Encoded real quadratic residuosity ensemble: sample `d ← setup n` and a uniform quadratic
+residue `y ∈ QR_N`, and emit `encProd encNat encNat (d.p * d.q, y.val.val.val)`. -/
+noncomputable def qrRealEnsemble (setup : ℕ → PMF ModulusDesc) (n : ℕ) : PMF (List Bool) :=
+  (setup n).bind fun d =>
+    (PMF.uniformOfFintype (quadResidueSet d.p d.q)).map fun y =>
+      encProd encNat encNat (d.p * d.q, y.val.val.val)
+
+/-- Encoded ideal quadratic residuosity ensemble: sample `d ← setup n` and a uniform quadratic
+nonresidue `y ∈ QNR_N^{+1}`, and emit `encProd encNat encNat (d.p * d.q, y.val.val.val)`. -/
+noncomputable def qrIdealEnsemble (setup : ℕ → PMF ModulusDesc) (n : ℕ) : PMF (List Bool) :=
+  (setup n).bind fun d =>
+    (PMF.uniformOfFintype (positiveNonresidues d.p d.q)).map fun y =>
+      encProd encNat encNat (d.p * d.q, y.val.val.val)
+
+/-- Running a word distinguisher `W` on `qrRealEnsemble setup n` equals `qrRealGame setup` on the
+encoded-input distinguisher `fun k Ny => W k (encProd encNat encNat Ny)`. -/
+theorem distinguishingGame_qrRealEnsemble (setup : ℕ → PMF ModulusDesc)
+    (W : ℕ → List Bool → ProbComp Bool) (n : ℕ) :
+    distinguishingGame (qrRealEnsemble setup n) (W n) =
+      qrRealGame setup (fun k Ny => W k (encProd encNat encNat Ny)) n := by
+  simp only [distinguishingGame_eq_bind, qrRealEnsemble, qrRealGame, pmf_norm]
+
+/-- Running a word distinguisher `W` on `qrIdealEnsemble setup n` equals `qrIdealGame setup` on the
+encoded-input distinguisher `fun k Ny => W k (encProd encNat encNat Ny)`. -/
+theorem distinguishingGame_qrIdealEnsemble (setup : ℕ → PMF ModulusDesc)
+    (W : ℕ → List Bool → ProbComp Bool) (n : ℕ) :
+    distinguishingGame (qrIdealEnsemble setup n) (W n) =
+      qrIdealGame setup (fun k Ny => W k (encProd encNat encNat Ny)) n := by
+  simp only [distinguishingGame_eq_bind, qrIdealEnsemble, qrIdealGame, pmf_norm]
 
 /-- The computational quadratic residuosity assumption ([BonehGentryHamburg2007], Section 2.1,
 Definition 2.2, pp. 3–4 of the author full version): no uniform strict PPT distinguisher can

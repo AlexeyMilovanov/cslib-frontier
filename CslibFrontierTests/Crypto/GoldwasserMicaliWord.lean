@@ -378,7 +378,7 @@ theorem blumKeyGen_fails_decrypt_65 (n : ℕ) {ct : List Bool}
 
 /-- On the same non-Blum modulus `N = 65 = 5 * 13`, `textbookPublicKey 5 13 3 2` (`z = 28 ∈
 QNR_65^{+1}`) achieves exact deterministic round-trip decryption on all single bits and bit words,
-and `textbookKeyGen constNonBlumGen` achieves `1 / 2 ^ n` statistical closeness to `publicKeyLaw`
+and `textbookKeyGen constNonBlumGen` achieves `1 / 2 ^ n` statistical closeness to `qrIdealEnsemble`
 and `1 / 2 ^ n` statistical round-trip correctness at every `n : ℕ`. -/
 theorem textbookKeyGen_succeeds_65 (n : ℕ) (m : Bool) (bits : List Bool) :
     (∀ ct ∈ (ProbComp.eval (encrypt n (textbookPublicKey 5 13 3 2) m)).support,
@@ -386,7 +386,7 @@ theorem textbookKeyGen_succeeds_65 (n : ℕ) (m : Bool) (bits : List Bool) :
     (∀ ct ∈ (ProbComp.eval (encryptWord n (textbookPublicKey 5 13 3 2) bits)).support,
       decryptWord (encProd encNat encNat (5, 13)) ct = bits) ∧
     CloseTo ((ProbComp.eval (textbookKeyGen constNonBlumGen n)).map Prod.fst)
-      (publicKeyLaw (fun k => ProbComp.eval (constNonBlumGen k)) n)
+      (qrIdealEnsemble (fun k => ProbComp.eval (constNonBlumGen k)) n)
       ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) ∧
     CloseTo
       (ProbComp.eval (do
