@@ -4074,6 +4074,7 @@ public import CslibFrontier.Computability.PCP.Encoded.Size
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.Rotation
 public import CslibFrontier.Foundations.Data.Polynomial.Chebyshev
 public import CslibFrontier.DataStructure.BTree.Comparisons.Erase
+public import CslibFrontier.Foundations.RingTheory.LaurentSeries.PolynomialBranch
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.CandidateList
 public import CslibFrontier.Algorithms.WordRAM.MatroidIntersection.Solve
 public import CslibFrontier.Foundations.Data.BitString.Propagation
