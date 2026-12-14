@@ -9,9 +9,8 @@ module
 
 public import CslibFrontier.Computability.Probabilistic.ControlTime.Composition
 public import CslibFrontier.Crypto.Computational.Encryption.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Finite-control two-stage adversary budgets and generic reduction timing
@@ -49,11 +48,15 @@ Each `StageControlProfile` tracks finite work-tape counts and control-state card
   wrapper step schedules.
 * `Cslib.Crypto.Encryption.exists_keep_prep_controlTime`: finite-control `keep`-and-prepare stage
   composition.
-* `Cslib.Crypto.Encryption.exists_twoStageWrapper_controlTime`,
+* `Cslib.Crypto.Encryption.exists_twoStage_controlTime`,
+  `Cslib.Crypto.Encryption.exists_twoStageMasked_controlTime`,
+  `Cslib.Crypto.Encryption.exists_twoStageWrapper_controlTime`,
   `Cslib.Crypto.Encryption.exists_twoStageWrapper_bool_controlTime`: generic finite-control wrapper
-  bounds independent of the adversary (and uniform across challenge bits).
-* `Cslib.Crypto.Encryption.withinControlProfileUpTo_of_twoStageWrapperControl`: scalar length-capped
-  reduction lift with explicit `gluePoly` and `stageGuessControlLen` thresholds.
+  bounds independent of the adversary (unmasked, predicate-masked, `AdversaryOf`, and uniform
+  across challenge bits).
+* `Cslib.Crypto.Encryption.withinControlProfileUpTo_of_twoStageControl`,
+  `Cslib.Crypto.Encryption.withinControlProfileUpTo_of_twoStageWrapperControl`: scalar length-capped
+  reduction lifts with explicit `gluePoly` and `stageGuessControlLen` thresholds.
 * `Cslib.Crypto.Encryption.AdversaryOf.IsPPT.exists_withinStageControl`: uniform strict-PPT
   extraction into `WithinStageControl`.
 
@@ -161,6 +164,15 @@ theorem twoStageStep1_le {c d c' d' : ℕ} {t t' : ℕ → ℕ} (hc : c ≤ c') 
   simp only [twoStageStep1]
   omega
 
+/-- Specialize `twoStageStep1` monotonicity to a scalar length cap `M` and step cap `B`. -/
+theorem twoStageStep1_le_const {c d m M B : ℕ} {T : ℕ → ℕ}
+    (hm : m ≤ M) (hT : ∀ j ≤ gluePoly c d M, T j ≤ B) :
+    twoStageStep1 c d T m ≤ twoStageStep1 c d (fun _ => B) M := by
+  have hgm := gluePoly_mono_right c d hm
+  have hstep := stepEnvelope_le fun j hj => hT j (hj.trans hgm)
+  simp only [twoStageStep1, stepEnvelope_const]
+  omega
+
 theorem twoStageWrapperSteps_le {c d c' d' : ℕ} {t₁ t₂ t₁' t₂' : ℕ → ℕ}
     (hc : c ≤ c') (hd : d ≤ d') (h₁ : ∀ m, t₁ m ≤ t₁' m) (h₂ : ∀ m, t₂ m ≤ t₂' m) (m : ℕ) :
     twoStageWrapperSteps c d t₁ t₂ m ≤ twoStageWrapperSteps c' d' t₁' t₂' m := by
@@ -218,6 +230,103 @@ theorem exists_keep_prep_controlTime {α β : Type} {input : α ↪ List Bool}
   simp only [twoStageStep1]
   omega
 
+/-- **Generic finite-control two-stage composition.** For polynomial-time input preparation
+`prep₁`, strict-PPT intermediate stage `glue`, polynomial-time second-stage input `prep₂`, and
+polynomial-time postprocessing `post`, fixed constants `(kGlue, sGlue, c, d)` (independent of
+both stages and `n`) lift any `WithinControlProfile` stages `(stage₁, stage₂)` to
+`twoStageWrapperControlProfile kGlue sGlue c d B`. -/
+theorem exists_twoStage_controlTime
+    {X I₁ C₁ Γ I₂ C₂ Out : Type}
+    {encX : X ↪ List Bool} {encI₁ : I₁ ↪ List Bool} {encC₁ : C₁ ↪ List Bool}
+    {encΓ : Γ ↪ List Bool} {encI₂ : I₂ ↪ List Bool} {encC₂ : C₂ ↪ List Bool}
+    {encOut : Out ↪ List Bool}
+    {prep₁ : X → I₁} {glue : X × C₁ → ProbComp Γ}
+    {prep₂ : (X × C₁) × Γ → I₂} {post : ((X × C₁) × Γ) × C₂ → Out}
+    (hprep₁ : ComputableInPolyTime prep₁ encX encI₁)
+    (hglue : IsPPTOn (encProd encX encC₁) encΓ glue)
+    (hprep₂ : ComputableInPolyTime prep₂ (encProd (encProd encX encC₁) encΓ) encI₂)
+    (hpost : ComputableInPolyTime post
+      (encProd (encProd (encProd encX encC₁) encΓ) encC₂) encOut) :
+    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧ ∀ (n : ℕ) (B : StageControlProfile)
+      (stage₁ : I₁ → ProbComp C₁) (stage₂ : I₂ → ProbComp C₂),
+      WithinControlProfile encI₁ encC₁ n B.choose stage₁ →
+      WithinControlProfile encI₂ encC₂ n B.guess stage₂ →
+      WithinControlProfile encX encOut n (twoStageWrapperControlProfile kGlue sGlue c d B)
+        (fun x => do
+          let c₁ ← stage₁ (prep₁ x)
+          let g ← glue (x, c₁)
+          let c₂ ← stage₂ (prep₂ ((x, c₁), g))
+          return post (((x, c₁), g), c₂)) := by
+  obtain ⟨t₁, s₁, c₁, d₁, hc₁, hd₁, h1⟩ := exists_keep_prep_controlTime hprep₁
+  obtain ⟨t₂, s₂, c₂, d₂, hc₂, hd₂, h2⟩ := exists_keep_ppt_controlTime hglue
+  obtain ⟨t₃, s₃, c₃, d₃, hc₃, hd₃, h3⟩ := exists_keep_prep_controlTime hprep₂
+  obtain ⟨t₄, s₄, c₄, d₄, hc₄, hd₄, h4⟩ := exists_pure_controlTime hpost
+  let c := c₁ + c₂ + c₃ + c₄
+  let d := d₁ + d₂ + d₃ + d₄
+  refine ⟨t₄ + (t₃ + (t₂ + t₁ + 2) + 2) + 2,
+    s₁ + s₂ + compOverheadStates + s₃ + compOverheadStates + s₄ + compOverheadStates,
+    c, d, by omega, by omega, fun n B stage₁ stage₂ hs1_w hs2_w => ?_⟩
+  have hs1 := (h1 hs1_w).mono le_rfl le_rfl fun _ =>
+    twoStageStep1_le (c' := c) (d' := d) (by omega) (by omega) (fun _ => le_rfl) _
+  have hs2 := h2.mono le_rfl le_rfl fun _ =>
+    Nat.mul_le_mul_left 2 (gluePoly_mono (c' := c) (d' := d) (by omega) (by omega) le_rfl)
+  have hs12 := hs1.bind_seqTime (fun _ _ h =>
+    Nat.mul_le_mul_left 2 (gluePoly_mono_right c d h)) hs2
+  have hs3 := (h3 hs2_w).mono le_rfl le_rfl fun _ =>
+    twoStageStep1_le (c' := c) (d' := d) (by omega) (by omega) (fun _ => le_rfl) _
+  have hs123 := hs12.bind_seqTime (twoStageStep1_mono c d B.guess.profile) hs3
+  have hs4 := h4.mono le_rfl le_rfl fun _ =>
+    gluePoly_mono (c' := c) (d' := d) (by omega) (by omega) le_rfl
+  have hcomb := hs123.bind_seqTime (gluePoly_mono_right c d) hs4
+  refine (hcomb.mono ?_ ?_ fun _ => le_rfl).congr fun x => ?_
+  · dsimp only [twoStageWrapperControlProfile]; omega
+  · dsimp only [twoStageWrapperControlProfile]; omega
+  simp only [pmf_norm, Function.comp_def]
+
+/-- Generic adversary-independent finite-control lift for masked two-stage reductions of the form
+`let c₁ ← stage₁ (prep₁ x); if cond (x, c₁) then glue >>= stage₂ ∘ prep₂ >>= post else fallback`.
+Because `stage₂` halts within finite control on every typed input, invalid `cond` branches only
+discard outputs distributionally via `PMF.bind_const`. -/
+theorem exists_twoStageMasked_controlTime
+    {X I₁ C₁ Γ I₂ C₂ Out : Type}
+    {encX : X ↪ List Bool} {encI₁ : I₁ ↪ List Bool} {encC₁ : C₁ ↪ List Bool}
+    {encΓ : Γ ↪ List Bool} {encI₂ : I₂ ↪ List Bool} {encC₂ : C₂ ↪ List Bool}
+    {encOut : Out ↪ List Bool}
+    {prep₁ : X → I₁} {cond : X × C₁ → Bool} {glue : X × C₁ → ProbComp Γ}
+    {prep₂ : (X × C₁) × Γ → I₂} {post : ((X × C₁) × Γ) × C₂ → Out} (fallback : Out)
+    (hprep₁ : ComputableInPolyTime prep₁ encX encI₁)
+    (hcond : ComputableInPolyTime cond (encProd encX encC₁) encBool)
+    (hglue : IsPPTOn (encProd encX encC₁) encΓ glue)
+    (hprep₂ : ComputableInPolyTime prep₂ (encProd (encProd encX encC₁) encΓ) encI₂)
+    (hpost : ComputableInPolyTime post
+      (encProd (encProd (encProd encX encC₁) encΓ) encC₂) encOut) :
+    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧ ∀ (n : ℕ) (B : StageControlProfile)
+      (stage₁ : I₁ → ProbComp C₁) (stage₂ : I₂ → ProbComp C₂),
+      WithinControlProfile encI₁ encC₁ n B.choose stage₁ →
+      WithinControlProfile encI₂ encC₂ n B.guess stage₂ →
+      WithinControlProfile encX encOut n (twoStageWrapperControlProfile kGlue sGlue c d B)
+        (fun x => do
+          let c₁ ← stage₁ (prep₁ x)
+          if cond (x, c₁) then
+            let g ← glue (x, c₁)
+            let c₂ ← stage₂ (prep₂ ((x, c₁), g))
+            return post (((x, c₁), g), c₂)
+          else
+            return fallback) := by
+  have hpost' : ComputableInPolyTime
+      (fun w : ((X × C₁) × Γ) × C₂ => if cond w.1.1 then post w else fallback)
+      (encProd (encProd (encProd encX encC₁) encΓ) encC₂) encOut := by
+    polytime
+  obtain ⟨kGlue, sGlue, c, d, hc, hd, hraw⟩ :=
+    exists_twoStage_controlTime hprep₁ hglue hprep₂ hpost'
+  refine ⟨kGlue, sGlue, c, d, hc, hd, fun n B stage₁ stage₂ hs1 hs2 =>
+    (hraw n B stage₁ stage₂ hs1 hs2).congr fun x => ?_⟩
+  simp only [ProbComp.eval_bind, ProbComp.eval_pure, pmf_norm]
+  refine congrArg (PMF.bind _) (funext fun c₁ => ?_)
+  by_cases hcond_x : cond (x, c₁) = true
+  · simp [hcond_x, ProbComp.eval_bind, pmf_norm, PMF.map, Function.comp_def]
+  · simp [hcond_x]
+
 /-- **Finite-control two-stage wrapper bound.** For any polynomial-time input/post glue and
 strict-PPT intermediate stage `glue`, fixed constants `(kGlue, sGlue, c, d)` (independent of
 the adversary and parameter `n`) lift every `WithinStageControl` adversary to a
@@ -245,31 +354,54 @@ theorem exists_twoStageWrapper_controlTime
           let ⟨n', state, ct⟩ := prepGuess ((x, choice), g)
           let b ← adversary.guess n' state ct
           return post (((x, choice), g), b)) := by
-  obtain ⟨t₁, s₁, c₁, d₁, hc₁, hd₁, h1⟩ := exists_keep_prep_controlTime hprepChoose
-  obtain ⟨t₂, s₂, c₂, d₂, hc₂, hd₂, h2⟩ := exists_keep_ppt_controlTime hglue
-  obtain ⟨t₃, s₃, c₃, d₃, hc₃, hd₃, h3⟩ := exists_keep_prep_controlTime hprepGuess
-  obtain ⟨t₄, s₄, c₄, d₄, hc₄, hd₄, h4⟩ := exists_pure_controlTime hpost
-  let c := c₁ + c₂ + c₃ + c₄
-  let d := d₁ + d₂ + d₃ + d₄
-  refine ⟨t₄ + (t₃ + (t₂ + t₁ + 2) + 2) + 2,
-    s₁ + s₂ + compOverheadStates + s₃ + compOverheadStates + s₄ + compOverheadStates,
-    c, d, by omega, by omega, fun n adversary B ⟨hchoose, hguess⟩ => ?_⟩
-  have hs1 := (h1 hchoose).mono le_rfl le_rfl fun x =>
-    twoStageStep1_le (c' := c) (d' := d) (by omega) (by omega) (fun _ => le_rfl) _
-  have hs2 := h2.mono le_rfl le_rfl fun z =>
-    Nat.mul_le_mul_left 2 (gluePoly_mono (c' := c) (d' := d) (by omega) (by omega) le_rfl)
-  have hs12 := (hs1.bind_seqTime (fun _ _ h =>
-    Nat.mul_le_mul_left 2 (gluePoly_mono_right c d h)) hs2)
-  have hs3 := (h3 hguess).mono le_rfl le_rfl fun z =>
-    twoStageStep1_le (c' := c) (d' := d) (by omega) (by omega) (fun _ => le_rfl) _
-  have hs123 := hs12.bind_seqTime (twoStageStep1_mono c d B.guess.profile) hs3
-  have hs4 := h4.mono le_rfl le_rfl fun w =>
-    gluePoly_mono (c' := c) (d' := d) (by omega) (by omega) le_rfl
-  have hcomb := hs123.bind_seqTime (gluePoly_mono_right c d) hs4
-  refine (hcomb.mono ?_ ?_ fun _ => le_rfl).congr fun x => ?_
-  · dsimp only [twoStageWrapperControlProfile]; omega
-  · dsimp only [twoStageWrapperControlProfile]; omega
-  simp only [pmf_norm, Function.comp_def]
+  obtain ⟨kGlue, sGlue, c, d, hc, hd, hraw⟩ :=
+    exists_twoStage_controlTime hprepChoose hglue hprepGuess hpost
+  exact ⟨kGlue, sGlue, c, d, hc, hd, fun n adversary B ⟨hchoose, hguess⟩ =>
+    hraw n B (fun p => adversary.choose p.1 p.2)
+      (fun ⟨n', state, ct⟩ => adversary.guess n' state ct) hchoose hguess⟩
+
+/-- Lift a `ControlProfile` two-stage wrapper bound into scalar `WithinControlProfileUpTo` using
+`twoStageWrapperControlBudget` and `stageGuessControlLen`. -/
+theorem withinControlProfileUpTo_of_twoStageControl
+    {α Out I₁ C₁ I₂ C₂ : Type} {encX : α ↪ List Bool} {encOut : Out ↪ List Bool}
+    {encI₁ : I₁ ↪ List Bool} {encC₁ : C₁ ↪ List Bool}
+    {encI₂ : I₂ ↪ List Bool} {encC₂ : C₂ ↪ List Bool}
+    {maxLen : ℕ → ℕ} {n kGlue sGlue c d : ℕ} {B : StageControlBudgets}
+    {stage₁ : I₁ → ProbComp C₁} {stage₂ : I₂ → ProbComp C₂} {red : α → ProbComp Out}
+    (hwrap : ∀ B' : StageControlProfile,
+      WithinControlProfile encI₁ encC₁ n B'.choose stage₁ →
+      WithinControlProfile encI₂ encC₂ n B'.guess stage₂ →
+      WithinControlProfile encX encOut n (twoStageWrapperControlProfile kGlue sGlue c d B') red)
+    (hs1 : WithinControlProfileUpTo encI₁ encC₁ (fun k => gluePoly c d (maxLen k)) n B.choose
+      stage₁)
+    (hs2 : WithinControlProfileUpTo encI₂ encC₂
+      (fun k => stageGuessControlLen c d B.choose.steps (maxLen k)) n B.guess stage₂) :
+    WithinControlProfileUpTo encX encOut maxLen n
+      (twoStageWrapperControlBudget kGlue sGlue c d B (maxLen n)) red := by
+  rcases hs1 with ⟨T₁, hT₁, hc₁⟩
+  rcases hs2 with ⟨T₂, hT₂, hc₂⟩
+  refine ⟨twoStageWrapperSteps c d T₁ T₂, fun m hm => ?_,
+    hwrap ⟨⟨B.choose.tapes, B.choose.states, T₁⟩, ⟨B.guess.tapes, B.guess.states, T₂⟩⟩ hc₁ hc₂⟩
+  have hm₁ := twoStageStep1_le_const hm hT₁
+  have h12 :
+      seqTime (twoStageStep1 c d T₁) (fun k => 2 * gluePoly c d k) m ≤
+        seqTime (twoStageStep1 c d (fun _ => B.choose.steps)) (fun k => 2 * gluePoly c d k)
+          (maxLen n) := by
+    have hg := gluePoly_mono_right c d hm₁
+    simp only [seqTime] at hg ⊢
+    omega
+  have hm₂ := twoStageStep1_le_const h12 hT₂
+  have h123 :
+      seqTime (seqTime (twoStageStep1 c d T₁) (fun k => 2 * gluePoly c d k))
+          (twoStageStep1 c d T₂) m ≤
+        seqTime (seqTime (twoStageStep1 c d (fun _ => B.choose.steps))
+            (fun k => 2 * gluePoly c d k))
+          (twoStageStep1 c d (fun _ => B.guess.steps)) (maxLen n) := by
+    dsimp only [seqTime] at h12 hm₂ ⊢
+    omega
+  have hg := gluePoly_mono_right c d h123
+  dsimp only [twoStageWrapperControlBudget, twoStageWrapperSteps, seqTime] at h123 hg ⊢
+  omega
 
 /-- **Challenge-bit-uniform finite-control two-stage wrapper bound.** Merges the `false` and `true`
 instances of `exists_twoStageWrapper_controlTime` into common overheads `(kGlue, sGlue, c, d)`
@@ -326,54 +458,8 @@ theorem withinControlProfileUpTo_of_twoStageWrapperControl
     (hA : WithinStageControlUpTo encMsg (fun k => gluePoly c d (maxLen k))
       (fun k tChooseMax => stageGuessControlLen c d tChooseMax (maxLen k)) n B adversary) :
     WithinControlProfileUpTo encX encOut maxLen n
-      (twoStageWrapperControlBudget kGlue sGlue c d B (maxLen n)) red := by
-  rcases hA with ⟨⟨T₁, hT₁, hc₁⟩, ⟨T₂, hT₂, hc₂⟩⟩
-  refine ⟨twoStageWrapperSteps c d T₁ T₂, fun m hm => ?_,
-    hwrap ⟨⟨B.choose.tapes, B.choose.states, T₁⟩, ⟨B.guess.tapes, B.guess.states, T₂⟩⟩
-      ⟨hc₁, hc₂⟩⟩
-  have hmon2 : Monotone (fun k => 2 * gluePoly c d k) :=
-    fun _ _ h => Nat.mul_le_mul_left 2 (gluePoly_mono_right c d h)
-  have hm₁ : twoStageStep1 c d T₁ m ≤ twoStageStep1 c d (fun _ => B.choose.steps) (maxLen n) := by
-    have hgm := gluePoly_mono_right c d hm
-    have hstep1 := stepEnvelope_le fun j hj => hT₁ j (hj.trans hgm)
-    simp only [twoStageStep1, stepEnvelope_const]
-    omega
-  have h12 :
-      seqTime (twoStageStep1 c d T₁) (fun k => 2 * gluePoly c d k) m ≤
-        seqTime (twoStageStep1 c d (fun _ => B.choose.steps)) (fun k => 2 * gluePoly c d k)
-          (maxLen n) := by
-    have hg : 2 * gluePoly c d (twoStageStep1 c d T₁ m) ≤
-        2 * gluePoly c d (twoStageStep1 c d (fun _ => B.choose.steps) (maxLen n)) :=
-      hmon2 hm₁
-    simp only [seqTime] at hg ⊢
-    omega
-  have hm₂ :
-      twoStageStep1 c d T₂ (seqTime (twoStageStep1 c d T₁) (fun k => 2 * gluePoly c d k) m) ≤
-        twoStageStep1 c d (fun _ => B.guess.steps)
-          (seqTime (twoStageStep1 c d (fun _ => B.choose.steps)) (fun k => 2 * gluePoly c d k)
-            (maxLen n)) := by
-    have hgm := gluePoly_mono_right c d h12
-    have hstep2 : stepEnvelope T₂ (gluePoly c d
-        (seqTime (twoStageStep1 c d T₁) (fun k => 2 * gluePoly c d k) m)) ≤ B.guess.steps :=
-      stepEnvelope_le fun j hj => hT₂ j (hj.trans hgm)
-    simp only [twoStageStep1, stepEnvelope_const]
-    omega
-  have h123 :
-      2 * seqTime (twoStageStep1 c d T₁) (fun k => 2 * gluePoly c d k) m +
-        twoStageStep1 c d T₂ (seqTime (twoStageStep1 c d T₁) (fun k => 2 * gluePoly c d k) m) + 4 ≤
-      2 * seqTime (twoStageStep1 c d (fun _ => B.choose.steps)) (fun k => 2 * gluePoly c d k)
-          (maxLen n) +
-        twoStageStep1 c d (fun _ => B.guess.steps)
-          (seqTime (twoStageStep1 c d (fun _ => B.choose.steps)) (fun k => 2 * gluePoly c d k)
-            (maxLen n)) + 4 := by
-    omega
-  have hg := gluePoly_mono_right c d h123
-  dsimp only [twoStageWrapperControlBudget, twoStageWrapperSteps]
-  change 2 * (2 * _ + twoStageStep1 c d T₂ _ + 4) +
-      gluePoly c d (2 * _ + twoStageStep1 c d T₂ _ + 4) + 4 ≤
-    2 * (2 * _ + twoStageStep1 c d (fun _ => B.guess.steps) _ + 4) +
-      gluePoly c d (2 * _ + twoStageStep1 c d (fun _ => B.guess.steps) _ + 4) + 4
-  omega
+      (twoStageWrapperControlBudget kGlue sGlue c d B (maxLen n)) red :=
+  withinControlProfileUpTo_of_twoStageControl (fun B' h1 h2 => hwrap B' ⟨h1, h2⟩) hA.1 hA.2
 
 /-- Extract uniform `ControlProfile` realizations for both stages of a strict-PPT adversary. -/
 theorem AdversaryOf.IsPPT.exists_withinStageControl {Msg : Type} {encMsg : Msg ↪ List Bool}

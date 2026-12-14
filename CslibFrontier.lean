@@ -5289,6 +5289,7 @@ public import CslibFrontier.Computability.WordRAM.OfTuring.OutputTape
 public import CslibFrontier.Computability.Distributed.ABD.Defs
 public import CslibFrontier.Computability.PointerMachine.Symbols
 public import CslibFrontier.Probability.Extractor.Trevisan.RSHadamard
+public import CslibFrontier.Crypto.Computational.DiffieHellman.Decodable.ControlConcrete
 public import CslibFrontier.Crypto.Protocols.ORAM.PathORAM.Tree
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.PaddedCount
 public import CslibFrontier.Computability.MCSP.MultiNPHard.Window
@@ -7401,6 +7402,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.OverflowBudget
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CallableFixedPrime
 public import CslibFrontier.Algorithms.Lean.StableMatching.Incomplete.RuralHospitals
+public import CslibFrontier.Crypto.Computational.BellareMicaliOT.Concrete
 public import CslibFrontier.Crypto.Protocols.CatalanoFioreVC
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PadicVal
 public import CslibFrontier.Foundations.Data.MvPolynomial.ListProdDegree
