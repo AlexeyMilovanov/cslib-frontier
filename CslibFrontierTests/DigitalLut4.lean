@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Languages.Digital.Circuit
+import CslibFrontier.Languages.Digital.DualRail
 import CslibFrontier.Languages.Digital.Linear
 import CslibFrontier.Languages.Digital.NetlistPrint
 import CslibFrontier.Tactic.DecideParse
@@ -31,6 +32,12 @@ writes them (most significant bit first), and a flip-flop per rail. The Verilog 
   most `2 * 161 + 2 = 324` gates (`Cslib.Digital.Netlist.exists_circuit_step`).
 * **Rejections**: a truth table with fifteen digits or with a digit other than `0` and `1`, and a
   lookup table with three pins.
+* **WDDL on lookup tables**: with the rail pairs `(at, af)`, `(bt, bf)`, `(yt, yf)` and
+  `(xt, xf)`, the netlist is a WDDL netlist (`(xt, xf)` is a lookup-table pair, both tables are
+  positive, `(yt, yf)` is a differential register), so on valid dual-rail data exactly four wires
+  rise per cycle. With the true-rail table on both rails the pair is not dual; a table that is `1`
+  on the all-zero operands, or one that is not monotone (`0x6AC0`), is not positive; a pair whose
+  tables read a wire on no rail is not a lookup-table pair.
 -/
 
 set_option linter.privateModule false
@@ -112,5 +119,55 @@ theorem lutPins_rejected :
     parse ".title\n.input a\nFF1 dff q y\nU1 lut4 y a a q 1111111111111111\n.end" =
       .error "wrong number of pins: U1" := by
   decide_parse
+
+/-! WDDL on lookup tables. -/
+
+/-- The dual-rail `XOR` with its rail pairs. -/
+private abbrev wddlXorDR : DualRailNetlist where
+  netlist := wddlXor
+  pairs := [⟨0, 1⟩, ⟨2, 3⟩, ⟨4, 5⟩, ⟨6, 7⟩]
+
+/-- **The dual-rail `XOR` on lookup tables is a WDDL netlist.** -/
+private theorem wddlXor_isWDDL : wddlXorDR.isWDDL = true := by decide +kernel
+
+/-- With the true-rail table on both rails, the pair is not dual. -/
+example : ({ wddlXorDR with netlist := { wddlXor with gates :=
+    [(.lut4 0xEAC0#16, [3, 2, 1, 0]), (.lut4 0xEAC0#16, [3, 2, 1, 0])] } } :
+    DualRailNetlist).isWDDL = false := by
+  decide +kernel
+
+/-- A table that is `1` on the all-zero operands is not positive. -/
+example : ({ wddlXorDR with netlist := { wddlXor with gates :=
+    [(.lut4 0xEAC1#16, [3, 2, 1, 0]), (.lut4 0xFCA8#16, [3, 2, 1, 0])] } } :
+    DualRailNetlist).isWDDL = false := by
+  decide +kernel
+
+/-- A table that is `0` on the all-zero operands but not monotone is not positive: `0x6AC0` is `1`
+on row `7` (`I0 = I1 = I2 = 1`, `I3 = 0`) and `0` on row `15`, where `I3` rises. -/
+example : lutPositive 0x6AC0#16 = false := by decide +kernel
+
+/-- A pair whose tables read a wire on no rail is not a lookup-table pair: without the pair
+`(bt, bf)`, the two tables (gates `0` and `1`) fail the lookup-table check itself. -/
+example : ({ wddlXorDR with pairs := [⟨0, 1⟩, ⟨4, 5⟩, ⟨6, 7⟩] } :
+    DualRailNetlist).isLutPair 0 1 7 = false := by
+  decide +kernel
+
+/-- Valid dual-rail inputs: `(a, !a)` and `(b, !b)`. -/
+private theorem inputsValid (a b : Bool) : wddlXorDR.InputsValid ![a, !a, b, !b] := by
+  intro p hp _ _
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
+  rcases hp with rfl | rfl | rfl | rfl <;> simp_all
+
+/-- A valid dual-rail state: `(y, !y)`. -/
+private theorem stateValid (y : Bool) : wddlXorDR.StateValid ![y, !y] := by
+  simp only [DualRailNetlist.StateValid]
+  revert y
+  decide +kernel
+
+/-- **Exactly four wires rise per cycle**, one per pair, on every valid data. -/
+example (a b y : Bool) :
+    (risingWires wddlXorDR.netlist.signalCount wddlXorDR.netlist.precharge
+      (wddlXorDR.netlist.signals ![a, !a, b, !b] ![y, !y])).card = 4 :=
+  DualRailNetlist.card_risingWires wddlXor_isWDDL (inputsValid a b) (stateValid y)
 
 end CslibFrontierTests.DigitalLut4

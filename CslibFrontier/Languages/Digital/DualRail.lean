@@ -7,9 +7,9 @@ Authors: Matthew Doty
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Data.BitString.Enumeration
 public import CslibFrontier.Languages.Digital.Netlist
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Algebra.BigOperators.Group.List.Basic
 import CslibFrontier.Foundations.Data.List.GetD
 import Mathlib.Data.List.GetD
 
@@ -24,17 +24,30 @@ rail pairs (`Cslib.Digital.RailPair`) of its signals. It is a *WDDL netlist*
 (`Cslib.Digital.DualRailNetlist.isWDDL`) when
 
 * every signal of the netlist is on exactly one rail of one pair;
-* every gate is an `AND` or an `OR` (the netlist is positive);
+* every gate is positive (`Cslib.Digital.Op.isPositive`): an `AND`, an `OR`, or a four-input
+  lookup table whose truth table is monotone and `0` on the all-zero operands
+  (`Cslib.Digital.lutPositive`);
 * every pair is a pair of inputs, a pair of flip-flop outputs whose inputs `D` are again the rails
-  of one pair (a differential register), or a *compound gate*: the true rail is `AND(a, b)` and
-  the false rail `OR(a', b')`, or the true rail `OR(a, b)` and the false rail `AND(a', b')`,
-  where `a, a'` are the two rails of one pair in either order, and so are `b, b'`; the operands
-  of the second gate may be written in either order, `(a', b')` or `(b', a')`.
+  of one pair (a differential register), a *compound gate* or a *lookup-table pair*. In a
+  compound gate the true rail is `AND(a, b)` and the false rail `OR(a', b')`, or the true rail
+  `OR(a, b)` and the false rail `AND(a', b')`, where `a, a'` are the two rails of one pair in
+  either order, and so are `b, b'`; the operands of the second gate may be written in either
+  order, `(a', b')` or `(b', a')`. In a lookup-table pair (`Cslib.Digital.lutPairOK`) both
+  rails are lookup tables whose operands are rails of earlier pairs (any rails, in any order:
+  synthesis may give both tables the same operands), and on every valid value of those pairs
+  the false-rail table is the complement of the true-rail table; the check enumerates the values
+  of the distinct pairs read.
 
 This is wave dynamic differential logic (WDDL) of Tiri and Verbauwhede [TiriVerbauwhede2004]: a
 compound gate computes its true rail with a positive gate and its false rail with the De Morgan
 dual gate. The compound gates here have two inputs; the compound `AND` and `OR` gates of any
-number of inputs in the source correspond to trees of them.
+number of inputs in the source correspond to trees of them. On an FPGA, synthesis maps the rails
+to lookup tables and may merge several compound gates into one table per rail; the lookup-table
+pairs check WDDL on the tables themselves (the logic cells that are configured), not on the gates
+written in the source. Of positivity, the theorems below use only that a positive gate is `0` on
+all-zero operands (`Cslib.Digital.interpretation_eq_false_of_isPositive`); monotonicity is the
+WDDL condition that a precharged gate rises at most once while its operands rise, which is about
+timing and not proved here (see below).
 
 **The cycle.** A clock cycle has two phases, both read off the step-map semantics. In the
 *precharge* phase the inputs and the flip-flop outputs are `0` (`Cslib.Digital.Netlist.precharge`),
@@ -71,6 +84,10 @@ goal (#14707).
 
 * `Cslib.Digital.Netlist.precharge`, `Cslib.Digital.RailPair`, `Cslib.Digital.DualRailNetlist`,
   `Cslib.Digital.DualRailNetlist.isWDDL`.
+* `Cslib.Digital.Op.isPositive`, `Cslib.Digital.lutPositive`: positive gates.
+* `Cslib.Digital.compoundOK`, `Cslib.Digital.lutPairOK`: compound gates and lookup-table pairs,
+  for any lookup of the rail pairs (`Cslib.Digital.DualRailNetlist.isCompound` and
+  `Cslib.Digital.DualRailNetlist.isLutPair` use the pairs of the netlist).
 * `Cslib.Digital.DualRailNetlist.InputsValid`, `Cslib.Digital.DualRailNetlist.StateValid`: valid
   dual-rail inputs and state.
 * `Cslib.Digital.risingWires`: the wires that rise from one list of values to another.
@@ -78,6 +95,7 @@ goal (#14707).
 ## Main results
 
 * `Cslib.Digital.DualRailNetlist.valid_signals`: every pair ends the evaluation phase valid.
+* `Cslib.Digital.DualRailNetlist.lutPairOK_eq_true`: the lookup-table pair check is sound.
 * `Cslib.Digital.DualRailNetlist.stateValid_step`: the next state is valid.
 * `Cslib.Digital.DualRailNetlist.mem_risingWires_pair`: exactly one wire of each pair rises, the
   rail selected by the data.
@@ -119,15 +137,39 @@ structure RailPair where
 def risingWires (n : ℕ) (before after : List Bool) : Finset ℕ :=
   (Finset.range n).filter fun w => before.getD w false = false ∧ after.getD w false = true
 
+/-- Whether the truth table of a four-input lookup table is **positive**: `0` on the all-zero
+operands, and monotone (raising one operand from `0` to `1` never lowers the output). -/
+def lutPositive (init : BitVec 16) : Bool :=
+  !init.getLsbD 0 && (List.range 16).all fun i => (List.range 4).all fun k =>
+    i.testBit k || !init.getLsbD i || init.getLsbD (i + 2 ^ k)
+
+/-- A **positive** gate: `AND`, `OR`, or a lookup table with a positive truth table
+(`Cslib.Digital.lutPositive`). -/
+def Op.isPositive : Op → Bool
+  | .and | .or => true
+  | .lut4 init => lutPositive init
+  | _ => false
+
+/-- A positive gate is `0` on all-zero operands. -/
+theorem interpretation_eq_false_of_isPositive {op : Op} (h : op.isPositive = true)
+    {y : Fin (signature.Arity op) → Bool} (hy : ∀ i, y i = false) :
+    interpretation op y = false := by
+  cases op with
+  | lut4 init =>
+    simp only [Op.isPositive, lutPositive, Bool.and_eq_true, Bool.not_eq_true'] at h
+    simpa [interpretation, lutIndex, hy] using h.1
+  | and | or => simp [interpretation, hy]
+  | _ => simp [Op.isPositive] at h
+
 namespace Netlist
 
 variable (N : Netlist)
 
-/-- A netlist is **positive** when all its gates are `AND` or `OR` gates. -/
-def isPositive : Bool := N.gates.all fun g => g.1 == .and || g.1 == .or
+/-- A netlist is **positive** when all its gates are positive (`Cslib.Digital.Op.isPositive`). -/
+def isPositive : Bool := N.gates.all fun g => g.1.isPositive
 
 private theorem getD_evalCode_zero (gs : List (Op × List ℕ))
-    (hgs : gs.all (fun g => g.1 == .and || g.1 == .or) = true) :
+    (hgs : gs.all (fun g => g.1.isPositive) = true) :
     ∀ E : List Bool, (∀ w, E.getD w false = false) →
       ∀ w, (evalCode interpretation false E gs).getD w false = false := by
   induction gs with
@@ -144,8 +186,7 @@ private theorem getD_evalCode_zero (gs : List (Op × List ℕ))
     simp only [evalCodeStep, List.getD_append_singleton]
     split_ifs
     · exact hE w
-    · rcases (Bool.or_eq_true _ _).mp hgs.1 with h | h <;> rw [beq_iff_eq] at h <;> subst h <;>
-        simp [interpretation, hA]
+    · exact interpretation_eq_false_of_isPositive hgs.1 fun i => hA i
     · rfl
 
 /-- The values of all signals in the precharge phase: the inputs and the flip-flop outputs are
@@ -170,6 +211,37 @@ theorem risingWires_precharge (h : N.isPositive = true) (n : ℕ) (E : List Bool
 
 end Netlist
 
+/-- Whether two gates form a **compound gate**, for a test `rp` of whether two wires are the
+rails of one pair: one gate is `AND(a, b)` and the other `OR(a', b')`, or `OR` and `AND`, with
+`rp a a'` and `rp b b'`. The operands of the second gate may also be written in the other order,
+`(b', a')`: `AND` and `OR` are commutative, so the checker does not depend on the order of
+interchangeable pins. -/
+def compoundOK (rp : ℕ → ℕ → Bool) : Op × List ℕ → Op × List ℕ → Bool
+  | (op, [a, b]), (op', [c, d]) => op.dual == some op' && (rp a c && rp b d || rp a d && rp b c)
+  | _, _ => false
+
+/-- The value of rail `a` when the pairs `qs` carry the values `σ` on their true rails, for a
+lookup `po` of the pair of a rail: the value of its pair if `a` is the true rail, its complement
+otherwise. -/
+def railValue (po : ℕ → Option RailPair) (qs : List RailPair) (σ : List Bool) (a : ℕ) : Bool :=
+  match po a with
+  | some q => if q.t = a then σ.getD (qs.idxOf q) false else !σ.getD (qs.idxOf q) false
+  | none => false
+
+/-- Whether two gates form a **lookup-table pair** whose operand pairs end below `m`, for a
+lookup `po` of the pair of a rail: both are lookup tables, every operand is a rail of a pair whose
+rails are below `m`, and on every valid dual-rail value of these pairs (each given by the value of
+its true rail) the second table is the complement of the first. The operands may be any rails of
+any pairs, in any order; the check enumerates the values of the distinct pairs they read. -/
+def lutPairOK (po : ℕ → Option RailPair) (m : ℕ) : Op × List ℕ → Op × List ℕ → Bool
+  | (.lut4 initT, as), (.lut4 initF, bs) =>
+    let qs := ((as ++ bs).filterMap po).dedup
+    (as ++ bs).all (fun a => (po a).isSome) && qs.all (fun q => max q.t q.f < m) &&
+      (BitString.enumList qs.length).all fun σ =>
+        interpretation (.lut4 initF) (fun i => bs[i.val]?.elim false (railValue po qs σ)) ==
+          !interpretation (.lut4 initT) (fun i => as[i.val]?.elim false (railValue po qs σ))
+  | _, _ => false
+
 /-- A netlist with rail pairs among its signals. -/
 structure DualRailNetlist where
   /-- The netlist. -/
@@ -188,29 +260,37 @@ def rails : List ℕ := D.pairs.flatMap fun p => [p.t, p.f]
 /-- Whether the wires `a` and `b` are the two rails of one pair, in either order. -/
 def isRailPair (a b : ℕ) : Bool := D.pairs.contains ⟨a, b⟩ || D.pairs.contains ⟨b, a⟩
 
-/-- Whether gates `j` and `j'` form a compound gate: gate `j` is `AND(a, b)` and gate `j'` is
-`OR(a', b')`, or `OR` and `AND`, with `a, a'` and `b, b'` the rails of pairs in either order.
-The operands of gate `j'` may also be written in the other order, `(b', a')`: `AND` and `OR`
-are commutative, so the checker does not depend on the order of interchangeable pins. -/
+/-- Whether gates `j` and `j'` form a compound gate (`Cslib.Digital.compoundOK` with the rail
+pairs of `D`). -/
 def isCompound (j j' : ℕ) : Bool :=
   match D.netlist.gates[j]?, D.netlist.gates[j']? with
-  | some (op, [a, b]), some (op', [c, d]) =>
-    op.dual == some op' &&
-      (D.isRailPair a c && D.isRailPair b d || D.isRailPair a d && D.isRailPair b c)
+  | some g, some g' => compoundOK D.isRailPair g g'
+  | _, _ => false
+
+/-- The first pair with rail `a`, if there is one. -/
+def pairOf (a : ℕ) : Option RailPair := D.pairs.find? fun q => q.t == a || q.f == a
+
+/-- Whether gates `j` and `j'` form a lookup-table pair whose operand pairs end below `m`
+(`Cslib.Digital.lutPairOK` with the rail pairs of `D`). -/
+def isLutPair (j j' m : ℕ) : Bool :=
+  match D.netlist.gates[j]?, D.netlist.gates[j']? with
+  | some g, some g' => lutPairOK D.pairOf m g g'
   | _, _ => false
 
 /-- Whether a pair is a pair of inputs, a differential register (two flip-flop outputs whose
-inputs `D` are the rails of a pair) or a compound gate. -/
+inputs `D` are the rails of a pair), a compound gate or a lookup-table pair. -/
 def isPairOK (p : RailPair) : Bool :=
   let N := D.netlist
   let s := N.inputs + N.regs
   (p.t < N.inputs && p.f < N.inputs) ||
   (N.inputs ≤ p.t && N.inputs ≤ p.f && p.t < s && p.f < s &&
     D.isRailPair (N.next.getD (p.t - N.inputs) 0) (N.next.getD (p.f - N.inputs) 0)) ||
-  (s ≤ p.t && s ≤ p.f && D.isCompound (p.t - s) (p.f - s))
+  (s ≤ p.t && s ≤ p.f &&
+    (D.isCompound (p.t - s) (p.f - s) || D.isLutPair (p.t - s) (p.f - s) (max p.t p.f)))
 
 /-- **A WDDL netlist**: well formed and positive, every signal on exactly one rail of one pair,
-and every pair a pair of inputs, a differential register or a compound gate. -/
+and every pair a pair of inputs, a differential register, a compound gate or a lookup-table
+pair. -/
 def isWDDL : Bool :=
   D.netlist.WellFormed && D.netlist.isPositive && decide D.rails.Nodup &&
     D.rails.all (· < D.netlist.signalCount) &&
@@ -248,22 +328,87 @@ private theorem isCompound_eq_true {j j' : ℕ} (h : D.isCompound j j' = true) :
       D.isRailPair a a' = true ∧ D.isRailPair b b' = true := by
   unfold isCompound at h
   split at h
-  · rename_i op a b op' c d h1 h2
-    simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at h
-    rcases h.2 with h' | h'
-    · exact ⟨op, op', a, b, c, d, h1, .inl h2, h.1, h'.1, h'.2⟩
-    · exact ⟨op, op', a, b, d, c, h1, .inr h2, h.1, h'.1, h'.2⟩
+  · rename_i g g' h1 h2
+    unfold compoundOK at h
+    split at h
+    · rename_i op a b op' c d
+      simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at h
+      rcases h.2 with h' | h'
+      · exact ⟨op, op', a, b, c, d, h1, .inl h2, h.1, h'.1, h'.2⟩
+      · exact ⟨op, op', a, b, d, c, h1, .inr h2, h.1, h'.1, h'.2⟩
+    · simp at h
   · simp at h
 
-/-- The value of a two-operand gate on wire `w`: its operation on the values of its operands,
+/-- **The lookup-table pair check is sound**, for any lookup `po` that returns a pair of `D`
+with the rail asked for. -/
+theorem lutPairOK_eq_true {po : ℕ → Option RailPair}
+    (hpo : ∀ a q, po a = some q → q ∈ D.pairs ∧ (q.t == a || q.f == a) = true) {m : ℕ}
+    {g g' : Op × List ℕ} (h : lutPairOK po m g g' = true) :
+    ∃ initT initF as bs, g = (.lut4 initT, as) ∧ g' = (.lut4 initF, bs) ∧
+      ∀ E : List Bool, (∀ q ∈ D.pairs, max q.t q.f < m → E.getD q.f false = !E.getD q.t false) →
+        interpretation (.lut4 initF) (fun i => bs[i.val]?.elim false (E.getD · false)) =
+          !interpretation (.lut4 initT) (fun i => as[i.val]?.elim false (E.getD · false)) := by
+  unfold lutPairOK at h
+  split at h
+  · rename_i initT as initF bs
+    refine ⟨initT, initF, as, bs, rfl, rfl, fun E hE => ?_⟩
+    simp only [Bool.and_eq_true, List.all_eq_true, beq_iff_eq, decide_eq_true_eq] at h
+    obtain ⟨⟨h1, h2⟩, h3⟩ := h
+    set qs := ((as ++ bs).filterMap po).dedup
+    have hval : ∀ a ∈ as ++ bs, railValue po qs (qs.map fun q => E.getD q.t false) a =
+        E.getD a false := by
+      intro a ha
+      obtain ⟨q, hq⟩ := Option.isSome_iff_exists.1 (h1 a ha)
+      have hqm : q ∈ qs := List.mem_dedup.2 (List.mem_filterMap.2 ⟨a, ha, hq⟩)
+      obtain ⟨hqp, hqa⟩ := hpo a q hq
+      have hidx :
+          (qs.map fun q => E.getD q.t false).getD (qs.idxOf q) false = E.getD q.t false := by
+        rw [List.getD_eq_getElem _ _ (by simpa using List.idxOf_lt_length_of_mem hqm)]
+        simp [List.getElem_idxOf]
+      simp only [railValue, hq, hidx]
+      split_ifs with ht
+      · rw [ht]
+      · have hf : q.f = a := by simpa [ht] using hqa
+        rw [← hf, hE q hqp (h2 q hqm)]
+    have hfun (cs : List ℕ) (hcs : ∀ a ∈ cs, a ∈ as ++ bs) :
+        (fun i : Fin 4 => cs[i.val]?.elim false
+          (railValue po qs (qs.map fun q => E.getD q.t false))) =
+          fun i => cs[i.val]?.elim false (E.getD · false) := by
+      funext i
+      cases hc : cs[i.val]? with
+      | none => rfl
+      | some a => exact hval a (hcs a (List.mem_of_getElem? hc))
+    have hm : (qs.map fun q => E.getD q.t false) ∈ BitString.enumList qs.length :=
+      BitString.mem_enumList.2 (List.length_map _)
+    have := h3 _ hm
+    rwa [hfun bs fun a ha => List.mem_append_right _ ha,
+      hfun as fun a ha => List.mem_append_left _ ha] at this
+  · simp at h
+
+private theorem isLutPair_eq_true {j j' m : ℕ} (h : D.isLutPair j j' m = true) :
+    ∃ initT initF as bs, D.netlist.gates[j]? = some (.lut4 initT, as) ∧
+      D.netlist.gates[j']? = some (.lut4 initF, bs) ∧
+      ∀ E : List Bool, (∀ q ∈ D.pairs, max q.t q.f < m → E.getD q.f false = !E.getD q.t false) →
+        interpretation (.lut4 initF) (fun i => bs[i.val]?.elim false (E.getD · false)) =
+          !interpretation (.lut4 initT) (fun i => as[i.val]?.elim false (E.getD · false)) := by
+  unfold isLutPair at h
+  split at h
+  · rename_i g g' h1 h2
+    obtain ⟨initT, initF, as, bs, rfl, rfl, hv⟩ := lutPairOK_eq_true
+      (fun a q hq => ⟨List.mem_of_find?_eq_some hq, by simpa using List.find?_some hq⟩) h
+    exact ⟨initT, initF, as, bs, h1, h2, hv⟩
+  · simp at h
+
+/-- The value of a gate on wire `w`: its operation on the values of its operands,
 which are earlier wires. -/
 private theorem getD_signals_gate (hw : D.netlist.WellFormed = true) (u : BitString _)
-    (x : BitString _) {w : ℕ} (hs : D.netlist.inputs + D.netlist.regs ≤ w) {op : Op} {a b : ℕ}
-    (hg : D.netlist.gates[w - (D.netlist.inputs + D.netlist.regs)]? = some (op, [a, b])) :
+    (x : BitString _) {w : ℕ} (hs : D.netlist.inputs + D.netlist.regs ≤ w) {op : Op}
+    {args : List ℕ}
+    (hg : D.netlist.gates[w - (D.netlist.inputs + D.netlist.regs)]? = some (op, args)) :
     (D.netlist.signals u x).getD w false =
         interpretation op
-          (fun i => [a, b][i.val]?.elim false ((D.netlist.signals u x).getD · false)) ∧
-      a < w ∧ b < w := by
+          (fun i => args[i.val]?.elim false ((D.netlist.signals u x).getD · false)) ∧
+      ∀ a ∈ args, a < w := by
   have hc := (Circuits.codeCheck_eq_true_iff.1 ((Bool.and_eq_true _ _).mp hw).1)
   have hlen : (List.ofFn u ++ List.ofFn x).length = D.netlist.inputs + D.netlist.regs := by simp
   have hv := Circuits.getD_evalCode interpretation false (List.ofFn u ++ List.ofFn x)
@@ -271,9 +416,7 @@ private theorem getD_signals_gate (hw : D.netlist.WellFormed = true) (u : BitStr
   obtain ⟨hj, hgj⟩ := List.getElem?_eq_some_iff.1 hg
   have hr := (hc.getElem _ hj).2
   rw [hgj] at hr
-  have ha := hr a (by simp)
-  have hb := hr b (by simp)
-  refine ⟨?_, by omega, by omega⟩
+  refine ⟨?_, fun a ha => by have := hr a ha; omega⟩
   rw [hlen, Nat.add_sub_cancel' hs] at hv
   exact hv
 
@@ -288,7 +431,8 @@ private theorem getD_append_ofFn_right {k n : ℕ} (u : BitString k) (x : BitStr
 
 /-- **The evaluation phase ends valid**: in a WDDL netlist with valid dual-rail inputs and state,
 every pair is in a valid state. The proof is by induction on the larger rail of a pair: a
-compound gate reads pairs on smaller rails, and `OR(!a, !b) = !AND(a, b)`. -/
+compound gate reads pairs on smaller rails, and `OR(!a, !b) = !AND(a, b)`; a lookup-table pair
+reads pairs below its larger rail, and its check covers their valid values. -/
 theorem valid_signals (h : D.isWDDL = true) {u : BitString D.netlist.inputs}
     {x : BitString D.netlist.regs} (hu : D.InputsValid u) (hx : D.StateValid x) :
     D.Valid (D.netlist.signals u x) := by
@@ -307,23 +451,32 @@ theorem valid_signals (h : D.isWDDL = true) {u : BitString D.netlist.inputs}
     intro p hp hm
     have hpk := hok p hp
     simp only [isPairOK, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at hpk
-    rcases hpk with (⟨h1, h2⟩ | ⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, -⟩) | ⟨⟨h1, h2⟩, hc⟩
+    rcases hpk with (⟨h1, h2⟩ | ⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, -⟩) | ⟨⟨h1, h2⟩, hc | hc⟩
     · rw [hsrc _ (by omega), hsrc _ (by omega), getD_append_ofFn_left _ _ h1,
         getD_append_ofFn_left _ _ h2]
       exact hu p hp h1 h2
     · rw [hsrc _ h3, hsrc _ h4, getD_append_ofFn_right _ _ h1, getD_append_ofFn_right _ _ h2]
       exact hx p hp h1 h2 h3 h4
     · obtain ⟨op, op', a, b, a', b', hg, hg', hd, ha, hb⟩ := isCompound_eq_true hc
-      obtain ⟨vt, hat, hbt⟩ := getD_signals_gate hwf u x h1 hg
+      obtain ⟨vt, hlt⟩ := getD_signals_gate hwf u x h1 hg
+      have hat := hlt a (by simp)
+      have hbt := hlt b (by simp)
       rcases hg' with hg' | hg'
       all_goals
-        obtain ⟨vf, haf, hbf⟩ := getD_signals_gate hwf u x h2 hg'
+        obtain ⟨vf, hlf⟩ := getD_signals_gate hwf u x h2 hg'
+        have haf := hlf a' (by simp)
+        have hbf := hlf b' (by simp)
         have hA := valid_of_isRailPair ih ha (by omega)
         have hB := valid_of_isRailPair ih hb (by omega)
         rw [vt, vf]
         simp only [List.getD_eq_getElem?_getD] at hA hB
         cases op <;> cases op' <;> simp [Op.dual] at hd <;>
           simp [interpretation, hA, hB, Bool.and_comm, Bool.or_comm]
+    · obtain ⟨initT, initF, as, bs, hg, hg', hv⟩ := isLutPair_eq_true hc
+      obtain ⟨vt, -⟩ := getD_signals_gate hwf u x h1 hg
+      obtain ⟨vf, -⟩ := getD_signals_gate hwf u x h2 hg'
+      rw [vt, vf]
+      exact hv _ fun q hq hlt => ih q hq (by omega)
 
 /-- **The registers switch between valid states**: in a WDDL netlist with valid dual-rail inputs
 and state, the next state is valid. -/
