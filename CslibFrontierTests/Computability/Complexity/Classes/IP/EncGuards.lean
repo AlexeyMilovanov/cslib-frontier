@@ -27,6 +27,11 @@ namespace Cslib.Complexity.Interaction
 
 open _root_.Turing _root_.Turing.MultiTapeTM
 
+example {k : ℕ} {Control : Type} [Finite Control] (s : AdviceState k Control) :
+    encAdviceState s =
+      encProd (encFiniteConfig (k := k) (State := Control) (Oracle := Unit)) encHistory
+        (s.config, s.history) := rfl
+
 example (steps : ℕ) (advice : List Bool) (replyBound : ℕ) :
     encDirectParams ⟨steps, advice, replyBound⟩ =
       encProd encUnary (encProd encBits encUnary) (steps, (advice, replyBound)) := rfl
@@ -36,14 +41,14 @@ example {k : ℕ} {Control : Type} [Finite Control]
     encDirectStepCtx ⟨⟨steps, advice, replyBound⟩, s⟩ =
       encProd (encProd encUnary (encProd encBits encUnary))
         (encProd encFiniteConfig encHistory)
-        ((steps, (advice, replyBound)), s) := rfl
+        ((steps, (advice, replyBound)), (s.config, s.history)) := rfl
 
 example {k : ℕ} {Control : Type} [Finite Control]
     (steps : ℕ) (advice : List Bool) (replyBound : ℕ) (s : AdviceState k Control) (coin : Bool) :
     encDirectStepInput ⟨⟨⟨steps, advice, replyBound⟩, s⟩, coin⟩ =
       encProd (encProd (encProd encUnary (encProd encBits encUnary))
         (encProd encFiniteConfig encHistory)) encBool
-        (((steps, (advice, replyBound)), s), coin) := rfl
+        (((steps, (advice, replyBound)), (s.config, s.history)), coin) := rfl
 
 example (input coins advice : List Bool) :
     encReplayInput ⟨input, coins, advice⟩ =

@@ -68,14 +68,29 @@ namespace Interaction
 
 open _root_.Turing _root_.Turing.MultiTapeTM
 
+/-- The state of the replay against a history-dependent prover: the configuration and the history
+of messages and replies. -/
+@[ext] structure AdviceState (k : ℕ) (Control : Type) where
+  /-- Current verifier configuration. -/
+  config : MultiTapeMachine.FiniteConfig k Bool Control Unit
+  /-- Interaction history of prover messages and replies. -/
+  history : History
+
+noncomputable section
+
+variable {k : ℕ} {Control : Type} [Finite Control]
+
+/-- Encoding of `AdviceState` as `(config, history)`: framed finite configuration
+(`encFiniteConfig`) followed by the interaction history (`encHistory`). -/
+enc_structure encAdviceState : AdviceState k Control where
+  config : (encFiniteConfig (k := k) (State := Control) (Oracle := Unit)),
+  history : encHistory
+
+end
+
 section Direct
 
 variable {k : ℕ} {Control : Type} (M : MultiTapePTM k Bool Control Unit)
-
-variable (k Control) in
-/-- The state of the replay against a history-dependent prover: the configuration and the history
-of messages and replies. -/
-abbrev AdviceState := MultiTapeMachine.FiniteConfig k Bool Control Unit × History
 
 /-- What an instruction of a machine does to a configuration and a history when the prover answers
 every message `m` after `h` with `g h m`, the machine reading the first `t` bits of the reply. -/
@@ -83,26 +98,26 @@ def directBranch (g : History → List Bool → List Bool) (t : ℕ) :
     Option (MultiTapeMachine.Action k Bool Control Unit) → AdviceState k Control →
       AdviceState k Control
   | none, s => s
-  | some (.step action symbol move), s => (s.1.step action symbol move, s.2)
+  | some (.step action symbol move), s => ⟨s.config.step action symbol move, s.history⟩
   | some (.query op next), s =>
-    (s.1.receive op next ((g s.2 (s.1.channels op).1).take t),
-      s.2 ++ [((s.1.channels op).1, g s.2 (s.1.channels op).1)])
+    ⟨s.config.receive op next ((g s.history (s.config.channels op).1).take t),
+      s.history ++ [((s.config.channels op).1, g s.history (s.config.channels op).1)]⟩
 
 /-- One instruction of `M` with the coin `b`, answering messages by `g`. -/
 def directStep (g : History → List Bool → List Bool) (t : ℕ) (s : AdviceState k Control)
     (b : Bool) : AdviceState k Control :=
-  directBranch g t (instruction M s.1 b) s
+  directBranch g t (instruction M s.config b) s
 
 /-- The configuration and history of `M` on the input `x` with the coins `r` against the prover
 answering every message `m` after `h` by `g h m`: one instruction per coin. -/
 def directRunState (g : History → List Bool → List Bool) (x r : List Bool) :
     AdviceState k Control :=
-  r.foldl (directStep M g r.length) (MultiTapeMachine.FiniteConfig.init M.initial x, [])
+  r.foldl (directStep M g r.length) ⟨MultiTapeMachine.FiniteConfig.init M.initial x, []⟩
 
 /-- The final configuration of `directRunState`. -/
 def directRun (g : History → List Bool → List Bool) (x r : List Bool) :
     MultiTapeMachine.FiniteConfig k Bool Control Unit :=
-  (directRunState M g x r).1
+  (directRunState M g x r).config
 
 /-- The handler of the prover `ofHistoryFun g`. -/
 private noncomputable abbrev histHandler (g : History → List Bool → List Bool) :
@@ -113,7 +128,8 @@ private noncomputable abbrev histHandler (g : History → List Bool → List Boo
 private theorem run_coinStep_ofHistoryFun (g : History → List Bool → List Bool) (t : ℕ)
     (cfg : MultiTapeMachine.FiniteConfig k Bool Control Unit) (h : History) (b : Bool) :
     (OracleComp.interpret (histHandler g) (coinStep M t cfg b)).run h =
-      PMF.pure (directStep M g t (cfg, h) b) := by
+      let s := directStep M g t ⟨cfg, h⟩ b
+      PMF.pure (s.config, s.history) := by
   unfold coinStep MultiTapeMachine.finiteStep directStep instruction
   rcases hs : cfg.tapes.state with _ | c
   · simp only [Option.map_none, directBranch, interp_norm, pmf_norm]
@@ -131,7 +147,8 @@ private theorem run_coinStep_ofHistoryFun (g : History → List Bool → List Bo
 private theorem run_foldlM_ofHistoryFun (g : History → List Bool → List Bool) (t : ℕ)
     (r : List Bool) (cfg : MultiTapeMachine.FiniteConfig k Bool Control Unit) (h : History) :
     (OracleComp.interpret (histHandler g) (r.foldlM (coinStep M t) cfg)).run h =
-      PMF.pure (r.foldl (directStep M g t) (cfg, h)) := by
+      let s := r.foldl (directStep M g t) ⟨cfg, h⟩
+      PMF.pure (s.config, s.history) := by
   induction r generalizing cfg h with
   | nil => simp only [List.foldlM_nil, List.foldl_nil, interp_norm, pmf_norm]
   | cons b r ih =>
@@ -147,8 +164,9 @@ theorem acceptFrom_ofHistoryFun_coinProgram (g : History → List Bool → List 
   subst hr
   simp only [acceptFrom, coinProgram, interp_norm, pmf_norm, run_foldlM_ofHistoryFun,
     directRun, directRunState, PMF.pure_map, PMF.pure_apply]
-  by_cases h : (List.foldl (directStep M g r.length) (MultiTapeMachine.FiniteConfig.init
-      M.initial x, []) r).1.tapes.output = [true] <;> simp [h]
+  by_cases h : (List.foldl (directStep M g r.length)
+      ⟨MultiTapeMachine.FiniteConfig.init M.initial x, []⟩ r).config.tapes.output = [true] <;>
+    simp [h]
 
 /-- **Acceptance against `ofHistoryFun g` counts coin strings.** If the verifier `V` is realized
 by the run of `M` under the clock `t`, then its acceptance probability against the prover
@@ -219,7 +237,7 @@ noncomputable section
 
 private enc_structure encDirectStepCtx : DirectStepCtx k Control where
   params : encDirectParams,
-  state : (encProd (encFiniteConfig (k := k) (State := Control) (Oracle := Unit)) encHistory)
+  state : (encAdviceState (k := k) (Control := Control))
 
 private enc_structure encDirectStepInput : DirectStepInput k Control where
   ctx : (encDirectStepCtx (k := k) (Control := Control)),
@@ -235,14 +253,14 @@ omit [Finite Control] in
 `i` entries whose messages are at most `i` bits long and whose replies are at most `R` bits
 long. -/
 private def DirectInv (n i t R : ℕ) (s : AdviceState k Control) : Prop :=
-  MultiTapeMachine.FiniteConfig.SpaceBound n i t s.1 ∧ s.2.length ≤ i ∧
-    ∀ e ∈ s.2, e.1.length ≤ i ∧ e.2.length ≤ R
+  MultiTapeMachine.FiniteConfig.SpaceBound n i t s.config ∧ s.history.length ≤ i ∧
+    ∀ e ∈ s.history, e.1.length ≤ i ∧ e.2.length ≤ R
 
 omit M [Finite Control] in
 /-- The invariant holds at the start. -/
 private theorem directInv_init (t R : ℕ) (state : Control) (input : List Bool) :
     DirectInv (k := k) input.length 0 t R
-      (MultiTapeMachine.FiniteConfig.init (Oracle := Unit) state input, []) :=
+      ⟨MultiTapeMachine.FiniteConfig.init (Oracle := Unit) state input, []⟩ :=
   ⟨MultiTapeMachine.FiniteConfig.spaceBound_init _ _ _, le_rfl, nofun⟩
 
 omit [Finite Control] in
@@ -282,10 +300,10 @@ private theorem computableInPolyTime_directStep :
         directStep M
           (fun h q => (G (p.ctx.params.advice, (h, q))).take p.ctx.params.replyBound)
           p.ctx.params.steps p.ctx.state p.coin)
-      encDirectStepInput (encProd encFiniteConfig encHistory) := by
+      encDirectStepInput encAdviceState := by
   unfold directStep
   refine ComputableInPolyTime.finite_cases
-    (tag := fun p : DirectStepInput k Control => instruction M p.ctx.state.1 p.coin)
+    (tag := fun p : DirectStepInput k Control => instruction M p.ctx.state.config p.coin)
     (branch := fun tag p => directBranch
       (fun h q => (G (p.ctx.params.advice, (h, q))).take p.ctx.params.replyBound)
       p.ctx.params.steps tag p.ctx.state)
@@ -300,8 +318,8 @@ private theorem computableInPolyTime_directStep_foldl :
         directStep M
           (fun h q => (G (par.advice, (h, q))).take par.replyBound)
           par.steps s b)
-      (encProd (encProd encDirectParams (encProd encFiniteConfig encHistory)) encBool)
-      (encProd encFiniteConfig encHistory) :=
+      (encProd (encProd encDirectParams encAdviceState) encBool)
+      encAdviceState :=
   (computableInPolyTime_directStep M hG).comp (.of_eq
     (f := fun ((par, s), b) => DirectStepInput.mk ⟨par, s⟩ b)
     fun ((par, s), b) => by
@@ -313,7 +331,7 @@ private theorem computableInPolyTime_directRunState_struct (ρ : Polynomial ℕ)
       directRunState M
         (fun h q => (G (p.advice, (h, q))).take (ρ.eval p.input.length))
         p.input p.coins)
-      encReplayInput (encProd encFiniteConfig encHistory) := by
+      encReplayInput encAdviceState := by
   obtain ⟨cf, hcf⟩ := length_encFiniteConfig_le (k := k) (State := Control) (Oracle := Unit)
   have _ : ComputableInPolyTime (fun p : ReplayInput => ρ.eval p.input.length)
       encReplayInput encUnary := by polytime
@@ -322,7 +340,8 @@ private theorem computableInPolyTime_directRunState_struct (ρ : Polynomial ℕ)
     (par := fun p : ReplayInput =>
       DirectParams.mk p.coins.length p.advice (ρ.eval p.input.length))
     (list := fun p => p.coins)
-    (init := fun p => (MultiTapeMachine.FiniteConfig.init M.initial p.input, ([] : History)))
+    (init := fun p =>
+      AdviceState.mk (MultiTapeMachine.FiniteConfig.init M.initial p.input) ([] : History))
     (step := fun par s b =>
       directStep M
         (fun h q => (G (par.advice, (h, q))).take par.replyBound)
@@ -344,7 +363,7 @@ private theorem computableInPolyTime_directRunState_struct (ρ : Polynomial ℕ)
   obtain ⟨hspace, hlen, hent⟩ := hs
   have hcfg := hcf _ _ _ _ hspace
   have hcons : consumed.length ≤ p.coins.length := hprefix.length_le
-  have hhist := length_encList_le (encProd encBits encBits) s.2
+  have hhist := length_encList_le (encProd encBits encBits) s.history
     (b := 2 * consumed.length + 2 * ρ.eval p.input.length + 2) (fun e he => by
       simp only [length_encProd, encBits_apply]
       have := hent e he
@@ -352,13 +371,13 @@ private theorem computableInPolyTime_directRunState_struct (ρ : Polynomial ℕ)
   have hL : (encReplayInput p).length =
       2 * p.input.length + 1 + (2 * p.coins.length + 1 + p.advice.length) := by
     simp only [encReplayInput_apply, encReplayInputFields, length_encProd, encBits_apply]
-  have hs : (encProd encFiniteConfig encHistory s).length =
-      2 * (encFiniteConfig s.1).length + 1 + (encHistory s.2).length := by
-    simp
+  have hs : (encAdviceState s).length =
+      2 * (encFiniteConfig s.config).length + 1 + (encHistory s.history).length := by
+    simp only [encAdviceState_apply, encAdviceStateFields, length_encProd]
   rw [hs]
-  have h1 : (encFiniteConfig s.1).length ≤ cf * (3 * (encReplayInput p).length + 1) :=
+  have h1 : (encFiniteConfig s.config).length ≤ cf * (3 * (encReplayInput p).length + 1) :=
     hcfg.trans (Nat.mul_le_mul_left cf (by lia))
-  have h2 : (encHistory s.2).length ≤ (encReplayInput p).length *
+  have h2 : (encHistory s.history).length ≤ (encReplayInput p).length *
       (2 * (2 * (encReplayInput p).length + 2 * ρ.eval p.input.length + 2) + 1) :=
     hhist.trans (Nat.mul_le_mul (by lia) (by lia))
   lia
@@ -368,7 +387,7 @@ truncated to `ρ (|x|)` bits for a polynomial `ρ`. -/
 theorem computableInPolyTime_directRunState (ρ : Polynomial ℕ) :
     ComputableInPolyTime (fun p : List Bool × List Bool × List Bool =>
       directRunState M (fun h q => (G (p.2.2, (h, q))).take (ρ.eval p.1.length)) p.1 p.2.1)
-      (encProd encBits (encProd encBits encBits)) (encProd encFiniteConfig encHistory) :=
+      (encProd encBits (encProd encBits encBits)) encAdviceState :=
   (computableInPolyTime_directRunState_struct M hG ρ).comp (.of_eq
     (f := fun (x, r, w) => ReplayInput.mk x r w)
     fun (x, r, w) => by

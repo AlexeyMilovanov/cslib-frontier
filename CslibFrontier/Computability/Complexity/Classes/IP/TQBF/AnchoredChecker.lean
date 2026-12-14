@@ -187,7 +187,7 @@ private noncomputable def replyCap : Polynomial ℕ := (Polynomial.X + 1) ^ 2
 whether it accepts. -/
 private noncomputable def runAccepts (adv x r : List Bool) : Bool :=
   decide ((Interaction.directRunState M
-    (fun h q => (oracleG (adv, (h, q))).take (replyCap.eval x.length)) x r).1.tapes.output =
+    (fun h q => (oracleG (adv, (h, q))).take (replyCap.eval x.length)) x r).config.tapes.output =
       [true])
 
 /-- The value of the instance read from the circuit. -/
@@ -374,6 +374,7 @@ private theorem computableInPolyTime_oracleG :
     (g := fun z : List Bool × (Interaction.History × List Bool) => (z.1, z.2.2))
     computableInPolyTime_oracleReply (by polytime)
 
+open scoped Interaction in
 /-- The run against the oracle prover is computable in polynomial time. -/
 private theorem computableInPolyTime_runAccepts :
     ComputableInPolyTime (fun p : List Bool × List Bool × List Bool =>
