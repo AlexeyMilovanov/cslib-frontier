@@ -38,7 +38,8 @@ private theorem output_width {α : Type} {enc : α ↪ List Bool} {n m : α → 
   have h : ComputableInPolyTime (fun x => (c x).code.2.length) enc encUnary := by polytime
   simpa only [Circuit.code, List.length_ofFn] using h
 
-private theorem collect_val (a b n m r : ℕ)
+/-- The four ranges of the permutation collecting control and payload wires. -/
+theorem collect_val (a b n m r : ℕ)
     (i : Fin ((a + b) * 2 + (n + m) * r)) :
     (collectWiring a b n m r i).val =
       if i.val < (a + b) * 2 then
@@ -117,7 +118,8 @@ theorem halves_uniform {α : Type} {enc : α ↪ List Bool} {a b n r : α → �
       (id' (encIn := Circuit.encWithFinUnary enc (fun x => n x * r x))))
     exact binary_add.comp (off.prod (by polytime))
 
-private theorem chain_val (a b m r : ℕ) (i : Fin ((a + b) * 2 + m * r)) :
+/-- Forward sequential composition preserves each flat wire index. -/
+theorem chain_val (a b m r : ℕ) (i : Fin ((a + b) * 2 + m * r)) :
     (chainWiring a b m r i).val = i.val := by
   refine Fin.addCases (fun v => ?controls) (fun v => ?records) i <;>
     obtain ⟨⟨j, bit⟩, rfl⟩ := finProdFinEquiv.surjective v
@@ -150,7 +152,8 @@ theorem chain_uniform {α : Type} {enc : α ↪ List Bool} {input a b n m r : α
   · simp only [chain_val]
     polytime
 
-private theorem select_val {a t n m r : ℕ} {cs : Fin a → Fin t} {rs : Fin n → Fin m}
+/-- Translations on selected control and record indices act by two wire offsets. -/
+theorem select_val {a t n m r : ℕ} {cs : Fin a → Fin t} {rs : Fin n → Fin m}
     {fc fr : ℕ} (hc : ∀ j, (cs j).val = fc + j.val) (hr : ∀ j, (rs j).val = fr + j.val)
     (i : Fin (a * 2 + n * r)) :
     ((layout t m r) (Sum.map (Prod.map cs id) (Prod.map rs id) ((layout a n r).symm i))).val =
@@ -180,7 +183,8 @@ private theorem select_uniform {α : Type} {enc : α ↪ List Bool} {a t n m r f
   simp only [Function.comp_def, select_val (hcs _) (hrs _)]
   exact unary_to_binary.comp (by polytime)
 
-private theorem unhalves_val (n r : ℕ) (i : Fin ((n + n) * r)) :
+/-- Joining two equal halves preserves each flat wire index. -/
+theorem unhalves_val (n r : ℕ) (i : Fin ((n + n) * r)) :
     (unhalvesWiring n r i).val = i.val := by
   obtain ⟨⟨j, bit⟩, rfl⟩ := finProdFinEquiv.surjective i
   refine Fin.addCases (fun lo => ?_) (fun hi => ?_) j
@@ -215,7 +219,8 @@ theorem unhalves_uniform {α : Type} {enc : α ↪ List Bool} {a b n r : α → 
     · exact Circuit.computableInPolyTime_code_comp hi hh
         (select_uniform hb ht hw ha hw (fun _ _ => rfl) (fun _ _ => rfl))
 
-private theorem unchain_val (a b n r : ℕ) (i : Fin (a * 2)) :
+/-- Extracting the first controls preserves each flat wire index. -/
+theorem unchain_val (a b n r : ℕ) (i : Fin (a * 2)) :
     (unchainWiring a b n r i).val = i.val := by
   obtain ⟨⟨j, bit⟩, rfl⟩ := finProdFinEquiv.surjective i
   simp [unchainWiring, layout, -finProdFinEquiv_symm_apply, -Fin.natAdd_eq_addNat]

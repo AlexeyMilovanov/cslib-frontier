@@ -3453,6 +3453,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.De
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Additive
 public import CslibFrontier.Foundations.Probability.Gaussian.CarberyWright.GaussianDecoupling
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.Unsymmetrize
+public import CslibFrontier.Computability.Circuit.Boolean.CircuitDagWireSort
 public import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.LaplaceCheck
 public import CslibFrontier.Languages.SQL.Expr
 public import CslibFrontier.Computability.Streaming.FrequencyMomentLowerBound
