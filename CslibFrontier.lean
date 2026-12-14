@@ -10493,6 +10493,7 @@ public import CslibFrontier.Foundations.Data.Code.Interleaved
 public import CslibFrontier.Foundations.BooleanAnalysis.MajorityStability
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.Hadamard
 public import CslibFrontier.GameTheory.Cooperative.MulticastCostSharing
+public import CslibFrontier.Foundations.Geometry.CAT0.MidpointSystem
 public import CslibFrontier.Crypto.Protocols.PIR.Basic
 public import CslibFrontier.DataStructure.WordRAM.AddressSpace.StateTransition
 public import CslibFrontier.Computability.Complexity.HardnessEncoding.Program
@@ -14918,6 +14919,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.LocalExtrema
 public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.EndComponent
 public import CslibFrontier.Computability.Catalytic.NoncommPowering.Basic
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.EdgeEndJoin
+public import CslibFrontier.Foundations.MeasureTheory.ProbabilityMeasure.RandomImage
 public import CslibFrontier.Probability.Uniform.AffineLine
 public import CslibFrontier.Computability.Complexity.Classes.RecursivelyPresentable.PolyTime
 public import CslibFrontier.Computability.Complexity.Classes.ExistsReal
