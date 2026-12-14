@@ -14856,6 +14856,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.PolynomialCorrelationAll
 public import CslibFrontier.Computability.Circuit.Quantum.Verifier
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpFastProb.BurnIn
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.Basic
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.DfsTabStep
 public import CslibFrontier.Computability.WordRAM.WordSize.BitStream
 public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.RowSampleRank
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Charpoly.ParameterDegree

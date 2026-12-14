@@ -58,9 +58,9 @@ formalization infrastructure over `DfsCoordSpec` and `Bitstream`.
   for `writeLevelDescGenProg`.
 * `realizes_buildStepCoordGen`: uniform `Realizes .exact` certificate for `buildStepCoordGenProg`.
 * `sub3RelOff_add_level_le_total`, `sub3TotalBits_pos`: `sub3` slice containment and positivity.
-* `LevelDescTableRep.congr`, `buildStepCoord_canonical_eq`: bitstream slice congruence for
-  `LevelDescTableRep` and canonical agreement between `buildStepCoordGenProg` and
-  `mkStepCoordParams`.
+* `LevelDescTableRep.congr`, `LevelDescTableRep.fieldBits_pos`, `buildStepCoord_canonical_eq`:
+  bitstream slice congruence and field-width positivity for `LevelDescTableRep`, plus canonical
+  agreement between `buildStepCoordGenProg` and `mkStepCoordParams`.
 
 ## References
 
@@ -1063,6 +1063,16 @@ theorem LevelDescTableRep.congr {P : TreeSchedule} {lo : LayoutOffsets}
   · exact ho _ le_rfl (by stride_omega)
   · exact ho _ (by omega) (by stride_omega)
   · exact ho _ (by omega) (by stride_omega)
+
+/-- Every `LevelDescTableRep` table has positive descriptor field bit width (`0 < fb`). -/
+theorem LevelDescTableRep.fieldBits_pos {P : TreeSchedule} {lo : LayoutOffsets}
+    {streamBase descBaseOff fb w n_clmul : ℕ} {mem : ℕ → ℕ}
+    (h : LevelDescTableRep P lo streamBase descBaseOff fb w n_clmul mem) : 0 < fb := by
+  have hn := congrArg LevelDesc.nHigh (h 0 (Nat.zero_le P.depth))
+  dsimp only [readLevelDescPure, mkCanonicalLevelDesc, TreeSchedule.nHigh] at hn
+  rw [ite_eq_left rfl] at hn
+  exact Nat.pos_of_ne_zero fun h0 =>
+    absurd (h0 ▸ P.two_le_cap.trans_lt (hn ▸ readBitsAt_lt _ _ _ _ _)) (by decide)
 
 /-- `buildStepCoordGenProg` on canonical `(sc, dm, dsucc)` satisfies `BuildStepCoordPre` and agrees
 identically with `mkStepCoordParams`. -/

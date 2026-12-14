@@ -64,6 +64,12 @@ framed routing specs are original formalization infrastructure over `StepCoordPr
 * `eq_none_of_misses`: missed-query characterization for keys not stored at a level.
 * `storeLvl_ne_of_nodeQuery_miss`: non-membership of `storeLvl` from a missed `nodeQuery`.
 
+## Implementation notes
+
+* `routerSeedBits_dt_bounds`: lower and upper width bounds for double-tabled child routers
+  (`1 ≤ c`, `1 ≤ c * d`, `c * d * 2 ^ b ≤ P.routerSeedBits ℓ`, and
+  `c * b + P.branchBits ℓ ≤ P.routerSeedBits ℓ`).
+
 ## References
 
 * [T. Li, J. Liang, H. Yu, and R. Zhou,
@@ -124,7 +130,8 @@ theorem extractBits_congr_of_slice {base₁ off₁ base₂ off₂ len relOff B w
   rw [Nat.add_assoc, Nat.add_assoc]
   exact readBitsAt_congr_of_slice hlen (Nat.lt_of_lt_of_le (Nat.add_lt_add_left i.isLt _) hsub) heq
 
-private theorem routerSeedBits_dt_bounds (P : TreeSchedule) {ℓ : ℕ}
+/-- Lower and upper seed-width bounds for double-tabled child routers at level `ℓ`. -/
+theorem routerSeedBits_dt_bounds (P : TreeSchedule) {ℓ : ℕ}
     (hdt : P.usesDoubleTabRouter ℓ) :
     let c := FeistelPerm.childRouterChars P.epsInv
     let d := 2 * FeistelPerm.childRouterRep P.epsInv P.alphaInv * c

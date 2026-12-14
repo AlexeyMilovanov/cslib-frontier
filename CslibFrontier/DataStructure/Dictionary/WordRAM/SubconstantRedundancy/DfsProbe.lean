@@ -533,16 +533,6 @@ private theorem levelDesc_probeFields_eq {P : TreeSchedule} {lo : LayoutOffsets}
   rw [ite_eq_left h3] at h6
   exact ⟨h0, h4, h6⟩
 
-private theorem DfsProbeReady.descField_pos {P : TreeSchedule} {lo : LayoutOffsets}
-    {e : DfsEnv} {w totalBits n_clmul : ℕ} {s : Memory.State}
-    (hr : DfsProbeReady P lo e w totalBits n_clmul s) :
-    0 < e.descFieldBits := by
-  have hn := congrArg LevelDesc.nHigh (hr.descTableRep 0 (Nat.zero_le P.depth))
-  dsimp only [readLevelDescPure, mkCanonicalLevelDesc, TreeSchedule.nHigh] at hn
-  rw [ite_eq_left rfl] at hn
-  have hlt : 2 < 2 ^ e.descFieldBits := P.two_le_cap.trans_lt (hn ▸ readBitsAt_lt _ _ _ _ _)
-  exact Nat.pos_of_ne_zero fun h0 => absurd (h0 ▸ hlt) (by decide)
-
 private theorem DfsProbeReady.idxBits_lt_w {P : TreeSchedule} {lo : LayoutOffsets}
     {e : DfsEnv} {w totalBits n_clmul : ℕ} {s : Memory.State}
     (hr : DfsProbeReady P lo e w totalBits n_clmul s) :
@@ -681,7 +671,7 @@ private theorem realizes_dfsProbeHit :
     obtain ⟨hcbJ, hidBitsJ, hcumRem3J⟩ := levelDesc_probeFields_eq hr.descTableRep hj0_ge hj0_le
     have hdesc_fit := hr.desc_fit
     have hdesc_bd := hr.desc_bound
-    have hfb_pos := hr.descField_pos
+    have hfb_pos := hr.descTableRep.fieldBits_pos
     have hdesc_j0 : (d.tag + 2) * (24 * d.env.descFieldBits) + 24 * d.env.descFieldBits ≤
         (P.depth + 1) * (24 * d.env.descFieldBits) := by
       stride_omega
@@ -868,7 +858,7 @@ private theorem dfsProbe_hit_framed {P : TreeSchedule} {lo : LayoutOffsets} {e :
   obtain ⟨hj0_ge, hj0_le, hn, hid, hq, hmem⟩ := hhit
   have hdp := hr.depth_ge
   have hw_pos : 0 < w := hr.tagBits_pos.trans hr.tagBits_lt
-  have hfb_pos := hr.descField_pos
+  have hfb_pos := hr.descTableRep.fieldBits_pos
   have hdesc_bd := hr.desc_bound
   have hdesc_j0 : j0 * (24 * e.descFieldBits) + 24 * e.descFieldBits ≤
       (P.depth + 1) * (24 * e.descFieldBits) := by

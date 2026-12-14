@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Packing
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Data.Nat.Bitwise
 
 /-!
 # Fixed-width packed `W`-bit word lanes
@@ -31,7 +29,8 @@ word-width or runtime claims.
 ## Main results
 
 * `Cslib.DataStructure.laneGet_eq_div_mod`, `Cslib.DataStructure.laneGet_lt`,
-  `Cslib.DataStructure.testBit_laneGet`: arithmetic, range, and bit characterizations of `laneGet`.
+  `Cslib.DataStructure.testBit_laneGet`, `Cslib.DataStructure.laneGet_and`: arithmetic, range, bit,
+  and bitwise-AND characterizations of `laneGet`.
 * `Cslib.DataStructure.laneGet_sum_mul_pow`, `Cslib.DataStructure.word_eq_sum_laneGet`: lane
   extraction of base-`2 ^ W` sums and base-`2 ^ W` expansion of bounded words.
 * `Cslib.DataStructure.eq_of_forall_laneGet_eq`,
@@ -68,6 +67,16 @@ theorem testBit_laneGet (W word j b : ℕ) :
   unfold laneGet
   rw [Nat.testBit_and, Nat.testBit_two_pow_sub_one, Nat.testBit_shiftRight, Bool.and_comm,
     Nat.add_comm (j * W) b]
+
+/-- Bitwise AND distributes over `W`-bit lane extraction. -/
+theorem laneGet_and (W a b j : ℕ) :
+    laneGet W (a &&& b) j = laneGet W a j &&& laneGet W b j := by
+  apply Nat.eq_of_testBit_eq
+  intro k
+  rw [Nat.testBit_and, testBit_laneGet, testBit_laneGet, testBit_laneGet]
+  by_cases hk : k < W
+  · simp only [hk, decide_true, Bool.true_and, Nat.testBit_and]
+  · simp only [hk, decide_false, Bool.false_and]
 
 /-- Two words are equal when all of their `W`-bit lanes (`0 < W`) agree. -/
 theorem eq_of_forall_laneGet_eq {W a b : ℕ} (hW : 0 < W)
