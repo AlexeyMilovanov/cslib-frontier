@@ -12235,6 +12235,7 @@ public import CslibFrontier.Computability.Complexity.Classes.SharpP.PolyTime
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Hardness
 public import CslibFrontier.Computability.Languages.Picture.Separation
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.DfsTabInit
 public import CslibFrontier.Crypto.Computational.SchnorrNIZK.Security
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplaySupplierTotal
 public import CslibFrontier.Probability.KWiseIndependent.SecondMoment
