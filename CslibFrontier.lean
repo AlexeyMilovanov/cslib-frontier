@@ -15107,6 +15107,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.LDL
 public import CslibFrontier.Foundations.Combinatorics.Additive.DiasDaSilvaHamidouneAndRestrictedSumsets
 public import CslibFrontier.DataStructure.Memory.Alloc
 public import CslibFrontier.DataStructure.Dictionary.CellProbe.LowerBound.Update
+public import CslibFrontier.Foundations.RingTheory.MvPolynomial.ImageSeparator
 public import CslibFrontier.Crypto.Primitives.UHF.PolynomialPrediction
 public import CslibFrontier.Computability.Complexity.Problems.MonotoneCircuitValue
 public import CslibFrontier.Computability.PolyTime.BitString.SmallBias
