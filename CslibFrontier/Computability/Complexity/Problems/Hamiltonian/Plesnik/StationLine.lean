@@ -69,6 +69,34 @@ theorem enabled_atTail [DecidableEq V] (a : Station V) (b : Station W) (k : Nat)
   | zero => rfl
   | succ k ih => exact ih
 
+/-- An internal arc of a repeated station keeps its destination and remains
+internal when included in the line. -/
+theorem internal_atCell [DecidableEq V] (a : Station V) (b : Station W) (k : ℕ)
+    (i : Fin k) (v : V) (s : Bool) (inside : v ≠ a.exit) :
+    (line a b k).dest (atCell k i v) s = atCell k i (a.dest v s) ∧
+      atCell k i v ≠ (line a b k).exit := by
+  induction k with
+  | zero => exact Fin.elim0 i
+  | succ k ih =>
+    refine Fin.cases ?_ (fun j => ?_) i
+    · refine ⟨?_, Sum.inl_ne_inr⟩
+      change (if v = a.exit then Sum.inr (line a b k).entry else Sum.inl (a.dest v s)) =
+        Sum.inl (a.dest v s)
+      simp only [inside, ite_false]
+    · obtain ⟨hd, hn⟩ := ih j
+      exact ⟨congrArg Sum.inr hd, fun e => hn (Sum.inr.inj e)⟩
+
+/-- An internal arc of the final station keeps its destination and remains
+internal when included in the line. -/
+theorem internal_atTail [DecidableEq V] (a : Station V) (b : Station W) (k : ℕ)
+    (v : W) (s : Bool) (inside : v ≠ b.exit) :
+    (line a b k).dest (atTail k v) s = atTail k (b.dest v s) ∧
+      atTail k v ≠ (line a b k).exit := by
+  induction k with
+  | zero => exact ⟨rfl, inside⟩
+  | succ k ih =>
+    exact ⟨congrArg Sum.inr ih.1, fun e => ih.2 (Sum.inr.inj e)⟩
+
 /-- Assemble a slot selection on the line from its station selections. -/
 def assign {V W : Type} : (n : Nat) → (Fin n → V → Bool) → (W → Bool) → Line V W n → Bool
   | 0, _, last => last

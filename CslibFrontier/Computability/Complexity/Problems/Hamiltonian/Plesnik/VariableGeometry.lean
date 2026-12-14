@@ -679,13 +679,17 @@ theorem fanRail_tile_contact (F : Formula n) (a b i : Fin (grouped F).length)
         (Or.inr ⟨rfl, rfl, rfl⟩)).2
       cast_linarith [h]
 
+private theorem fanHeight_lower_lt_upper {F : Formula n} {a b : Fin (grouped F).length}
+    (hab : a ≤ b) : fanHeight F a false < fanHeight F b true :=
+  (fanHeight_increasing ((lt_or_eq_of_le hab).imp id fun e => ⟨e, rfl, rfl⟩)).2
+
 /-- Successive rail intervals are disjoint, including when they end and start at
 different terminals of the same tile. -/
 theorem fanRail_disjoint (F : Formula n) {a b c d : Fin (grouped F).length}
     (hab : a < b) (hbc : b ≤ c) (hcd : c < d) :
     Disjoint (support (fanRail F a b)) (support (fanRail F c d)) := by
   have sep : fanHeight F b false < fanHeight F c true :=
-    (fanHeight_increasing ((lt_or_eq_of_le hbc).imp id fun e => ⟨e, rfl, rfl⟩)).2
+    fanHeight_lower_lt_upper hbc
   refine Set.disjoint_left.mpr fun p hp hq => ?_
   have hi := (fanRail_support F a b hab hp).2.2
   have hj := (fanRail_support F c d hcd hq).2.1
@@ -810,6 +814,44 @@ private theorem stationFanConnector_support (F : Formula n) (lane : Fin (grouped
     exact_mod_cast (endConnectorHeights_order F lane exit).le
   rw [stationFanConnector, support_pair, Orthogonal.segment] at hp
   simpa [realPoint, mem_vertical, ht] using hp
+
+/-- The station-entry segment is disjoint from the station-exit segment at the
+same or a higher fan lane. -/
+theorem stationFanConnector_disjoint (F : Formula n) {a b : Fin (grouped F).length}
+    (hab : a ≤ b) :
+    Disjoint (support (stationFanConnector F a false))
+      (support (stationFanConnector F b true)) := by
+  have h := fanHeight_lower_lt_upper hab
+  refine Set.disjoint_left.mpr fun p hp hq => ?_
+  have hi := (stationFanConnector_support F a false hp).2.2
+  have hj := (stationFanConnector_support F b true hq).2.1
+  change p.2 ≤ (fanHeight F a false : ℝ) at hi
+  change (fanHeight F b true : ℝ) ≤ p.2 at hj
+  cast_linarith only [h, hi, hj]
+
+/-- The segment from the station to its lowest tile lies below any fan rail
+starting at or above that tile. -/
+theorem stationFanConnector_entry_disjoint_fanRail (F : Formula n)
+    {lane a b : Fin (grouped F).length} (order : lane ≤ a) (hab : a < b) :
+    Disjoint (support (stationFanConnector F lane false)) (support (fanRail F a b)) := by
+  have h := fanHeight_lower_lt_upper order
+  refine Set.disjoint_left.mpr fun p hp hq => ?_
+  have hi := (stationFanConnector_support F lane false hp).2.2
+  have hj := (fanRail_support F a b hab hq).2.1
+  change p.2 ≤ (fanHeight F lane false : ℝ) at hi
+  cast_linarith only [h, hi, hj]
+
+/-- A fan rail ending at or below the highest tile lies below the segment
+from that tile to the station exit. -/
+theorem fanRail_disjoint_stationFanConnector_exit (F : Formula n)
+    {lane a b : Fin (grouped F).length} (order : b ≤ lane) (hab : a < b) :
+    Disjoint (support (fanRail F a b)) (support (stationFanConnector F lane true)) := by
+  have h := fanHeight_lower_lt_upper order
+  refine Set.disjoint_left.mpr fun p hp hq => ?_
+  have hi := (fanRail_support F a b hab hp).2.2
+  have hj := (stationFanConnector_support F lane true hq).2.1
+  change (fanHeight F lane true : ℝ) ≤ p.2 at hj
+  cast_linarith only [h, hi, hj]
 
 /-- The connector at either end of a station's occurrence chain meets its tiles only at
 the selected terminal of the first or last tile. -/

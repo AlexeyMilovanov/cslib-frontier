@@ -20,6 +20,7 @@ Orient a tile's entry and exit arcs according to the directed patch template.
 On the variable fan, join consecutive tiles sharing a slot using the rail segment
 between their boundary terminals. Distinct such links have disjoint supports, including
 when one tile supplies an exit for one link and an entry for the other.
+The first and last tiles also join to the source and exit of the signed variable station.
 -/
 
 public section
@@ -263,6 +264,15 @@ private theorem fanRail_disjoint_fanArc (F : Formula n) (a b c : Fin (grouped F)
     subst c
     exact fanArc_avoids_rail F b false arc hu hv (hpb ▸ hq)
 
+private theorem fanVariableEntryExit_disjoint (F : Formula n)
+    {a b : Fin (grouped F).length} (hab : a ≤ b) :
+    Disjoint (support (fanVariableEntryArc F a).route)
+      (support (fanVariableExitArc F b).route) := by
+  rcases lt_or_eq_of_le hab with h | rfl
+  · exact fanArc_disjoint_of_lt F h (fanVariableEntryArc F a) (fanVariableExitArc F b)
+  · apply (fanVariableEntryArc F a).disjoint_of_endpoints (fanVariableExitArc F a)
+    rintro _ (rfl | rfl) <;> decide
+
 /-- Routes joining different consecutive fan lanes are disjoint. If two joins use
 the same middle tile, they use its disjoint entry and exit arcs. -/
 theorem fanTileLinkRoute_disjoint (F : Formula n) {a b c d : Fin (grouped F).length}
@@ -283,10 +293,7 @@ theorem fanTileLinkRoute_disjoint (F : Formula n) {a b c d : Fin (grouped F).len
   · exact fanArc_disjoint_of_lt F order (fanVariableExitArc F a) (fanVariableExitArc F c)
   · exact fanRail_disjoint_fanArc F a b c first (fanVariableExitArc F c)
       (fun e => (order.ne e.symm).elim) (fun _ => by decide)
-  · rcases lt_or_eq_of_le hbc with h | rfl
-    · exact fanArc_disjoint_of_lt F h (fanVariableEntryArc F b) (fanVariableExitArc F c)
-    · apply (fanVariableEntryArc F b).disjoint_of_endpoints (fanVariableExitArc F b)
-      rintro _ (rfl | rfl) <;> decide
+  · exact fanVariableEntryExit_disjoint F hbc
   · exact (fanRail_disjoint_fanArc F c d a second (fanVariableExitArc F a)
       (fun e => (order.ne e).elim) (fun e => (had.ne e).elim)).symm
   · exact fanRail_disjoint F hab hbc hcd
@@ -397,6 +404,330 @@ theorem fanTileLinkRoute_draws_arc (F : Formula n) (a b : Fin (grouped F).length
       (k := 7) (by change 7 < 8; decide)
     rw [(fanTileLinkRoute_valid F a b adjacent).2.1]
     exact hp.trans (fanTile_drawingPosition F b false)
+
+/-- Join the station terminal to its extreme fan tile, adding the tile's entry
+or exit arc in the direction of the station chain. -/
+def stationFanLinkRoute (F : Formula n) (lane : Fin (grouped F).length) (exit : Bool) : Route :=
+  let connector := stationFanConnector F lane exit
+  if exit then (fanVariableExitArc F lane).route ++ connector.tail
+  else connector ++ (fanVariableEntryArc F lane).route.tail
+
+private theorem stationFanConnector_arc_contact (F : Formula n)
+    (lane : Fin (grouped F).length) (exit : Bool)
+    (extreme : ∀ j : Fin (grouped F).length,
+      target F (grouped F)[j.val] = target F (grouped F)[lane.val] →
+      if exit then j ≤ lane else lane ≤ j)
+    {u v : ℕ} (arc : (fanPatch F lane).Arc u v)
+    {p : ℝ × ℝ} (hp : p ∈ support (stationFanConnector F lane exit))
+    (hq : p ∈ support arc.route) : p = realPoint (fanRailPoint F lane exit) := by
+  obtain ⟨r, hr, sr⟩ := arc.supporting_route
+  rw [sr] at hq
+  have h := (stationFanConnector_tile_contact F lane lane exit extreme hr hp hq).2
+  rw [stationFanConnector_points] at h
+  cases exit <;> exact h
+
+/-- At the first tile, the station entry is joined to the internal entry of that tile.
+The only contact used in joining the two pieces is the lower rail terminal. -/
+theorem stationFanLinkRoute_entry_valid (F : Formula n) (lane : Fin (grouped F).length)
+    (first : ∀ j : Fin (grouped F).length,
+      target F (grouped F)[j.val] = target F (grouped F)[lane.val] → lane ≤ j) :
+    let r := stationFanLinkRoute F lane false
+    let rank := bucketRank (target F (grouped F)[lane.val])
+    r.head? = some (variableRailPoint F rank false) ∧
+      r.getLast? =
+        some (Graph.drawingPosition ExclusiveOr.slabGraph (placedFanTile F lane) 11) ∧
+      IsOrthogonal r ∧ IsSimple r := by
+  let arc := fanVariableEntryArc F lane
+  let connector := stationFanConnector F lane false
+  let rank := bucketRank (target F (grouped F)[lane.val])
+  have points : connector = [variableRailPoint F rank false, fanRailPoint F lane false] :=
+    stationFanConnector_points F lane false
+  have boundaryEnd : connector.getLast? = some (fanRailPoint F lane false) := by
+    rw [points]
+    rfl
+  have boundaryStart : arc.route.head? = some (fanRailPoint F lane false) :=
+    fanEntry_on_rail F lane
+  have head : connector.head? = some (variableRailPoint F rank false) := by
+    rw [points]
+    rfl
+  have valid := stationFanConnector_valid F lane false
+  change (connector ++ arc.route.tail).head? = _ ∧
+    (connector ++ arc.route.tail).getLast? = _ ∧
+      IsOrthogonal (connector ++ arc.route.tail) ∧ IsSimple (connector ++ arc.route.tail)
+  exact ⟨by
+    simp only [List.head?_append, head, Option.some_or]
+    rfl,
+    (last_join boundaryEnd boundaryStart).trans arc.finish,
+    isOrthogonal_join boundaryEnd boundaryStart valid.1 arc.orthogonal,
+    isSimple_join boundaryEnd boundaryStart valid.2 arc.simple
+      (fun _ hp hq => stationFanConnector_arc_contact F lane false first arc hp hq)⟩
+
+/-- At the last tile, the internal exit is joined to the station exit.
+The only contact used in joining the two pieces is the upper rail terminal. -/
+theorem stationFanLinkRoute_exit_valid (F : Formula n) (lane : Fin (grouped F).length)
+    (last : ∀ j : Fin (grouped F).length,
+      target F (grouped F)[j.val] = target F (grouped F)[lane.val] → j ≤ lane) :
+    let r := stationFanLinkRoute F lane true
+    let rank := bucketRank (target F (grouped F)[lane.val])
+    r.head? = some (Graph.drawingPosition ExclusiveOr.slabGraph (placedFanTile F lane) 8) ∧
+      r.getLast? = some (variableRailPoint F rank true) ∧ IsOrthogonal r ∧ IsSimple r := by
+  let arc := fanVariableExitArc F lane
+  let connector := stationFanConnector F lane true
+  let rank := bucketRank (target F (grouped F)[lane.val])
+  have points : connector = [fanRailPoint F lane true, variableRailPoint F rank true] :=
+    stationFanConnector_points F lane true
+  have boundaryEnd : arc.route.getLast? = some (fanRailPoint F lane true) :=
+    fanExit_on_rail F lane
+  have boundaryStart : connector.head? = some (fanRailPoint F lane true) := by
+    rw [points]
+    rfl
+  have finish : connector.getLast? = some (variableRailPoint F rank true) := by
+    rw [points]
+    rfl
+  have valid := stationFanConnector_valid F lane true
+  change (arc.route ++ connector.tail).head? = _ ∧
+    (arc.route ++ connector.tail).getLast? = _ ∧
+      IsOrthogonal (arc.route ++ connector.tail) ∧ IsSimple (arc.route ++ connector.tail)
+  refine ⟨?_, (last_join boundaryEnd boundaryStart).trans finish,
+    isOrthogonal_join boundaryEnd boundaryStart arc.orthogonal valid.1,
+    isSimple_join boundaryEnd boundaryStart arc.simple valid.2
+      (fun _ hp hq => stationFanConnector_arc_contact F lane true last arc hq hp)⟩
+  simp only [List.head?_append, arc.start, Option.some_or]
+  rfl
+
+/-- The station join has the continuous support of its connector and its chosen tile arc. -/
+theorem stationFanLinkRoute_support (F : Formula n) (lane : Fin (grouped F).length) (exit : Bool) :
+    support (stationFanLinkRoute F lane exit) =
+      support (stationFanConnector F lane exit) ∪
+        if exit then support (fanVariableExitArc F lane).route
+        else support (fanVariableEntryArc F lane).route := by
+  cases exit
+  · change support (stationFanConnector F lane false ++ (fanVariableEntryArc F lane).route.tail) =
+      support (stationFanConnector F lane false) ∪ support (fanVariableEntryArc F lane).route
+    have endpoint : (stationFanConnector F lane false).getLast? =
+        some (fanRailPoint F lane false) := by rw [stationFanConnector_points]; rfl
+    exact support_join endpoint (fanEntry_on_rail F lane)
+  · change support ((fanVariableExitArc F lane).route ++ (stationFanConnector F lane true).tail) =
+      support (stationFanConnector F lane true) ∪ support (fanVariableExitArc F lane).route
+    have endpoint : (stationFanConnector F lane true).head? =
+        some (fanRailPoint F lane true) := by rw [stationFanConnector_points]; rfl
+    exact (support_join (fanExit_on_rail F lane) endpoint).trans (Set.union_comm _ _)
+
+private theorem stationFanConnector_disjoint_arc (F : Formula n)
+    (lane other : Fin (grouped F).length) (exit : Bool)
+    (extreme : ∀ j : Fin (grouped F).length,
+      target F (grouped F)[j.val] = target F (grouped F)[lane.val] →
+      if exit then j ≤ lane else lane ≤ j)
+    {u v : ℕ} (arc : (fanPatch F other).Arc u v)
+    (away : other = lane → 2 + exit.toNat ≠ u ∧ 2 + exit.toNat ≠ v) :
+    Disjoint (support (stationFanConnector F lane exit)) (support arc.route) := by
+  obtain ⟨r, hr, sr⟩ := arc.supporting_route
+  refine Set.disjoint_left.mpr fun p hp hq => ?_
+  obtain ⟨same, point⟩ :=
+    stationFanConnector_tile_contact F lane other exit extreme hr hp (sr ▸ hq)
+  obtain ⟨hu, hv⟩ := away same
+  subst other
+  rw [stationFanConnector_points] at point
+  have h : p = realPoint (fanRailPoint F lane exit) := by cases exit <;> exact point
+  exact fanArc_avoids_rail F lane exit arc hu hv (h ▸ hq)
+
+/-- The two station joins are disjoint even when the same occurrence tile is both
+first and last for the signed variable. -/
+theorem stationFanLinkRoute_disjoint (F : Formula n) {a b : Fin (grouped F).length}
+    (hab : a ≤ b)
+    (first : ∀ j : Fin (grouped F).length,
+      target F (grouped F)[j.val] = target F (grouped F)[a.val] → a ≤ j)
+    (last : ∀ j : Fin (grouped F).length,
+      target F (grouped F)[j.val] = target F (grouped F)[b.val] → j ≤ b) :
+    Disjoint (support (stationFanLinkRoute F a false))
+      (support (stationFanLinkRoute F b true)) := by
+  rw [stationFanLinkRoute_support, stationFanLinkRoute_support]
+  simp only [Bool.false_eq_true, ite_false, ite_true, Set.disjoint_union_left,
+    Set.disjoint_union_right, and_assoc]
+  exact ⟨stationFanConnector_disjoint F hab,
+    (stationFanConnector_disjoint_arc F b a true last (fanVariableEntryArc F a)
+      (fun _ => by decide)).symm,
+    stationFanConnector_disjoint_arc F a b false first (fanVariableExitArc F b)
+      (fun _ => by decide),
+    fanVariableEntryExit_disjoint F hab⟩
+
+/-- The initial station join misses later joins between consecutive fan tiles,
+including the one that uses the initial tile's exit. -/
+theorem stationFanLinkRoute_entry_disjoint_fanLink (F : Formula n)
+    {lane a b : Fin (grouped F).length} (order : lane ≤ a) (adjacent : a.val + 1 = b.val)
+    (first : ∀ j : Fin (grouped F).length,
+      target F (grouped F)[j.val] = target F (grouped F)[lane.val] → lane ≤ j) :
+    Disjoint (support (stationFanLinkRoute F lane false)) (support (fanTileLinkRoute F a b)) := by
+  have ab : a < b := by change a.val < b.val; omega
+  have lb := order.trans_lt ab
+  rw [stationFanLinkRoute_support, fanTileLinkRoute_support]
+  simp only [Bool.false_eq_true, ite_false, Set.disjoint_union_left,
+    Set.disjoint_union_right, and_assoc]
+  exact ⟨stationFanConnector_disjoint_arc F lane a false first (fanVariableExitArc F a)
+      (fun _ => by decide),
+    fanVariableEntryExit_disjoint F order,
+    stationFanConnector_entry_disjoint_fanRail F order ab,
+    (fanRail_disjoint_fanArc F a b lane adjacent (fanVariableEntryArc F lane)
+      (fun _ => by decide) (fun e => (lb.ne e).elim)).symm,
+    stationFanConnector_disjoint_arc F lane b false first (fanVariableEntryArc F b)
+      (fun e => (lb.ne e.symm).elim),
+    fanArc_disjoint_of_lt F lb (fanVariableEntryArc F lane) (fanVariableEntryArc F b)⟩
+
+/-- Joins between consecutive fan tiles miss the final station join, including
+the one that uses the final tile's entry. -/
+theorem fanLink_disjoint_stationFanLinkRoute_exit (F : Formula n)
+    {lane a b : Fin (grouped F).length} (order : b ≤ lane) (adjacent : a.val + 1 = b.val)
+    (last : ∀ j : Fin (grouped F).length,
+      target F (grouped F)[j.val] = target F (grouped F)[lane.val] → j ≤ lane) :
+    Disjoint (support (fanTileLinkRoute F a b)) (support (stationFanLinkRoute F lane true)) := by
+  have ab : a < b := by change a.val < b.val; omega
+  have al := ab.trans_le order
+  rw [stationFanLinkRoute_support, fanTileLinkRoute_support]
+  simp only [ite_true, Set.disjoint_union_left, Set.disjoint_union_right, and_assoc]
+  exact ⟨(stationFanConnector_disjoint_arc F lane a true last (fanVariableExitArc F a)
+      (fun e => (al.ne e).elim)).symm,
+    fanRail_disjoint_stationFanConnector_exit F order ab,
+    (stationFanConnector_disjoint_arc F lane b true last (fanVariableEntryArc F b)
+      (fun _ => by decide)).symm,
+    fanArc_disjoint_of_lt F al (fanVariableExitArc F a) (fanVariableExitArc F lane),
+    fanRail_disjoint_fanArc F a b lane adjacent (fanVariableExitArc F lane)
+      (fun e => (al.ne e.symm).elim) (fun _ => by decide),
+    fanVariableEntryExit_disjoint F order⟩
+
+private theorem targetRank_lt (key : Fin n × Bool) : bucketRank key < 2 * n := by
+  have h := key.1.isLt
+  unfold bucketRank
+  split <;> omega
+
+/-- The joins at the ends of a fan chain lie in the same linear-size grid box
+as all variable-station terminals. -/
+theorem stationFanLinkRoute_point_bounds (F : Formula n)
+    (lane : Fin (grouped F).length) (exit : Bool)
+    {p : Point} (hp : p ∈ stationFanLinkRoute F lane exit) :
+    0 ≤ p.1 ∧ p.1 ≤ (288 * F.length + 92 : ℕ) ∧
+      0 ≤ p.2 ∧ p.2 ≤ (60 * F.length + 40 * n + 36 : ℕ) := by
+  let rank := bucketRank (target F (grouped F)[lane.val])
+  have hrank := targetRank_lt (target F (grouped F)[lane.val])
+  have railBounds : p = variableRailPoint F rank exit →
+      0 ≤ p.1 ∧ p.1 ≤ (288 * F.length + 92 : ℕ) ∧
+        0 ≤ p.2 ∧ p.2 ≤ (60 * F.length + 40 * n + 36 : ℕ) := by
+    rintro rfl
+    have hx := variableRailPoint_column F rank exit
+    have hy := variableRailPoint_height F rank exit (by omega)
+    exact ⟨by omega, hx.le, by omega, hy.2⟩
+  have arcBounds {u v : ℕ} (arc : (fanPatch F lane).Arc u v) (h : p ∈ arc.route) :
+      0 ≤ p.1 ∧ p.1 ≤ (288 * F.length + 92 : ℕ) ∧
+        0 ≤ p.2 ∧ p.2 ≤ (60 * F.length + 40 * n + 36 : ℕ) := by
+    obtain ⟨hx, hw, hy, hh⟩ := fanArc_point_bounds F lane arc h
+    exact ⟨hx, hw, hy, by omega⟩
+  cases exit
+  · have points : stationFanConnector F lane false =
+        [variableRailPoint F rank false, fanRailPoint F lane false] :=
+      stationFanConnector_points F lane false
+    simp only [stationFanLinkRoute, Bool.false_eq_true, ite_false, points, List.mem_append,
+      List.mem_cons, List.not_mem_nil, or_false] at hp
+    rcases hp with (heq | heq) | hm
+    · exact railBounds heq
+    · exact arcBounds (fanVariableEntryArc F lane)
+        (heq ▸ List.mem_of_mem_head? (fanEntry_on_rail F lane))
+    · exact arcBounds (fanVariableEntryArc F lane) (List.mem_of_mem_tail hm)
+  · have points : stationFanConnector F lane true =
+        [fanRailPoint F lane true, variableRailPoint F rank true] :=
+      stationFanConnector_points F lane true
+    simp only [stationFanLinkRoute, ite_true, points, List.tail_cons, List.mem_append,
+      List.mem_singleton] at hp
+    exact hp.elim (arcBounds (fanVariableExitArc F lane)) railBounds
+
+/-- A station join at the first or last occurrence of a signed variable draws
+the corresponding boundary arc of the numbered compiler output. -/
+theorem stationFanLinkRoute_draws_arc (F : Formula n) (lane : Fin (grouped F).length)
+    (exit : Bool)
+    (extreme : ∀ j : Fin (grouped F).length,
+      target F (grouped F)[j.val] = target F (grouped F)[lane.val] →
+      if exit then j ≤ lane else lane ≤ j) :
+    let r := stationFanLinkRoute F lane exit
+    ∃ u v, (u, v) ∈ (directedGraph F).edges ∧
+      (gridVertexPositions F)[u]? = r.head? ∧ (gridVertexPositions F)[v]? = r.getLast? := by
+  obtain ⟨before, after, plan, beforeAway, afterAway⟩ := placedPatches_split_fan F lane
+  let tile := fanPatch F lane
+  let op := tile.instruction
+  let port := fanVariablePort F lane
+  let key := target F (grouped F)[lane.val]
+  let name : Name F := .variable key.1 key.2
+  let rank : Fin (2 * n + 2) := ⟨bucketRank key, by
+    have h := targetRank_lt key
+    omega⟩
+  let source := Numbering.branchNumber name
+  have tag : op.port port = (name, true) := rfl
+  have program := congrArg (List.map PlacedPatch.instruction) plan
+  rw [placedPatches_instructions, List.map_append, List.map_cons] at program
+  have skipRows (ps : List (PlacedPatch (Name F))) (away : ∀ p ∈ ps, op.port port ∉
+      p.instruction.ports) : ∀ q ∈ ps.map PlacedPatch.instruction, op.port port ∉ q.ports := by
+    intro q hq
+    obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hq
+    exact away p hp
+  have hsource : source = 24 * F.length + 2 * (relayNames F).length + 2 * rank.val := by
+    change 24 * F.length + 2 * (relayNames F).length + 4 * key.1.val +
+      (if key.2 then 0 else 2) = _ + 2 * bucketRank key
+    unfold bucketRank
+    split <;> omega
+  have stationPosition (s : Bool) :
+      (gridVertexPositions F)[source + s.toNat]? = some (variableRailPoint F rank.val s) := by
+    rw [hsource]
+    exact gridVertexPositions_rail F rank s
+  cases exit
+  · have edge := mem_directedGraph_base_to_tile_entry F _ _ op program port
+      (skipRows after (afterAway extreme))
+    dsimp only at edge
+    rw [tag, Numbering.encode_baseVertex] at edge
+    have valid := stationFanLinkRoute_entry_valid F lane extreme
+    refine ⟨_, _, edge, ?_, ?_⟩
+    · rw [valid.1]
+      exact stationPosition false
+    · rw [valid.2.1]
+      have hp := gridVertexPositions_at_patch F before after tile plan (k := 7)
+        (by change 7 < 8; decide)
+      exact hp.trans (fanTile_drawingPosition F lane false)
+  · have edge := mem_directedGraph_tile_exit_to_base F _ _ op program port
+      (skipRows before (beforeAway extreme))
+    dsimp only at edge
+    rw [tag, Numbering.encode_baseVariable_dest] at edge
+    have valid := stationFanLinkRoute_exit_valid F lane extreme
+    refine ⟨_, _, edge, ?_, ?_⟩
+    · rw [valid.1]
+      have hp := gridVertexPositions_at_patch F before after tile plan (k := 4)
+        (by change 4 < 8; decide)
+      exact hp.trans (fanTile_drawingPosition F lane true)
+    · rw [valid.2.1]
+      exact stationPosition true
+
+-- With a single occurrence of a signed variable, both station joins attach to the same tile.
+private example :
+    let F : Formula 3 := [fun i => (i, true)]
+    let lane : Fin (grouped F).length := ⟨0, by decide⟩
+    IsSimple (stationFanLinkRoute F lane false) ∧ IsSimple (stationFanLinkRoute F lane true) ∧
+      Disjoint (support (stationFanLinkRoute F lane false))
+        (support (stationFanLinkRoute F lane true)) ∧
+      ∀ exit : Bool, ∃ u v, (u, v) ∈ (directedGraph F).edges ∧
+        (gridVertexPositions F)[u]? = (stationFanLinkRoute F lane exit).head? ∧
+        (gridVertexPositions F)[v]? = (stationFanLinkRoute F lane exit).getLast? := by
+  intro F lane
+  have onlyLane : ∀ j : Fin (grouped F).length,
+      target F (grouped F)[j.val] = target F (grouped F)[lane.val] → j = lane := by decide
+  have first : ∀ j : Fin (grouped F).length,
+      target F (grouped F)[j.val] = target F (grouped F)[lane.val] → lane ≤ j :=
+    fun j e => (onlyLane j e).symm.le
+  have last : ∀ j : Fin (grouped F).length,
+      target F (grouped F)[j.val] = target F (grouped F)[lane.val] → j ≤ lane :=
+    fun j e => (onlyLane j e).le
+  refine ⟨(stationFanLinkRoute_entry_valid F lane first).2.2.2,
+    (stationFanLinkRoute_exit_valid F lane last).2.2.2,
+    stationFanLinkRoute_disjoint F le_rfl first last, ?_⟩
+  intro exit
+  apply stationFanLinkRoute_draws_arc F lane exit
+  cases exit
+  · exact first
+  · exact last
 
 -- The two joins for three copies of a literal use disjoint stubs in the middle tile.
 private example :

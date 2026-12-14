@@ -132,6 +132,42 @@ theorem encode_baseVertex (v : Base.Branch m r n) :
       simp [baseNumbering, Base.vertex, branchNumber, encode_line_tail, Base.pairSite, sum,
         fin, Nat.mul_comm, Nat.add_assoc]
 
+/-- Both slots at a variable station's source originally lead to the next label,
+the exit of that signed station. -/
+theorem encode_baseVariable_dest (x : Fin n) (positive slot : Bool) :
+    let v : Base.Branch m r n := .variable x positive
+    let g := Base.base m r n
+    ((baseNumbering m r n).encode (g.dest (Base.vertex v) slot)).val =
+      branchNumber v + 1 := by
+  let pair := Base.varPair
+  let tail := Station.line pair pair n
+  let mid := Station.line doubleStation tail r
+  let w := Base.pairSite positive
+  have h : w ≠ pair.exit := by cases positive <;> decide
+  obtain ⟨target, nontail⟩ := Station.internal_atCell pair pair n x w slot h
+  obtain ⟨targetMid, nonmid⟩ := Station.internal_atTail doubleStation tail r _ slot nontail
+  obtain ⟨targetOuter, nonexit⟩ :=
+    Station.internal_atTail ThreeOr.clauseStation mid m _ slot nonmid
+  change mid.dest (Station.atTail r (Station.atCell n x w)) slot =
+    Station.atTail r (tail.dest (Station.atCell n x w) slot) at targetMid
+  change tail.dest (Station.atCell n x w) slot =
+    Station.atCell n x (pair.dest w slot) at target
+  let num := baseNumbering m r n
+  change (num.encode
+    ((Station.line ThreeOr.clauseStation mid m).close.dest
+      (Station.atTail m (Station.atTail r (Station.atCell n x w))) slot)).val = _
+  rw [show (Station.line ThreeOr.clauseStation mid m).close.dest
+      (Station.atTail m (Station.atTail r (Station.atCell n x w))) slot =
+        Station.atTail m (Station.atTail r (Station.atCell n x (pair.dest w slot))) by
+    simp only [Station.close, nonexit, ite_false, targetOuter, targetMid, target]]
+  have localLabel :
+      (((fin 2).sum (fin 2)).encode (pair.dest w slot)).val =
+        (if positive then 0 else 2) + 1 := by cases positive <;> rfl
+  simp only [num, baseNumbering, encode_line_tail, encode_line_cell, branchNumber]
+  rw [localLabel]
+  change m * 24 + (r * 2 + (x.val * 4 + ((if positive then 0 else 2) + 1))) = _
+  omega
+
 /-- Extend a numbering by eight consecutive labels for each expansion. -/
 @[expose] def expandedNumbering {V : Type} (a : Numbering V) : (n : Nat) → Numbering (expanded n V)
   | 0 => a

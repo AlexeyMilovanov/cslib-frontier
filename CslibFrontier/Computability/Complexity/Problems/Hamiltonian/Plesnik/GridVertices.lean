@@ -88,6 +88,12 @@ def placedPatches (F : Formula n) : List (PlacedPatch (Name F)) :=
   ((List.finRange (grouped F).length).reverse.map (fanPatch F)) ++
   ((List.finRange (n + 1)).map (complementPatch F))
 
+private theorem reversedLane_val (m : ℕ) (k : ℕ)
+    (hk : k < (List.finRange m).reverse.length) :
+    ((List.finRange m).reverse[k]'hk).val = m - 1 - k := by
+  rw [List.getElem_reverse, List.getElem_finRange]
+  simp only [Fin.val_cast, List.length_finRange]
+
 /-- Adjacent fan lanes are adjacent in the patch list, in reverse order. -/
 theorem placedPatches_adjacent_fan (F : Formula n) (a b : Fin (grouped F).length)
     (adjacent : a.val + 1 = b.val) :
@@ -106,11 +112,9 @@ theorem placedPatches_adjacent_fan (F : Formula n) (a b : Fin (grouped F).length
     omega
   have atLane (k : Fin lanes.length) (lane : Fin (grouped F).length)
       (eq : k.val + lane.val + 1 = lanes.length) : lanes[k.val] = lane := by
-    change (List.finRange (grouped F).length).reverse[k.val] = lane
-    rw [List.getElem_reverse]
     apply Fin.ext
-    rw [List.getElem_finRange]
-    simpa using (show (grouped F).length - 1 - k.val = lane.val by omega)
+    rw [reversedLane_val]
+    omega
   have old : lanes[i] = b := atLane ⟨i, hi⟩ b (by
     have hb := b.isLt
     dsimp only [i]
@@ -135,6 +139,94 @@ theorem placedPatches_adjacent_fan (F : Formula n) (a b : Fin (grouped F).length
   conv_lhs => rw [split]
   simp only [List.map_append, List.map_cons, List.append_assoc, List.cons_append,
     List.nil_append]
+
+private theorem fanVariablePort_not_column (F : Formula n) (o : Occurrence F)
+    (j : Fin (columns F)) (i : Fin (column F j).length) :
+    (fanLink F o).2 ∉ (columnPatch F j i).instruction.ports := by
+  have different (a : Occurrence F) : prior F j a ≠
+      Base.Branch.variable (target F o).1 (target F o).2 := by
+    unfold prior
+    split <;> simp
+  change (fanLink F o).2 ∉ (pieceOp (j.val % 2 == 0) (spanLink F j)
+    (column F j)[i.val]).ports
+  cases (column F j)[i.val] <;> cases (j.val % 2 == 0) <;>
+    simp [pieceOp, fanLink, spanLink, Patch.ports, different, Eq.comm]
+
+private theorem fanVariablePort_not_complement (F : Formula n) (o : Occurrence F)
+    (i : Fin (n + 1)) :
+    (fanLink F o).2 ∉ (complementPatch F i).instruction.ports := by
+  refine Fin.lastCases ?_ (fun x => ?_) i <;>
+    simp [complementPatch, fanLink, Base.variableLink, Base.spareLink, Patch.ports]
+
+/-- Split the placed instructions at a fan tile. A geometrically last tile is the
+first installed patch on its variable slot, and a geometrically first tile is the
+last installed patch there. -/
+theorem placedPatches_split_fan (F : Formula n) (lane : Fin (grouped F).length) :
+    let key (j : Fin (grouped F).length) := target F (grouped F)[j.val]
+    let t := (fanLink F (grouped F)[lane.val]).2
+    ∃ before after, placedPatches F = before ++ fanPatch F lane :: after ∧
+      ((∀ j, key j = key lane → j ≤ lane) → ∀ p ∈ before, t ∉ p.instruction.ports) ∧
+      ((∀ j, key j = key lane → lane ≤ j) → ∀ p ∈ after, t ∉ p.instruction.ports) := by
+  let lanes := (List.finRange (grouped F).length).reverse
+  let k := (grouped F).length - 1 - lane.val
+  let cols := (List.finRange (columns F)).flatMap fun j =>
+    (List.finRange (column F j).length).map (columnPatch F j)
+  let endTiles := (List.finRange (n + 1)).map (complementPatch F)
+  have llen : lanes.length = (grouped F).length := by simp [lanes]
+  have laneLt := lane.isLt
+  have hk : k < lanes.length := by
+    dsimp only [k]
+    omega
+  have here : lanes[k] = lane := by
+    apply Fin.ext
+    rw [reversedLane_val]
+    dsimp only [k]
+    omega
+  have split : lanes = lanes.take k ++ lane :: lanes.drop (k + 1) := by
+    calc
+      lanes = lanes.take (k + 1) ++ lanes.drop (k + 1) := (List.take_append_drop _ _).symm
+      _ = _ := by rw [List.take_succ_eq_append_getElem hk, here, List.append_assoc,
+        List.singleton_append]
+  have high {j : Fin (grouped F).length} (mem : j ∈ lanes.take k) : lane < j := by
+    obtain ⟨i, hi, eq⟩ := List.mem_iff_getElem.mp mem
+    have val := congrArg Fin.val eq
+    rw [List.getElem_take, reversedLane_val] at val
+    rw [List.length_take] at hi
+    change lane.val < j.val
+    dsimp only [k] at val hi
+    omega
+  have low {j : Fin (grouped F).length} (mem : j ∈ lanes.drop (k + 1)) : j < lane := by
+    obtain ⟨i, hi, eq⟩ := List.mem_iff_getElem.mp mem
+    have val := congrArg Fin.val eq
+    rw [List.getElem_drop, reversedLane_val] at val
+    rw [List.length_drop, llen] at hi
+    change j.val < lane.val
+    dsimp only [k] at val hi
+    omega
+  have off {j : Fin (grouped F).length}
+      (h : target F (grouped F)[j.val] ≠ target F (grouped F)[lane.val]) :
+      (fanLink F (grouped F)[lane.val]).2 ∉ (fanPatch F j).instruction.ports := by
+    simp only [fanPatch, Patch.ports, List.mem_cons, List.not_mem_nil, or_false, fanLink,
+      Prod.mk.injEq, reduceCtorEq, false_and, false_or, and_true, Base.Branch.variable.injEq]
+    exact fun e => h (Prod.ext e.1.symm e.2.symm)
+  refine ⟨cols ++ (lanes.take k).map (fanPatch F),
+    (lanes.drop (k + 1)).map (fanPatch F) ++ endTiles, ?_, ?_, ?_⟩
+  · change (cols ++ lanes.map (fanPatch F)) ++ endTiles = _
+    conv_lhs => rw [split]
+    simp only [List.map_append, List.map_cons, List.append_assoc, List.cons_append]
+  · intro last p hp
+    rcases List.mem_append.mp hp with left | right
+    · obtain ⟨j, _, h⟩ := List.mem_flatMap.mp left
+      obtain ⟨i, _, rfl⟩ := List.mem_map.mp h
+      exact fanVariablePort_not_column F _ j i
+    · obtain ⟨j, mem, rfl⟩ := List.mem_map.mp right
+      exact off fun e => (not_le_of_gt (high mem)) (last j e)
+  · intro first p hp
+    rcases List.mem_append.mp hp with left | right
+    · obtain ⟨j, mem, rfl⟩ := List.mem_map.mp left
+      exact off fun e => (not_le_of_gt (low mem)) (first j e)
+    · obtain ⟨j, _, rfl⟩ := List.mem_map.mp right
+      exact fanVariablePort_not_complement F _ j
 
 /-- The patch drawings are the column tiles, the fan tiles in reverse lane order,
 and the complement tiles in variable order, ending with the spare pair. -/
