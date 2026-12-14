@@ -1606,6 +1606,7 @@ public import CslibFrontier.Crypto.Protocols.Commitment.IdealPerm.Concrete
 public import CslibFrontier.MachineLearning.UniformLearning.Reduction
 public import CslibFrontier.GameTheory.NetworkFormation.LocalConnection.Exercises
 public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Witness
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.HomomorphicCommitmentConcrete
 public import CslibFrontier.Probability.Entropy.Continuity
 public import CslibFrontier.Foundations.Data.Code.JustesenFamily
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.InductiveCounting.Machine

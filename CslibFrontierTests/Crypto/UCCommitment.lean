@@ -12,6 +12,7 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.CoinTossing.Ports
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.HonestIdealGame
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Realize
 import CslibFrontier.Crypto.Protocols.UC.Functionality.CommitmentConcrete
+import CslibFrontier.Crypto.Protocols.UC.Functionality.HomomorphicCommitmentConcrete
 import CslibFrontier.Crypto.Protocols.UC.Impossibility.Commitment
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Tactic.RealizePPT
@@ -1164,3 +1165,67 @@ example (κ : ℕ) :
       norm_num)⟩
 
 end CslibFrontierTests.Crypto.ConcreteCommitment
+
+/-!
+## Concrete UC tests for `fHCom`, `fHCom2`, and `fHComAnd`
+-/
+
+namespace CslibFrontierTests.Crypto.ConcreteUcHomomorphicCommitment
+
+open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC
+open scoped NNReal
+
+/-- Capacity monotonicity vs. boundary separation: within `HComWithinCap (fun _ => 2)` the error
+is `0`, while dropping that guard allows `hcomCapBoundaryEnv` to achieve advantage `1` at `3` calls
+against `cap₂ := fun _ => 3`, refuting error `1 / 2 < 1`. -/
+example (sender : Fin 2) :
+    Game.IndistinguishableWithin
+      (ucDummyGame (fHCom sender (fun _ => 2)).toProtocol)
+      (ucDummyGame (fHCom sender (fun _ => 3)).toProtocol)
+      (fun κ (_ : Unit) test => True ∧ HComWithinCap (fun _ => 2) κ test) (fun _ _ => 0) ∧
+    ¬ Game.IndistinguishableWithin
+        (ucDummyGame (fHCom sender (fun _ => 2)).toProtocol)
+        (ucDummyGame (fHCom sender (fun _ => 3)).toProtocol)
+        ucWithinCalls (fun _ _ => (1 / 2 : ℝ≥0)) :=
+  ⟨fHCom_cap_mono_indistinguishableWithin (fun _ => by decide),
+   not_fHCom_cap_indistinguishableWithin_of_lt sender (cap₁ := fun _ => 2)
+    (cap₂ := fun _ => 3) (κ := 0) (by decide) (ε := fun _ _ => 1 / 2) (by norm_num)⟩
+
+/-- XOR-even linear-opening hiding vs. `4`-query odd-parity break: `fHComXorChallenge` has error
+`0` when `openLin` is restricted to even parity (`allowOdd := false`), while `hcomOddOpenAttack`
+achieves advantage `1` at `4` calls when `allowOdd := true`, refuting error `1 / 2 < 1`. -/
+example (sender : Fin 2) :
+    Game.IndistinguishableWithin
+      (ucGame (fHComXorChallenge sender (fun _ => 2) 0 1 false false).toProtocol
+        (dummyAdversary 2 _ _))
+      (ucGame (fHComXorChallenge sender (fun _ => 2) 0 1 false true).toProtocol
+        (dummyAdversary 2 _ _))
+      ucWithinCalls (fun _ _ => 0) ∧
+    ¬ Game.IndistinguishableWithin
+        (ucDummyGame (fHComXorChallenge sender (fun _ => 2) 0 1 true false).toProtocol)
+        (ucDummyGame (fHComXorChallenge sender (fun _ => 2) 0 1 true true).toProtocol)
+        ucWithinCalls (fun _ _ => (1 / 2 : ℝ≥0)) :=
+  ⟨fHCom_xorOpen_indistinguishableWithin sender (fun _ => 2) 0 1
+     (dummyAdversary 2 _ _) ucWithinCalls,
+   not_fHCom_xorOpen_indistinguishableWithin_of_lt sender (cap := fun _ => 2)
+     (id₀ := 0) (id₁ := 1) (κ := 0) (by decide) (by decide) (by decide)
+     (ε := fun _ _ => 1 / 2) (by norm_num)⟩
+
+/-- Committed-AND soundness vs. `11`-query unchecked-AND break: `fHComAnd` gives `0` soundness
+error for every adversary, while `brokenAndHCom (fun _ => 3)` refutes any error `1 / 2 < 1` at
+`11` queries via `hcomBrokenAndAttack`. -/
+example (sender : Fin 2)
+    (A : ExecAdversary 2 HComAndInput HComAndOutput HComAndBackdoor (Option HComAndOutput)
+      (RoutedNetQ 2 HComAndInput HComAndBackdoor) (RoutedNetR HComAndOutput (Option HComAndOutput)))
+    (C : Finset (Fin 2)) :
+    Game.SuccWithin (hcomAndSoundGame sender (fHComAnd (fun _ => 3)) A C)
+      (Resource := ℕ) (fun _ _ _ => True) (fun _ _ => 0) ∧
+    ¬ Game.SuccWithin (hcomAndSoundGame sender (brokenAndHCom (fun _ => 3))
+        (dummyAdversary 2 _ _) ∅)
+      (fun κ q env => ProbOracleComp.IsQueryBounded (env κ) q)
+      (fun _ _ => (1 / 2 : ℝ≥0)) :=
+  ⟨fHComAnd_andSound_succWithin sender (fun _ => 3) A C _,
+   not_brokenAndHCom_andSound_succWithin_of_lt sender (cap := fun _ => 3) (κ := 0)
+     (by decide) (ε := fun _ _ => 1 / 2) (by norm_num)⟩
+
+end CslibFrontierTests.Crypto.ConcreteUcHomomorphicCommitment

@@ -83,6 +83,47 @@ theorem xorBits_append (bits : ℕ → Option Bool) (l₁ l₂ : List ℕ) :
   simp only [xorBits, List.foldl_append]
   exact foldl_xor_init bits _ l₂
 
+/-- `List.all` commitment-status check depends only on `Option.isSome` at indices in `ids`. -/
+theorem allCommitted_congr {b₁ b₂ : ℕ → Option Bool} {ids : List ℕ}
+    (h : ∀ id ∈ ids, (b₁ id).isSome = (b₂ id).isSome) :
+    ids.all (fun id => (b₁ id).isSome) = ids.all (fun id => (b₂ id).isSome) := by
+  induction ids with
+  | nil => rfl
+  | cons a t ih =>
+    simp only [List.all_cons, h a (List.mem_cons_self ..),
+      ih (fun x hx => h x (List.mem_cons_of_mem a hx))]
+
+/-- `xorBits` depends only on the entries of `bits` at indices appearing in `ids`. -/
+theorem xorBits_congr {b₁ b₂ : ℕ → Option Bool} {ids : List ℕ}
+    (h : ∀ id ∈ ids, b₁ id = b₂ id) : xorBits b₁ ids = xorBits b₂ ids := by
+  induction ids with
+  | nil => rfl
+  | cons a t ih =>
+    rw [← List.singleton_append, xorBits_append, xorBits_append,
+      ih (fun x hx => h x (List.mem_cons_of_mem a hx))]
+    simp [xorBits, h a List.mem_cons_self]
+
+/-- Writing to an uncommitted slot leaves `xorBits` unchanged on any already-committed list. -/
+theorem xorBits_update_of_allCommitted {b : ℕ → Option Bool} {ids : List ℕ} {id₀ : ℕ}
+    {v : Bool} (hall : ids.all (fun id => (b id).isSome) = true) (hnone : (b id₀).isNone = true) :
+    xorBits (Function.update b id₀ (some v)) ids = xorBits b ids := by
+  refine xorBits_congr fun id hid => Function.update_of_ne ?_ _ _
+  rintro rfl
+  have hs := (List.all_eq_true.mp hall) id hid
+  cases h : b id <;> simp [h] at hs hnone
+
+/-- Committing a bit at any slot preserves `allCommitted` on any already-committed list. -/
+theorem allCommitted_update_of_allCommitted {b : ℕ → Option Bool} {ids : List ℕ} {id₀ : ℕ}
+    {v : Bool} (hall : ids.all (fun id => (b id).isSome) = true) :
+    ids.all (fun id => (Function.update b id₀ (some v) id).isSome) = true := by
+  rw [List.all_eq_true] at hall ⊢
+  intro id hid
+  by_cases heq : id = id₀
+  · subst heq
+    simp
+  · rw [Function.update_of_ne heq]
+    exact hall id hid
+
 /-! ### Unidirectional XOR-homomorphic bit commitment (`fHCom`) -/
 
 /-- Party inputs to `fHCom` and `fHCom2`: commit a bit at `id < cap κ`, open the XOR of committed
@@ -300,6 +341,29 @@ structure HComAndState : Type where
   match bits idA, bits idB, bits idD with
   | some a, some b, some d => decide (d = (a && b))
   | _, _, _ => false
+
+/-- Extract the committed bit triple witnessing `bitsAndHolds bits idA idB idD = true`. -/
+theorem exists_bits_of_bitsAndHolds {bits : ℕ → Option Bool} {idA idB idD : ℕ}
+    (h : bitsAndHolds bits idA idB idD = true) :
+    ∃ a b, bits idA = some a ∧ bits idB = some b ∧ bits idD = some (a && b) := by
+  dsimp only [bitsAndHolds] at h
+  split at h <;> simp_all
+
+/-- `bitsAndHolds` is preserved under write-once extensions of the bit table. -/
+theorem bitsAndHolds_mono {bits bits' : ℕ → Option Bool} {idA idB idD : ℕ}
+    (hmono : ∀ id b, bits id = some b → bits' id = some b)
+    (h : bitsAndHolds bits idA idB idD = true) :
+    bitsAndHolds bits' idA idB idD = true := by
+  obtain ⟨a, b, ha, hb, hd⟩ := exists_bits_of_bitsAndHolds h
+  simp [bitsAndHolds, hmono _ _ ha, hmono _ _ hb, hmono _ _ hd]
+
+/-- Writing to an uncommitted slot preserves `bitsAndHolds`. -/
+theorem bitsAndHolds_update_of_isNone {bits : ℕ → Option Bool} {id idA idB idD : ℕ}
+    {v : Bool} (hh : bitsAndHolds bits idA idB idD = true) (hnone : (bits id).isNone = true) :
+    bitsAndHolds (Function.update bits id (some v)) idA idB idD = true :=
+  bitsAndHolds_mono (fun j _ hj => by
+    have hne : j ≠ id := fun e => by rw [← e, hj] at hnone; cases hnone
+    rwa [Function.update_of_ne hne]) hh
 
 /-- Whether slots `idA`, `idB`, `idD` are all committed in bank `sender` and satisfy
 `b_{idD} = (b_{idA} && b_{idB})`. -/
