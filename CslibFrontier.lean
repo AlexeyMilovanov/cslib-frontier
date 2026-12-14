@@ -4540,6 +4540,7 @@ public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Buhrma
 public import CslibFrontier.Computability.Complexity.FineGrained.CountingSparsificationUniform
 public import CslibFrontier.DataStructure.RMQ.WordRAM.PM1Query
 public import CslibFrontier.Computability.Machines.Turing.TM2.PolyTime
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout.Bounds
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.MixedCrossover
 public import CslibFrontier.GameTheory.Extensive.PerfectInfoEmbedding
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DecisionTree.Eval
@@ -6699,6 +6700,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.BatsonSpielmanSriva
 public import CslibFrontier.Crypto.Computational.Homomorphic.BitEncryption.CoinTape
 public import CslibFrontier.DataStructure.FusionTree.WordRAM.Node.Sketch
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting.SourceBounds
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout.Schedule
 public import CslibFrontier.Crypto.Computational.TreeSignature.Reduction
 public import CslibFrontier.Computability.MCSP.CommunicationCut
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CertificateCycles

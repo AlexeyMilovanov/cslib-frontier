@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.NodeSeeds
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.NodeSlackBounds
-import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Tactic.NatLog
 import Mathlib.Tactic.NormNum
@@ -45,6 +44,12 @@ for an explicit universal constant `spaceConst` across all
 * `totalTreeBits_le_infoBits_add`: total pure tree representation bit budget of the intended
   Section 5 layout is at most `infoBits U V n + spaceConst * R` (with `spaceConst = 160000`).
 
+## Implementation notes
+
+* `TreeSchedule.nLow_le`, `TreeSchedule.tableCap_le_nLow`, and `canonical_sub3_level_bounds`
+  expose reusable level-wise load, capacity, `idBits`, `nFloor`, and node-ratio bounds shared
+  with downstream Word-RAM layout proofs.
+
 ## References
 
 * [T. Li, J. Liang, H. Yu, and R. Zhou,
@@ -65,14 +70,14 @@ private theorem mul_le_of_le_two_pow_half {a b L n : ℕ} (ha : a ≤ 2 ^ (L / 2
 
 /-- From level `1` on, the lower load threshold is at most the expected load and fits in the key
 IDs. -/
-private theorem TreeSchedule.nLow_le (P : TreeSchedule) {ℓ : ℕ} (h1 : 1 ≤ ℓ)
+theorem TreeSchedule.nLow_le (P : TreeSchedule) {ℓ : ℕ} (h1 : 1 ≤ ℓ)
     (hℓ : ℓ ≤ P.depth) : P.nLow ℓ ≤ P.nFloor ℓ ∧ P.nLow ℓ ≤ 2 ^ P.idBits ℓ := by
   have := P.nHigh_le_two_pow_idBits ℓ h1 hℓ
   rw [TreeSchedule.nLow, ite_eq_right (by omega)]
   omega
 
 /-- From level `2` on, a table holds at most the lower load threshold of its node. -/
-private theorem TreeSchedule.tableCap_le_nLow (P : TreeSchedule) {ℓ : ℕ} (h2 : 2 ≤ ℓ)
+theorem TreeSchedule.tableCap_le_nLow (P : TreeSchedule) {ℓ : ℕ} (h2 : 2 ≤ ℓ)
     (hℓ : ℓ ≤ P.depth) : P.tableCap ℓ ≤ P.nLow ℓ := by
   rw [TreeSchedule.tableCap, ite_eq_right (by omega)]
   split_ifs with hlt
@@ -284,10 +289,77 @@ private theorem dfs_of_schedule (P : TreeSchedule) {n r L t : ℕ}
     exact mul_le_of_le_two_pow_half (Nat.pow_le_pow_right Nat.two_pos hsub_half) hmul_L hn_2L
   · simp
 
+/-- Shared level-`3 ≤ j ≤ depth` scale bounds across `ValidRegime` (`t = Nat.log 2 (Nat.log 2 n)`):
+`P.depth ≤ 3 * t`, `P.idBits (j - 1) ≤ 444 * t`, `P.nFloor j ≤ t ^ 11`, `P.idBits j ≤ 444 * t`,
+and `P.numNodes j / P.numNodes 3 ≤ t ^ 11`. -/
+theorem canonical_sub3_level_bounds {U V n R p_min q_min p_max q_max : ℕ}
+    (h : ValidRegime U V n R p_min q_min p_max q_max) :
+    let P := canonicalSchedule h
+    let t := Nat.log 2 (Nat.log 2 n)
+    P.depth ≤ 3 * t ∧ ∀ j, 3 ≤ j → j ≤ P.depth →
+      P.idBits (j - 1) ≤ 444 * t ∧ P.nFloor j ≤ t ^ 11 ∧ P.idBits j ≤ 444 * t ∧
+        P.numNodes j / P.numNodes 3 ≤ t ^ 11 := by
+  let P := canonicalSchedule h
+  set r := redundancyRatio n R
+  set t := Nat.log 2 (Nat.log 2 n)
+  have ht_ge : 300 ≤ t := h.three_hundred_le_log_log
+  have hiter2_le : Nat.iterLog 2 U ≤ 3 * t := by
+    have := h.log_univ_le_sq_log
+    simp only [Nat.iterLog]
+    nat_log
+  have hd_eq : P.depth = treeDepth U r := canonicalSchedule_depth h
+  have hr_3t : 3 ≤ P.depth → r ≤ 3 * t := fun h3 => by
+    have := lt_iterLog_of_lt_treeDepth le_rfl (hd_eq ▸ Nat.lt_of_lt_of_le (by decide) h3)
+    omega
+  have hk_3t : P.depth ≤ 3 * t := by
+    by_cases h3 : 3 ≤ P.depth
+    · exact (hd_eq ▸ h.treeDepth_le_redundancyRatio).trans (hr_3t h3)
+    · omega
+  have h2_3 : 2 * (3 * t) ^ 9 ≤ t ^ 11 := by
+    calc 2 * (3 * t) ^ 9 = 2 * 3 ^ 9 * t ^ 9 := by ring
+      _ ≤ t ^ 2 * t ^ 9 := Nat.mul_le_mul_right _
+          ((by norm_num : 2 * 3 ^ 9 ≤ 300 ^ 2).trans (Nat.pow_le_pow_left ht_ge 2))
+      _ = t ^ 11 := (Nat.pow_add t 2 9).symm
+  obtain ⟨hT_pos, hT_le⟩ := canonical_target_bounds h
+  refine ⟨hk_3t, fun j hj3 hjk => ?_⟩
+  have h3 : 3 ≤ P.depth := hj3.trans hjk
+  have hls_3t : ∀ i, 3 ≤ i → levelScale U r (treeDepth U r) i ≤ 3 * t := fun i hi3 => by
+    dsimp only [levelScale]
+    split_ifs
+    · exact (Nat.iterLog_anti_left U (by omega : 2 ≤ i)).trans hiter2_le
+    · exact hr_3t h3
+  have hjk' : j ≤ treeDepth U r := hd_eq ▸ hjk
+  have hjm1 : j - 1 ≤ treeDepth U r := hjk'.trans' (Nat.sub_le j 1)
+  have hpred : P.idBits (j - 1) ≤ 444 * t :=
+    (canonicalSchedule_idBits_eq h (j - 1)).trans_le ((idBits_pred_le_mul_levelScale
+      h.redundancyRatio_bounds.1 (by omega : 2 ≤ j) hjk' (hT_pos (j - 1) hjm1)
+      (hT_le (j - 1) hjm1)).trans
+      ((Nat.mul_le_mul_left 148 (hls_3t j hj3)).trans_eq (by ring)))
+  have hnf_j : P.nFloor j ≤ t ^ 11 := by
+    have hhi := (targetSize_le_nFloor_and_lt (hT_pos j hjk') (hT_le j hjk')).2
+    rw [targetSize_eq_levelScale_pow (by omega)] at hhi
+    exact (canonicalSchedule_nFloor_eq h j).trans_le
+      (hhi.le.trans ((Nat.mul_le_mul_left 2 (Nat.pow_le_pow_left (hls_3t j hj3) 9)).trans h2_3))
+  have hid_j : P.idBits j ≤ 444 * t := by
+    have hstep := P.idBits_step_le (j - 1) (by omega) (by omega)
+    rw [Nat.sub_add_cancel (by omega : 1 ≤ j)] at hstep
+    omega
+  have hrat_j : P.numNodes j / P.numNodes 3 ≤ t ^ 11 := by
+    have h3' : 3 ≤ treeDepth U r := hd_eq ▸ h3
+    have hhi3 := (numNodes_mul_targetSize_bounds (hT_pos 3 h3') (hT_le 3 h3')).2
+    have hNj := (Nat.le_mul_of_pos_right _ (hT_pos j hjk')).trans
+      (numNodes_mul_targetSize_bounds (hT_pos j hjk') (hT_le j hjk')).1
+    rw [targetSize_eq_levelScale_pow (by decide : 1 ≤ 3)] at hhi3
+    refine (Nat.div_le_of_le_mul ?_).trans
+      ((Nat.mul_le_mul_left 2 (Nat.pow_le_pow_left (hls_3t 3 le_rfl) 9)).trans h2_3)
+    rw [canonicalSchedule_numNodes_eq h hjk, canonicalSchedule_numNodes_eq h h3]
+    exact (hNj.trans hhi3.le).trans_eq (by ring)
+  exact ⟨hpred, hnf_j, hid_j, hrat_j⟩
+
 theorem sharedTables_slack_le {U V n R p_min q_min p_max q_max : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) :
     (canonicalSchedule h).sharedTablesBits * redundancyRatio n R ≤ 4 * n := by
-  obtain ⟨hr256, _, hr10⟩ := h.redundancyRatio_bounds
+  obtain ⟨-, -, hr10⟩ := h.redundancyRatio_bounds
   obtain ⟨hT_pos, hT_le⟩ := canonical_target_bounds h
   have hp := h.mul_param_le_log le_rfl
   have ht_ge := h.three_hundred_le_log_log
@@ -310,50 +382,18 @@ theorem sharedTables_slack_le {U V n R p_min q_min p_max q_max : ℕ}
   have h1 := leafAndClmul_of_schedule P (L := L) (t := t) h.two_le_n rfl (by omega) rfl ht_ge
     hr10 (canonicalSchedule_cap h) hnf_k_le
     (by rw [canonicalSchedule_idBits_eq h _, canonicalSchedule_nFloor_eq h _]; rfl) hpad_L2
-  have hiter2_le : Nat.iterLog 2 U ≤ 3 * t := by
-    have := h.log_univ_le_sq_log
-    simp only [Nat.iterLog]
-    nat_log
-  -- from level `3` on, every level scale is at most `3 * t`
-  have h4r : 3 ≤ P.depth → 4 * r < 3 * t + 1 := fun h3 =>
-    (lt_iterLog_of_lt_treeDepth le_rfl (by omega : 2 < k)).trans_le (by omega)
-  have hls_3t : 3 ≤ P.depth → ∀ j, 3 ≤ j → levelScale U r k j ≤ 3 * t := fun h3 j hj3 => by
-    have := h4r h3
-    dsimp only [levelScale]
-    split_ifs
-    · exact (Nat.iterLog_anti_left U (by omega : 2 ≤ j)).trans hiter2_le
-    · omega
-  have hscale_t11 : 3 ≤ P.depth → ∀ j, 3 ≤ j → 2 * levelScale U r k j ^ 9 ≤ t ^ 11 :=
-    fun h3 j hj3 => by
-      have hscale := hls_3t h3 j hj3
-      calc 2 * levelScale U r k j ^ 9 ≤ 2 * (3 * t) ^ 9 := by gcongr
-        _ = 2 * 3 ^ 9 * t ^ 9 := by ring
-        _ ≤ t ^ 2 * t ^ 9 := Nat.mul_le_mul_right _
-            ((by norm_num : 2 * 3 ^ 9 ≤ 300 ^ 2).trans (Nat.pow_le_pow_left ht_ge 2))
-        _ = t ^ 11 := by ring
   have h2 := dfs_of_schedule P (L := L) (t := t) h.two_le_n rfl (by omega) rfl ht_ge
     h.redundancyRatio_le_log (canonicalSchedule_cap h) (hdepth ▸ hkr)
-    (fun h3 => by have := h4r h3; omega)
-    (fun h3 j hj3 hjk => by
-      have hpred : P.idBits (j - 1) ≤ 148 * (3 * t) :=
-        (canonicalSchedule_idBits_eq h (j - 1)).trans_le ((idBits_pred_le_mul_levelScale hr256
-          (by omega : 2 ≤ j) (by omega) (hT_pos (j - 1) (by omega))
-          (hT_le (j - 1) (by omega))).trans (Nat.mul_le_mul_left 148 (hls_3t h3 j hj3)))
-      have hstep := P.idBits_step_le (j - 1) (by omega) (by omega)
-      rw [Nat.sub_add_cancel (by omega : 1 ≤ j)] at hstep
-      exact ⟨by omega, by omega⟩)
-    (fun h3 j hj3 hjk => by
-      have hhi := (targetSize_le_nFloor_and_lt (hT_pos j (by omega)) (hT_le j (by omega))).2
-      rw [targetSize_eq_levelScale_pow (by omega)] at hhi
-      exact (canonicalSchedule_nFloor_eq h j).trans_le (hhi.le.trans (hscale_t11 h3 j hj3)))
-    (fun h3 j hj3 hjk => by
-      have hhi3 := (numNodes_mul_targetSize_bounds (hT_pos 3 (by omega)) (hT_le 3 (by omega))).2
-      have hNj := (Nat.le_mul_of_pos_right _ (hT_pos j (by omega))).trans
-        (numNodes_mul_targetSize_bounds (hT_pos j (by omega)) (hT_le j (by omega))).1
-      rw [targetSize_eq_levelScale_pow (by decide : 1 ≤ 3)] at hhi3
-      refine (Nat.div_le_of_le_mul ?_).trans (hscale_t11 h3 3 le_rfl)
-      rw [canonicalSchedule_numNodes_eq h hjk, canonicalSchedule_numNodes_eq h h3]
-      exact (hNj.trans hhi3.le).trans_eq (by ring))
+    (fun _ => (canonical_sub3_level_bounds h).1)
+    (fun _ j hj3 hjk =>
+      let ⟨hpred, _, hid, _⟩ := (canonical_sub3_level_bounds h).2 j hj3 hjk
+      ⟨hpred, hid⟩)
+    (fun _ j hj3 hjk =>
+      let ⟨_, hnf, _, _⟩ := (canonical_sub3_level_bounds h).2 j hj3 hjk
+      hnf)
+    (fun _ j hj3 hjk =>
+      let ⟨_, _, _, hrat⟩ := (canonical_sub3_level_bounds h).2 j hj3 hjk
+      hrat)
     (fun j hlt => routerSeedBits_sq_le_nFloor h hlt)
   exact (Nat.add_mul ..).le.trans ((Nat.add_le_add h1 h2).trans (by omega))
 
