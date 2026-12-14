@@ -17275,6 +17275,7 @@ public import CslibFrontier.Foundations.Data.BitString.Threshold
 public import CslibFrontier.Foundations.GroupTheory.GowersQuasirandom.Alternating
 public import CslibFrontier.Computability.Circuit.Arithmetic.Permanent
 public import CslibFrontier.DataStructure.BTree.OfSortedList
+public import CslibFrontier.Computability.WordRAM.Trace.CheckerPins
 public import CslibFrontier.Crypto.Computational.Encryption.IVStream.Reduction
 public import CslibFrontier.Computability.Distributed.ConcurrentObjects.TreiberStack
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Packed
