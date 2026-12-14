@@ -764,4 +764,37 @@ theorem patchTemplateGraph_eq_listed {V : Type} (op : Patch V) :
   | single a => exact ExclusiveOr.slabGraph_eq_listed
   | crossing a b => exact Crossover.graph_eq_listed
 
+/-- A tile's boundary source is joined to its entry, and its exit to its boundary target,
+with the same internal labels as the installed patch. -/
+theorem patchTemplate_port_edges {V : Type} (op : Patch V) (i : Fin op.portCount) :
+    (2 * i.val, patchTerminalCount op + (op.entryOffset i).val) ∈
+      (patchTemplateGraph op).edges ∧
+    (patchTerminalCount op + (op.exitOffset i).val, 2 * i.val + 1) ∈
+      (patchTemplateGraph op).edges := by
+  let source : Fin (2 * op.portCount) := ⟨2 * i.val, by
+    have := i.isLt
+    omega⟩
+  let target : Fin (2 * op.portCount) := ⟨2 * i.val + 1, by
+    have := i.isLt
+    omega⟩
+  let g := op.template.graph
+  let n := op.templateNumbering
+  obtain ⟨entry, enabled, exit⟩ := SlotGraph.template_port_arcs op i
+  obtain ⟨entryLabel, exitLabel⟩ := SlotGraph.templatePort_labels op i
+  have live : g.enabled (op.template.original source) false = true := by
+    rw [SlotGraph.template_enabled_original]
+    have even : source.val % 2 = 0 := by simp only [source, Nat.mul_mod_right]
+    simp [even]
+  have a : ((n.encode (op.template.original source)).val, (n.encode (op.entryVertex i)).val) ∈
+      (listed (n.renumber g)).edges := mem_listed_arc.mpr ⟨false, by
+    simp only [Numbering.renumber, n.left]
+    exact ⟨live, congrArg n.encode entry⟩⟩
+  have b : ((n.encode (op.exitVertex i)).val, (n.encode (op.template.original target)).val) ∈
+      (listed (n.renumber g)).edges := mem_listed_arc.mpr ⟨true, by
+    simp only [Numbering.renumber, n.left]
+    exact ⟨enabled, congrArg n.encode exit⟩⟩
+  rw [patchTemplateGraph_eq_listed]
+  exact ⟨by simpa only [n, op.templateNumbering_original, entryLabel, source] using a,
+    by simpa only [n, op.templateNumbering_original, exitLabel, target] using b⟩
+
 end Cslib.Complexity.Plesnik.Layout

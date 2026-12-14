@@ -679,6 +679,18 @@ theorem fanRail_tile_contact (F : Formula n) (a b i : Fin (grouped F).length)
         (Or.inr ⟨rfl, rfl, rfl⟩)).2
       cast_linarith [h]
 
+/-- Successive rail intervals are disjoint, including when they end and start at
+different terminals of the same tile. -/
+theorem fanRail_disjoint (F : Formula n) {a b c d : Fin (grouped F).length}
+    (hab : a < b) (hbc : b ≤ c) (hcd : c < d) :
+    Disjoint (support (fanRail F a b)) (support (fanRail F c d)) := by
+  have sep : fanHeight F b false < fanHeight F c true :=
+    (fanHeight_increasing ((lt_or_eq_of_le hbc).imp id fun e => ⟨e, rfl, rfl⟩)).2
+  refine Set.disjoint_left.mpr fun p hp hq => ?_
+  have hi := (fanRail_support F a b hab hp).2.2
+  have hj := (fanRail_support F c d hcd hq).2.1
+  cast_linarith only [sep, hi, hj]
+
 /-- Join the exit of a signed variable station to the entry of the next station. -/
 @[expose] def variableBridge (F : Formula n) (rank : ℕ) : Route :=
   [variableRailPoint F rank true, variableRailPoint F (rank + 1) false]

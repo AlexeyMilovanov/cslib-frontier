@@ -12737,6 +12737,7 @@ public import CslibFrontier.Computability.Languages.ChomskyNormalForm.Conversion
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.DrawingVertexBoxes
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceNetworkCorrect
 public import CslibFrontier.Computability.PolyTime.LinearAlgebra.ExchangeReplacement
+public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.GridRoutes
 public import CslibFrontier.Foundations.Data.BitString.AvoidBalls
 public import CslibFrontier.Computability.Distributed.OrientedCycle.LCL.Classification
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.Base

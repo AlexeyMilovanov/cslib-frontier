@@ -69,7 +69,8 @@ private def columnPatch (F : Formula n) (j : Fin (columns F))
     cases kind : (column F j)[i.val] <;>
       simpa only [kind, ColumnPiece.tileGraph, pieceOp, patchTemplateGraph] using h
 
-private def fanPatch (F : Formula n) (i : Fin (grouped F).length) : PlacedPatch (Name F) where
+/-- The tile and patch instruction on a lane of the variable fan. -/
+@[expose] def fanPatch (F : Formula n) (i : Fin (grouped F).length) : PlacedPatch (Name F) where
   instruction := .single (fanLink F (grouped F)[i.val])
   drawing := placedFanTile F i
   planar := placedFanTile_planar F i
@@ -86,6 +87,54 @@ def placedPatches (F : Formula n) : List (PlacedPatch (Name F)) :=
     (List.finRange (column F j).length).map (columnPatch F j)) ++
   ((List.finRange (grouped F).length).reverse.map (fanPatch F)) ++
   ((List.finRange (n + 1)).map (complementPatch F))
+
+/-- Adjacent fan lanes are adjacent in the patch list, in reverse order. -/
+theorem placedPatches_adjacent_fan (F : Formula n) (a b : Fin (grouped F).length)
+    (adjacent : a.val + 1 = b.val) :
+    ∃ before after, placedPatches F =
+      (before ++ [fanPatch F b]) ++ fanPatch F a :: after := by
+  let lanes := (List.finRange (grouped F).length).reverse
+  let i := (grouped F).length - 1 - b.val
+  have len : lanes.length = (grouped F).length := by simp [lanes]
+  have hi : i < lanes.length := by
+    have hb := b.isLt
+    dsimp only [i]
+    omega
+  have hj : i + 1 < lanes.length := by
+    have hb := b.isLt
+    dsimp only [i]
+    omega
+  have atLane (k : Fin lanes.length) (lane : Fin (grouped F).length)
+      (eq : k.val + lane.val + 1 = lanes.length) : lanes[k.val] = lane := by
+    change (List.finRange (grouped F).length).reverse[k.val] = lane
+    rw [List.getElem_reverse]
+    apply Fin.ext
+    rw [List.getElem_finRange]
+    simpa using (show (grouped F).length - 1 - k.val = lane.val by omega)
+  have old : lanes[i] = b := atLane ⟨i, hi⟩ b (by
+    have hb := b.isLt
+    dsimp only [i]
+    omega)
+  have new : lanes[i + 1] = a := atLane ⟨i + 1, hj⟩ a (by
+    have hb := b.isLt
+    dsimp only [i]
+    omega)
+  have split : lanes = lanes.take i ++ b :: a :: lanes.drop (i + 2) := by
+    calc
+      lanes = lanes.take (i + 2) ++ lanes.drop (i + 2) := (List.take_append_drop _ _).symm
+      _ = _ := by
+        rw [List.take_succ_eq_append_getElem hj, List.take_succ_eq_append_getElem hi, old, new]
+        simp only [List.append_assoc, List.singleton_append]
+        rfl
+  let cols := (List.finRange (columns F)).flatMap fun j =>
+    (List.finRange (column F j).length).map (columnPatch F j)
+  let endTiles := (List.finRange (n + 1)).map (complementPatch F)
+  refine ⟨cols ++ (lanes.take i).map (fanPatch F),
+    (lanes.drop (i + 2)).map (fanPatch F) ++ endTiles, ?_⟩
+  change (cols ++ lanes.map (fanPatch F)) ++ endTiles = _
+  conv_lhs => rw [split]
+  simp only [List.map_append, List.map_cons, List.append_assoc, List.cons_append,
+    List.nil_append]
 
 /-- The patch drawings are the column tiles, the fan tiles in reverse lane order,
 and the complement tiles in variable order, ending with the spare pair. -/
