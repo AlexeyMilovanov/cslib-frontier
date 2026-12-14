@@ -100,7 +100,8 @@ theorem pair_uniform {α : Type} {enc : α ↪ List Bool} {r : α → ℕ} (up :
     polytime
   · exact record_uniform hr hf
 
-private theorem gather_val (n r : ℕ) (i : Fin (n * (r + r))) :
+/-- The flat input index for each position of an adjacent pair of records. -/
+theorem gather_val (n r : ℕ) (i : Fin (n * (r + r))) :
     (gather n r i).val = if i.val%(r + r) < r then i.val%(r + r) + r*(i.val/(r + r))
       else (i.val%(r + r)-r) + r*(n+i.val/(r + r)) := by
   obtain ⟨⟨j,b⟩,rfl⟩ := finProdFinEquiv.surjective i
@@ -173,7 +174,8 @@ theorem scatter_val (n r : ℕ) (i : Fin ((n + n) * r)) :
   refine Fin.addCases (fun lo => ?_) (fun hi => ?_) j <;>
     simp [scatter, finProdFinEquiv_apply_val, -Fin.natAdd_eq_addNat]
 
-private theorem gatherTrace_val (n r : ℕ) (i : Fin (n * (2 + (r + r)))) :
+/-- Input index for a switch control or one of its two payloads. -/
+theorem gatherTrace_val (n r : ℕ) (i : Fin (n * (2 + (r + r)))) :
     (unlayerGather n r i).val =
       let j := i.val / (2 + (r + r))
       let b := i.val % (2 + (r + r))
