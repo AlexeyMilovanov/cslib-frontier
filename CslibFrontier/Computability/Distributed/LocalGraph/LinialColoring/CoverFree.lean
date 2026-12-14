@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Distributed.LocalGraph.Basic
 public import Mathlib.Data.Nat.Log
 public import Mathlib.Data.Nat.Prime.Defs
+import CslibFrontier.Foundations.Data.Nat.Radix.Digit
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Algebra.Polynomial.Roots
 import Mathlib.NumberTheory.Bertrand
@@ -54,21 +55,6 @@ open Polynomial
 private theorem linialEval_lt {p d c a : ℕ} (hp : 0 < p) : linialEval p d c a < p :=
   Nat.mod_lt _ hp
 
-private theorem eq_of_div_pow_mod_eq {p : ℕ} (hp : 0 < p) :
-    ∀ {d c₁ c₂ : ℕ}, c₁ < p ^ d → c₂ < p ^ d →
-      (∀ i < d, (c₁ / p ^ i) % p = (c₂ / p ^ i) % p) → c₁ = c₂
-  | 0, _, _, h1, h2, _ => by simp_all
-  | d + 1, c₁, c₂, h1, h2, h => by
-    have h0 := h 0 (Nat.zero_lt_succ d)
-    simp only [Nat.pow_zero, Nat.div_one] at h0
-    have hdiv : c₁ / p = c₂ / p := by
-      refine eq_of_div_pow_mod_eq hp (d := d) (Nat.div_lt_of_lt_mul ?_)
-        (Nat.div_lt_of_lt_mul ?_) fun i hi => ?_
-      · rwa [Nat.mul_comm, ← Nat.pow_succ]
-      · rwa [Nat.mul_comm, ← Nat.pow_succ]
-      · simpa only [Nat.div_div_eq_div_mul, ← Nat.pow_succ'] using h (i + 1) (Nat.succ_lt_succ hi)
-    rw [← Nat.div_add_mod c₁ p, ← Nat.div_add_mod c₂ p, h0, hdiv]
-
 private noncomputable def linialPoly (p d c : ℕ) : (ZMod p)[X] :=
   ∑ i ∈ Finset.range (d + 1), C (((c / p ^ i) % p : ℕ) : ZMod p) * X ^ i
 
@@ -90,7 +76,7 @@ private theorem linialPoly_ne_of_ne {p d c₁ c₂ : ℕ} (hp : 1 < p)
   have : NeZero p := ⟨by omega⟩
   intro heq
   apply hne
-  refine eq_of_div_pow_mod_eq (by omega) hc₁ hc₂ fun i hi => ?_
+  refine Nat.eq_of_div_pow_mod_eq hc₁ hc₂ fun i hi => ?_
   have hcoeff := congrArg (fun f => f.coeff i) heq
   simp only [linialPoly, finsetSum_coeff, coeff_C_mul_X_pow, Finset.sum_ite_eq,
     Finset.mem_range.2 hi, ↓reduceIte] at hcoeff

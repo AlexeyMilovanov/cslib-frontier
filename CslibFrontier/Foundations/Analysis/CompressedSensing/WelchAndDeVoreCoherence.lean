@@ -17,18 +17,12 @@ public import Mathlib.Data.ZMod.Basic
 
 import CslibFrontier.Foundations.Analysis.ENNRealNatDiv
 import CslibFrontier.Foundations.Data.Code.ReedSolomon
+import CslibFrontier.Foundations.Data.Nat.Radix.Digit
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.WelchBound
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Field.ZMod
-import Mathlib.Algebra.Polynomial.Coeff
-import Mathlib.Algebra.Polynomial.Degree.Defs
-import Mathlib.Algebra.Polynomial.Monic
-import Mathlib.Data.Fintype.Card
-import Mathlib.Data.Nat.Prime.Basic
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -207,38 +201,11 @@ private lemma devorePoly_natDegree_le (p r : ℕ) (j : Fin (p ^ (r + 1))) :
   refine Polynomial.natDegree_le_iff_coeff_eq_zero.mpr fun d hd => ?_
   rw [devorePoly_coeff, ite_eq_right (by omega)]
 
-private lemma nat_eq_of_base_digits_eq {p : ℕ} :
-    ∀ k : ℕ, ∀ a b : ℕ, a < p ^ k → b < p ^ k →
-      (∀ d : ℕ, d < k → (a / p ^ d) % p = (b / p ^ d) % p) → a = b := by
-  intro k
-  induction k with
-  | zero =>
-    intro a b ha hb _
-    simp only [pow_zero] at ha hb
-    omega
-  | succ k ih =>
-    intro a b ha hb hdig
-    have hmod : a % p = b % p := by
-      simpa only [pow_zero, Nat.div_one] using hdig 0 (Nat.succ_pos k)
-    have ha_div : a / p < p ^ k :=
-      Nat.div_lt_of_lt_mul (by simpa only [pow_succ'] using ha)
-    have hb_div : b / p < p ^ k :=
-      Nat.div_lt_of_lt_mul (by simpa only [pow_succ'] using hb)
-    have hdiv_eq : a / p = b / p := by
-      refine ih (a / p) (b / p) ha_div hb_div fun d hd => ?_
-      have h := hdig (d + 1) (Nat.succ_lt_succ hd)
-      rwa [pow_succ', ← Nat.div_div_eq_div_mul, ← Nat.div_div_eq_div_mul] at h
-    have ha_id := Nat.div_add_mod a p
-    have hb_id := Nat.div_add_mod b p
-    rw [hdiv_eq, hmod] at ha_id
-    omega
-
 private lemma devorePoly_injective {p : ℕ} (hp : 0 < p) (r : ℕ) :
     Function.Injective (devorePoly p r) := by
   have : NeZero p := ⟨hp.ne'⟩
   intro j₁ j₂ h
-  refine Fin.ext (nat_eq_of_base_digits_eq (p := p) (r + 1) j₁.val j₂.val j₁.isLt j₂.isLt
-    fun d hd => ?_)
+  refine Fin.ext (Nat.eq_of_div_pow_mod_eq j₁.isLt j₂.isLt fun d hd => ?_)
   have hc := congrArg (fun P : Polynomial (ZMod p) => P.coeff d) h
   rw [devorePoly_coeff, devorePoly_coeff, ite_eq_left (by omega : d ≤ r),
     ite_eq_left (by omega : d ≤ r)] at hc

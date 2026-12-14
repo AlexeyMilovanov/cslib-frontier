@@ -15,6 +15,7 @@ import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
 import CslibFrontier.Foundations.Data.Code.Concatenation
 import CslibFrontier.Foundations.Data.Code.Hadamard
 import CslibFrontier.Foundations.Data.Code.ReedSolomon
+import CslibFrontier.Foundations.Data.Nat.Radix.Digit
 import CslibFrontier.Tactic.RealLog
 import Mathlib.Data.ZMod.Basic
 import Mathlib.FieldTheory.Finite.Basic
@@ -67,25 +68,6 @@ section PolyWeakDesign
 /-- Evaluate the base-`p` degree-`< D` polynomial of `i : ℕ` at `x : ℕ`, reduced modulo `p`. -/
 @[expose] def polyEvalNat (p D i x : ℕ) : ℕ :=
   ((Finset.range D).sum fun r => ((i / p ^ r) % p) * x ^ r) % p
-
-private theorem nat_eq_of_baseP_digits_eq {p : ℕ} (hp : 1 < p) :
-    ∀ {D a b : ℕ}, a < p ^ D → b < p ^ D →
-      (∀ r < D, (a / p ^ r) % p = (b / p ^ r) % p) → a = b
-  | 0, a, b, ha, hb, _ => by simp only [pow_zero] at ha hb; omega
-  | D + 1, a, b, ha, hb, hdig => by
-      have hp0 : 0 < p := by omega
-      have h0 : a % p = b % p := by simpa using hdig 0 (Nat.succ_pos D)
-      have hqa : a / p < p ^ D := by
-        rw [Nat.div_lt_iff_lt_mul hp0]; simpa [pow_succ] using ha
-      have hqb : b / p < p ^ D := by
-        rw [Nat.div_lt_iff_lt_mul hp0]; simpa [pow_succ] using hb
-      have hq : a / p = b / p :=
-        nat_eq_of_baseP_digits_eq hp hqa hqb fun r hr => by
-          have h := hdig (r + 1) (Nat.succ_lt_succ hr)
-          simpa [Nat.div_div_eq_div_mul, pow_succ', mul_comm] using h
-      have ha' := Nat.div_add_mod a p
-      have hb' := Nat.div_add_mod b p
-      rw [← ha', ← hb', hq, h0]
 
 /-- The `i`-th block of the polynomial weak design inside `Fin (p * p)`: the graph
 `{(x, polyEvalNat p D i x) : x < t}` encoded as `x * p + y`. -/
@@ -150,7 +132,7 @@ private theorem card_polyBlock_inter_le {p D t m : ℕ} [Fact p.Prime]
     have heq : P i.val = P j.val := sub_eq_zero.mp h0
     apply hij
     apply Fin.ext
-    refine nat_eq_of_baseP_digits_eq hp.one_lt (lt_of_lt_of_le i.isLt hm) (lt_of_lt_of_le j.isLt hm)
+    refine Nat.eq_of_div_pow_mod_eq (lt_of_lt_of_le i.isLt hm) (lt_of_lt_of_le j.isLt hm)
       fun r hr => ?_
     have hc := congrArg (fun Q => Q.coeff r) heq
     rw [hP_coeff i.val r, hP_coeff j.val r, ite_eq_left hr, ite_eq_left hr] at hc

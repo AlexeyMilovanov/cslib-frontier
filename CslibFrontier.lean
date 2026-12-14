@@ -703,6 +703,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Dealing.
 public import CslibFrontier.Foundations.Combinatorics.StirlingBellTouchardBernoulliAndVonStaudtClausen
 public import CslibFrontier.Computability.Complexity.Fagin.Small
 public import CslibFrontier.Logics.Propositional.CNF.ExactOne.ThreeEncoding
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BaseDigits
 public import CslibFrontier.Languages.Probabilistic.QueryCount.Uniform
 public import CslibFrontier.Computability.Probabilistic.Presample
 public import CslibFrontier.MachineLearning.PACLearning.MDL
@@ -8751,6 +8752,7 @@ public import CslibFrontier.Computability.WordRAM.Multiword.Exact.ShiftLeft
 public import CslibFrontier.Crypto.Primitives.LanguageTheoretic.MorphismCode
 public import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Morphism
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkCell
+public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.Encoding
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Forest.Program
 public import CslibFrontier.Algorithms.WordRAM.PPZ.Amplify
 public import CslibFrontier.Algorithms.WordRAM.ZFunction.ToPrefix

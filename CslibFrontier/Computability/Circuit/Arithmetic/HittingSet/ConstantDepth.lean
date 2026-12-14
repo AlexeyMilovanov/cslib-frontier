@@ -14,6 +14,8 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.SPCircuit
 public import CslibFrontier.Computability.Circuit.Arithmetic.SetMultilinearLowerBound
 import CslibFrontier.Computability.Circuit.Arithmetic.CircuitLowerBound
 import CslibFrontier.Foundations.Combinatorics.Design.ReedSolomon
+import CslibFrontier.Foundations.Data.Nat.LogTwoRpow
+import CslibFrontier.Foundations.Data.Nat.Radix.Digit
 import Mathlib.NumberTheory.Bertrand
 
 /-!
@@ -46,10 +48,14 @@ constant-depth algebraic formulas and simple circuits over a field of characteri
 
 ## Scope
 
-The theorems give hitting-set correctness and cardinality above an existential threshold in `n`,
-with product-depth and size exponent fixed. The timed PIT algorithms of
-[LimayeSrinivasanTavenas2021, Corollary 6], [ChouKumarSolomon2019, Theorem 2.3], and explicit
-circuit-family hitting sets of [BhattacharjeeEtAl2025, Theorem 6.1] remain open (#891).
+The theorems here give hitting-set correctness and cardinality above an existential threshold in
+`n`, with product-depth and size exponent fixed, using the explicit computable prime
+`ConstantDepthHittingSet.prime` (matching `Cslib.bertrandPrime`) and base-`q` polynomial design
+`ConstantDepthHittingSet.block`. The uniform native multi-tape subexponential-time hitting-set
+generator, deterministic `SUBEXP` PIT algorithms over `ℚ` of
+[LimayeSrinivasanTavenas2021, Corollary 6] and [ChouKumarSolomon2019, Theorem 2.3], explicit
+circuit-family hitting sets of [BhattacharjeeEtAl2025, Theorem 6.1], and results-inventory
+tracking remain open (#891).
 
 ## Main definitions
 
@@ -156,27 +162,59 @@ def depth (t n : ℕ) : ℕ :=
 abbrev numVars (t n : ℕ) : ℕ :=
   depth t n * (dim t n * dim t n)
 
-/-- The least prime `q` at least `max m 2`: the blocks lie in `Fin m × ZMod q`. -/
+/-- The greatest prime at most `2 * max m 2`, matching `Cslib.bertrandPrime (max m 2)`:
+the blocks lie in `Fin m × ZMod q` with `max m 2 < q ≤ 2 * max m 2`. -/
 def prime (t n : ℕ) : ℕ :=
-  Nat.find (Nat.exists_infinite_primes (max (numVars t n) 2))
+  Nat.findGreatest Nat.Prime (2 * max (numVars t n) 2)
+
+/-- `prime t n` is prime and lies in `(max m 2, 2 * max m 2]`, by Bertrand's postulate. -/
+theorem prime_spec (t n : ℕ) :
+    (prime t n).Prime ∧ max (numVars t n) 2 < prime t n ∧
+      prime t n ≤ 2 * max (numVars t n) 2 := by
+  obtain ⟨p, hp, hlt, hle⟩ := Nat.exists_prime_lt_and_le_two_mul (max (numVars t n) 2) (by omega)
+  exact ⟨Nat.findGreatest_spec hle hp, hlt.trans_le (Nat.le_findGreatest hle hp),
+    Nat.findGreatest_le _⟩
 
 /-- `q` is prime. -/
 instance (t n : ℕ) : Fact (prime t n).Prime :=
-  ⟨(Nat.find_spec (Nat.exists_infinite_primes (max (numVars t n) 2))).2⟩
+  ⟨(prime_spec t n).1⟩
+
+/-- The `j`-th base-`q` digit of `i`, used as the degree-`j` coefficient of block `i`. -/
+def coeffNat (t n i j : ℕ) : ℕ :=
+  (i / prime t n ^ j) % prime t n
 
 /-- The coefficients of the polynomial of degree less than `8t + 2` over `ZMod q` of block `i`:
-the coefficient vector numbered `i` modulo their number `q ^ (8t + 2)`. -/
-noncomputable def coeffs (t n : ℕ) (i : Fin n) : Fin (8 * t + 2) → ZMod (prime t n) :=
-  (Fintype.equivFin _).symm
-    ⟨i % Fintype.card (Fin (8 * t + 2) → ZMod (prime t n)), Nat.mod_lt _ Fintype.card_pos⟩
+the base-`q` digits of `i` in positions `0, …, 8t + 1`. -/
+def coeffs (t n : ℕ) (i : Fin n) : Fin (8 * t + 2) → ZMod (prime t n) :=
+  fun j => (coeffNat t n i j : ZMod (prime t n))
+
+/-- The natural-number residue in `{0, …, q - 1}` of block `i`'s polynomial evaluated at `x`. -/
+def blockY (t n i x : ℕ) : ℕ :=
+  ((List.range (8 * t + 2)).map fun j => coeffNat t n i j * x ^ j).sum % prime t n
 
 /-- The block `i` of the generator: the graph `x ↦ (x, p_i(x))` on the first `m` points of the
 polynomial `p_i` with coefficients `coeffs t n i`, a set of the Reed–Solomon design
 `rsDesign`. -/
-noncomputable def block (t n : ℕ) (i : Fin n) :
+def block (t n : ℕ) (i : Fin n) :
     Fin (numVars t n) ↪ Fin (numVars t n) × ZMod (prime t n) :=
   ⟨fun x => (x, ∑ j, coeffs t n i j * ((x : ℕ) : ZMod (prime t n)) ^ (j : ℕ)),
     fun _ _ h => (Prod.ext_iff.1 h).1⟩
+
+/-- The `ZMod (prime t n)` coordinate of `block t n i x` has canonical residue `blockY t n i x`. -/
+theorem block_snd_val (t n : ℕ) (i : Fin n) (x : Fin (numVars t n)) :
+    (block t n i x).2.val = blockY t n i x := by
+  have hsum : ∑ j : Fin (8 * t + 2), coeffNat t n i j * (x : ℕ) ^ (j : ℕ) =
+      ((List.range (8 * t + 2)).map fun j => coeffNat t n i j * (x : ℕ) ^ j).sum := by
+    rw [← Finset.sum_range (fun j => coeffNat t n i j * (x : ℕ) ^ j),
+      ← List.toFinset_range, List.sum_toFinset _ List.nodup_range]
+  have hcast : (block t n i x).2 =
+      ((((List.range (8 * t + 2)).map fun j => coeffNat t n i j * (x : ℕ) ^ j).sum : ℕ) :
+        ZMod (prime t n)) := by
+    rw [← hsum, Nat.cast_sum]
+    change (∑ j : Fin (8 * t + 2), coeffs t n i j * ((x : ℕ) : ZMod (prime t n)) ^ (j : ℕ)) = _
+    refine Finset.sum_congr rfl fun j _ => ?_
+    simp [coeffs]
+  rw [hcast, ZMod.val_natCast, blockY]
 
 end ConstantDepthHittingSet
 
@@ -185,7 +223,7 @@ open ConstantDepthHittingSet in
 Nisan–Wigderson generator of `IMM_{ν,δ}` on the Reed–Solomon blocks
 `ConstantDepthHittingSet.block`, at the points of the grid
 `{0, …, n ^ c δ} ^ (m q)`, with `ν = 2 ^ ⌊⌊log₂ n⌋ / 8t⌋`, `δ = ⌊log₂ ⌊log₂ ν⌋⌋`, `m = δ ν²` and
-`q` the least prime at least `max m 2`. -/
+`q = ConstantDepthHittingSet.prime t n` (the greatest prime at most `2 * max m 2`). -/
 noncomputable def constantDepthHittingSet (K : Type*) [Field K] (c t n : ℕ) :
     Finset (Fin n → K) :=
   generatorHittingSet (immFormula K (dim t n) (depth t n)).polynomial (block t n)
@@ -218,7 +256,7 @@ private theorem depth_succ_le_dim (t n : ℕ) : depth t n + 1 ≤ dim t n :=
   Nat.succ_le_of_lt ((Nat.log_le_self 2 _).trans_lt (Nat.log_lt_self 2 (NeZero.ne _)))
 
 /-- `⌊log₂ n⌋ / 8t` grows without bound. -/
-private theorem tendsto_log_div (ht : 1 ≤ t) :
+theorem ConstantDepthHittingSet.tendsto_log_div (ht : 1 ≤ t) :
     Tendsto (fun n => Nat.log 2 n / (8 * t)) atTop atTop := by
   refine tendsto_atTop_atTop.2 fun b => ⟨2 ^ (8 * t * b), fun n hn => ?_⟩
   have hL : 8 * t * b ≤ Nat.log 2 n := Nat.le_log_of_pow_le one_lt_two hn
@@ -229,14 +267,12 @@ private theorem tendsto_dim (ht : 1 ≤ t) : Tendsto (dim t) atTop atTop :=
   tendsto_atTop_mono (fun _ => Nat.lt_two_pow_self.le) (tendsto_log_div ht)
 
 /-- `max m 2 ≤ q`. -/
-private theorem le_prime (t n : ℕ) : max (numVars t n) 2 ≤ prime t n :=
-  (Nat.find_spec (Nat.exists_infinite_primes (max (numVars t n) 2))).1
+theorem ConstantDepthHittingSet.le_prime (t n : ℕ) : max (numVars t n) 2 ≤ prime t n :=
+  (prime_spec t n).2.1.le
 
 /-- `q ≤ 2 max m 2`, by Bertrand's postulate. -/
-private theorem prime_le (t n : ℕ) : prime t n ≤ 2 * max (numVars t n) 2 := by
-  obtain ⟨p, hp, hlt, hle⟩ := Nat.exists_prime_lt_and_le_two_mul (max (numVars t n) 2 - 1)
-    (by omega)
-  exact (Nat.find_min' _ ⟨by omega, hp⟩).trans (by omega)
+private theorem prime_le (t n : ℕ) : prime t n ≤ 2 * max (numVars t n) 2 :=
+  (prime_spec t n).2.2
 
 /-! ### The hard polynomial -/
 
@@ -295,14 +331,16 @@ private theorem eventually_rootCost_lt_nodeCount (K : Type*) [Field K] (Δ c B :
 private theorem coeffs_injective (h : n ≤ prime t n ^ (8 * t + 2)) :
     Function.Injective (coeffs t n) := by
   intro i j hij
-  have := congrArg Fin.val ((Fintype.equivFin _).symm.injective hij)
-  simp only [Fintype.card_fun, Fintype.card_fin, ZMod.card] at this
-  rw [Nat.mod_eq_of_lt (i.isLt.trans_le h), Nat.mod_eq_of_lt (j.isLt.trans_le h)] at this
-  exact Fin.ext this
+  refine Fin.ext (Nat.eq_of_div_pow_mod_eq
+    (i.isLt.trans_le h) (j.isLt.trans_le h) fun k hk => ?_)
+  have hk' : ((i.val / prime t n ^ k % prime t n : ℕ) : ZMod (prime t n)).val =
+      ((j.val / prime t n ^ k % prime t n : ℕ) : ZMod (prime t n)).val :=
+    congrArg ZMod.val (congrFun hij ⟨k, hk⟩)
+  simpa only [ZMod.val_natCast, Nat.mod_mod] using hk'
 
 /-- Two distinct blocks meet in at most `8t + 1` points once `n ≤ q ^ (8t + 2)`. -/
-private theorem card_inter_block_le (h : n ≤ prime t n ^ (8 * t + 2)) {i j : Fin n}
-    (hij : i ≠ j) :
+theorem ConstantDepthHittingSet.card_inter_block_le (h : n ≤ prime t n ^ (8 * t + 2))
+    {i j : Fin n} (hij : i ≠ j) :
     #(univ.map (block t n i) ∩ univ.map (block t n j)) ≤ 8 * t + 1 :=
   (isDesign_rsDesign (k := 8 * t + 2) ((le_max_left _ _).trans (le_prime t n))).2 _ _
     ((coeffs_injective h).ne hij)
@@ -323,59 +361,69 @@ private theorem eventually_le_prime_pow (ht : 1 ≤ t) :
 
 /-! ### Size -/
 
+/-- Upper bound on the evaluation grid size `n ^ c * depth t n + 1` in terms of `Nat.log 2 n`. -/
+theorem ConstantDepthHittingSet.gridSize_le_two_pow (c t n : ℕ) :
+    n ^ c * depth t n + 1 ≤ 2 ^ ((Nat.log 2 n + 1) * (c + 1)) := by
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · simp only [depth, dim, Nat.log_zero_right, Nat.zero_div, pow_zero, Nat.log_one_right, mul_zero,
+      zero_add]
+    exact Nat.one_le_two_pow
+  · set L := Nat.log 2 n
+    have hnc : n ^ c ≤ 2 ^ ((L + 1) * c) :=
+      pow_mul 2 (L + 1) c ▸ Nat.pow_le_pow_left (Nat.lt_pow_succ_log_self one_lt_two n).le c
+    have hδ : depth t n + 1 ≤ 2 ^ (L + 1) :=
+      (depth_succ_le_dim t n).trans
+        (Nat.pow_le_pow_right two_pos ((Nat.div_le_self _ _).trans (Nat.le_succ _)))
+    have := Nat.one_le_pow c n hn
+    calc n ^ c * depth t n + 1 ≤ n ^ c * (depth t n + 1) := by nlinarith
+      _ ≤ 2 ^ ((L + 1) * c) * 2 ^ (L + 1) := Nat.mul_le_mul hnc hδ
+      _ = 2 ^ ((L + 1) * (c + 1)) := by rw [← pow_add]; ring_nf
+
+/-- Upper bound on the number of seed variables `numVars t n * prime t n` in terms of `dim t n`. -/
+theorem ConstantDepthHittingSet.numVars_mul_prime_le (t n : ℕ) :
+    numVars t n * prime t n ≤ 6 * dim t n ^ 6 := by
+  set ν := dim t n
+  have hδν : depth t n ≤ ν := (Nat.le_succ _).trans (depth_succ_le_dim t n)
+  have hm : numVars t n ≤ ν ^ 3 := by
+    calc numVars t n = depth t n * (ν * ν) := rfl
+      _ ≤ ν * (ν * ν) := Nat.mul_le_mul_right _ hδν
+      _ = ν ^ 3 := by ring
+  have := Nat.one_le_pow 3 ν (NeZero.pos ν)
+  have hq : prime t n ≤ 6 * ν ^ 3 := by
+    have := prime_le t n
+    omega
+  calc numVars t n * prime t n ≤ ν ^ 3 * (6 * ν ^ 3) := Nat.mul_le_mul hm hq
+    _ = 6 * ν ^ 6 := by ring
+
 /-- The hitting set has at most `2 ^ 2 ^ ⌊L / t⌋` points once `48 t (c + 1) (r + 1) ≤ 2 ^ r` for
 `r = ⌊L / 8t⌋`. -/
-private theorem card_le_two_pow_two_pow (K : Type*) [Field K] (c : ℕ) (ht : 1 ≤ t) (hn : 1 ≤ n)
+private theorem card_le_two_pow_two_pow (K : Type*) [Field K] (c : ℕ) (ht : 1 ≤ t)
     (hr : 48 * t * (c + 1) * (Nat.log 2 n / (8 * t) + 1) ≤ 2 ^ (Nat.log 2 n / (8 * t))) :
     #(constantDepthHittingSet K c t n) ≤ 2 ^ 2 ^ (Nat.log 2 n / t) := by
   set L := Nat.log 2 n
   set r := L / (8 * t)
   have hνr : dim t n = 2 ^ r := rfl
-  set ν := dim t n
-  set δ := depth t n
-  set q := prime t n
-  have h1 := card_generatorHittingSet_le (immFormula K ν δ).polynomial (block t n) (n ^ c * δ)
+  have h1 := card_generatorHittingSet_le (immFormula K (dim t n) (depth t n)).polynomial
+    (block t n) (n ^ c * depth t n)
   rw [Fintype.card_prod, Fintype.card_fin, ZMod.card] at h1
-  -- the grid size
-  have hD : n ^ c * δ + 1 ≤ 2 ^ ((L + 1) * (c + 1)) := by
-    have hnc : n ^ c ≤ 2 ^ ((L + 1) * c) :=
-      pow_mul 2 (L + 1) c ▸ Nat.pow_le_pow_left (Nat.lt_pow_succ_log_self one_lt_two n).le c
-    have hδ : δ + 1 ≤ 2 ^ (L + 1) :=
-      (depth_succ_le_dim t n).trans
-        (Nat.pow_le_pow_right two_pos ((Nat.div_le_self _ _).trans (Nat.le_succ _)))
-    have := Nat.one_le_pow c n hn
-    calc n ^ c * δ + 1 ≤ n ^ c * (δ + 1) := by nlinarith
-      _ ≤ 2 ^ ((L + 1) * c) * 2 ^ (L + 1) := Nat.mul_le_mul hnc hδ
-      _ = 2 ^ ((L + 1) * (c + 1)) := by rw [← pow_add]; ring_nf
-  -- the number of seed variables
-  have hmq : numVars t n * q ≤ 6 * ν ^ 6 := by
-    have hδν : δ ≤ ν := (Nat.le_succ _).trans (depth_succ_le_dim t n)
-    have hm : numVars t n ≤ ν ^ 3 := by
-      calc numVars t n = δ * (ν * ν) := rfl
-        _ ≤ ν * (ν * ν) := Nat.mul_le_mul_right _ hδν
-        _ = ν ^ 3 := by ring
-    have := Nat.one_le_pow 3 ν (NeZero.pos ν)
-    have hq : q ≤ 6 * ν ^ 3 := by
-      have := prime_le t n
-      omega
-    calc numVars t n * q ≤ ν ^ 3 * (6 * ν ^ 3) := Nat.mul_le_mul hm hq
-      _ = 6 * ν ^ 6 := by ring
-  -- the exponent
-  have hE : (L + 1) * (c + 1) * (numVars t n * q) ≤ 2 ^ (L / t) := by
+  have hD : n ^ c * depth t n + 1 ≤ 2 ^ ((L + 1) * (c + 1)) := gridSize_le_two_pow c t n
+  have hmq : numVars t n * prime t n ≤ 6 * dim t n ^ 6 := numVars_mul_prime_le t n
+  have hE : (L + 1) * (c + 1) * (numVars t n * prime t n) ≤ 2 ^ (L / t) := by
     have hL1 : L + 1 ≤ 8 * t * (r + 1) := Nat.lt_mul_div_succ L (by omega)
     have h8r : 8 * r ≤ L / t :=
       (Nat.le_div_iff_mul_le (by omega)).2 (by
         calc 8 * r * t = r * (8 * t) := by ring
           _ ≤ L := Nat.div_mul_le_self L (8 * t))
-    calc (L + 1) * (c + 1) * (numVars t n * q) ≤ 8 * t * (r + 1) * (c + 1) * (6 * ν ^ 6) := by
-          gcongr
+    calc (L + 1) * (c + 1) * (numVars t n * prime t n)
+        ≤ 8 * t * (r + 1) * (c + 1) * (6 * dim t n ^ 6) := by gcongr
       _ = 48 * t * (c + 1) * (r + 1) * 2 ^ (6 * r) := by rw [hνr, ← pow_mul]; ring
       _ ≤ 2 ^ r * 2 ^ (6 * r) := by gcongr
       _ = 2 ^ (7 * r) := by rw [← pow_add]; ring_nf
       _ ≤ 2 ^ (L / t) := Nat.pow_le_pow_right two_pos (by omega)
-  calc #(constantDepthHittingSet K c t n) ≤ (n ^ c * δ + 1) ^ (numVars t n * q) := h1
-    _ ≤ (2 ^ ((L + 1) * (c + 1))) ^ (numVars t n * q) := Nat.pow_le_pow_left hD _
-    _ = 2 ^ ((L + 1) * (c + 1) * (numVars t n * q)) := by rw [← pow_mul]
+  calc #(constantDepthHittingSet K c t n)
+      ≤ (n ^ c * depth t n + 1) ^ (numVars t n * prime t n) := h1
+    _ ≤ (2 ^ ((L + 1) * (c + 1))) ^ (numVars t n * prime t n) := Nat.pow_le_pow_left hD _
+    _ = 2 ^ ((L + 1) * (c + 1) * (numVars t n * prime t n)) := by rw [← pow_mul]
     _ ≤ 2 ^ 2 ^ (L / t) := Nat.pow_le_pow_right two_pos hE
 
 /-! ### Main results -/
@@ -401,20 +449,10 @@ theorem eventually_card_constantDepthHittingSet_le (K : Type*) [Field K] (c t : 
     ∀ᶠ n in atTop, ((constantDepthHittingSet K c t n).card : ℝ) ≤ 2 ^ ((n : ℝ) ^ (1 / t : ℝ)) := by
   filter_upwards [(tendsto_log_div ht).eventually
       (eventually_mul_sq_le_two_pow (48 * t * (c + 1))), eventually_ge_atTop 1] with n hr hn
-  have hcard := card_le_two_pow_two_pow K c ht hn
+  have hcard := card_le_two_pow_two_pow K c ht
     ((Nat.mul_le_mul_left _ (Nat.le_self_pow two_ne_zero _)).trans hr)
-  have hexp : ((2 ^ (Nat.log 2 n / t) : ℕ) : ℝ) ≤ (n : ℝ) ^ (1 / t : ℝ) := by
-    have ht' : (0 : ℝ) < t := by exact_mod_cast ht
-    have h2L : ((2 ^ Nat.log 2 n : ℕ) : ℝ) ≤ n := by
-      exact_mod_cast Nat.pow_log_le_self 2 (by omega)
-    calc ((2 ^ (Nat.log 2 n / t) : ℕ) : ℝ) = (2 : ℝ) ^ ((Nat.log 2 n / t : ℕ) : ℝ) := by
-          rw [Real.rpow_natCast]; push_cast; rfl
-      _ ≤ (2 : ℝ) ^ ((Nat.log 2 n : ℝ) / t) :=
-          Real.rpow_le_rpow_of_exponent_le one_le_two Nat.cast_div_le
-      _ = ((2 ^ Nat.log 2 n : ℕ) : ℝ) ^ (1 / t : ℝ) := by
-          rw [Nat.cast_pow, Nat.cast_ofNat, ← Real.rpow_natCast, ← Real.rpow_mul (by norm_num),
-            mul_one_div]
-      _ ≤ (n : ℝ) ^ (1 / t : ℝ) := Real.rpow_le_rpow (by positivity) h2L (by positivity)
+  have hexp : ((2 ^ (Nat.log 2 n / t) : ℕ) : ℝ) ≤ (n : ℝ) ^ (1 / t : ℝ) :=
+    Nat.two_pow_log_div_le_rpow (by omega) t
   calc ((constantDepthHittingSet K c t n).card : ℝ) ≤ ((2 ^ 2 ^ (Nat.log 2 n / t) : ℕ) : ℝ) := by
         exact_mod_cast hcard
     _ = (2 : ℝ) ^ (((2 ^ (Nat.log 2 n / t) : ℕ) : ℝ)) := by
@@ -457,14 +495,6 @@ private theorem two_rpow_rpow_le {ε : ℝ} {t : ℕ} (ht : 1 / (t : ℝ) ≤ ε
   hx.trans (Real.rpow_le_rpow_of_exponent_le one_le_two
     (Real.rpow_le_rpow_of_exponent_le (by exact_mod_cast hn) ht))
 
-/-- `t = ⌈ε⁻¹⌉` satisfies `1 ≤ t` and `1 / t ≤ ε`. -/
-private theorem one_le_ceil_inv_and {ε : ℝ} (hε : 0 < ε) :
-    1 ≤ ⌈ε⁻¹⌉₊ ∧ 1 / (⌈ε⁻¹⌉₊ : ℝ) ≤ ε := by
-  have hpos : (0 : ℝ) < ⌈ε⁻¹⌉₊ := (inv_pos.2 hε).trans_le (Nat.le_ceil _)
-  refine ⟨by exact_mod_cast hpos, ?_⟩
-  rw [one_div, inv_le_comm₀ hpos hε]
-  exact Nat.le_ceil _
-
 /-- Finite hitting-set correctness and cardinality for formulas of fixed product-depth and
 size exponent. Over a field of characteristic zero, for every product-depth `Δ`, exponent `c`
 and real `ε > 0`, for all sufficiently large `n` the set `constantDepthHittingSet K c ⌈ε⁻¹⌉ n`
@@ -476,7 +506,7 @@ theorem eventually_isHittingSet_constantDepthHittingSet_rpow (K : Type*) [Field 
       IsHittingSet (constantDepthHittingSet K c ⌈ε⁻¹⌉₊ n)
         {p | ∃ C : SPFormula K n, C.polynomial = p ∧ C.productDepth ≤ Δ ∧ C.nodeCount ≤ n ^ c} ∧
       ((constantDepthHittingSet K c ⌈ε⁻¹⌉₊ n).card : ℝ) ≤ 2 ^ ((n : ℝ) ^ ε) := by
-  obtain ⟨ht, htε⟩ := one_le_ceil_inv_and hε
+  obtain ⟨ht, htε⟩ := Nat.one_le_ceil_inv_and hε
   filter_upwards [eventually_isHittingSet_constantDepthHittingSet K Δ c _ ht,
     eventually_card_constantDepthHittingSet_le K c _ ht, eventually_ge_atTop 1] with n hH hc hn
   exact ⟨hH, two_rpow_rpow_le htε hn hc⟩
@@ -494,7 +524,7 @@ theorem eventually_isHittingSet_constantDepthHittingSet_circuit_rpow (K : Type*)
           C.size ≤ n ^ c} ∧
       ((constantDepthHittingSet K ((c + 2) * (2 * Δ + 1)) ⌈ε⁻¹⌉₊ n).card : ℝ) ≤
         2 ^ ((n : ℝ) ^ ε) := by
-  obtain ⟨ht, htε⟩ := one_le_ceil_inv_and hε
+  obtain ⟨ht, htε⟩ := Nat.one_le_ceil_inv_and hε
   filter_upwards [eventually_isHittingSet_constantDepthHittingSet_circuit K Δ c _ ht,
     eventually_card_constantDepthHittingSet_le K ((c + 2) * (2 * Δ + 1)) _ ht,
     eventually_ge_atTop 1] with n hH hc hn

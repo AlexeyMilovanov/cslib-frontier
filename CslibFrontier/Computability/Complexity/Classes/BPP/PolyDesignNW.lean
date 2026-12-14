@@ -23,6 +23,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Foundations.Combinatorics.Design.ReedSolomon
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Foundations.Data.Nat.Radix.Digit
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 import Mathlib.Data.ZMod.Basic
@@ -137,21 +138,7 @@ private theorem basePDigits_injective {p a j₁ j₂ : ℕ} (hp : 1 < p)
     have hv := congrArg ZMod.val hc
     rwa [ZMod.val_natCast_of_lt (Nat.mod_lt _ (by omega)),
       ZMod.val_natCast_of_lt (Nat.mod_lt _ (by omega))] at hv
-  have hrec : ∀ k ≤ a + 1, j₁ % p ^ k = j₂ % p ^ k := by
-    intro k hk
-    induction k with
-    | zero => simp [Nat.mod_one]
-    | succ k ih =>
-      have hk_prev := ih (by omega)
-      have hdk := hdig k (by omega)
-      have hsplit (n : ℕ) : n % p ^ (k + 1) = n % p ^ k + p ^ k * ((n / p ^ k) % p) := by
-        have hdm := Nat.div_add_mod (n % (p ^ k * p)) (p ^ k)
-        rw [Nat.mod_mul_right_div_self, Nat.mod_mul_right_mod] at hdm
-        rw [pow_succ]
-        omega
-      rw [hsplit j₁, hsplit j₂, hk_prev, hdk]
-  have hfin := hrec (a + 1) le_rfl
-  rwa [Nat.mod_eq_of_lt h1, Nat.mod_eq_of_lt h2] at hfin
+  exact Nat.eq_of_div_pow_mod_eq h1 h2 hdig
 
 /-! ### 2. The Explicit Polynomial Nisan–Wigderson Design -/
 

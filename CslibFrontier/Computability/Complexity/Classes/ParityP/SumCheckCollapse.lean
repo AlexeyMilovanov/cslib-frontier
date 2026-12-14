@@ -32,6 +32,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BaseDigits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
@@ -40,9 +41,9 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.PolyTime.GaloisRingArithmetic
 import CslibFrontier.Foundations.Data.BitString.List.Rows
 import CslibFrontier.Foundations.Data.BitString.WordCount
+import CslibFrontier.Foundations.Data.Nat.Radix.Digit
 import CslibFrontier.Foundations.Data.Polynomial.CoeffList
 import CslibFrontier.Foundations.Data.ZMod.NatCast
-import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.Field.ZMod
@@ -132,71 +133,7 @@ open Circuits Circuits.Boolean Cslib.Logic.PL Finset GaloisRingArith Polynomial
 
 namespace ModSumCheck
 
-/-- Fixed-length `w` base-`p` little-endian digit expansion of `c`. -/
-private def basePDigits (p w c : ℕ) : List ℕ :=
-  ((List.range w).foldl (fun (st : ℕ × List ℕ) _ => (st.1 / p, st.2 ++ [st.1 % p])) (c, [])).2
-
-private theorem basePDigits_foldl (p w : ℕ) :
-    ∀ (c : ℕ) (acc : List ℕ),
-      (List.range w).foldl (fun (st : ℕ × List ℕ) _ => (st.1 / p, st.2 ++ [st.1 % p])) (c, acc) =
-        (c / p ^ w, acc ++ basePDigits p w c) := by
-  induction w with
-  | zero =>
-    intro c acc
-    simp [basePDigits]
-  | succ w ih =>
-    intro c acc
-    have h1 : (List.range (w + 1)).foldl
-        (fun (st : ℕ × List ℕ) _ => (st.1 / p, st.2 ++ [st.1 % p])) (c, acc) =
-        (c / p ^ (w + 1), (acc ++ [c % p]) ++ basePDigits p w (c / p)) := by
-      rw [List.range_succ_eq_map, List.foldl_cons, List.foldl_map]
-      change (List.range w).foldl _ (c / p, acc ++ [c % p]) = _
-      rw [ih (c / p) (acc ++ [c % p]), Nat.div_div_eq_div_mul, ← pow_succ']
-    have h0 : (List.range (w + 1)).foldl
-        (fun (st : ℕ × List ℕ) _ => (st.1 / p, st.2 ++ [st.1 % p])) (c, []) =
-        (c / p ^ (w + 1), ([] ++ [c % p]) ++ basePDigits p w (c / p)) := by
-      rw [List.range_succ_eq_map, List.foldl_cons, List.foldl_map]
-      change (List.range w).foldl _ (c / p, [] ++ [c % p]) = _
-      rw [ih (c / p) ([] ++ [c % p]), Nat.div_div_eq_div_mul, ← pow_succ']
-    have hbase : basePDigits p (w + 1) c = (c % p) :: basePDigits p w (c / p) := by
-      change ((List.range (w + 1)).foldl
-        (fun (st : ℕ × List ℕ) _ => (st.1 / p, st.2 ++ [st.1 % p])) (c, [])).2 = _
-      rw [h0]
-      rfl
-    rw [h1, hbase]
-    simp [List.append_assoc]
-
-private theorem basePDigits_zero (p c : ℕ) : basePDigits p 0 c = [] := rfl
-
-private theorem basePDigits_succ (p w c : ℕ) :
-    basePDigits p (w + 1) c = (c % p) :: basePDigits p w (c / p) := by
-  have h := basePDigits_foldl p (w + 1) c []
-  rw [List.range_succ_eq_map, List.foldl_cons, List.foldl_map, basePDigits_foldl] at h
-  have h2 := congrArg Prod.snd h
-  simpa only [List.nil_append, List.singleton_append] using h2.symm
-
-private theorem length_basePDigits (p w c : ℕ) : (basePDigits p w c).length = w := by
-  induction w generalizing c with
-  | zero => rfl
-  | succ w ih => simp [basePDigits_succ, ih]
-
-private theorem mem_basePDigits_lt {p : ℕ} (hp : 0 < p) (w c : ℕ) :
-    ∀ a ∈ basePDigits p w c, a < p := by
-  induction w generalizing c with
-  | zero => simp [basePDigits_zero]
-  | succ w ih =>
-    intro a ha
-    rw [basePDigits_succ, List.mem_cons] at ha
-    rcases ha with rfl | ha
-    · exact Nat.mod_lt c hp
-    · exact ih (c / p) a ha
-
-private theorem basePDigits_zero_val (p w : ℕ) :
-    basePDigits p w 0 = List.replicate w 0 := by
-  induction w with
-  | zero => rfl
-  | succ w ih =>
-    rw [basePDigits_succ, Nat.zero_mod, Nat.zero_div, ih, List.replicate_succ]
+open Cslib.Radix
 
 private theorem evalCoeffList_lt_pow {p : ℕ} (ds : List ℕ) (hds : ∀ a ∈ ds, a < p) :
     Polynomial.evalCoeffList p ds < p ^ ds.length := by
@@ -211,33 +148,33 @@ private theorem evalCoeffList_lt_pow {p : ℕ} (ds : List ℕ) (hds : ∀ a ∈ 
       Nat.mul_le_mul_left p hih
     nlinarith
 
-private theorem evalCoeffList_basePDigits {p : ℕ} (hp : 0 < p) :
-    ∀ (w c : ℕ), c < p ^ w → Polynomial.evalCoeffList p (basePDigits p w c) = c := by
+private theorem evalCoeffList_baseDigits {p : ℕ} (hp : 0 < p) :
+    ∀ (w c : ℕ), c < p ^ w → Polynomial.evalCoeffList p (baseDigits p w c) = c := by
   intro w
   induction w with
   | zero =>
     intro c hc
     simp only [pow_zero] at hc
-    rw [basePDigits_zero, Polynomial.evalCoeffList_nil]
+    rw [baseDigits_zero, Polynomial.evalCoeffList_nil]
     omega
   | succ w ih =>
     intro c hc
-    rw [basePDigits_succ, Polynomial.evalCoeffList_cons]
+    rw [baseDigits_succ, Polynomial.evalCoeffList_cons]
     have hdiv : c / p < p ^ w := by
       rw [Nat.div_lt_iff_lt_mul hp]
       simpa only [pow_succ, mul_comm] using hc
     rw [ih (c / p) hdiv]
     exact Nat.mod_add_div c p
 
-private theorem basePDigits_evalCoeffList {p : ℕ} (hp : 0 < p) (ds : List ℕ)
+private theorem baseDigits_evalCoeffList {p : ℕ} (hp : 0 < p) (ds : List ℕ)
     (hds : ∀ a ∈ ds, a < p) :
-    basePDigits p ds.length (Polynomial.evalCoeffList p ds) = ds := by
+    baseDigits p ds.length (Polynomial.evalCoeffList p ds) = ds := by
   induction ds with
   | nil => rfl
   | cons a ds ih =>
     have ha : a < p := hds a (by simp)
     have htl : ∀ b ∈ ds, b < p := fun b hb => hds b (by simp [hb])
-    rw [List.length_cons, basePDigits_succ, Polynomial.evalCoeffList_cons,
+    rw [List.length_cons, baseDigits_succ, Polynomial.evalCoeffList_cons,
       Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt ha,
       Nat.add_mul_div_left _ _ hp, Nat.div_eq_of_lt ha, zero_add, ih htl]
 
@@ -253,19 +190,19 @@ private def isIrreducibleMonicP (p q : ℕ) (g : List ℕ) : Bool :=
     (List.range q).all fun u =>
       (List.range q).all fun v =>
         decide (u = 0) || decide (v = 0) ||
-          !decide (mulMod p g (basePDigits p g.length u) (basePDigits p g.length v) = zero g)
+          !decide (mulMod p g (baseDigits p g.length u) (baseDigits p g.length v) = zero g)
 
 /-- Deterministic search for the least code `< q` whose base-`p` monic polynomial of degree `w`
 is irreducible over `ZMod p`. -/
 private def leastIrreducibleMonicP (p q w : ℕ) : List ℕ :=
-  ((List.range q).find? fun c => isIrreducibleMonicP p q (basePDigits p w c)).elim
-    (List.replicate w 0) (basePDigits p w)
+  ((List.range q).find? fun c => isIrreducibleMonicP p q (baseDigits p w c)).elim
+    (List.replicate w 0) (baseDigits p w)
 
 /-- Multiplicative inverse in `ModRing p g` by exhaustive search over `< q`. -/
 private def extInv (p q : ℕ) (g a : List ℕ) : List ℕ :=
   ((List.range q).find? fun c =>
-    decide (mulMod p g a (basePDigits p g.length c) = extConst p g 1)).elim
-    (zero g) (basePDigits p g.length)
+    decide (mulMod p g a (baseDigits p g.length c) = extConst p g 1)).elim
+    (zero g) (baseDigits p g.length)
 
 /-! #### Algebraic correctness of quotient-ring operations -/
 
@@ -278,45 +215,45 @@ private theorem modVal_sub {p : ℕ} (hp : 0 < p) (g a b : List ℕ) :
   rw [modVal_addSmulMod, Nat.cast_sub hp, natCast_modulus, Nat.cast_one, zero_sub, neg_one_mul,
     ← sub_eq_add_neg]
 
-/-- `basePDigits p g.length 0` represents `0` in `ModRing p g`. -/
-private theorem modVal_basePDigits_zero (p : ℕ) (g : List ℕ) :
-    modVal p g (basePDigits p g.length 0) = 0 := by
-  have h : basePDigits p g.length 0 = zero g := by
-    rw [basePDigits_zero_val, zero, List.map_const', List.length_range]
+/-- `baseDigits p g.length 0` represents `0` in `ModRing p g`. -/
+private theorem modVal_baseDigits_zero (p : ℕ) (g : List ℕ) :
+    modVal p g (baseDigits p g.length 0) = 0 := by
+  have h : baseDigits p g.length 0 = zero g := by
+    rw [baseDigits_zero_val, zero, List.map_const', List.length_range]
   rw [h, modVal_zero]
 
-/-- `basePDigits p g.length 1` represents `1` in `ModRing p g`. -/
-private theorem modVal_basePDigits_one (p : ℕ) (g : List ℕ) :
-    modVal p g (basePDigits p g.length 1) = 1 := by
+/-- `baseDigits p g.length 1` represents `1` in `ModRing p g`. -/
+private theorem modVal_baseDigits_one (p : ℕ) (g : List ℕ) :
+    modVal p g (baseDigits p g.length 1) = 1 := by
   rcases eq_or_ne p 1 with rfl | hp
   · exact (subsingleton_of_zero_eq_one
       ((natCast_modulus (n := 1) (fl := g)).symm.trans Nat.cast_one)).elim _ _
-  have h : basePDigits p g.length 1 = one g := by
+  have h : baseDigits p g.length 1 = one g := by
     cases g with
     | nil => rfl
     | cons _ _ =>
-      rw [List.length_cons, basePDigits_succ, Nat.one_mod_eq_one.2 hp,
-        Nat.div_eq_zero_iff.2 (by omega), basePDigits_zero_val]
+      rw [List.length_cons, baseDigits_succ, Nat.one_mod_eq_one.2 hp,
+        Nat.div_eq_zero_iff.2 (by omega), baseDigits_zero_val]
       refine List.ext_getElem (by simp [one]) fun i _ _ => ?_
       cases i <;> simp [one]
   rw [h, modVal_one]
 
 private theorem node_injOn_range {p : ℕ} (hp : 0 < p) (g : List ℕ) :
-    Set.InjOn (fun v : ℕ => modVal p g (basePDigits p g.length v))
+    Set.InjOn (fun v : ℕ => modVal p g (baseDigits p g.length v))
       (Finset.range (p ^ g.length) : Set ℕ) := by
   intro u hu v hv huv
   simp only [Finset.coe_range, Set.mem_Iio] at hu hv
-  have heq := eq_of_modVal_eq (length_basePDigits p g.length u)
-    (length_basePDigits p g.length v) (mem_basePDigits_lt hp g.length u)
-    (mem_basePDigits_lt hp g.length v) huv
-  simpa only [evalCoeffList_basePDigits hp g.length u hu,
-    evalCoeffList_basePDigits hp g.length v hv] using congrArg (Polynomial.evalCoeffList p) heq
+  have heq := eq_of_modVal_eq (length_baseDigits p g.length u)
+    (length_baseDigits p g.length v) (mem_baseDigits_lt hp g.length u)
+    (mem_baseDigits_lt hp g.length v) huv
+  simpa only [evalCoeffList_baseDigits hp g.length u hu,
+    evalCoeffList_baseDigits hp g.length v hv] using congrArg (Polynomial.evalCoeffList p) heq
 
-private theorem exists_basePDigits_modVal {p : ℕ} [NeZero p] {g : List ℕ} (x : ModRing p g) :
-    ∃ c < p ^ g.length, modVal p g (basePDigits p g.length c) = x := by
+private theorem exists_baseDigits_modVal {p : ℕ} [NeZero p] {g : List ℕ} (x : ModRing p g) :
+    ∃ c < p ^ g.length, modVal p g (baseDigits p g.length c) = x := by
   obtain ⟨ds, hlen, hlt, rfl⟩ := exists_modVal_eq x
   refine ⟨Polynomial.evalCoeffList p ds, hlen ▸ evalCoeffList_lt_pow ds hlt, ?_⟩
-  rw [← hlen, basePDigits_evalCoeffList (Nat.pos_of_neZero p) ds hlt]
+  rw [← hlen, baseDigits_evalCoeffList (Nat.pos_of_neZero p) ds hlt]
 
 /-! #### Irreducibility check and existence of irreducible monic polynomials -/
 
@@ -369,23 +306,23 @@ private theorem irreducible_iff_isIrreducibleMonicP {p : ℕ} [Fact p.Prime] {g 
        (fun _ hx => by obtain ⟨_, -, rfl⟩ := List.mem_map.mp hx; exact hp.pos)
        (by rw [modVal_mulMod hp.pos, h, modVal_zero])⟩
   have hnode_zero {u : ℕ} (hu : u < p ^ g.length)
-      (h : modVal p g (basePDigits p g.length u) = 0) : u = 0 :=
+      (h : modVal p g (baseDigits p g.length u) = 0) : u = 0 :=
     node_injOn_range hp.pos g (Finset.mem_range.mpr hu)
-      (Finset.mem_range.mpr (pow_pos hp.pos _)) (h.trans (modVal_basePDigits_zero p g).symm)
+      (Finset.mem_range.mpr (pow_pos hp.pos _)) (h.trans (modVal_baseDigits_zero p g).symm)
   rw [hdom]
   simp only [isIrreducibleMonicP, hg, decide_true, Bool.true_and, List.all_eq_true, List.mem_range,
     Bool.or_eq_true, Bool.not_eq_true', decide_eq_true_eq, decide_eq_false_iff_not, hmul_zero]
   refine ⟨fun _ u hu v hv => ?_, fun hall => ?_⟩
-  · by_cases h : modVal p g (basePDigits p g.length u) *
-        modVal p g (basePDigits p g.length v) = 0
+  · by_cases h : modVal p g (baseDigits p g.length u) *
+        modVal p g (baseDigits p g.length v) = 0
     · exact Or.inl ((mul_eq_zero.mp h).imp (hnode_zero hu) (hnode_zero hv))
     · exact Or.inr h
   · have : NoZeroDivisors (ModRing p g) := ⟨fun {x y} hxy => by
-      obtain ⟨u, hu, rfl⟩ := exists_basePDigits_modVal x
-      obtain ⟨v, hv, rfl⟩ := exists_basePDigits_modVal y
+      obtain ⟨u, hu, rfl⟩ := exists_baseDigits_modVal x
+      obtain ⟨v, hv, rfl⟩ := exists_baseDigits_modVal y
       rcases hall u hu v hv with (rfl | rfl) | hne
-      · exact Or.inl (modVal_basePDigits_zero p g)
-      · exact Or.inr (modVal_basePDigits_zero p g)
+      · exact Or.inl (modVal_baseDigits_zero p g)
+      · exact Or.inr (modVal_baseDigits_zero p g)
       · exact (hne hxy).elim⟩
     exact NoZeroDivisors.to_isDomain _
 
@@ -399,20 +336,20 @@ private theorem leastIrreducibleMonicP_spec {p : ℕ} [Fact p.Prime] {w : ℕ} (
   obtain ⟨g₀, hg₀_len, hg₀_lt, hg₀_irr⟩ := exists_irreducible_monic_natDegree_eq (p := p) hw
   let c₀ := Polynomial.evalCoeffList p g₀
   have hc₀_lt : c₀ < p ^ w := hg₀_len ▸ evalCoeffList_lt_pow g₀ hg₀_lt
-  have hdig₀ : basePDigits p w c₀ = g₀ := hg₀_len ▸ basePDigits_evalCoeffList hp.pos g₀ hg₀_lt
-  have hok₀ : isIrreducibleMonicP p (p ^ w) (basePDigits p w c₀) = true := by
+  have hdig₀ : baseDigits p w c₀ = g₀ := hg₀_len ▸ baseDigits_evalCoeffList hp.pos g₀ hg₀_lt
+  have hok₀ : isIrreducibleMonicP p (p ^ w) (baseDigits p w c₀) = true := by
     rw [hdig₀, ← hg₀_len]
     exact irreducible_iff_isIrreducibleMonicP.1 hg₀_irr
   obtain ⟨c, hc⟩ := Option.isSome_iff_exists.1
-    ((List.find?_isSome (p := fun c => isIrreducibleMonicP p (p ^ w) (basePDigits p w c))).2
+    ((List.find?_isSome (p := fun c => isIrreducibleMonicP p (p ^ w) (baseDigits p w c))).2
       ⟨c₀, List.mem_range.2 hc₀_lt, hok₀⟩)
   have htest := List.find?_some hc
-  have hres : leastIrreducibleMonicP p (p ^ w) w = basePDigits p w c := by
+  have hres : leastIrreducibleMonicP p (p ^ w) w = baseDigits p w c := by
     unfold leastIrreducibleMonicP
     rw [hc, Option.elim_some]
-  have hlen : (basePDigits p w c).length = w := length_basePDigits p w c
+  have hlen : (baseDigits p w c).length = w := length_baseDigits p w c
   rw [hres]
-  refine ⟨hlen, mem_basePDigits_lt hp.pos w c, ?_⟩
+  refine ⟨hlen, mem_baseDigits_lt hp.pos w c, ?_⟩
   rw [irreducible_iff_isIrreducibleMonicP, hlen]
   exact htest
 
@@ -423,17 +360,17 @@ private theorem modVal_extInv {p : ℕ} [Fact p.Prime] {g : List ℕ}
     {a : List ℕ} (ha : modVal p g a ≠ 0) :
     modVal p g (extInv p (p ^ g.length) g a) = (modVal p g a)⁻¹ := by
   have hp : p.Prime := Fact.out
-  obtain ⟨c₀, hc₀_lt, hc₀_val⟩ := exists_basePDigits_modVal (modVal p g a)⁻¹
-  have hmul₀ : mulMod p g a (basePDigits p g.length c₀) = extConst p g 1 :=
+  obtain ⟨c₀, hc₀_lt, hc₀_val⟩ := exists_baseDigits_modVal (modVal p g a)⁻¹
+  have hmul₀ : mulMod p g a (baseDigits p g.length c₀) = extConst p g 1 :=
     eq_of_modVal_eq (length_mulMod ..) (length_addSmulMod ..)
       (fun _ => lt_of_mem_mulMod hp.pos) (fun _ => lt_of_mem_addSmulMod hp.pos)
       (by rw [modVal_mulMod hp.pos, hc₀_val, mul_inv_cancel₀ ha, modVal_extConst, Nat.cast_one])
   obtain ⟨c, hc⟩ := Option.isSome_iff_exists.1
     ((List.find?_isSome (p := fun c =>
-      decide (mulMod p g a (basePDigits p g.length c) = extConst p g 1))).2
+      decide (mulMod p g a (baseDigits p g.length c) = extConst p g 1))).2
       ⟨c₀, List.mem_range.2 hc₀_lt, decide_eq_true hmul₀⟩)
   have hspec := List.find?_some hc
-  have hprod : modVal p g a * modVal p g (basePDigits p g.length c) = 1 := by
+  have hprod : modVal p g a * modVal p g (baseDigits p g.length c) = 1 := by
     rw [← modVal_mulMod hp.pos, of_decide_eq_true hspec, modVal_extConst, Nat.cast_one]
   rw [extInv, hc, Option.elim_some]
   exact mul_left_cancel₀ ha (hprod.trans (mul_inv_cancel₀ ha).symm)
@@ -448,7 +385,7 @@ private def extOps (p : ℕ) (qg : ℕ × List ℕ) : FieldOps (List ℕ) where
   add a b := addSmulMod p qg.2 a 1 b
   sub a b := addSmulMod p qg.2 a (p - 1) b
   mul := mulMod p qg.2
-  node := basePDigits p qg.2.length
+  node := baseDigits p qg.2.length
 
 private theorem extOps_ringLawful {p : ℕ} (hp : 0 < p) {q : ℕ} {g : List ℕ} :
     (extOps p (q, g)).RingLawful (modVal p g) where
@@ -471,8 +408,8 @@ private theorem extOps_lawful {p : ℕ} [Fact p.Prime] {g : List ℕ}
            (fun _ => lt_of_mem_addSmulMod hp.pos) (fun _ => lt_of_mem_addSmulMod hp.pos)
            (by simp [extOps, modVal_addSmulMod, h])⟩
       toField_inv := modVal_extInv
-      toField_node_zero := modVal_basePDigits_zero p g
-      toField_node_one := modVal_basePDigits_one p g
+      toField_node_zero := modVal_baseDigits_zero p g
+      toField_node_one := modVal_baseDigits_one p g
       node_injOn := node_injOn_range hp.pos g }
 
 /-! #### Polynomial-time certificates for `ModSumCheck` operations -/
@@ -491,22 +428,6 @@ private lemma length_encList_unary_le_of_lt {l : List ℕ} {B : ℕ} (h : ∀ a 
       have := h a ha
       omega
   simpa only [List.length_map, smul_eq_mul] using hsum
-
-private lemma basePDigits_pt {γ : Type} {encIn : γ ↪ List Bool} (p : ℕ) (hp : 0 < p)
-    {w c : γ → ℕ} (hw : ComputableInPolyTime w encIn encUnary)
-    (hc : ComputableInPolyTime c encIn encUnary) :
-    ComputableInPolyTime (fun x => basePDigits p (w x) (c x)) encIn (encList encUnary) := by
-  have hstep : ComputableInPolyTime
-      (fun q : (γ × (ℕ × List ℕ)) × ℕ => (q.1.2.1 / p, q.1.2.2 ++ [q.1.2.1 % p]))
-      (encProd (encProd encIn (encProd encUnary (encList encUnary))) encUnary)
-      (encProd encUnary (encList encUnary)) := by fun_prop
-  exact (snd encUnary (encList encUnary)).comp
-    (foldlWithInput_of_bounded_growth (encA := encUnary) (encL := encList encUnary)
-      (hc.prod (const [])) ⟨range.comp hw, hstep, inferInstance, inferInstance⟩
-      (growth := fun _ => 2 * p + 1) ⟨.const _, fun _ st _ _ => by
-        have hdiv : st.1 / p ≤ st.1 := Nat.div_le_self _ _
-        have hmod : st.1 % p < p := Nat.mod_lt _ hp
-        enc_len [encList_append]⟩)
 
 private lemma listBinaryToUnary_of_le {γ : Type} {encIn : γ ↪ List Bool} (p : ℕ)
     {l : γ → List ℕ} (hl : ComputableInPolyTime l encIn (encList encNat))
@@ -567,8 +488,8 @@ private lemma isIrreducibleMonicP_pt {γ : Type} {encIn : γ ↪ List Bool} (p :
   have hx := (fst (encProd encIn encUnary) encUnary).fst'
   have hglen := ((length_list encUnary).comp hg).comp hx
   have _ := mulMod_pt p hp (hg.comp hx)
-    (basePDigits_pt p hp hglen (fst (encProd encIn encUnary) encUnary).snd')
-    (basePDigits_pt p hp hglen (snd (encProd encIn encUnary) encUnary))
+    (baseDigits_unary p hglen (fst (encProd encIn encUnary) encUnary).snd')
+    (baseDigits_unary p hglen (snd (encProd encIn encUnary) encUnary))
   have _ := zero_pt (hg.comp hx)
   polytime [isIrreducibleMonicP]
 
@@ -577,9 +498,9 @@ private lemma leastIrreducibleMonicP_pt {γ : Type} {encIn : γ ↪ List Bool} (
     (hw : ComputableInPolyTime w encIn encUnary) :
     ComputableInPolyTime (fun x => leastIrreducibleMonicP p (q x) (w x))
       encIn (encList encUnary) := by
-  have _ := basePDigits_pt p hp (hw.comp (fst encIn encUnary)) (snd encIn encUnary)
+  have _ := baseDigits_unary p (hw.comp (fst encIn encUnary)) (snd encIn encUnary)
   have _ := isIrreducibleMonicP_pt p hp (hq.comp (fst encIn encUnary))
-    (basePDigits_pt p hp (hw.comp (fst encIn encUnary)) (snd encIn encUnary))
+    (baseDigits_unary p (hw.comp (fst encIn encUnary)) (snd encIn encUnary))
   have _ := replicate (encA := encUnary) hw (const 0)
   polytime [leastIrreducibleMonicP]
 
@@ -591,9 +512,9 @@ private lemma extInv_pt {γ : Type} {encIn : γ ↪ List Bool} (p : ℕ) (hp : 0
     ComputableInPolyTime (fun x => extInv p (q x) (g x) (a x)) encIn (encList encUnary) := by
   have hglen : ComputableInPolyTime (fun x => (g x).length) encIn encUnary :=
     (length_list encUnary).comp hg
-  have _ := basePDigits_pt p hp (hglen.comp (fst encIn encUnary)) (snd encIn encUnary)
+  have _ := baseDigits_unary p (hglen.comp (fst encIn encUnary)) (snd encIn encUnary)
   have _ := mulMod_pt p hp (hg.comp (fst encIn encUnary)) (ha.comp (fst encIn encUnary))
-    (basePDigits_pt p hp (hglen.comp (fst encIn encUnary)) (snd encIn encUnary))
+    (baseDigits_unary p (hglen.comp (fst encIn encUnary)) (snd encIn encUnary))
   have _ := extConst_pt p hp (hg.comp (fst encIn encUnary)) (const 1)
   have _ := zero_pt hg
   polytime [extInv]
@@ -613,7 +534,7 @@ private theorem extOps_isPolyTime (p : ℕ) (hp : 0 < p) :
       add_pt := addSmulMod_pt p hp (by polytime) (by polytime) (const 1) (by polytime)
       sub_pt := addSmulMod_pt p hp (by polytime) (by polytime) (const (p - 1)) (by polytime)
       mul_pt := mulMod_pt p hp (by polytime) (by polytime) (by polytime)
-      node_pt := basePDigits_pt p hp (by polytime) (by polytime)
+      node_pt := baseDigits_unary p (by polytime) (by polytime)
       elemBound := ⟨fun qg => qg.2.length * (2 * p + 1), (polyBounded hlen).mul (.const _),
         fun qg a => (length_encList_unary_le_of_lt
           fun _ => lt_of_mem_addSmulMod hp).trans_eq (by simp),
@@ -1097,13 +1018,13 @@ private theorem extModulus_pt {γ : Type} {encIn : γ ↪ List Bool} (p : ℕ) (
 private def extOracleOf (p : ℕ) (S W_blk : Polynomial ℕ) (m : ℕ) (φ : CNF ℕ) (g : List ℕ)
     (adv : List Bool) (rPref : List (List ℕ)) (u : ℕ) : List ℕ :=
   let w := g.length
-  let uVec := ModSumCheck.basePDigits p w u
+  let uVec := Cslib.Radix.baseDigits p w u
   (List.range w).map fun j =>
     ((List.range p).find? fun a =>
       evalAdvice (S.eval m) (W_blk.eval m) adv
         (encExtSumCheckQuery ⟨φ, g, rPref ++ [uVec], j, a⟩)).getD 0
 
-private theorem extOracleOf_pt {γ : Type} {encIn : γ ↪ List Bool} (p : ℕ) (hp : 0 < p)
+private theorem extOracleOf_pt {γ : Type} {encIn : γ ↪ List Bool} (p : ℕ)
     (S W_blk : Polynomial ℕ) {m : γ → ℕ} {φ : γ → CNF ℕ} {g : γ → List ℕ} {adv : γ → List Bool}
     (hm : ComputableInPolyTime m encIn encUnary)
     (hφ : ComputableInPolyTime φ encIn encCNF)
@@ -1124,7 +1045,7 @@ private theorem extOracleOf_pt {γ : Type} {encIn : γ ↪ List Bool} (p : ℕ) 
     ModSumCheck.encExtOracleCall_point_polyTime γ encIn id'
   have hglen : ComputableInPolyTime (fun t : ModSumCheck.ExtOracleCall γ => (g t.ctx).length)
       encQ encUnary := (length_list encUnary).comp (hg.comp hγ)
-  have huVec := ModSumCheck.basePDigits_pt p hp hglen hu
+  have huVec := baseDigits_unary p hglen hu
   have hpref := listAppend' hr (cons' huVec (const []))
   unfold extOracleOf
   refine mapWithInput (range.comp hglen) ?_
@@ -1132,7 +1053,7 @@ private theorem extOracleOf_pt {γ : Type} {encIn : γ ↪ List Bool} (p : ℕ) 
       (fun z : (ModSumCheck.ExtOracleCall γ × ℕ) × ℕ =>
         encExtSumCheckQuery
           ⟨φ z.1.1.ctx, g z.1.1.ctx,
-            z.1.1.prefixVals ++ [ModSumCheck.basePDigits p (g z.1.1.ctx).length z.1.1.point],
+            z.1.1.prefixVals ++ [Cslib.Radix.baseDigits p (g z.1.1.ctx).length z.1.1.point],
             z.1.2, z.2⟩)
       (encProd (encProd encQ encUnary) encUnary) encBits :=
     encoding_comp (encExtSumCheckQuery_mk_polyTime
@@ -1159,7 +1080,7 @@ private theorem extOracleOf_honest {p : ℕ} [Fact p.Prime] {L_prover : Language
       (∀ v ∈ r, v.length = g.length ∧ ∀ a ∈ v, a < p) →
       ∀ u ≤ φ.vars.length,
         modVal p g (extOracleOf p S W_blk m φ g adv r u) =
-          SumCheck.partialSum φ ((r ++ [ModSumCheck.basePDigits p g.length u]).map
+          SumCheck.partialSum φ ((r ++ [Cslib.Radix.baseDigits p g.length u]).map
             (modVal p g)) := by
   have hp : p.Prime := Fact.out
   intro g r hrlen hrprops u hu
@@ -1171,9 +1092,9 @@ private theorem extOracleOf_honest {p : ℕ} [Fact p.Prime] {L_prover : Language
     simp only [extQueryBoundPoly, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_pow,
       Polynomial.eval_add, Polynomial.eval_X, Polynomial.eval_one]
     exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.add_le_add_right hφm 1) 4)
-  set uVec := ModSumCheck.basePDigits p g.length u
-  have hu_len : uVec.length = extDeg p φ := by rw [ModSumCheck.length_basePDigits, hglen]
-  have hu_lt : ∀ x ∈ uVec, x < p := ModSumCheck.mem_basePDigits_lt hp.pos g.length u
+  set uVec := Cslib.Radix.baseDigits p g.length u
+  have hu_len : uVec.length = extDeg p φ := by rw [Cslib.Radix.length_baseDigits, hglen]
+  have hu_lt : ∀ x ∈ uVec, x < p := Cslib.Radix.mem_baseDigits_lt hp.pos g.length u
   have hcoord (j : ℕ) (hj : j < g.length) :
       ((extOracleOf p S W_blk m φ g adv r u).getD j 0 : ZMod p) =
         (AdjoinRoot.modByMonicHom ((monic_monicOf g).map (Int.castRingHom (ZMod p)))
@@ -1239,9 +1160,9 @@ private def extChallengesOf (p : ℕ) (φ : CNF ℕ) (coins : List Bool) : List 
   let q := extCard p φ
   let W := extFieldBits p φ
   (BitString.listRows φ.numVars W coins).map fun row =>
-    ModSumCheck.basePDigits p w (BitString.boundedBinaryValue (2 * q) row % q)
+    Cslib.Radix.baseDigits p w (BitString.boundedBinaryValue (2 * q) row % q)
 
-private theorem extChallengesOf_pt {γ : Type} {encIn : γ ↪ List Bool} (p : ℕ) (hp : 0 < p)
+private theorem extChallengesOf_pt {γ : Type} {encIn : γ ↪ List Bool} (p : ℕ)
     {φ : γ → CNF ℕ} {coins : γ → List Bool}
     (hφ : ComputableInPolyTime φ encIn encCNF)
     (hcoins : ComputableInPolyTime coins encIn encBits) :
@@ -1259,7 +1180,7 @@ private theorem extChallengesOf_pt {γ : Type} {encIn : γ ↪ List Bool} (p : �
   have h2q := unary_mul' (const 2) (hq.comp (fst encIn encBits))
   have hval := unary_mod' (bitsBoundedBinaryValueWithInput h2q (snd encIn encBits))
     (hq.comp (fst encIn encBits))
-  exact ModSumCheck.basePDigits_pt p hp (hw.comp (fst encIn encBits)) hval
+  exact baseDigits_unary p (hw.comp (fst encIn encBits)) hval
 
 /-- Core extension-field LFKN check for `SharpSAT φ ≡ c₀ (mod p)` using advice `adv` (for length
 parameter `m`) and random string `coins`. -/
@@ -1287,8 +1208,8 @@ private theorem extVerifyFormula_pt {γ : Type} {encIn : γ ↪ List Bool} (p : 
   have hg := extModulus_pt p hp hφ
   unfold extVerifyFormula
   exact (ModSumCheck.extOps_isPolyTime p hp).verify ((extCard_pt p hφ).prod hg) hφ
-    (ModSumCheck.extConst_pt p hp hg hc₀) (extChallengesOf_pt p hp hφ hcoins)
-    ((extOracleOf_pt p hp S W_blk hm hφ hg hadv).comp
+    (ModSumCheck.extConst_pt p hp hg hc₀) (extChallengesOf_pt p hφ hcoins)
+    ((extOracleOf_pt p S W_blk hm hφ hg hadv).comp
       (ModSumCheck.encExtOracleCall_mk_polyTime γ encIn (fst _ _).fst' (fst _ _).snd' (snd _ _)))
 
 end ExtVerifyPT
@@ -1403,7 +1324,7 @@ private theorem extVerifyFormula_sound {p : ℕ} [Fact p.Prime] (S W_blk : Polyn
         (ModSumCheck.extOps p (p ^ g.length, g)).verify φ (ModSumCheck.extConst p g c₀)
           (extOracleOf p S W_blk m φ g adv)
           ((BitString.listRows φ.numVars (extFieldBits p φ) (List.ofFn v)).map fun row =>
-            ModSumCheck.basePDigits p g.length (BitString.binaryValue row % p ^ g.length)) := by
+            Cslib.Radix.baseDigits p g.length (BitString.binaryValue row % p ^ g.length)) := by
     unfold extVerifyFormula extChallengesOf
     dsimp only
     rw [hcard, hglen]

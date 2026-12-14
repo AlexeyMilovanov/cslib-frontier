@@ -1875,8 +1875,10 @@ theorem eval_compileIntThrDepth {d : ℕ} (c : Σ n, Circuit IntThreshold.signat
   have hdep_eq : outDepth = C.depth := by
     have hraw := Circuit.rawDepthCode_code_eq_depth C
     have hc2 : C.code.2 = [(C.outputs 0).toNat] := by simp [Circuit.code, List.ofFn_succ]
-    simp only [Circuit.rawDepthCode, hc2, List.foldl_cons, List.foldl_nil, Nat.zero_max] at hraw
-    simpa only [outDepth, outWire, hofDT, hc2, List.getD_cons_zero] using hraw
+    simp only [Circuit.rawDepthCode, Circuit.rawDepthWithCode, hc2, List.foldl_cons,
+      List.foldl_nil, Nat.zero_max] at hraw
+    simpa only [outDepth, outWire, hofDT, Circuit.rawDepthTable, hc2, List.getD_cons_zero] using
+      hraw
   rw [ite_eq_right (by omega : ¬ d < outDepth)]
   by_cases h0 : outDepth = 0
   · rw [ite_eq_left h0]
