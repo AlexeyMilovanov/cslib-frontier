@@ -7179,6 +7179,7 @@ public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Collect
 public import CslibFrontier.Computability.Machines.RISCV.RV64I.StaticTranslation
 public import CslibFrontier.Probability.UniformNat
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.CoNP
+public import CslibFrontier.Crypto.Computational.LWE.ReductionParams
 public import CslibFrontier.Algorithms.Matching.MVV
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendTapes.Run
 public import CslibFrontier.Crypto.Quantum.QROM.BcsAugment
