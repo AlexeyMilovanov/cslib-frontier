@@ -773,6 +773,7 @@ public import CslibFrontier.DataStructure.VanEmdeBoas.WordRAM.Init.Table
 public import CslibFrontier.Crypto.Primitives.Garbling.Efficient
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Sound.AddCons
 public import CslibFrontier.Logics.Propositional.CSP.Edge.DAG.External
+public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.NoncommABPGenerator
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Factorial
 public import CslibFrontier.Foundations.GroupTheory.Perm.Doubled
 public import CslibFrontier.Logics.Propositional.CNF.ExactOne.Gadgets
