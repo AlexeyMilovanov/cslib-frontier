@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Data.List.OfFn
 public import Mathlib.Logic.Equiv.Fin.Rotate
 import CslibFrontier.Tactic.FinIndex
+import Mathlib.Data.List.Rotate
 
 /-!
 # Positional operations on function-indexed lists
@@ -39,6 +40,16 @@ theorem reverse_ofFn {α : Type*} {n : ℕ} (f : Fin n → α) :
 end Cslib.ForMathlib.List
 
 namespace List
+
+/-- Rotating a function-indexed list adds the rotation count to each index, modulo the length. -/
+theorem rotate_ofFn {α : Type*} {n : ℕ} [NeZero n] (f : Fin n → α) (s : ℕ) :
+    (ofFn f).rotate s = ofFn (fun i => f (i + Fin.ofNat n s)) := by
+  apply ext_getElem (by simp)
+  intro i hi hj
+  simp only [List.getElem_rotate, List.length_ofFn, List.getElem_ofFn]
+  apply congrArg f
+  apply Fin.ext
+  simp only [Fin.val_add, Fin.val_ofNat, Nat.add_mod_mod]
 
 /-- Positive cyclic index rotation moves the first list entry to the end, retaining every
 position even when values repeat. -/
