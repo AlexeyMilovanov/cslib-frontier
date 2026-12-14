@@ -20,22 +20,22 @@ import Mathlib.Data.List.GetD
 This module provides the binary Tree Evaluation reduction layer following
 [SibgatullinWilliams2026] and [Shalunov2025]. It defines
 the canonical unbounded-fan-in `{NOT, AND, OR, XOR}` circuit value problem
-(`UnboundedXorCircuitValue`, using `Unbounded.extSignature`,
+(`UnboundedXorCircuitValue`, on `UnboundedXorCircuitValueInstance`, using `Unbounded.extSignature`,
 `Unbounded.extInterpretation (modGate 2)`, and `Unbounded.encExtCircuit 1`) and reduces evaluating
 any `g`-gate circuit on `n` inputs with block width `b ≥ 1` to a height-`≤ g / b` **binary
 (`d = 2`)** Tree Evaluation instance of value width `b` (`circuitSubtree`).
 
 ## Source → Lean mapping
 
-* **Circuit value problem & encoding**: `UnboundedXorCircuitValue` and
-  `encUnboundedXorCircuitValue` formalize single-output unbounded-fan-in `{NOT, AND, OR, XOR}`
-  circuits (`Unbounded.extSignature` under `Unbounded.extInterpretation (modGate 2)`, where
-  `modGate 2` is parity and arity-0 `AND`/`OR` encode constants `true`/`false`), paired with an
-  input `BitString n`.
+* **Circuit value problem & encoding**: `UnboundedXorCircuitValueInstance`,
+  `UnboundedXorCircuitValue`, and `encUnboundedXorCircuitValue` formalize single-output
+  unbounded-fan-in `{NOT, AND, OR, XOR}` circuits (`Unbounded.extSignature` under
+  `Unbounded.extInterpretation (modGate 2)`, where `modGate 2` is parity and arity-0 `AND`/`OR`
+  encode constants `true`/`false`), paired with an input `BitString n`.
 * **De Morgan embedding**: `deMorganToUnboundedXor` embeds canonical fan-in-2 De Morgan operations
   (`Boolean.signature`) into `Unbounded.extSignature` while preserving semantics
-  (`preserves_deMorganToUnboundedXor`); `Evaluator` lifts this to `CircuitValueInstance` via
-  `embedDeMorganInstance`.
+  (`preserves_deMorganToUnboundedXor`); `Evaluator` lifts this from `CircuitValueInstance` to
+  `UnboundedXorCircuitValueInstance` via `embedDeMorganInstance`.
 * **Binary Tree Evaluation reduction**: `circuitSubtree`, `evalBlockStep`, and `nodeCoords`
   realize the `b`-gate block-partition reduction to height-`≤ g / b` binary `TreeEval.Ary.Tree`
   without any fan-in or wire-count bound (`eval_circuitSubtree_output`, `nodeAt_circuitSubtree`).
@@ -62,9 +62,9 @@ output (`eval_circuitSubtree_output`), regardless of gate fan-ins or wire count.
 
 ## Main definitions
 
-* `Cslib.Complexity.UnboundedCircuitSpace.UnboundedXorCircuitValue`,
-  `encUnboundedXorCircuitValue`: the unbounded-fan-in `{NOT, AND, OR, XOR}` circuit value problem
-  and its binary encoding.
+* `Cslib.Complexity.UnboundedCircuitSpace.UnboundedXorCircuitValueInstance`,
+  `UnboundedXorCircuitValue`, `encUnboundedXorCircuitValue`: the unbounded-fan-in
+  `{NOT, AND, OR, XOR}` circuit value instance record, problem set, and binary encoding.
 * `Cslib.Complexity.UnboundedCircuitSpace.opKindOfNat`, `opInit`, `opStep`: uniform 4-operation
   streaming accumulator interface for `{NOT, AND, OR, XOR}`.
 * `Cslib.Complexity.UnboundedCircuitSpace.evalBlockStepList`, `evalBlockStep`: unified one-pass
@@ -97,18 +97,29 @@ open Turing.MultiTapeTM
 
 /-! ### 1. Canonical `{NOT, AND, OR, XOR}` Circuit Value Problem -/
 
+/-- An instance of **unbounded-fan-in `{NOT, AND, OR, XOR}` circuit value**: an input arity,
+a single-output circuit over `Unbounded.extSignature` of that arity, and an input bit-string
+of length `arity`. -/
+@[ext]
+structure UnboundedXorCircuitValueInstance where
+  /-- The number of input wires. -/
+  arity : ℕ
+  /-- The single-output `{NOT, AND, OR, XOR}` circuit on `arity` inputs. -/
+  circuit : Circuit Unbounded.extSignature arity 1
+  /-- The input bit-string of length `arity`. -/
+  input : BitString arity
+
 /-- **Unbounded-fan-in `{NOT, AND, OR, XOR}` circuit value problem**: single-output circuits over
 `Unbounded.extSignature` evaluated with `modGate 2` (unbounded-fan-in XOR / parity) paired with an
 input of their arity whose output is `true`. -/
-@[expose] def UnboundedXorCircuitValue :
-    Set (Σ n, Circuit Unbounded.extSignature n 1 × BitString n) :=
-  {p | let ⟨_, c, x⟩ := p; c.eval (Unbounded.extInterpretation (modGate 2)) x 0 = true}
+@[expose] def UnboundedXorCircuitValue : Set UnboundedXorCircuitValueInstance :=
+  {x | x.circuit.eval (Unbounded.extInterpretation (modGate 2)) x.input 0 = true}
 
-/-- Canonical binary encoding of `UnboundedXorCircuitValue` instances: the framed binary circuit
+/-- Canonical binary encoding of `UnboundedXorCircuitValueInstance`: the framed binary circuit
 encoding `Unbounded.encExtCircuit 1` followed by the raw input bit string. -/
-@[expose] def encUnboundedXorCircuitValue :
-    (Σ n, Circuit Unbounded.extSignature n 1 × BitString n) ↪ List Bool :=
-  ⟨fun ⟨n, c, x⟩ => encProd (Unbounded.encExtCircuit 1) encBits (⟨n, c⟩, List.ofFn x), by
+@[expose] def encUnboundedXorCircuitValue : UnboundedXorCircuitValueInstance ↪ List Bool :=
+  ⟨fun x =>
+    encProd (Unbounded.encExtCircuit 1) encBits (⟨x.arity, x.circuit⟩, List.ofFn x.input), by
     rintro ⟨n, c, x⟩ ⟨n', c', x'⟩ h
     obtain ⟨hc, hx⟩ := Prod.ext_iff.1 ((encProd (Unbounded.encExtCircuit 1) encBits).injective h)
     obtain ⟨rfl, hc⟩ := Sigma.mk.inj_iff.1 hc
@@ -116,10 +127,9 @@ encoding `Unbounded.encExtCircuit 1` followed by the raw input bit string. -/
     obtain rfl := List.ofFn_injective hx
     rfl⟩
 
-theorem encUnboundedXorCircuitValue_apply {n : ℕ}
-    (c : Circuit Unbounded.extSignature n 1) (x : BitString n) :
-    encUnboundedXorCircuitValue ⟨n, c, x⟩ =
-      encProd (Unbounded.encExtCircuit 1) encBits (⟨n, c⟩, List.ofFn x) :=
+theorem encUnboundedXorCircuitValue_apply (x : UnboundedXorCircuitValueInstance) :
+    encUnboundedXorCircuitValue x =
+      encProd (Unbounded.encExtCircuit 1) encBits (⟨x.arity, x.circuit⟩, List.ofFn x.input) :=
   rfl
 
 /-- Embedding of fan-in-2 De Morgan circuits (`Boolean.signature`) into unbounded-fan-in

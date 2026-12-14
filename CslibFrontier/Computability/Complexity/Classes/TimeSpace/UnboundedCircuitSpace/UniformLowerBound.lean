@@ -204,7 +204,7 @@ private theorem computableInBigO_unboundedXorInstance {u : ℕ → ℕ}
     (hgen : ComputableInTimeAndSpace
       (fun n => (⟨n, C n⟩ : Σ n, Circuit Unbounded.extSignature n 1))
       encUnary (Unbounded.encExtCircuit 1) tgen (fun n => c₁ * u n + c₂)) :
-    let inst : List Bool → Σ n, Circuit Unbounded.extSignature n 1 × BitString n :=
+    let inst : List Bool → UnboundedXorCircuitValueInstance :=
       fun x => ⟨x.length, C x.length, fun i => x[i.val]⟩
     ∃ tInst,
       ComputableInBigO inst encBits encUnboundedXorCircuitValue tInst
@@ -284,7 +284,7 @@ theorem SpaceUniformUnboundedXorSize_subset_DSPACE (u s : ℕ → ℕ) :
         (fun n => u n + Nat.sqrt (s n * (Nat.log2 (s n) + 1)) + Nat.log2 n) := by
   rintro L ⟨C, c₁, c₂, tgen, hgen, hC, hsize⟩
   obtain ⟨N, hN⟩ := Filter.eventually_atTop.mp hsize
-  let inst (x : List Bool) : Σ n, Circuit Unbounded.extSignature n 1 × BitString n :=
+  let inst (x : List Bool) : UnboundedXorCircuitValueInstance :=
     ⟨x.length, C x.length, fun i => x[i.val]⟩
   obtain ⟨tInst, ⟨cInst, hinst_comp⟩, hlog_inst⟩ := computableInBigO_unboundedXorInstance hgen
   obtain ⟨tEval, cEval, hEval⟩ := computableInSpace_eval_unboundedXorCircuit

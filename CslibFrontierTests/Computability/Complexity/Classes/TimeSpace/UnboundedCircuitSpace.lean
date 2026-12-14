@@ -18,6 +18,8 @@ import Mathlib.Data.Fin.VecNotation
 # Tests for `UnboundedCircuitSpace`
 
 Boundary and non-vacuity witnesses exercising:
+- `encUnboundedXorCircuitValue` wire-layout preservation and `UnboundedXorCircuitValue`
+  membership/separation witnesses;
 - direct evaluation of `circuitSubtree` on repeated-wire `XOR` gates, `0`-input circuits with
   arity-`0` `AND`/`OR` constants, and `0`-gate direct-input-wire circuits;
 - direct `embedDeMorganInstance` output agreement on a fan-in-2 De Morgan circuit;
@@ -30,6 +32,24 @@ namespace CslibFrontierTests.Computability.Complexity.Classes.TimeSpace.Unbounde
 
 open Cslib Cslib.BitString Cslib.Circuits Cslib.Circuits.Boolean Cslib.Complexity
 open Cslib.Complexity.UnboundedCircuitSpace Turing Turing.MultiTapeTM Filter
+
+example (x : UnboundedXorCircuitValueInstance) :
+    encUnboundedXorCircuitValue x =
+      encProd (Unbounded.encExtCircuit 1) encBits (⟨x.arity, x.circuit⟩, List.ofFn x.input) := rfl
+
+example :
+    let cNot : Circuit Unbounded.extSignature 1 1 :=
+      ⟨Program.empty.gate ⟨.ac .not, ![.input 0]⟩, ![.gate 0]⟩
+    ({ arity := 1, circuit := cNot, input := ![false] } : UnboundedXorCircuitValueInstance) ∈
+      UnboundedXorCircuitValue ∧
+    ({ arity := 1, circuit := cNot, input := ![true] } : UnboundedXorCircuitValueInstance) ∉
+      UnboundedXorCircuitValue ∧
+    encUnboundedXorCircuitValue { arity := 1, circuit := cNot, input := ![false] } ≠
+      encUnboundedXorCircuitValue { arity := 1, circuit := cNot, input := ![true] } := by
+  intro cNot
+  exact ⟨(by decide : cNot.eval (Unbounded.extInterpretation (modGate 2)) ![false] 0 = true),
+    (by decide : cNot.eval (Unbounded.extInterpretation (modGate 2)) ![true] 0 ≠ true),
+    by decide⟩
 
 /-- Direct `circuitSubtree.eval` boundary witnesses:
 1. Repeated input wire in an `XOR` gate: `XOR(x₀, x₀) = false` and `XOR(x₀, x₀, x₀) = x₀`.
@@ -65,7 +85,7 @@ example :
         ⟨Boolean.Op.and, ![.input 0, .input 1]⟩).gate
         ⟨Boolean.Op.or, ![.gate 0, .gate 1]⟩, ![.gate 2]⟩
     let evalEmb (x : BitString 2) : Bool :=
-      (embedDeMorganInstance { arity := 2, circuit := c, input := x }).2.1.eval
+      (embedDeMorganInstance { arity := 2, circuit := c, input := x }).circuit.eval
         (Unbounded.extInterpretation (modGate 2)) x 0
     evalEmb ![false, false] = true ∧
     evalEmb ![false, true] = true ∧

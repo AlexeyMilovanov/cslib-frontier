@@ -500,9 +500,9 @@ enc_structure encHeaderInfo : HeaderInfo where
   numInputs : encNat, numGates : encNat, outWire : encNat, circLen : encNat
 
 /-- Exact `HeaderInfo` of a circuit-value instance. -/
-@[expose] def headerInfoOf :
-    (Σ n, Circuit Unbounded.extSignature n 1 × BitString n) → HeaderInfo
-  | ⟨n, c, _⟩ => ⟨n, c.size, (c.outputs 0).toNat, (Unbounded.encExtCircuit 1 ⟨n, c⟩).length⟩
+@[expose] def headerInfoOf (x : UnboundedXorCircuitValueInstance) : HeaderInfo :=
+  ⟨x.arity, x.circuit.size, (x.circuit.outputs 0).toNat,
+    (Unbounded.encExtCircuit 1 ⟨x.arity, x.circuit⟩).length⟩
 
 private structure HeaderState where
   phase : ℕ
@@ -824,14 +824,14 @@ private theorem headerQM_decode_outWire {n : ℕ} (c : Circuit Unbounded.extSign
       rfl)
     (headerState_enc_le w.length)⟩
 
-private theorem headerQM_runs (x : Σ n, Circuit Unbounded.extSignature n 1 × BitString n) :
+private theorem headerQM_runs (x : UnboundedXorCircuitValueInstance) :
     ∃ T, QMRuns headerQM (encUnboundedXorCircuitValue x) encHeaderState
       (32 * (Nat.log2 (encUnboundedXorCircuitValue x).length + 1) + 48)
       headerQM.init
-      ⟨6, 2 * x.1 + 2 * (encList (Circuit.encGate Unbounded.encExtOp) x.2.1.code.1).length +
-        2 + 2 * (Nat.bits (x.2.1.outputs 0).toNat).length,
-        x.1, x.2.1.size, (Unbounded.encExtCircuit 1 ⟨x.1, x.2.1⟩).length,
-        (x.2.1.outputs 0).toNat, 2 ^ (Nat.bits (x.2.1.outputs 0).toNat).length⟩ T := by
+      ⟨6, 2 * x.arity + 2 * (encList (Circuit.encGate Unbounded.encExtOp) x.circuit.code.1).length +
+        2 + 2 * (Nat.bits (x.circuit.outputs 0).toNat).length,
+        x.arity, x.circuit.size, (Unbounded.encExtCircuit 1 ⟨x.arity, x.circuit⟩).length,
+        (x.circuit.outputs 0).toNat, 2 ^ (Nat.bits (x.circuit.outputs 0).toNat).length⟩ T := by
   rcases x with ⟨n, c, inp⟩
   obtain ⟨T₁, h₁⟩ := headerQM_scan_circ_and_n c inp
   obtain ⟨T₂, h₂⟩ := headerQM_count_gates c inp
@@ -861,7 +861,7 @@ private theorem computableInLogSpace_headerInfo :
       omega⟩
 
 /-- Header metadata has logarithmic encoded length in the circuit-value instance length. -/
-theorem length_encHeaderInfo_le (x : Σ n, Circuit Unbounded.extSignature n 1 × BitString n) :
+theorem length_encHeaderInfo_le (x : UnboundedXorCircuitValueInstance) :
     (encHeaderInfo (headerInfoOf x)).length ≤
       16 * (Nat.log2 (encUnboundedXorCircuitValue x).length + 1) + 24 := by
   rcases x with ⟨n, c, inp⟩
