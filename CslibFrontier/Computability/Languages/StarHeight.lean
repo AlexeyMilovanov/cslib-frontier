@@ -17,7 +17,9 @@ import Cslib.Computability.Languages.RegularLanguage
 
 The star height of an ordinary regular expression counts its maximum nesting depth of Kleene stars.
 The height of a regular language is the least height among expressions denoting it. These are the
-ordinary star-height definitions in [Yu1997, §3.4, p. 77].
+ordinary star-height definitions in [Yu1997, §3.4, p. 77]. The two checks from Example 3.5
+include an expression of height two whose language has height one: `a(aaa*)*` denotes the same
+language as `a + aaaa*`.
 
 ## Main definitions
 
@@ -138,27 +140,65 @@ theorem IsRegular.starHeight_eq_zero_iff [Finite α] {L : Language α}
     obtain ⟨r, hr, hm⟩ := exists_starHeight_zero_of_finite hfin
     exact ⟨r, hm, Nat.le_zero.mpr hr⟩
 
--- A redundant outer star raises expression height but the denoted language has height one.
+-- Yu [Yu1997, §3.4, Example 3.5, p. 77], first expression.
+private example (a b c : α) :
+    let a := RegularExpression.char a
+    let b := RegularExpression.char b
+    let c := RegularExpression.char c
+    let r := (c * a.star + c).star
+    ((a * b * (c * b * c).star * r).star + b * r).starHeight = 3 :=
+  rfl
+
+-- Yu [Yu1997, §3.4, Example 3.5, p. 77], second expression.
 private example [Finite α] (a : α) :
-    (RegularExpression.char a).star.star.starHeight = 2 ∧
-      IsRegular.starHeight (IsRegular.regex (RegularExpression.char a).star.star) = 1 := by
+    let r := RegularExpression.char a
+    let e := r * (r * r * r.star).star
+    e.starHeight = 2 ∧ IsRegular.starHeight (IsRegular.regex e) = 1 := by
+  dsimp only
   let r := RegularExpression.char a
-  let h := IsRegular.regex r.star.star
-  change r.star.star.starHeight = 2 ∧ IsRegular.starHeight h = 1
+  let e := r * (r * r * r.star).star
+  let h := IsRegular.regex e
+  change e.starHeight = 2 ∧ IsRegular.starHeight h = 1
+  let A := r.matches'
+  let B := A * A * A∗
+  have hB : B ≤ A∗ := by
+    change (A * A) * A∗ ≤ A∗
+    rw [mul_assoc]
+    exact (mul_right_mono mul_kstar_le_kstar).trans mul_kstar_le_kstar
+  have hBB : B * B ≤ B := by
+    calc
+      B * B ≤ B * A∗ := mul_right_mono hB
+      _ = B := by simp only [B, mul_assoc, kstar_mul_kstar]
+  have hstar : B∗ = 1 + B := by
+    rw [← one_add_mul_kstar (a := B)]
+    have hmul : B * B∗ = B :=
+      (mul_kstar_le_self hBB).antisymm (le_mul_of_one_le_right' one_le_kstar)
+    rw [hmul]
+  have he : (r + r * r * r * r.star).matches' = e.matches' := by
+    change A + A * A * A * A∗ = A * B∗
+    rw [hstar, mul_add, mul_one]
+    simp only [B, mul_assoc]
   refine ⟨rfl, le_antisymm ?_ ?_⟩
-  · apply (IsRegular.starHeight_le_iff h 1).mpr
-    exact ⟨r.star, (kstar_idem r.matches').symm, Nat.le_refl 1⟩
+  · exact (IsRegular.starHeight_le_iff h 1).mpr ⟨_, he, Nat.le_refl 1⟩
   · by_contra! hzero
     have hfin := (IsRegular.starHeight_eq_zero_iff h).mp (by omega)
-    have hsub : Set.range (fun n => (List.replicate n [a]).flatten) ⊆ r.star.star.matches' := by
+    have hsub : Set.range (fun n => [a, a, a] ++ (List.replicate n [a]).flatten) ⊆
+        e.matches' := by
       rintro _ ⟨n, rfl⟩
-      change (List.replicate n [a]).flatten ∈ r.matches'∗∗
-      rw [kstar_idem]
-      exact _root_.Language.join_mem_kstar (fun x hx =>
-        List.eq_of_mem_replicate hx ▸ Set.mem_singleton _)
-    have hinj : Function.Injective (fun n => (List.replicate n [a]).flatten) := by
+      rw [← he]
+      change _ ∈ A + (A * A * A) * A∗
+      refine Or.inr (_root_.Language.append_mem_mul ?_ ?_)
+      · exact _root_.Language.append_mem_mul
+          (_root_.Language.append_mem_mul (Set.mem_singleton _) (Set.mem_singleton _))
+          (Set.mem_singleton _)
+      · exact _root_.Language.join_mem_kstar (fun x hx =>
+          List.eq_of_mem_replicate hx ▸ Set.mem_singleton _)
+    have hinj : Function.Injective (fun n => [a, a, a] ++ (List.replicate n [a]).flatten) := by
       intro m n hm
-      simpa using congrArg List.length hm
+      have hlen := congrArg List.length hm
+      simp only [List.length_append, List.length_cons, List.length_nil, List.length_flatten,
+        List.map_replicate, List.sum_replicate, smul_eq_mul] at hlen
+      omega
     exact (Set.infinite_range_of_injective hinj) (hfin.subset hsub)
 
 end Cslib.Language
