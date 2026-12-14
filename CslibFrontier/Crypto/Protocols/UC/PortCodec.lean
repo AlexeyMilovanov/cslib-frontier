@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
+public import CslibFrontier.Computability.Probabilistic.Oracle.RunState
 public import CslibFrontier.Crypto.Protocols.UC.PPT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
@@ -50,6 +51,13 @@ codec, clamping, and lowered-call certificate helpers.
 * `Cslib.Crypto.Protocols.UC.clampWord_clampWord`: clamping an already-clamped word is idempotent.
 * `Cslib.Crypto.Protocols.UC.computableInPolyTime_clampWord`: clamping a word to a unary bound is
   computable in polynomial time.
+* `Cslib.Crypto.Protocols.UC.WordPort.lowerWith_sampleBind`, `.lowerWith_queryBind`,
+  `.lowerWith_queryThen`, `.lowerWith_cond`, `.lowerWith_ite`: additional lowered control and
+  query-bind combinators over `WordInterface.net port`.
+* `Cslib.Crypto.Protocols.UC.AllOut`, `.allOut_pure`, `.allOut_bind`, `.allOut_ite`:
+  postcondition closure over typed `ProbOracleComp` supports.
+* `Cslib.Crypto.Protocols.UC.WordInterface.eval_map_fst_runState_eq_eval_run`: closed run
+  correspondence for `ProbOracleComp.runState` against a flat-state oracle.
 -/
 
 public section
@@ -237,6 +245,132 @@ theorem clampWord_clampWord (bound : ℕ) (w : List Bool) :
     ComputableInPolyTime (fun a => clampWord (bound a) (w a)) enc encBits :=
   ComputableInPolyTime.ite_decide ((ComputableInPolyTime.length_bits_comp hw).unary_le' hb) hw
     (.const [])
+
+/-- Monadic `sample` followed by a lowered continuation under `WordInterface.net port` is uniform
+strict oracle PPT. -/
+theorem WordPort.lowerWith_sampleBind {Q R α β γ : Type} (port : WordPort Q R)
+    {ea : α ↪ List Bool} {eb : β ↪ List Bool} {ec : γ ↪ List Bool} {lim : α → ℕ}
+    {samp : α → ProbComp β} {k : α → β → ProbOracleComp (netSpec Q R) γ}
+    (hs : IsPPTOn ea eb samp)
+    (hk : IsOraclePPTOn (Operation := Unit) (encProd ea eb) ec fun z =>
+      ProbOracleComp.lowerWith (WordInterface.net port) (lim z.1) (k z.1 z.2)) :
+    IsOraclePPTOn (Operation := Unit) ea ec fun a =>
+      ProbOracleComp.lowerWith (WordInterface.net port) (lim a)
+        (ProbOracleComp.sample (samp a) >>= k a) :=
+  port.lowerWith_bind (port.lowerWith_sample hs) hk
+
+/-- A lowered `queryNet` call followed by a reply-dependent continuation under
+`WordInterface.net port` is uniform strict oracle PPT when `R` is finite. -/
+theorem WordPort.lowerWith_queryBind {Q R α γ : Type} (port : WordPort Q R) [Finite R]
+    {ea : α ↪ List Bool} {ec : γ ↪ List Bool} {lim : α → ℕ} {q : α → Q}
+    {k : α → R → ProbOracleComp (netSpec Q R) γ}
+    (hlim : ComputableInPolyTime lim ea encUnary)
+    (hq : ComputableInPolyTime q ea port.query)
+    (hk : ∀ r, IsOraclePPTOn (Operation := Unit) ea ec fun a =>
+      ProbOracleComp.lowerWith (WordInterface.net port) (lim a) (k a r)) :
+    IsOraclePPTOn (Operation := Unit) ea ec fun a =>
+      ProbOracleComp.lowerWith (WordInterface.net port) (lim a) (queryNet (q a) >>= k a) := by
+  have hsecond : IsOraclePPTOn (encProd ea port.reply) ec fun pair =>
+      ProbOracleComp.lowerWith (WordInterface.net port) (lim pair.1) (k pair.1 pair.2) :=
+    IsOraclePPTOn.finite_cases (tagEncoding := port.reply) (tag := Prod.snd)
+      (branch := fun r (pair : α × R) =>
+        ProbOracleComp.lowerWith (WordInterface.net port) (lim pair.1) (k pair.1 r))
+      (by realize_ppt) (fun r => (hk r).preprocess (prepare := Prod.fst) (by realize_ppt))
+  exact port.lowerWith_bind (port.isOraclePPTOn_netCall hq hlim) hsecond
+
+/-- A lowered `queryNet` call followed by a continuation ignoring its reply under
+`WordInterface.net port` is uniform strict oracle PPT when `R` is finite. -/
+theorem WordPort.lowerWith_queryThen {Q R α γ : Type} (port : WordPort Q R) [Finite R]
+    {ea : α ↪ List Bool} {ec : γ ↪ List Bool} {lim : α → ℕ} {q : α → Q}
+    {k : α → ProbOracleComp (netSpec Q R) γ}
+    (hlim : ComputableInPolyTime lim ea encUnary)
+    (hq : ComputableInPolyTime q ea port.query)
+    (hk : IsOraclePPTOn (Operation := Unit) ea ec fun a =>
+      ProbOracleComp.lowerWith (WordInterface.net port) (lim a) (k a)) :
+    IsOraclePPTOn (Operation := Unit) ea ec fun a =>
+      ProbOracleComp.lowerWith (WordInterface.net port) (lim a)
+        (queryNet (q a) >>= fun _ => k a) :=
+  port.lowerWith_queryBind hlim hq fun _ => hk
+
+/-- A Boolean-branched lowered program under `WordInterface.net port` is uniform strict oracle
+PPT. -/
+theorem WordPort.lowerWith_cond {Q R α γ : Type} (port : WordPort Q R)
+    {ea : α ↪ List Bool} {ec : γ ↪ List Bool} {lim : α → ℕ} {c : α → Bool}
+    {yes no : α → ProbOracleComp (netSpec Q R) γ}
+    (hc : ComputableInPolyTime c ea encBool)
+    (hyes : IsOraclePPTOn (Operation := Unit) ea ec fun a =>
+      ProbOracleComp.lowerWith (WordInterface.net port) (lim a) (yes a))
+    (hno : IsOraclePPTOn (Operation := Unit) ea ec fun a =>
+      ProbOracleComp.lowerWith (WordInterface.net port) (lim a) (no a)) :
+    IsOraclePPTOn (Operation := Unit) ea ec fun a =>
+      ProbOracleComp.lowerWith (WordInterface.net port) (lim a) (if c a then yes a else no a) :=
+  (IsOraclePPTOn.cond hc hyes hno).congr fun _ _ _ _ => by split_ifs with h <;> simp [h]
+
+/-- A decidable-proposition-branched lowered program under `WordInterface.net port` is uniform
+strict oracle PPT. -/
+theorem WordPort.lowerWith_ite {Q R α γ : Type} (port : WordPort Q R)
+    {ea : α ↪ List Bool} {ec : γ ↪ List Bool} {lim : α → ℕ}
+    {c : α → Prop} [∀ a, Decidable (c a)]
+    {yes no : α → ProbOracleComp (netSpec Q R) γ}
+    (hc : ComputableInPolyTime (fun a => decide (c a)) ea encBool)
+    (hyes : IsOraclePPTOn (Operation := Unit) ea ec fun a =>
+      ProbOracleComp.lowerWith (WordInterface.net port) (lim a) (yes a))
+    (hno : IsOraclePPTOn (Operation := Unit) ea ec fun a =>
+      ProbOracleComp.lowerWith (WordInterface.net port) (lim a) (no a)) :
+    IsOraclePPTOn (Operation := Unit) ea ec fun a =>
+      ProbOracleComp.lowerWith (WordInterface.net port) (lim a) (if c a then yes a else no a) :=
+  (IsOraclePPTOn.ite hc hyes hno).congr fun _ _ _ _ => by split_ifs with h <;> simp [h]
+
+/-- Every possible result of a typed program satisfies `P`, whatever the replies to its calls. -/
+@[expose] def AllOut {ι : Type} {spec : ι → Type} {α : Type} (P : α → Prop)
+    (prog : ProbOracleComp spec α) : Prop :=
+  ∀ y ∈ OracleComp.support prog, P y
+
+/-- `AllOut` holds for `pure a` whenever `P a`. -/
+theorem allOut_pure {ι : Type} {spec : ι → Type} {α : Type} {P : α → Prop} {a : α}
+    (h : P a) : AllOut P (pure a : ProbOracleComp spec α) := fun y hy => by
+  rw [OracleComp.eq_of_mem_supportWith_pure hy]
+  exact h
+
+/-- `AllOut` is preserved under `bind` when every continuation satisfies `AllOut`. -/
+theorem allOut_bind {ι : Type} {spec : ι → Type} {α β : Type} {P : β → Prop}
+    {x : ProbOracleComp spec α} {f : α → ProbOracleComp spec β} (h : ∀ a, AllOut P (f a)) :
+    AllOut P (x >>= f) := fun y hy => by
+  obtain ⟨a, -, ha⟩ := OracleComp.mem_supportWith_bind_iff.mp hy
+  exact h a y ha
+
+/-- `AllOut` distributes across `if c then a else b`. -/
+theorem allOut_ite {ι : Type} {spec : ι → Type} {α : Type} {P : α → Prop}
+    {c : Prop} [Decidable c] {a b : ProbOracleComp spec α}
+    (ha : AllOut P a) (hb : AllOut P b) : AllOut P (if c then a else b) := by
+  by_cases h : c
+  · simpa [h] using ha
+  · simpa [h] using hb
+
+/-- Running a lowered program with `ProbOracleComp.runState` against a flat-state oracle matches
+the closed output law of a machine `M` when every lowered query step commutes with `toFlat`. -/
+theorem WordInterface.eval_map_fst_runState_eq_eval_run {ι α Flat : Type} {E : ι → Type}
+    (I : WordInterface E) (lim : ℕ)
+    (oracle : I.Channel × List Bool → Flat → ProbComp (List Bool × Flat))
+    (M : Machine OracleSpec.empty E) (toFlat : M.State → Flat) (s0 : M.State)
+    (hinit : M.init = pure s0)
+    (hstep : ∀ q s,
+      ProbOracleComp.runWith (fun cw g => ProbComp.eval (oracle cw g))
+          (I.lowerQuery lim q) (toFlat s) =
+        (Machine.closeEval ((M.handle q).run s)).map (Prod.map id toFlat))
+    (zProg : ProbOracleComp E α) :
+    (Prod.fst <$> ProbOracleComp.runState
+        (ProbOracleComp.lowerWith I lim zProg) oracle (toFlat s0)).eval =
+      (M.run zProg).eval := by
+  rw [ProbComp.eval_map]
+  change PMF.map Prod.fst ((ProbOracleComp.runState (ProbOracleComp.lowerWith I lim zProg)
+      oracle).run (toFlat s0)).eval = (M.run zProg).eval
+  rw [ProbOracleComp.eval_runState,
+    ProbOracleComp.runWith_lowerWith_eq_map_closeEval_runFrom I lim _ M toFlat hstep zProg s0,
+    PMF.map_comp]
+  change (Machine.closeEval (M.runFrom zProg s0)).map Prod.fst = (M.run zProg).eval
+  rw [Machine.run, Machine.link, hinit, ProbOracleComp.sample_pure, pure_bind,
+    Machine.closeProgram_map, ProbComp.eval_map, ← Machine.closeEval]
 
 end Cslib.Crypto.Protocols.UC
 

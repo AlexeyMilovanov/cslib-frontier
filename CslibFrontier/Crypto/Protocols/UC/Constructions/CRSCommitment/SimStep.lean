@@ -192,66 +192,6 @@ private abbrev realReplyEnc : RealR ↪ List Bool :=
   encSum fcomPartyPort.reply
     (encSum crsCommitRawNetPort.reply (encSum (encSilentOption encCRSTriple) encCRSTriple))
 
-/-- The typed program family `prog`, lowered to words with the reply limit `lim`, is strict
-oracle PPT. -/
-private structure Low {α β : Type} (enc : α ↪ List Bool) (lim : α → ℕ) (out : β ↪ List Bool)
-    (prog : α → ProbOracleComp (netSpec IdealQ IdealR) β) : Prop where
-  lowered : IsOraclePPTOn enc out (fun a => ProbOracleComp.lowerWith idealI (lim a) (prog a))
-
-private theorem low_pure {α β : Type} {enc : α ↪ List Bool} {lim : α → ℕ} {out : β ↪ List Bool}
-    {f : α → β} (hf : ComputableInPolyTime f enc out) : Low enc lim out (fun a => pure (f a)) :=
-  ⟨(hf.isPPTOn.isOraclePPTOn (Operation := idealI.Channel)).congr fun _ _ _ _ => by
-    simp [ProbOracleComp.lowerWith]⟩
-
-private theorem low_sample_bind {α β γ : Type} {enc : α ↪ List Bool} {lim : α → ℕ}
-    {mid : β ↪ List Bool} {out : γ ↪ List Bool} {samp : α → ProbComp β}
-    {k : α → β → ProbOracleComp (netSpec IdealQ IdealR) γ} (hs : IsPPTOn enc mid samp)
-    (hk : Low (encProd enc mid) (fun p => lim p.1) out (fun p => k p.1 p.2)) :
-    Low enc lim out (fun a => ProbOracleComp.sample (samp a) >>= k a) :=
-  ⟨(IsOraclePPTOn.bind_with
-    (second := fun a b => ProbOracleComp.lowerWith idealI (lim a) (k a b))
-    hs.isOraclePPTOn hk.lowered).congr fun _ _ _ _ => by
-      simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-        ProbOracleComp.simulate_sample]⟩
-
-private theorem low_query_bind {α γ : Type} {enc : α ↪ List Bool} {lim : α → ℕ}
-    {out : γ ↪ List Bool} {q : α → IdealQ}
-    {k : α → IdealR → ProbOracleComp (netSpec IdealQ IdealR) γ}
-    (hlim : ComputableInPolyTime lim enc encUnary)
-    (hq : ComputableInPolyTime q enc fcomIdealNetPort.query)
-    (hk : ∀ r, Low enc lim out (fun a => k a r)) :
-    Low enc lim out (fun a => queryNet (q a) >>= k a) := by
-  have := finite_commitmentOutput
-  have hsecond : IsOraclePPTOn (encProd enc fcomIdealNetPort.reply) out
-      (fun pair => ProbOracleComp.lowerWith idealI (lim pair.1) (k pair.1 pair.2)) :=
-    IsOraclePPTOn.finite_cases (tagEncoding := fcomIdealNetPort.reply) (tag := Prod.snd)
-      (branch := fun r (pair : α × IdealR) =>
-        ProbOracleComp.lowerWith idealI (lim pair.1) (k pair.1 r))
-      (by realize_ppt) (fun r => (hk r).lowered.preprocess (prepare := Prod.fst) (by realize_ppt))
-  exact ⟨(IsOraclePPTOn.bind_with
-    (second := fun a b => ProbOracleComp.lowerWith idealI (lim a) (k a b))
-    (fcomIdealNetPort.isOraclePPTOn_netCall hq hlim) hsecond).congr fun _ _ _ _ => by
-      simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind]⟩
-
-private theorem low_query_then {α γ : Type} {enc : α ↪ List Bool} {lim : α → ℕ}
-    {out : γ ↪ List Bool} {q : α → IdealQ} {k : α → ProbOracleComp (netSpec IdealQ IdealR) γ}
-    (hlim : ComputableInPolyTime lim enc encUnary)
-    (hq : ComputableInPolyTime q enc fcomIdealNetPort.query) (hk : Low enc lim out k) :
-    Low enc lim out (fun a => queryNet (q a) >>= fun _ => k a) :=
-  low_query_bind hlim hq fun _ => hk
-
-private theorem low_cond {α γ : Type} {enc : α ↪ List Bool} {lim : α → ℕ} {out : γ ↪ List Bool}
-    {c : α → Bool} {yes no : α → ProbOracleComp (netSpec IdealQ IdealR) γ}
-    (hc : ComputableInPolyTime c enc encBool) (hyes : Low enc lim out yes)
-    (hno : Low enc lim out no) : Low enc lim out (fun a => if c a then yes a else no a) :=
-  ⟨(IsOraclePPTOn.cond hc hyes.lowered hno.lowered).congr fun a _ _ _ => by split_ifs <;> rfl⟩
-
-private theorem low_ite {α γ : Type} {enc : α ↪ List Bool} {lim : α → ℕ} {out : γ ↪ List Bool}
-    {c : α → Prop} [∀ a, Decidable (c a)] {yes no : α → ProbOracleComp (netSpec IdealQ IdealR) γ}
-    (hc : ComputableInPolyTime (fun a => decide (c a)) enc encBool) (hyes : Low enc lim out yes)
-    (hno : Low enc lim out no) : Low enc lim out (fun a => if c a then yes a else no a) :=
-  ⟨(IsOraclePPTOn.ite hc hyes.lowered hno.lowered).congr fun a _ _ _ => by split_ifs <;> rfl⟩
-
 /-! ### Polynomial-time facts for the pieces of an activation -/
 
 attribute [local fun_prop] ComputableInPolyTime.binary_mod'
@@ -495,22 +435,31 @@ private theorem computableInPolyTime_commitQuery {α : Type} {enc : α ↪ List 
 /-- Certify a straight-line program of the simulator step by step. -/
 local macro "low_steps" : tactic => `(tactic|
   repeat' first
-    | (with_reducible refine low_pure ?_; fun_prop)
-    | (with_reducible refine low_cond ?_ ?_ ?_; fun_prop)
-    | (with_reducible refine low_ite ?_ ?_ ?_; fun_prop)
-    | (with_reducible refine low_sample_bind (PrimeOrderGroupFamily.isPPTOn_sampleExp _ ?_ ?_) ?_
+    | (with_reducible refine fcomIdealNetPort.lowerWith_pure ?_; fun_prop)
+    | (with_reducible refine fcomIdealNetPort.lowerWith_cond ?_ ?_ ?_; fun_prop)
+    | (with_reducible refine fcomIdealNetPort.lowerWith_ite ?_ ?_ ?_; fun_prop)
+    | (with_reducible
+         refine fcomIdealNetPort.lowerWith_sampleBind
+           (PrimeOrderGroupFamily.isPPTOn_sampleExp _ ?_ ?_) ?_
        fun_prop; fun_prop)
-    | (with_reducible refine low_query_then ?_ ?_ ?_; fun_prop; fun_prop)
-    | (with_reducible refine low_query_then ?_ (computableInPolyTime_commitQuery ?_) ?_
+    | (have := finite_commitmentOutput
+       with_reducible refine fcomIdealNetPort.lowerWith_queryThen ?_ ?_ ?_
        fun_prop; fun_prop)
-    | (with_reducible refine low_query_bind ?_ ?_ fun r => ?_; fun_prop; fun_prop
+    | (have := finite_commitmentOutput
+       with_reducible
+         refine fcomIdealNetPort.lowerWith_queryThen ?_
+           (computableInPolyTime_commitQuery ?_) ?_
+       fun_prop; fun_prop)
+    | (have := finite_commitmentOutput
+       with_reducible refine fcomIdealNetPort.lowerWith_queryBind ?_ ?_ fun r => ?_
+       fun_prop; fun_prop
        rcases r with (_ | _ | (_ | _)) | (_ | _ | (_ | _)) <;> dsimp only))
 
 /-- One activation on forced shapes is a certified straight-line program. -/
 private abbrev LowBranch (F : PrimeOrderGroupFamily) (C : Finset (Fin 2)) (kq : QShape)
     (b : Bool) (k : RecShape) : Prop :=
-  Low (encSimFrame F) (fun fr => fr.lim) (encProd realReplyEnc encCRSSimState)
-    (fun fr => simBranch F C kq b k fr)
+  IsOraclePPTOn (Operation := Unit) (encSimFrame F) (encProd realReplyEnc encCRSSimState)
+    (fun fr => ProbOracleComp.lowerWith idealI fr.lim (simBranch F C kq b k fr))
 
 /-- Unfold one activation on forced shapes to its straight-line program. -/
 local macro "sim_unfold" : tactic => `(tactic|
@@ -629,7 +578,7 @@ private theorem isOraclePPTOn_simBranch_simTag (F : PrimeOrderGroupFamily) :
     (by
       unfold simTag
       fun_prop)
-    fun t => (lowBranch F t.corrupted t.qShape t.hasCommit t.recShape).lowered
+    fun t => lowBranch F t.corrupted t.qShape t.hasCommit t.recShape
 
 /-- The frame of an activation with parameter `p`, request `q` and state `st`. -/
 private def simFrame (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc) (p : PPTParam 2) (q : RealQ)

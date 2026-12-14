@@ -27,6 +27,7 @@ length clamping `clampCRS`, exponent constructor `crsOfExponents`, and binary co
 * `Cslib.Crypto.Protocols.UC.CRSTriple`: three-word CRS tuple `(h, u, v)`.
 * `Cslib.Crypto.Protocols.UC.clampCRS`: word-length clamping on each component of `CRSTriple`.
 * `Cslib.Crypto.Protocols.UC.crsOfExponents`: canonical triple `(x • g, s • g, t • g)`.
+* `Cslib.Crypto.Protocols.UC.ddhCRS`: CRS triple `(h, u, v)` carried by a `DDHInput`.
 * `Cslib.Crypto.Protocols.UC.encCRSTriple`, `Cslib.Crypto.Protocols.UC.crsTripleDecoder`: binary
   framing codec `(h, (u, v))` over `encBits`.
 
@@ -36,7 +37,12 @@ length clamping `clampCRS`, exponent constructor `crsOfExponents`, and binary co
   `elemLenBound`.
 * `Cslib.Crypto.Protocols.UC.length_encCRSTriple`, `Cslib.Crypto.Protocols.UC.length_clampCRS_le`:
   wire-length formula and component length bounds after clamping.
-* `Cslib.Crypto.Protocols.UC.computableInPolyTime_clampCRS`: polynomial-time clamping.
+* `Cslib.Crypto.Protocols.UC.computableInPolyTime_clampCRS`,
+  `Cslib.Crypto.Protocols.UC.computableInPolyTime_ddhCRS`: polynomial-time clamping and DDH-input
+  CRS extraction.
+* `Cslib.Crypto.Protocols.UC.polyBounded_elemLenBound`,
+  `Cslib.Crypto.Protocols.UC.polyBounded_length_order`: polynomial bounds on `elemLenBound (d κ)`
+  and `|encNat (order (d κ))|` along any polynomial-time group description schedule `d`.
 
 ## References
 
@@ -83,6 +89,40 @@ def crsTripleDecoder : Decoder encCRSTriple :=
   (Decoder.pair Decoder.bits (Decoder.pair Decoder.bits Decoder.bits)).map
     (fun (h, u, v) => { h := h, u := u, v := v }) (fun t => (t.h, t.u, t.v))
     (fun _ => rfl) (fun _ => rfl)
+
+/-- The CRS triple `(h, u, v)` carried by a `PrimeOrderGroupFamily.DDHInput`. -/
+def ddhCRS (F : PrimeOrderGroupFamily) (x : F.DDHInput) : CRSTriple :=
+  { h := F.encode x.groupParameters x.leftPublic
+    u := F.encode x.groupParameters x.rightPublic
+    v := F.encode x.groupParameters x.candidateShared }
+
+/-- Extracting `ddhCRS F` from a `DDHInput` is computable in polynomial time. -/
+@[fun_prop] theorem computableInPolyTime_ddhCRS (F : PrimeOrderGroupFamily)
+    {α : Type} {enc : α ↪ List Bool} {x : α → F.DDHInput}
+    (hx : ComputableInPolyTime x enc F.encDDHInput) :
+    ComputableInPolyTime (fun a => ddhCRS F (x a)) enc encCRSTriple :=
+  encCRSTriple_mk_polyTime (F.encDDHInput_leftPublic_polyTime hx)
+    (F.encDDHInput_rightPublic_polyTime hx) (F.encDDHInput_candidateShared_polyTime hx)
+
+/-- `F.elemLenBound (d p.secParam)` is bounded by a polynomial in the encoded `PPTParam`. -/
+theorem polyBounded_elemLenBound {n : ℕ} (F : PrimeOrderGroupFamily) {d : ℕ → F.Desc}
+    (hd : ComputableInPolyTime d encUnary F.encDesc) :
+    PolyBounded (fun p : PPTParam n => (encPPTParam n p).length)
+      (fun p => F.elemLenBound (d p.secParam)) := by
+  have hκ : ComputableInPolyTime (fun p : PPTParam n => p.secParam) (encPPTParam n) encUnary := by
+    fun_prop
+  simpa using (F.computableInPolyTime_elemLenBound (hd.comp hκ)).polyBounded_length
+
+/-- `(encNat (F.order (d p.secParam))).length` is bounded by a polynomial in the encoded
+`PPTParam`. -/
+theorem polyBounded_length_order {n : ℕ} (F : PrimeOrderGroupFamily) {d : ℕ → F.Desc}
+    (hd : ComputableInPolyTime d encUnary F.encDesc) :
+    PolyBounded (fun p : PPTParam n => (encPPTParam n p).length)
+      (fun p => (encNat (F.order (d p.secParam))).length) := by
+  have hκ : ComputableInPolyTime (fun p : PPTParam n => p.secParam) (encPPTParam n) encUnary := by
+    fun_prop
+  simpa using
+    (PrimeOrderGroupFamily.computableInPolyTime_order_comp (hd.comp hκ)).polyBounded_length
 
 /-- Every canonical CRS triple fits within `elemLenBound`, so `clampCRS` leaves it unchanged. -/
 theorem clampCRS_crsOfExponents (F : PrimeOrderGroupFamily) (desc : F.Desc)

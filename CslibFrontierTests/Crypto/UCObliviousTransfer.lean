@@ -9,8 +9,10 @@ module
 
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer
+import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.Certificates
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.Ports
+import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.Realize
 import Mathlib.Tactic.NormNum.Prime
 
 /-!
@@ -471,5 +473,174 @@ example (draw : Computational.Sampler) (κ : ℕ) :
   · simpa [dConst, hord, Finset.notMem_empty] using hEmpty
 
 end ConcreteDDHTransfer
+
+/-! ### PPT certificates, computational UC realization, and sampled-protocol checks -/
+
+section RealizeAndPPT
+
+open Turing.MultiTapeTM
+open scoped ENNReal NNReal
+
+private theorem computable_dConst :
+    ComputableInPolyTime dConst encUnary schnorrDecodableGroups.encDesc :=
+  ComputableInPolyTime.const d23
+
+private noncomputable def pvwEnvStep
+    (q : (Fin 2 × OTInput Bool) ⊕ RoutedNetQ 2 (OTInput Bool) PVWFullNetQ) (e : EnvParam) :
+    FunctionOracleComp (WordInterface.exec fotBoolPartyPort pvwOTRealNetPort).Channel
+      (PVWExecSpec q) :=
+  ProbOracleComp.lowerWith (WordInterface.exec fotBoolPartyPort pvwOTRealNetPort) e.replyBound
+    (ProbOracleComp.query (spec := PVWExecSpec) q)
+
+private theorem isOraclePPTOn_pvwEnvStep
+    (q : (Fin 2 × OTInput Bool) ⊕ RoutedNetQ 2 (OTInput Bool) PVWFullNetQ) :
+    IsOraclePPTOn
+      (Operation := (WordInterface.exec fotBoolPartyPort pvwOTRealNetPort).Channel)
+      encEnvParam ((WordInterface.exec fotBoolPartyPort pvwOTRealNetPort).reply q)
+      (pvwEnvStep q) :=
+  (WordInterface.exec fotBoolPartyPort pvwOTRealNetPort).isOraclePPTOn_lowerWith_query
+    (query := fun _ : EnvParam => q) (limit := EnvParam.replyBound) (.const _) (.const _)
+    (by fun_prop)
+
+private theorem isOraclePPTOn_pvwEnvSeq {α β : Type} {eA : α ↪ List Bool} {eB : β ↪ List Bool}
+    {f : EnvParam →
+      FunctionOracleComp (WordInterface.exec fotBoolPartyPort pvwOTRealNetPort).Channel α}
+    {g : EnvParam →
+      FunctionOracleComp (WordInterface.exec fotBoolPartyPort pvwOTRealNetPort).Channel β}
+    (hf : IsOraclePPTOn encEnvParam eA f) (hg : IsOraclePPTOn encEnvParam eB g) :
+    IsOraclePPTOn encEnvParam eB (fun e => f e >>= fun _ => g e) :=
+  hf.bind_with (hg.preprocess (ComputableInPolyTime.fst encEnvParam eA))
+
+private def pvwAckEnv : PVWEnvironment := fun _ _ => do
+  let _ ← ProbOracleComp.query (spec := PVWExecSpec) (.inl (0, .send sampleMsgs))
+  let _ ← ProbOracleComp.query (spec := PVWExecSpec) (.inl (1, .choose true))
+  (fun _ => true) <$> ProbOracleComp.query (spec := PVWExecSpec) (.inr (.inr (.inl .readPK)))
+
+private theorem isPPT_pvwAckEnv : pvwAckEnv.IsPPT fotBoolPartyPort pvwOTRealNetPort := by
+  have hLast := (isOraclePPTOn_pvwEnvStep (.inr (.inr (.inl .readPK)))).map
+    (ComputableInPolyTime.const (encOut := encBool) true)
+  have hAll := isOraclePPTOn_pvwEnvSeq (isOraclePPTOn_pvwEnvStep (.inl (0, .send sampleMsgs)))
+    (isOraclePPTOn_pvwEnvSeq (isOraclePPTOn_pvwEnvStep (.inl (1, .choose true))) hLast)
+  refine hAll.congr fun e _ oracle s => congrArg (fun p => ProbOracleComp.runWith oracle p s) ?_
+  simp only [pvwEnvStep, pvwAckEnv, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
+    ProbOracleComp.simulate_map, ProbOracleComp.simulate_query]
+
+private theorem pvwDDHDistinguisherSampled_ack_const (C : Finset (Fin 2))
+    (draw : Computational.Sampler) (κ : ℕ) (h a b : sg.Carrier d23) :
+    (pvwDDHDistinguisherSampled schnorrDecodableGroups C pvwAckEnv draw κ d23 h a b).eval =
+      PMF.pure true := by
+  by_cases h1 : (1 : Fin 2) ∈ C
+  · simp only [pvwDDHDistinguisherSampled, h1, ↓reduceIte, ProbComp.eval_bind]
+    suffices hrun : ∀ (crs : CRSTriple) (z : List Bool),
+        ((pvwFixedCRSMachineSampled schnorrDecodableGroups d23 crs κ C).run
+          (pvwAckEnv κ z)).eval = PMF.pure true by
+      simp only [hrun, PMF.bind_const]
+    intro crs z
+    change Machine.closeEval
+      ((pvwFixedCRSMachineSampled schnorrDecodableGroups d23 crs κ C).link
+        (pvwAckEnv κ z)) = _
+    by_cases h0 : (0 : Fin 2) ∈ C
+    · simp only [Machine.link, pvwAckEnv, Machine.runFrom_bind, Machine.runFrom_map,
+        Machine.runFrom_query, pvwFixedCRSMachineSampled, pvwStep, sanitizePVWState, h0, h1,
+        ↓reduceIte, StateT.run, Machine.closeEval_bind, Machine.closeEval_sample,
+        Machine.closeEval_map, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_bind, PMF.pure_map,
+        Prod.map_apply, id_eq]
+    · simp only [Machine.link, pvwAckEnv, Machine.runFrom_bind, Machine.runFrom_map,
+        Machine.runFrom_query, pvwFixedCRSMachineSampled, pvwStep, sanitizePVWState,
+        Option.map_none, h0, h1, ↓reduceIte, StateT.run, Machine.closeEval_bind,
+        Machine.closeEval_sample, Machine.closeEval_map, ProbComp.eval_map, ProbComp.eval_pure,
+        PMF.pure_bind, PMF.map_bind, PMF.pure_map, Prod.map_apply, id_eq]
+  · simp only [pvwDDHDistinguisherSampled, h1, ↓reduceIte, ProbComp.eval_bind]
+    suffices hrun : ∀ (crs : CRSTriple) (pk₀ : PVWRecvMsg) (z : List Bool),
+        ((pvwBothHonestMachineSampled sg d23 crs κ pk₀ false).run
+          (pvwAckEnv κ z)).eval = PMF.pure true by
+      simp only [hrun, PMF.bind_const]
+    intro crs pk₀ z
+    change Machine.closeEval
+      ((pvwBothHonestMachineSampled sg d23 crs κ pk₀ false).link (pvwAckEnv κ z)) = _
+    simp only [Machine.link, pvwAckEnv, Machine.runFrom_bind, Machine.runFrom_map,
+      Machine.runFrom_query, pvwBothHonestMachineSampled, StateT.run, Machine.closeEval_bind,
+      Machine.closeEval_pure, Machine.closeEval_map, PMF.map_bind, PMF.pure_map, Prod.map_apply,
+      PMF.bind_const]
+
+/-- Concrete strict-PPT checks over `d23` (`dConst`): `pvwOTSim_isPPT`, `isPPT_compSim_pvwOTSim`,
+`pvwOTSource_eligible_dummy`, `pvwOTSource_tests_dummy`, and `isPPT_pvwDDHDistinguisherSampled`
+on the 3-query `pvwAckEnv` tester with concrete `fun _ => pure []` draw. -/
+example :
+    (pvwOTSim schnorrDecodableGroups dConst).IsPPT fotBoolIdealNetPort pvwOTRealNetPort ∧
+      (compSim (pvwOTSim schnorrDecodableGroups dConst)
+        (dummyAdversary 2 _ _)).IsPPT fotBoolIdealNetPort pvwOTRealNetPort ∧
+      (pvwOTSource pvwOTRealNetPort).Eligible pvwOTRealNetPort (dummyAdversary 2 _ _) ∧
+      (pvwOTSource pvwOTRealNetPort).Tests fotBoolPartyPort pvwOTRealNetPort
+        (dummyAdversary 2 _ _) ∅ pvwAckEnv ∧
+      (pvwDDHDistinguisherSampled schnorrDecodableGroups ∅ pvwAckEnv
+        (fun _ => pure [])).IsPPT :=
+  ⟨pvwOTSim_isPPT schnorrDecodableGroups computable_dConst,
+    isPPT_compSim_pvwOTSim schnorrDecodableGroups computable_dConst pvwOTRealNetPort
+      (Adversary.isPPT_dummyAdversary 2 pvwOTRealNetPort),
+    pvwOTSource_eligible_dummy,
+    pvwOTSource_tests_dummy ∅ isPPT_pvwAckEnv,
+    isPPT_pvwDDHDistinguisherSampled schnorrDecodableGroups ∅ isPPT_pvwAckEnv
+      (ComputableInPolyTime.isPPTOn (.const []))⟩
+
+/-- Non-vacuous `< 1` concrete advantage bounds across all four corruption sets (`C = {0, 1}`,
+`{0}`, `{1}`, `∅`) for the fair-coin `sampleExp` protocol `pvwOTProtocol` over `d23` (`order = 11`)
+using `advantage_pvwOT_dummy_sampled_le`, concrete `fun _ => pure []` draw, and `pvwAckEnv`
+(`κ = 6`: `6 / 2 ^ 6 < 1` and `11⁻¹ + 25 / 2 ^ 6 < 1`). -/
+example (κ : ℕ) :
+    (6 : ℝ≥0) / 2 ^ 6 < 1 ∧
+      (11 : ℝ≥0)⁻¹ + (25 : ℝ≥0) / 2 ^ 6 < 1 ∧
+      Game.advantage
+          (Computational.sampled (exec (pvwOTProtocol schnorrDecodableGroups dConst)
+            (dummyAdversary 2 _ _) {0, 1} pvwAckEnv) (fun _ => pure []) κ)
+          (Computational.sampled (exec (fot Bool).toProtocol
+            (pvwOTSim schnorrDecodableGroups dConst) {0, 1} pvwAckEnv) (fun _ => pure []) κ) = 0 ∧
+      Game.advantage
+          (Computational.sampled (exec (pvwOTProtocol schnorrDecodableGroups dConst)
+            (dummyAdversary 2 _ _) {0} pvwAckEnv) (fun _ => pure []) κ)
+          (Computational.sampled (exec (fot Bool).toProtocol
+            (pvwOTSim schnorrDecodableGroups dConst) {0} pvwAckEnv) (fun _ => pure []) κ) ≤
+        (6 : ℝ≥0) / 2 ^ κ ∧
+      Game.advantage
+          (Computational.sampled (exec (pvwOTProtocol schnorrDecodableGroups dConst)
+            (dummyAdversary 2 _ _) {1} pvwAckEnv) (fun _ => pure []) κ)
+          (Computational.sampled (exec (fot Bool).toProtocol
+            (pvwOTSim schnorrDecodableGroups dConst) {1} pvwAckEnv) (fun _ => pure []) κ) ≤
+        (11 : ℝ≥0)⁻¹ + (25 : ℝ≥0) / 2 ^ κ ∧
+      Game.advantage
+          (Computational.sampled (exec (pvwOTProtocol schnorrDecodableGroups dConst)
+            (dummyAdversary 2 _ _) ∅ pvwAckEnv) (fun _ => pure []) κ)
+          (Computational.sampled (exec (fot Bool).toProtocol
+            (pvwOTSim schnorrDecodableGroups dConst) ∅ pvwAckEnv) (fun _ => pure []) κ) ≤
+        (11 : ℝ≥0)⁻¹ + (25 : ℝ≥0) / 2 ^ κ := by
+  let draw : Computational.Sampler := fun _ => pure []
+  have h01 := advantage_pvwOT_dummy_sampled_le schnorrDecodableGroups dConst {0, 1} pvwAckEnv draw κ
+  have h0 := advantage_pvwOT_dummy_sampled_le schnorrDecodableGroups dConst {0} pvwAckEnv draw κ
+  have h1 := advantage_pvwOT_dummy_sampled_le schnorrDecodableGroups dConst {1} pvwAckEnv draw κ
+  have hE := advantage_pvwOT_dummy_sampled_le schnorrDecodableGroups dConst ∅ pvwAckEnv draw κ
+  have hAdv1 :
+      Game.advantage
+          (sg.ddhRealGame (fun n => PMF.pure (dConst n))
+            (pvwDDHDistinguisherSampled schnorrDecodableGroups {1} pvwAckEnv draw) κ)
+          (sg.ddhRandomGame (fun n => PMF.pure (dConst n))
+            (pvwDDHDistinguisherSampled schnorrDecodableGroups {1} pvwAckEnv draw) κ) = 0 :=
+    ddh_adv_zero_of_const_true (pvwDDHDistinguisherSampled_ack_const {1} draw) κ
+  have hAdvE :
+      Game.advantage
+          (sg.ddhRealGame (fun n => PMF.pure (dConst n))
+            (pvwDDHDistinguisherSampled schnorrDecodableGroups ∅ pvwAckEnv draw) κ)
+          (sg.ddhRandomGame (fun n => PMF.pure (dConst n))
+            (pvwDDHDistinguisherSampled schnorrDecodableGroups ∅ pvwAckEnv draw) κ) = 0 :=
+    ddh_adv_zero_of_const_true (pvwDDHDistinguisherSampled_ack_const ∅ draw) κ
+  have hord : sg.order d23 = 11 := rfl
+  simp only [Finset.mem_insert, Finset.mem_singleton, true_or, or_true, ↓reduceIte] at h01
+  simp only [Finset.mem_singleton, ↓reduceIte,
+    show ¬ (1 : Fin 2) ∈ ({0} : Finset (Fin 2)) from by decide] at h0
+  simp only [show ¬ (0 : Fin 2) ∈ ({1} : Finset (Fin 2)) from by decide, ↓reduceIte,
+    dConst, hAdv1, zero_add, hord] at h1
+  simp only [Finset.notMem_empty, ↓reduceIte, dConst, hAdvE, zero_add, hord] at hE
+  exact ⟨by norm_num, by norm_num, le_antisymm h01 zero_le, h0, h1, hE⟩
+
+end RealizeAndPPT
 
 end CslibFrontierTests.Crypto.UCObliviousTransfer

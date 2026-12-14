@@ -262,6 +262,18 @@ theorem pvwRealCRS_eval (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc) (κ : �
   simp only [pvwRealCRS, ProbComp.eval_bind, ProbComp.eval_pure, bind_eval_pvwUnifExp,
     F.smul_encode, ZMod.natCast_zmod_val, smul_smul, crsOfExponents, mul_comm]
 
+/-- Modulo reduction of all four exponents in `pvwEncryptPair` for any encoded CRS triple and
+receiver key. -/
+theorem pvwEncryptPair_mod (F : PrimeOrderGroupFamily) (desc : F.Desc)
+    (H U V A B : F.Carrier desc) (s₀ t₀ s₁ t₁ : ℕ) (msgs : OTMessages Bool) :
+    let crs : CRSTriple := { h := F.encode desc H, u := F.encode desc U, v := F.encode desc V }
+    let pk : PVWRecvMsg := { a := F.encode desc A, b := F.encode desc B }
+    pvwEncryptPair F desc crs pk s₀ t₀ s₁ t₁ msgs =
+      pvwEncryptPair F desc crs pk (s₀ : ZMod (F.order desc)).val (t₀ : ZMod (F.order desc)).val
+        (s₁ : ZMod (F.order desc)).val (t₁ : ZMod (F.order desc)).val msgs := by
+  simp only [pvwEncryptPair, pvwEncryptBranch, pvwBranchPK, Bool.false_eq_true, ↓reduceIte,
+    F.wordSub_encode, F.smul_encode, ZMod.natCast_zmod_val]
+
 /-- Clamping is the identity on `pvwEncryptPair` whenever `crs` and `pk` carry encoded group
 elements. -/
 theorem pvwClampSendMsg_encryptPair_encode (F : PrimeOrderGroupFamily) (desc : F.Desc)

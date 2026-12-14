@@ -18,7 +18,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Functionality.CRS
 Defines the network and state types, the ideal-sampling local $\mathcal{F}_{\mathrm{crs}}$-hybrid
 protocol `pvwOTHybridIdeal` / `pvwOTProtocolIdeal`, the fair-coin (`sampleExp`) sanitized protocol
 `pvwOTHybrid` / `pvwOTProtocol` sharing the single-activation handler `pvwStep`, the unified
-straight-line dummy-adversary simulator `pvwOTSimIdeal`, and the fixed-CRS closed execution machines
+straight-line simulators `pvwOTSimIdeal` and `pvwOTSim`, and the fixed-CRS closed execution machines
 `pvwFixedCRSMachine` and `pvwFixedCRSMachineSampled` for a shifted-key variant of the dual-mode DDH
 cryptosystem of [PeikertVaikuntanathanWaters2008] (Sections 3–5; locator not verified) in the
 single-session local
@@ -26,14 +26,14 @@ $\mathcal{F}_{\mathrm{crs}}$-hybrid UC port model (#8377 / #5293).
 
 ## Modelling notes
 
-* **Exact uniform exponents (`*Ideal`) and fair-coin (`sampleExp`) sanitized protocol**: The
-  `*Ideal` definitions draw exponents via `pvwUnifExp` (`Fin.val <$> ProbComp.unifFin (q - 1)`).
-  Alongside them, `pvwStep`, `pvwOTHybridAt` / `pvwOTHybrid` / `pvwOTProtocol`, and
-  `pvwFixedCRSMachineSampled` implement the sanitized fair-coin protocol
-  drawing exponents via `PrimeOrderGroupFamily.sampleExp` and clamping stored words via
-  `sanitizePVWState` so that strict-PPT (`IsPPT`) certificates can be proved; no `IsPPT` statement
-  about them is proved in this module or in this slice (#8377 / #5293). Upgrading `pvwOTSimIdeal`
-  to `sampleExp` and proving `UC.Computational.EmulatesOn` remain in follow-up work.
+* **Exact uniform exponents (`*Ideal`) and fair-coin (`sampleExp`) sanitized protocol/simulator**:
+  The `*Ideal` definitions draw exponents via `pvwUnifExp` (`Fin.val <$> ProbComp.unifFin (q - 1)`).
+  Alongside them, `pvwStep`, `pvwOTHybridAt` / `pvwOTHybrid` / `pvwOTProtocol`,
+  `pvwFixedCRSMachineSampled`, and `pvwOTSimAt` / `pvwOTSim` implement the sanitized fair-coin
+  endpoints drawing exponents via `PrimeOrderGroupFamily.sampleExp` and sanitizing stored words and
+  exponents via `sanitizePVWState` and `sanitizePVWSimState` so that strict-PPT (`IsPPT`)
+  certificates can be proved; strict-PPT certificates and `UC.Computational.EmulatesOn` composition
+  are proved in `SimStep.lean`, `Certificates.lean`, and `Realize.lean` (#8377 / #5293).
 * **Authenticated channels and validation**: Honest `1 → 0` (`deliverPK`) and `0 → 1` (`deliverCT`)
   messages are authenticated. Only a corrupted receiver's public key (`1 ∈ C`) is validated via
   `DecodablePrimeOrderGroupFamily.isElem`; an honest receiver applies total word decryption
@@ -55,12 +55,14 @@ $\mathcal{F}_{\mathrm{crs}}$-hybrid UC port model (#8377 / #5293).
 * `Cslib.Crypto.Protocols.UC.pvwOTHybridAtIdeal`, `Cslib.Crypto.Protocols.UC.pvwOTHybridIdeal`,
   `Cslib.Crypto.Protocols.UC.pvwOTProtocolIdeal`, `Cslib.Crypto.Protocols.UC.pvwOTSimAtIdeal`,
   `Cslib.Crypto.Protocols.UC.pvwOTSimIdeal`, `Cslib.Crypto.Protocols.UC.pvwFixedCRSMachine`.
-* `Cslib.Crypto.Protocols.UC.sanitizePVWState`, `Cslib.Crypto.Protocols.UC.pvwStep`,
-  `Cslib.Crypto.Protocols.UC.pvwOTHybridAt`, `Cslib.Crypto.Protocols.UC.pvwOTHybrid`,
-  `Cslib.Crypto.Protocols.UC.pvwOTProtocol`,
+* `Cslib.Crypto.Protocols.UC.sanitizePVWState`, `Cslib.Crypto.Protocols.UC.sanitizePVWSimState`,
+  `Cslib.Crypto.Protocols.UC.pvwStep`, `Cslib.Crypto.Protocols.UC.pvwOTHybridAt`,
+  `Cslib.Crypto.Protocols.UC.pvwOTHybrid`, `Cslib.Crypto.Protocols.UC.pvwOTProtocol`,
+  `Cslib.Crypto.Protocols.UC.pvwSampleEncPairSampled`,
+  `Cslib.Crypto.Protocols.UC.pvwOTSimAt`, `Cslib.Crypto.Protocols.UC.pvwOTSim`,
   `Cslib.Crypto.Protocols.UC.pvwFixedCRSMachineSampled`.
 
-Also provides `sanitizePVWState_idem` (idempotence of `sanitizePVWState`).
+Also provides `sanitizePVWState_idem` and `sanitizePVWSimState_idem` (idempotence).
 
 ## References
 
@@ -562,5 +564,171 @@ family `d : ℕ → F.Desc`. -/
     | .inr (.inr (.inr (.inl (i, ())))) =>
       pure (.inr (.inr (.inl (if i ∈ C then some (clampCRS B crs) else none))), st)
     | .inr (.inr (.inr (.inr ()))) => pure (.inr (.inr (.inr (clampCRS B crs))), st)
+
+/-! ### Sanitized fair-coin (`sampleExp`) simulator -/
+
+/-- Fair-coin (`F.sampleExp`) randomized encryption of `msgs` drawing four independent exponents. -/
+@[expose] noncomputable def pvwSampleEncPairSampled (F : PrimeOrderGroupFamily) (desc : F.Desc)
+    (κ : ℕ) (crs : CRSTriple) (pk : PVWRecvMsg) (msgs : OTMessages Bool) :
+    ProbComp PVWSendMsg := do
+  let s₀ ← F.sampleExp κ desc
+  let t₀ ← F.sampleExp κ desc
+  let s₁ ← F.sampleExp κ desc
+  let t₁ ← F.sampleExp κ desc
+  return pvwEncryptPair F desc crs pk s₀ t₀ s₁ t₁ msgs
+
+/-- Sanitize `PVWSimState` by clamping stored words to `B` and reducing stored exponents modulo `q`.
+On reachable canonical states of `pvwOTSim`, this is the identity; the word-model state and reply
+size certificates of `pvwOTSim` rest on it (#8377). -/
+@[expose] def sanitizePVWSimState (B q : ℕ) (st : PVWSimState) : PVWSimState where
+  crs := clampCRS B st.crs
+  alpha := st.alpha % q
+  y := st.y % q
+  simPK := st.simPK.map fun sp => { pk := pvwClampRecvMsg B sp.pk, trap := sp.trap % q }
+  simCT := st.simCT.map (pvwClampSendMsg B)
+  recDone := st.recDone
+
+/-- `sanitizePVWSimState` is idempotent. -/
+theorem sanitizePVWSimState_idem (B q : ℕ) (st : PVWSimState) :
+    sanitizePVWSimState B q (sanitizePVWSimState B q st) = sanitizePVWSimState B q st := by
+  cases st with
+  | mk crs a y sp sct rd =>
+    cases sp <;> cases sct <;>
+      simp [sanitizePVWSimState, clampCRS, clampWord_clampWord, pvwClampRecvMsg_idem,
+        pvwClampSendMsg_idem]
+
+/-- Unified straight-line fair-coin (`sampleExp`) sanitized dummy-adversary simulator at fixed
+group description `desc` and security parameter `κ`. Every activation sanitizes its state on entry
+and exit via `sanitizePVWSimState`. -/
+@[expose] noncomputable def pvwOTSimAt (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
+    (κ : ℕ) (C : Finset (Fin 2)) :
+    Machine
+      (netSpec (RoutedNetQ 2 (OTInput Bool) OTBackdoor)
+        (RoutedNetR (OTOutput Bool) OTBackdoorReply))
+      (netSpec (RoutedNetQ 2 (OTInput Bool) PVWFullNetQ)
+        (RoutedNetR (OTOutput Bool) PVWFullNetR)) where
+  State := PVWSimState
+  init :=
+    let Fp := F.toPrimeOrderGroupFamily
+    let q := F.order desc; let wg := F.encode desc (F.generator desc)
+    if (0 : Fin 2) ∉ C && (1 : Fin 2) ∈ C then do
+      let α ← Fp.sampleExp κ desc; let y ← Fp.sampleExp κ desc; let z ← Fp.sampleExp κ desc
+      return { crs := { h := F.smul (desc, α % q, wg), u := F.smul (desc, y % q, wg),
+                        v := F.smul (desc, z % q, wg) }, alpha := α % q, y := y % q }
+    else do
+      let α ← Fp.sampleExp κ desc; let y ← Fp.sampleExp κ desc
+      let wh := F.smul (desc, α % q, wg)
+      return { crs := { h := wh, u := F.smul (desc, y % q, wg), v := F.smul (desc, y % q, wh) },
+               alpha := α % q, y := y % q }
+  handle qIn stRaw :=
+    let Fp := F.toPrimeOrderGroupFamily
+    let B := Fp.elemLenBound desc
+    let q := F.order desc; let wg := F.encode desc (F.generator desc)
+    let st := sanitizePVWSimState B q stRaw
+    let ret (r : RoutedNetR (OTOutput Bool) PVWFullNetR) (st' : PVWSimState) :=
+      pure (r, sanitizePVWSimState B q st')
+    match qIn with
+    | .inl _ => ret (.inl none) st
+    | .inr (.inr (.inl (i, ()))) =>
+      ret (.inr (.inr (.inl (if i ∈ C then some st.crs else none)))) st
+    | .inr (.inr (.inr ())) => ret (.inr (.inr (.inr st.crs))) st
+    | .inr (.inl .readPK) =>
+      if (1 : Fin 2) ∈ C then ret (.inr (.inl (.pk none))) st
+      else match st.simPK with
+      | some sp => ret (.inr (.inl (.pk (some sp.pk)))) st
+      | none => do
+        match ← queryNet (.inr .query) with
+        | .inr (.status s) =>
+          if s.receiverReady then
+            if (0 : Fin 2) ∈ C then do
+              let w ← ProbOracleComp.sample (Fp.sampleExp κ desc)
+              let w' := w % q
+              let pk : PVWRecvMsg :=
+                { a := F.smul (desc, w', wg), b := F.smul (desc, (w' * st.alpha) % q, wg) }
+              ret (.inr (.inl (.pk (some pk)))) { st with simPK := some ⟨pk, w'⟩ }
+            else do
+              let w₁ ← ProbOracleComp.sample (Fp.sampleExp κ desc)
+              let w₂ ← ProbOracleComp.sample (Fp.sampleExp κ desc)
+              let pk : PVWRecvMsg :=
+                { a := F.smul (desc, w₁ % q, wg), b := F.smul (desc, w₂ % q, wg) }
+              ret (.inr (.inl (.pk (some pk)))) { st with simPK := some ⟨pk, 0⟩ }
+          else ret (.inr (.inl (.pk none))) st
+        | _ => ret (.inr (.inl (.pk none))) st
+    | .inr (.inl (.deliverPK pk)) =>
+      if (0 : Fin 2) ∈ C then ret (.inr (.inl .ack)) st
+      else match st.simCT with
+      | some _ => ret (.inr (.inl .ack)) st
+      | none =>
+        if (1 : Fin 2) ∈ C then
+          if F.isElem (desc, pk.a) && F.isElem (desc, pk.b) then do
+            match ← queryNet (.inr .query) with
+            | .inr (.status s) =>
+              if s.senderReady then do
+                let b := pvwExtractChoice Fp desc st.alpha pk
+                let _ ← queryNet (.inl (1, .choose b)); let _ ← queryNet (.inr .deliver)
+                let m := match ← queryNet (.inl (1, .query)) with
+                  | .inl (some (.delivered bit)) => bit | _ => false
+                let msgs : OTMessages Bool := if b then ⟨false, m⟩ else ⟨m, false⟩
+                let ct ← ProbOracleComp.sample (pvwSampleEncPairSampled Fp desc κ st.crs pk msgs)
+                ret (.inr (.inl .ack)) { st with simCT := some ct }
+              else ret (.inr (.inl .ack)) st
+            | _ => ret (.inr (.inl .ack)) st
+          else ret (.inr (.inl .ack)) st
+        else do
+          match ← queryNet (.inr .query) with
+          | .inr (.status s) =>
+            if s.senderReady && s.receiverReady then do
+              let (pk₀, st1) ← match st.simPK with
+                | some sp => pure (sp.pk, st)
+                | none => do
+                  let w₁ ← ProbOracleComp.sample (Fp.sampleExp κ desc)
+                  let w₂ ← ProbOracleComp.sample (Fp.sampleExp κ desc)
+                  let p : PVWRecvMsg :=
+                    { a := F.smul (desc, w₁ % q, wg), b := F.smul (desc, w₂ % q, wg) }
+                  pure (p, { st with simPK := some ⟨p, 0⟩ })
+              if pk = pk₀ then do
+                let ct ← ProbOracleComp.sample
+                  (pvwSampleEncPairSampled Fp desc κ st.crs pk₀ ⟨false, false⟩)
+                ret (.inr (.inl .ack)) { st1 with simCT := some ct }
+              else ret (.inr (.inl .ack)) st1
+            else ret (.inr (.inl .ack)) st
+          | _ => ret (.inr (.inl .ack)) st
+    | .inr (.inl .readCT) =>
+      ret (.inr (.inl (.ct (if (0 : Fin 2) ∈ C then none else st.simCT)))) st
+    | .inr (.inl (.deliverCT ct)) =>
+      if (1 : Fin 2) ∈ C || st.recDone then ret (.inr (.inl .ack)) st
+      else if (0 : Fin 2) ∈ C then do
+        match ← queryNet (.inr .query) with
+        | .inr (.status s) =>
+          if s.receiverReady then do
+            let (w, st1) ← match st.simPK with
+              | some sp => pure (sp.trap, st)
+              | none => do
+                let w ← ProbOracleComp.sample (Fp.sampleExp κ desc)
+                let w' := w % q
+                let p : PVWRecvMsg :=
+                  { a := F.smul (desc, w', wg), b := F.smul (desc, (w' * st.alpha) % q, wg) }
+                pure (w', { st with simPK := some ⟨p, w'⟩ })
+            let m₀ := pvwDecrypt Fp desc false w ct
+            let m₁ := pvwDecrypt Fp desc true ((w + q - st.y) % q) ct
+            let _ ← queryNet (.inl (0, .send ⟨m₀, m₁⟩)); let _ ← queryNet (.inr .deliver)
+            ret (.inr (.inl .ack)) { st1 with recDone := true }
+          else ret (.inr (.inl .ack)) st
+        | _ => ret (.inr (.inl .ack)) st
+      else if st.simCT == some ct then do
+        let _ ← queryNet (.inr .deliver)
+        ret (.inr (.inl .ack)) { st with recDone := true }
+      else ret (.inr (.inl .ack)) st
+    | .inr (.inl .abort) =>
+      if (1 : Fin 2) ∈ C || st.recDone then ret (.inr (.inl .ack)) st
+      else do
+        let _ ← queryNet (.inr .abort)
+        ret (.inr (.inl .ack)) { st with recDone := true }
+
+/-- Unified straight-line fair-coin (`sampleExp`) sanitized dummy-adversary simulator for
+`pvwOTProtocol` against `fot Bool`. -/
+@[expose] noncomputable def pvwOTSim (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) :
+    PVWAdversary :=
+  fun κ C => pvwOTSimAt F (d κ) κ C
 
 end Cslib.Crypto.Protocols.UC
