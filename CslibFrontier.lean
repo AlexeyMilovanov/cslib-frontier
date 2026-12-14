@@ -3107,6 +3107,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWh
 public import CslibFrontier.Foundations.GroupTheory.SymplecticBruhat.SymplecticGroup
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.WordRAMTISP.BlockSim
 public import CslibFrontier.Foundations.RingTheory.Polynomial.ResultantCoeffNorm
+public import CslibFrontier.Probability.MarkovChain.HardCore
 public import CslibFrontier.Probability.OptimalStopping.Secretary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Bit
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.WordRAMHPV.Primitives

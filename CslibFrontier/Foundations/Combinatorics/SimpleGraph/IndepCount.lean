@@ -12,8 +12,6 @@ public import Mathlib.Combinatorics.SimpleGraph.Clique
 public import Mathlib.Combinatorics.SimpleGraph.Hasse
 public import Mathlib.Data.Nat.Fib.Basic
 public import Mathlib.Data.Set.Card
-import Mathlib.Data.Fintype.Pi
-import Mathlib.Data.Fintype.Powerset
 
 /-!
 # Bounding 2-SAT solutions by the number of independent sets
@@ -30,6 +28,8 @@ every edge forbids `(true, true)`).
 
 ## Main results
 
+* `SimpleGraph.ncard_indepIndicator_eq_indepSetCount`: Boolean indicator assignments with no
+  adjacent `true` pair are counted by `G.indepSetCount`.
 * `SimpleGraph.ncard_le_indepSetCount_of_forall_adj`: any set of Boolean assignments forbidding at
   least one pair of values on every edge of `G` has cardinality at most `G.indepSetCount`.
 * `SimpleGraph.indepSetCount_bot`: the edgeless graph on `V` has `2 ^ |V|` independent sets.
@@ -58,19 +58,17 @@ noncomputable def indepSetCount [Finite V] (G : SimpleGraph V) : ℕ :=
 theorem indepSetCount_pos [Finite V] (G : SimpleGraph V) : 0 < G.indepSetCount :=
   (ncard_pos (toFinite _)).mpr ⟨∅, by simp⟩
 
-/-- Boolean indicators of independent sets: assignments with no adjacent `true` pair. -/
-private def IsIndepVec (G : SimpleGraph V) (x : V → Bool) : Prop :=
-  ∀ u w, G.Adj u w → ¬(x u = true ∧ x w = true)
-
-private theorem ncard_isIndepVec [Finite V] (G : SimpleGraph V) :
-    {x : V → Bool | IsIndepVec G x}.ncard = G.indepSetCount := by
+/-- Counting Boolean indicator assignments with no adjacent `true` pair equals `G.indepSetCount`. -/
+theorem ncard_indepIndicator_eq_indepSetCount [Finite V] (G : SimpleGraph V) :
+    {x : V → Bool | ∀ u w, G.Adj u w → ¬(x u = true ∧ x w = true)}.ncard = G.indepSetCount := by
   classical
   have hinj : Function.Injective (fun x : V → Bool => {v | x v = true}) := by
     intro x y h
     funext v
     rw [Bool.eq_iff_iff]
     exact Set.ext_iff.mp h v
-  have himg : (fun x : V → Bool => {v | x v = true}) '' {x | IsIndepVec G x} =
+  have himg : (fun x : V → Bool => {v | x v = true}) ''
+      {x : V → Bool | ∀ u w, G.Adj u w → ¬(x u = true ∧ x w = true)} =
       {s : Set V | G.IsIndepSet s} := by
     ext s
     constructor
@@ -83,6 +81,14 @@ private theorem ncard_isIndepVec [Finite V] (G : SimpleGraph V) :
       · ext v
         simp
   rw [indepSetCount, ← himg, ncard_image_of_injective _ hinj]
+
+/-- Boolean indicators of independent sets: assignments with no adjacent `true` pair. -/
+private def IsIndepVec (G : SimpleGraph V) (x : V → Bool) : Prop :=
+  ∀ u w, G.Adj u w → ¬(x u = true ∧ x w = true)
+
+private theorem ncard_isIndepVec [Finite V] (G : SimpleGraph V) :
+    {x : V → Bool | IsIndepVec G x}.ncard = G.indepSetCount :=
+  G.ncard_indepIndicator_eq_indepSetCount
 
 section PolarityHelpers
 
