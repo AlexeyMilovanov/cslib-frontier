@@ -1522,10 +1522,10 @@ theorem vssNet_onInput_broadcastStepRel {n : ℕ} {F G : Type} {t : ℕ}
       fun _ => SubmitLatchRel.refl _ _ _ _, SubmitLatchRel.refl _ _ _ _⟩
   | sendComplain b =>
     dsimp only [VSSNetState.onInput]
-    refine ⟨SubmitLatchRel.refl _ _ _ _, fun j => ?_, SubmitLatchRel.refl _ _ _ _⟩
-    rcases eq_or_ne j i with rfl | hji
-    · simpa using broadcastStepRel_onInput j j (.broadcast b) (s.complainBcast j)
-    · simp [Function.update_of_ne hji, SubmitLatchRel.refl]
+    exact ⟨SubmitLatchRel.refl _ _ _ _,
+      SubmitLatchRel.update s.complainBcast i
+        (broadcastStepRel_onInput i i (.broadcast b) (s.complainBcast i)),
+      SubmitLatchRel.refl _ _ _ _⟩
   | sendResolve m =>
     dsimp only [VSSNetState.onInput]
     exact ⟨SubmitLatchRel.refl _ _ _ _, fun _ => SubmitLatchRel.refl _ _ _ _,

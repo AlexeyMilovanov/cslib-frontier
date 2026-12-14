@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import Mathlib.Logic.Function.Basic
 
 /-!
 # Shared Honest-Submitter Write-Once Latch Relation
@@ -40,6 +41,13 @@ standalone main results):
   latches `outcome` while `outcome` is `none`.
 * `Cslib.Crypto.Protocols.UC.SubmitLatchRel.honest_outcome_of_none`: honest-submitter validity
   from any state with `honest s₁` and `outcome s₁ = none`.
+* `Cslib.Crypto.Protocols.UC.SubmitLatchRel.honest_outcome_eq_of_submitted`,
+  `Cslib.Crypto.Protocols.UC.SubmitLatchRel.outcome_eq_of_branch`,
+  `Cslib.Crypto.Protocols.UC.SubmitLatchRel.comap`,
+  `Cslib.Crypto.Protocols.UC.SubmitLatchRel.update`,
+  `Cslib.Crypto.Protocols.UC.SubmitLatchRel.foldl`: pre-submitted outcome pinning, post-latch
+  branching agreement, contravariant state pullback, indexed `Function.update` preservation, and
+  finite-trace `List.foldl` preservation.
 -/
 
 @[expose] public section
@@ -133,6 +141,57 @@ theorem honest_outcome_of_none {S M : Type} {honest : S → Prop} {submitted : S
     (hout : outcome s₁ = none) {v : Option M} (hv : outcome s₂ = some v) :
     ∃ m, submitted s₂ = some m ∧ v = some m :=
   hrel.honest_outcome hhon (fun _ h => by rw [hout] at h; cases h) v hv
+
+/-- If `s₁` is honest, unlatched (`outcome s₁ = none`), and has recorded `submitted s₁ = some m`,
+then any `SubmitLatchRel`-reachable state `s₂` with `outcome s₂ = some v` preserves
+`submitted s₂ = some m` and latches `v = some m`. -/
+theorem honest_outcome_eq_of_submitted {S M : Type} {honest : S → Prop} {submitted : S → Option M}
+    {outcome : S → Option (Option M)} {s₁ s₂ : S} {m : M} {v : Option M}
+    (hrel : SubmitLatchRel honest submitted outcome s₁ s₂) (hhon : honest s₁)
+    (hnone : outcome s₁ = none) (hsub : submitted s₁ = some m) (hv : outcome s₂ = some v) :
+    submitted s₂ = some m ∧ v = some m := by
+  have hsub₂ := hrel.submitted_mono m hsub
+  obtain ⟨m', hm', rfl⟩ := hrel.honest_outcome_of_none hhon hnone hv
+  rw [hsub₂] at hm'
+  exact ⟨hsub₂, congrArg some (Option.some.inj hm'.symm)⟩
+
+/-- Once `outcome s₁ = some v`, any two states `s₂` and `s₃` reachable from `s₁` via
+`SubmitLatchRel` agree on `outcome`. -/
+theorem outcome_eq_of_branch {S M : Type} {honest : S → Prop} {submitted : S → Option M}
+    {outcome : S → Option (Option M)} {s₁ s₂ s₃ : S} {v : Option M}
+    (hout : outcome s₁ = some v)
+    (h₁₂ : SubmitLatchRel honest submitted outcome s₁ s₂)
+    (h₁₃ : SubmitLatchRel honest submitted outcome s₁ s₃) :
+    outcome s₂ = outcome s₃ :=
+  (h₁₂.outcome_mono v hout).trans (h₁₃.outcome_mono v hout).symm
+
+/-- Contravariant pullback of `SubmitLatchRel` along a state projection `f : T → S`. -/
+theorem comap {S T M : Type} {honest : S → Prop} {submitted : S → Option M}
+    {outcome : S → Option (Option M)} (f : T → S) {t₁ t₂ : T}
+    (h : SubmitLatchRel honest submitted outcome (f t₁) (f t₂)) :
+    SubmitLatchRel (fun t => honest (f t)) (fun t => submitted (f t))
+      (fun t => outcome (f t)) t₁ t₂ :=
+  ⟨h.honest_iff, h.submitted_mono, h.outcome_mono, h.honest_outcome⟩
+
+/-- Pointwise `Function.update` preserves an indexed family of `SubmitLatchRel` invariants. -/
+theorem update {ι S M : Type} [DecidableEq ι] {honest : S → Prop}
+    {submitted : S → Option M} {outcome : S → Option (Option M)} (f : ι → S) (i : ι) {s' : S}
+    (h : SubmitLatchRel honest submitted outcome (f i) s') :
+    ∀ j, SubmitLatchRel honest submitted outcome (f j) (Function.update f i s' j) := by
+  intro j
+  by_cases hj : j = i
+  · subst hj; simpa [Function.update_self] using h
+  · simp [Function.update_of_ne hj, SubmitLatchRel.refl]
+
+/-- Folding a list of `SubmitLatchRel`-preserving transitions preserves `SubmitLatchRel`. -/
+theorem foldl {α S M : Type} {honest : S → Prop} {submitted : S → Option M}
+    {outcome : S → Option (Option M)} (step : α → S → S)
+    (hstep : ∀ a s, SubmitLatchRel honest submitted outcome s (step a s))
+    (as : List α) (s : S) :
+    SubmitLatchRel honest submitted outcome s (as.foldl (fun acc a => step a acc) s) := by
+  induction as generalizing s with
+  | nil => exact SubmitLatchRel.refl _ _ _ _
+  | cons a as ih => exact (hstep a s).trans (ih (step a s))
 
 end SubmitLatchRel
 

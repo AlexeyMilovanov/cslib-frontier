@@ -31,7 +31,9 @@ theorem is claimed as a cited headline.
 
 * **Tight execution budget & zero-query invariance:**
   `Cslib.Crypto.Protocols.UC.isBounded_execMachine` (`max (tP + tA) (tA * max 1 tP)`, dropping
-  the `liftRight`, `+ tP`, and per-call `+ 1` slack) and
+  the `liftRight`, `+ tP`, and per-call `+ 1` slack),
+  `Cslib.Crypto.Protocols.UC.isQueryBounded_exec` (total-call budget for `exec` under
+  `ucWithinCalls`), and
   `Cslib.Crypto.Protocols.UC.eval_exec_eq_of_isExtQueryBounded_zero` (external-query `0`
   invariance with arbitrary private coins).
 * **Statistical closeness & exact simulation:** per-port activation closeness
@@ -95,6 +97,20 @@ theorem isBounded_execMachine {π : Protocol n In Out NetQ NetR}
       have hrun := isQueryBounded_runFrom_tight hR
         (Machine.isQueryBounded_liftRightProgram (partySpec n In Out) (hA.2 a s.1)) s.2
       exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr hrun).mono (le_max_right _ _)
+
+/-- Concrete total-call budget for `exec π A C Z κ z` under `ucWithinCalls κ qZ`, built on the
+tight per-activation bound `max (qπ + qA) (qA * max 1 qπ)` from `isBounded_execMachine`. -/
+theorem isQueryBounded_exec {π : Protocol n In Out NetQ NetR}
+    {A : ExecAdversary n In Out NetQ NetR AdvQ AdvR}
+    {C : Finset (Fin n)} {Z : Environment n In Out AdvQ AdvR}
+    {κ qπ qA qZ : ℕ} {z : List Bool}
+    (hπ : (π κ C).IsBounded qπ) (hA : (A κ C).IsBounded qA)
+    (hZ : ucWithinCalls κ qZ ⟨C, Z, z⟩) :
+    let t := max (qπ + qA) (qA * max 1 qπ)
+    (exec π A C Z κ z).IsQueryBounded (t + qZ * (t + 1)) := by
+  dsimp only [ucWithinCalls] at hZ
+  exact Machine.isQueryBounded_closeProgram
+    (Machine.isQueryBounded_link (isBounded_execMachine hπ hA) hZ)
 
 /-- Zero-external-query invariance: if `Z κ z` makes `0` external queries (with arbitrarily many
 private coins), then `(exec π₁ A₁ C₁ Z κ z).eval = (exec π₂ A₂ C₂ Z κ z).eval` for any protocols,

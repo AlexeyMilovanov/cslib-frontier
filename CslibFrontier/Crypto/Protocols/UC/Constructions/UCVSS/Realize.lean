@@ -1004,13 +1004,11 @@ private theorem netStepRel_stepRouted {n : ℕ} {F G : Type} {t : ℕ} (dealer :
       exact ⟨broadcastStepRel_onBackdoor q s.commitBcast,
         fun _ => SubmitLatchRel.refl _ _ _ _, SubmitLatchRel.refl _ _ _ _⟩
     | complainB j q =>
-      refine ⟨SubmitLatchRel.refl _ _ _ _, fun k => ?_, SubmitLatchRel.refl _ _ _ _⟩
-      rcases eq_or_ne k j with rfl | hkj
-      · dsimp only [VSSNetState.stepRouted, routedPure_inr, VSSNetState.onBackdoor]
-        rw [Function.update_self]
-        exact broadcastStepRel_onBackdoor q (s.complainBcast k)
-      · simp [VSSNetState.stepRouted, routedPure_inr, VSSNetState.onBackdoor,
-          Function.update_of_ne hkj, SubmitLatchRel.refl]
+      dsimp only [VSSNetState.stepRouted, routedPure_inr, VSSNetState.onBackdoor]
+      exact ⟨SubmitLatchRel.refl _ _ _ _,
+        SubmitLatchRel.update s.complainBcast j
+          (broadcastStepRel_onBackdoor q (s.complainBcast j)),
+        SubmitLatchRel.refl _ _ _ _⟩
     | resolveB q =>
       exact ⟨SubmitLatchRel.refl _ _ _ _, fun _ => SubmitLatchRel.refl _ _ _ _,
         broadcastStepRel_onBackdoor q s.resolveBcast⟩
