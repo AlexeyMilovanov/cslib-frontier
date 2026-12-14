@@ -28,6 +28,7 @@ the usual prefix key is `Fin.castLE h` for `h : k ≤ r`.
 ## Main definitions
 
 * `Cslib.Circuits.Formula.lexLt`: compare two selected input sequences lexicographically.
+* `Cslib.Circuits.Boolean.lexOrder`: order bit strings with coordinate zero most significant.
 * `Cslib.Circuits.Boolean.compareSwapCircuit`: order two records by selected key coordinates.
 * `Cslib.Circuits.Boolean.compareSwapCircuit.record`: expose a shared swap flag and its complement.
 * `Cslib.Circuits.Boolean.compareSwapCircuit.switch`: exchange payloads using saved controls.
@@ -96,6 +97,11 @@ constant gate. Repeated or overlapping selections are allowed. -/
 end Formula
 
 namespace Boolean
+
+/-- The lexicographic order on bit strings, with coordinate zero most significant and `false`
+below `true`. -/
+noncomputable abbrev lexOrder (n : ℕ) : LinearOrder (BitString n) :=
+  LinearOrder.lift' toLex fun _ _ h => h
 
 /-- Compare two records by `key`, preserving their order when the keys agree. The comparison
 and its negation are shared across all output bits. Empty records use the identity wiring. -/

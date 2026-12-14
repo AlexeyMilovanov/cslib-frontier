@@ -8,9 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.Circuit.Boolean.CompareSwap
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.RecordCircuit
-public import Mathlib.Order.PiLex
-import CslibFrontier.Computability.Circuit.Boolean.CompareSwap
 
 /-!
 # Linear scans for a least state and a first flagged position
@@ -27,7 +26,6 @@ are free.
 
 ## Main definitions
 
-* `Cslib.Circuits.Boolean.Iteration.lexOrder`: the lexicographic order on bit strings.
 * `Cslib.Circuits.Boolean.Iteration.scanMin`: the least of the first values and a fallback.
 * `Cslib.Circuits.Boolean.Iteration.chooseFirst`: the first flagged record.
 * `Cslib.Circuits.Boolean.Iteration.firstIndex`: the first flagged position as a word.
@@ -50,11 +48,6 @@ are free.
 @[expose] public section
 
 namespace Cslib.Circuits.Boolean.Iteration
-
-/-- The lexicographic order on bit strings, with coordinate zero most significant and `false`
-below `true`. -/
-noncomputable abbrev lexOrder (n : ℕ) : LinearOrder (BitString n) :=
-  LinearOrder.lift' toLex fun _ _ h => h
 
 /-! ### Least values -/
 
