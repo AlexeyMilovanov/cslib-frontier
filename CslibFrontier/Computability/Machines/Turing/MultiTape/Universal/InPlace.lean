@@ -8,12 +8,12 @@ module
 -- upstream: vendored crei:crei/tidy-universal @7f7c0696 (unsubmitted)
 -- vendored: `spaceUsed` is the space of a run path since cslib #1133 and #1122; `try` steps
 -- that the unused-tactic linter flags are dropped; the public universal theorem returns plain
--- `ComputableInTimeAndSpace` (#862)
+-- `ComputableInTimeAndSpace` (#862); `SimState` and `St` migrated from nested pairs to
+-- `structure`s with `enc_structure`, encoded words unchanged (#4385)
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Translate
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Machine
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Space
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Transducer
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
@@ -227,46 +227,49 @@ public theorem inputSymbol_scan (x : List ℕ) (p : ℕ) :
 
 /-! ### The fold -/
 
-/-- The state of the fold: the description and the configuration, then the number of steps left,
-the countdown and the symbol read so far. -/
-public abbrev St := (Desc × SCfg) × (ℕ × ℕ × ℕ)
+/-- The simulated machine description and configuration carried across passes of the in-place
+fold. -/
+@[ext]
+public structure SimState where
+  /-- The description of the simulated machine. -/
+  desc : Desc
+  /-- The simulated configuration. -/
+  cfg : SCfg
 
-namespace St
+/-- The encoding of `SimState`: framed machine description followed by configuration. -/
+public enc_structure eSimState : SimState where
+  desc : eDesc,
+  cfg : eCfg
 
-/-- The description of the simulated machine. -/
-public abbrev desc (s : St) : Desc := s.1.1
+/-- The state of the fold: the simulated machine description and configuration (`SimState`), then
+the number of steps left, the countdown and the symbol read so far. -/
+@[ext]
+public structure St extends SimState where
+  /-- The number of steps left in the simulation. -/
+  stepsLeft : ℕ
+  /-- The countdown to the symbol under the input head. -/
+  countdown : ℕ
+  /-- The unary symbol accumulated so far during the current pass. -/
+  cur : ℕ
 
-/-- The simulated configuration. -/
-public abbrev cfg (s : St) : SCfg := s.1.2
-
-/-- The number of steps left in the simulation. -/
-public abbrev stepsLeft (s : St) : ℕ := s.2.1
-
-/-- The `(countdown, cur)` pair updated by `scan`. -/
-public abbrev scanState (s : St) : ℕ × ℕ := s.2.2
-
-/-- The countdown to the symbol under the input head. -/
-public abbrev countdown (s : St) : ℕ := s.2.2.1
-
-/-- The unary symbol accumulated so far during the current pass. -/
-public abbrev cur (s : St) : ℕ := s.2.2.2
-
-end St
-
-/-- The encoding of states of the fold, with the number of steps left and the countdown in
-binary. -/
-public abbrev eSt : St ↪ List Bool :=
-  encProd (encProd eDesc eCfg) (encProd encNat (encProd encNat encUnary))
+/-- The encoding of states of the fold: framed `SimState`, framed binary number of steps left,
+framed binary countdown, and unary symbol read so far. -/
+public enc_structure eSt : St where
+  toSimState : eSimState,
+  stepsLeft : encNat,
+  countdown : encNat,
+  cur : encUnary
 
 /-- The initial state: the initial configuration, all steps left, and the countdown at the input
 head. -/
 @[expose] public def foldInit (i : Desc × List ℕ × ℕ) : St :=
   let (d, _, t) := i
-  ((d, init d), (t, 1, 0))
+  { desc := d, cfg := init d, stepsLeft := t, countdown := 1, cur := 0 }
 
 /-- A round: one event of the countdown. -/
 @[expose] public def foldNext (p : St × Bool) : St :=
-  ((p.1.desc, p.1.cfg), (p.1.stepsLeft, scan p.1.scanState p.2))
+  let sc := scan (p.1.countdown, p.1.cur) p.2
+  { p.1 with countdown := sc.1, cur := sc.2 }
 
 /-- The symbol under the input head, at the end of a pass. -/
 @[expose] public def symAt (s : St) : Option ℕ :=
@@ -278,7 +281,9 @@ head. -/
 
 /-- The end of a pass: the step, and the countdown reset to the new input head. -/
 @[expose] public def foldEnd (s : St) : St :=
-  ((s.desc, (stepAt s).1), (s.stepsLeft - 1, (stepAt s).1.inputPos, 0))
+  let next := (stepAt s).1
+  { desc := s.desc, cfg := next, stepsLeft := s.stepsLeft - 1, countdown := next.inputPos,
+    cur := 0 }
 
 /-- The emitted symbol, as its part of the encoded output. -/
 @[expose] public def foldEmit (s : St) : List Bool :=
@@ -299,12 +304,20 @@ has halted. -/
 @[expose] public def events (x : List ℕ) : List Bool := (x.map tok).flatten
 
 lemma streamState_foldNext (s : St) (l : List Bool) (j : ℕ) :
-    streamState s foldNext l j = (s.1, (s.2.1, (l.take j).foldl scan s.2.2)) :=
-  List.foldl_hom (fun a => (s.1, (s.2.1, a))) (fun _ _ => rfl)
+    streamState s foldNext l j =
+      { s with
+        countdown := ((l.take j).foldl scan (s.countdown, s.cur)).1
+        cur := ((l.take j).foldl scan (s.countdown, s.cur)).2 } :=
+  List.foldl_hom (fun a : ℕ × ℕ => St.mk s.toSimState s.stepsLeft a.1 a.2)
+    (g₁ := scan) (g₂ := fun s b => foldNext (s, b)) (l := l.take j) (init := (s.countdown, s.cur))
+    (fun _ _ => rfl)
 
 /-- The end of pass `i`, after the countdown over the input. -/
 public lemma stepAt_scan (d : Desc) (x : List ℕ) (c : SCfg) (r : ℕ) :
-    stepAt ((d, c), (r, (events x).foldl scan (c.inputPos, 0))) =
+    stepAt {
+        desc := d, cfg := c, stepsLeft := r,
+        countdown := ((events x).foldl scan (c.inputPos, 0)).1,
+        cur := ((events x).foldl scan (c.inputPos, 0)).2 } =
       if r = 0 then (c, none) else step d x c := by
   rw [stepAt, step_eq_stepWith, inputSymbol_scan]
   rfl
@@ -312,18 +325,19 @@ public lemma stepAt_scan (d : Desc) (x : List ℕ) (c : SCfg) (r : ℕ) :
 /-- **The passes** follow the steps of the simulation, as long as steps are left. -/
 public theorem passState_fold (d : Desc) (x : List ℕ) (t i : ℕ) :
     passState (foldInit (d, x, t)) foldNext foldEnd (events x) i =
-      ((d, run d x (min i t)), (t - i, (run d x (min i t)).inputPos, 0)) := by
+      { desc := d, cfg := run d x (min i t), stepsLeft := t - i,
+        countdown := (run d x (min i t)).inputPos, cur := 0 } := by
   induction i with
   | zero => rfl
   | succ i ih =>
     rw [passState, ih, streamState_foldNext, List.take_length, foldEnd]
-    dsimp only [St.desc, St.stepsLeft]
+    dsimp only
     rw [stepAt_scan]
     split_ifs with h
     · rw [show min (i + 1) t = min i t by omega]
-      simp only [Prod.mk.injEq, true_and, and_true]; omega
+      simp only [St.mk.injEq, true_and, and_true]; omega
     · rw [show min (i + 1) t = min i t + 1 by omega, run_succ]
-      simp only [Prod.mk.injEq, true_and, and_true]; omega
+      simp only [St.mk.injEq, true_and, and_true]; omega
 
 /-- What pass `i` emits. -/
 lemma foldEmit_pass (d : Desc) (x : List ℕ) (t i : ℕ) :
@@ -381,44 +395,47 @@ public lemma foldNext_inO : ComputableInO foldNext (encProd eSt encBool) eSt
     (fun p => ((encProd eSt encBool p).length + 1) ^ 2)
     fun p => (encProd eSt encBool p).length + 1 := by
   have hs := fst eSt encBool
-  have hn := hs.snd'
-  have hk := hn.snd'.fst'
-  have hcur := hn.snd'.snd'
+  have hsim := eSt_toSimState_inO.comp_linear hs
+  have hr := eSt_stepsLeft_inO.comp_linear hs
+  have hk := eSt_countdown_inO.comp_linear hs
+  have hcur := eSt_cur_inO.comp_linear hs
   have hk1 := (ComputableInO.eq encNat).comp (hk.prod (const (encMid := encNat) 1))
   have hsucc := (of_linear (.of_cons_true (f := (· + 1)) (encIn := encUnary) (encMid := encUnary)
     fun n => rfl)).comp_linear hcur
-  have hdigit := hs.fst'.prod (hn.fst'.prod (hk.prod (hk1.ite hsucc hcur)))
-  have hend := hs.fst'.prod (hn.fst'.prod ((ComputableInO.natPred.comp hk).prod hcur))
+  have hdigit := eSt_mk_inO hsim hr hk (hk1.ite hsucc hcur)
+  have hend := eSt_mk_inO hsim hr (ComputableInO.natPred.comp hk) hcur
   refine (((snd eSt encBool).ite hdigit hend).of_enc_eq (g := foldNext) fun p => ?_).mono 100
     (fun p => ?_) fun p => ?_
-  · obtain ⟨⟨dc, r, k, cur⟩, b⟩ := p
+  · obtain ⟨⟨sim, r, k, cur⟩, b⟩ := p
     cases b <;> simp [foldNext, scan]
   all_goals
-    have hk : (encNat p.1.2.2.1).length ≤ (encProd eSt encBool p).length := by enc_len
+    have hk : (encNat p.1.countdown).length ≤ (encProd eSt encBool p).length :=
+      (eSt_countdown_length_le p.1).trans (length_le_encProd_left eSt encBool p)
     have h1 : (encNat 1).length = 1 := rfl
-    have h2 : (encProd encNat encNat (p.1.2.2.1, 1)).length ≤
+    have h2 : (encProd encNat encNat (p.1.countdown, 1)).length ≤
         2 * (encProd eSt encBool p).length + 2 := by enc_len [h1] at hk ⊢
     dsimp only [Function.comp_apply]
     try simp only [h1]
     split_ifs <;> nlinarith
 
 /-- The context of the step at the end of a pass is no longer than the state. -/
-lemma length_ctx_le (s : St) : (eWCtx (s.1, symAt s)).length ≤ (eSt s).length + 1 := by
-  have : (eSym (symAt s)).length ≤ s.2.2.2 + 1 := by
+lemma length_ctx_le (s : St) :
+    (eWCtx ((s.desc, s.cfg), symAt s)).length ≤ (eSt s).length + 1 := by
+  have : (eSym (symAt s)).length ≤ s.cur + 1 := by
     unfold symAt
     split_ifs <;> simp
-  enc_len at this ⊢
+  enc_len [eSt_apply, eSimState_apply] at this ⊢
 
-lemma wTime_le (s : St) : wTime (s.1, symAt s) ≤ 9 * ((eSt s).length + 1) ^ 3 := by
+lemma wTime_le (s : St) : wTime ((s.desc, s.cfg), symAt s) ≤ 9 * ((eSt s).length + 1) ^ 3 := by
   have hc := length_ctx_le s
-  have ht := length_le_length_encList eTape s.1.2.workTapes
-  have hd := length_le_length_encList (encProd eKey eAct) s.1.1.table
-  have hlen : s.1.2.workTapes.length + s.1.1.table.length + 1 ≤ (eSt s).length + 1 ∧
-      (eDesc s.1.1).length ≤ (eSt s).length ∧
-      (encNat s.1.2.inputPos).length ≤ (eSt s).length := by
-    enc_len [eCfg_apply, eDesc_apply] at ht hd ⊢
-  have hproduct : (s.1.2.workTapes.length + s.1.1.table.length + 1) *
-      ((eDesc s.1.1).length + 1) * ((eWCtx (s.1, symAt s)).length + 1) ≤
+  have ht := length_le_length_encList eTape s.cfg.workTapes
+  have hd := length_le_length_encList (encProd eKey eAct) s.desc.table
+  have hlen : s.cfg.workTapes.length + s.desc.table.length + 1 ≤ (eSt s).length + 1 ∧
+      (eDesc s.desc).length ≤ (eSt s).length ∧
+      (encNat s.cfg.inputPos).length ≤ (eSt s).length := by
+    enc_len [eSt_apply, eSimState_apply, eCfg_apply, eDesc_apply] at ht hd ⊢
+  have hproduct : (s.cfg.workTapes.length + s.desc.table.length + 1) *
+      ((eDesc s.desc).length + 1) * ((eWCtx ((s.desc, s.cfg), symAt s)).length + 1) ≤
         ((eSt s).length + 1) * ((eSt s).length + 1) * ((eSt s).length + 2) :=
     Nat.mul_le_mul (Nat.mul_le_mul hlen.1 (Nat.succ_le_succ hlen.2.1)) (Nat.succ_le_succ hc)
   have hdigits := Nat.pow_le_pow_left (Nat.succ_le_succ hlen.2.2) 2
@@ -429,50 +446,47 @@ lemma wTime_le (s : St) : wTime (s.1, symAt s) ≤ 9 * ((eSt s).length + 1) ^ 3 
 /-- The step at the end of a pass. -/
 public lemma stepAt_inO : ComputableInO stepAt eSt (encProd eCfg eSym)
     (fun s => ((eSt s).length + 1) ^ 3) fun s => (eSt s).length + 1 := by
-  have hdc := fst (encProd eDesc eCfg) (encProd encNat (encProd encNat encUnary))
-  have hn := snd (encProd eDesc eCfg) (encProd encNat (encProd encNat encUnary))
-  have hpos := (hdc.snd'.of_enc_eq (encOut := eCfgFields)
-    (g := fun s : St => (s.1.2.state, s.1.2.inputPos, s.1.2.workTapes)) fun _ => rfl).snd'.fst'
+  have hsim := eSt_toSimState_inO
+  have hcfg := eSimState_cfg_inO.comp_linear hsim
+  have hpos := eCfg_inputPos_inO.comp_linear hcfg
   have hor := (ComputableInDegree.of_finite (encIn := encProd encBool encBool)
     (encMid := encBool) fun b : Bool × Bool => b.1 || !b.2).inO_one.comp_linear
       ((ComputableInO.natIsZero.comp_linear hpos).prod
-        (ComputableInO.natIsZero.comp_linear hn.snd'.fst'))
+        (ComputableInO.natIsZero.comp_linear eSt_countdown_inO))
   have hsym : ComputableInO symAt eSt eSym _ _ :=
     (hor.ite (const none) ((ComputableInDegree.optionSome (enc₁ := encUnary)
-      (enc := eSym)).inO_one.comp_linear hn.snd'.snd')).of_enc_eq fun s => by
+      (enc := eSym)).inO_one.comp_linear eSt_cur_inO)).of_enc_eq fun s => by
         simp only [symAt, Function.comp_apply]
         split_ifs <;> simp_all
   -- bridge for #862: tidy client of the plain `stepWith_inO`
-  have hstep := stepWith_inO.comp (hdc.prod hsym)
-  refine (((ComputableInO.natIsZero.comp_linear hn.fst').ite
-    (hdc.snd'.prod (const (encMid := eSym) none)) hstep).of_enc_eq (g := stepAt)
+  have hctx : ComputableInO (fun s : St => ((s.desc, s.cfg), symAt s)) eSt eWCtx _ _ :=
+    (hsim.prod hsym).of_enc_eq fun _ => rfl
+  have hstep := stepWith_inO.comp hctx
+  refine (((ComputableInO.natIsZero.comp_linear eSt_stepsLeft_inO).ite
+    (hcfg.prod (const (encMid := eSym) none)) hstep).of_enc_eq (g := stepAt)
     fun s => ?_).mono 100 (fun s => ?_) fun s => ?_
   · simp only [stepAt, Function.comp_apply]
     split_ifs <;> simp_all
   all_goals
     have := wTime_le s
     have := length_ctx_le s
-    dsimp only [eSt] at *
-    generalize ((encProd (encProd eDesc eCfg) (encProd encNat (encProd encNat encUnary))) s).length
-      = L at *
+    generalize (eSt s).length = L at *
     have hL : L + 1 ≤ (L + 1) ^ 3 := Nat.le_self_pow (by norm_num) _
     split_ifs <;> linarith
 
 /-- The end of a pass. -/
 public lemma foldEnd_inO : ComputableInO foldEnd eSt eSt
     (fun s => ((eSt s).length + 1) ^ 3) fun s => (eSt s).length + 1 := by
-  have hdc := fst (encProd eDesc eCfg) (encProd encNat (encProd encNat encUnary))
-  have hn := snd (encProd eDesc eCfg) (encProd encNat (encProd encNat encUnary))
+  have hd := eSimState_desc_inO.comp_linear eSt_toSimState_inO
   have hc := stepAt_inO.fst'
-  have hpos := (hc.of_enc_eq (encOut := eCfgFields)
-    (g := fun s : St => ((stepAt s).1.state, (stepAt s).1.inputPos, (stepAt s).1.workTapes))
-    fun _ => rfl).snd'.fst'
-  have hr := ComputableInO.natPred.comp hn.fst'
-  refine (((hdc.fst'.prod hc).prod (hr.prod (hpos.prod (const (encMid := encUnary) 0)))).of_enc_eq
-    (g := foldEnd) fun s => rfl).mono 100 (fun s => ?_) fun s => ?_
+  have hpos := eCfg_inputPos_inO.comp_linear hc
+  have hr := ComputableInO.natPred.comp eSt_stepsLeft_inO
+  refine ((eSt_mk_inO (eSimState_mk_inO hd hc) hr hpos
+    (const (encMid := encUnary) 0)).of_enc_eq (g := foldEnd) fun _ => rfl).mono 100
+    (fun s => ?_) fun s => ?_
   all_goals
-    have hr : (encNat s.2.1).length ≤ (eSt s).length := by enc_len
-    have h₁ : ((encNat s.2.1).length + 1) ^ 2 ≤ ((eSt s).length + 1) ^ 2 := by gcongr
+    have hr := eSt_stepsLeft_length_le s
+    have h₁ : ((encNat s.stepsLeft).length + 1) ^ 2 ≤ ((eSt s).length + 1) ^ 2 := by gcongr
     have h₂ : ((eSt s).length + 1) ^ 2 ≤ ((eSt s).length + 1) ^ 3 :=
       Nat.pow_le_pow_right (by omega) (by omega)
     have hL : (eSt s).length + 1 ≤ ((eSt s).length + 1) ^ 3 := Nat.le_self_pow (by norm_num) _
@@ -502,29 +516,25 @@ public lemma foldEmit_inO : ComputableInO foldEmit eSt encBits
 /-- Whether another pass follows. -/
 public lemma foldCont_inO : ComputableInO foldCont eSt encBool
     (fun s => ((eSt s).length + 1) ^ 3) fun s => (eSt s).length + 1 := by
-  have hr := (snd (encProd eDesc eCfg) (encProd encNat (encProd encNat encUnary))).fst'
   refine (((ComputableInDegree.of_finite (encIn := encBool) (encMid := encBool)
     fun b : Bool => !b).inO_one.comp_linear
-      (ComputableInO.natIsZero.comp_linear hr)).of_enc_eq
+      (ComputableInO.natIsZero.comp_linear eSt_stepsLeft_inO)).of_enc_eq
     (g := foldCont) fun s => by simp [foldCont]).mono 1 (fun s => ?_) fun s => ?_ <;>
   · have hL : (eSt s).length + 1 ≤ ((eSt s).length + 1) ^ 3 := Nat.le_self_pow (by norm_num) _
-    have : (encNat s.2.1).length ≤ (eSt s).length := by enc_len
-    dsimp only [eSt] at *
     omega
 
 /-- Whether the simulated machine has halted. -/
 public lemma foldFinish_inO : ComputableInO foldFinish eSt eHalted
     (fun s => ((eSt s).length + 1) ^ 3) fun s => (eSt s).length + 1 := by
-  have hc := (fst (encProd eDesc eCfg) (encProd encNat (encProd encNat encUnary))).snd'
+  have hc := eSimState_cfg_inO.comp_linear eSt_toSimState_inO
   refine (((ComputableInDegree.of_finite (encIn := encBool) (encMid := eHalted)
     fun b : Bool => !b).inO_one.comp_linear
       ((ComputableInDegree.isSome encUnary).inO_one.comp_linear
         -- bridge for #862: tidy client of the plain `state_inO`
         (state_inO.comp_linear hc))).of_enc_eq (g := foldFinish) fun s => by
         simp only [foldFinish, Function.comp_apply]
-        cases s.1.2.state <;> rfl).mono 1 (fun s => ?_) fun s => ?_ <;>
+        cases s.cfg.state <;> rfl).mono 1 (fun s => ?_) fun s => ?_ <;>
   · have hL : (eSt s).length + 1 ≤ ((eSt s).length + 1) ^ 3 := Nat.le_self_pow (by norm_num) _
-    dsimp only [eSt] at *
     omega
 
 /-! ### The initial state, without the input -/
@@ -582,10 +592,9 @@ public lemma foldInit_inO : ComputableInO foldInit eIn eSt
     (i.1, i.2.2)) (encIn := eIn) (encOut := encProd eDesc encNat)
     fun i => (extractT_run_delimit (eDesc i.1) (encList encUnary i.2.1) (encNat i.2.2)).symm
   have hd := fst eDesc encNat
-  have ht := snd eDesc encNat
-  have hg := (hd.prod (init_inO.comp hd)).prod
-    (ht.prod ((const (encMid := encNat) 1).prod (const (encMid := encUnary) 0)))
-  refine ((hg.comp hext).of_enc_eq (g := foldInit) fun i => rfl).mono 10 (fun i => ?_)
+  have hg := eSt_mk_inO (eSimState_mk_inO hd (init_inO.comp hd)) (snd eDesc encNat)
+    (const (encMid := encNat) 1) (const (encMid := encUnary) 0)
+  refine ((hg.comp hext).of_enc_eq (g := foldInit) fun _ => rfl).mono 10 (fun i => ?_)
     fun i => ?_
   all_goals
     have : (eDesc i.1).length ≤ (encProd eDesc encNat (i.1, i.2.2)).length := by enc_len
@@ -661,7 +670,7 @@ public lemma length_eSt_le (d : Desc) (x : List ℕ) (t i j : ℕ) :
   obtain ⟨hk, hcur⟩ := scan_take x (run d x (min i t)).inputPos 0 j
   have hr := length_encNat_mono (show t - i ≤ t by omega)
   have hk' := length_encNat_mono (hk.trans hpos)
-  enc_len [stateSpace, descLen] at *
+  enc_len [stateSpace, descLen, eSt_apply, eSimState_apply] at *
 
 /-! ### The universal machine -/
 
@@ -737,7 +746,7 @@ public theorem computableInTimeAndSpace_universal_inPlace : ∃ c,
     rintro ⟨d, x, t⟩ i hi
     rw [events_eIn]
     change foldCont (passState (foldInit (d, x, t)) foldNext foldEnd (events x) (i + 1)) = _
-    simp only [passState_fold, foldCont, St.stepsLeft, decide_eq_decide]; omega
+    simp only [passState_fold, foldCont, decide_eq_decide]; omega
   case refine_2 =>
     rintro ⟨d, x, t⟩
     rw [events_eIn]

@@ -234,7 +234,8 @@ private def foldEndS (s : SSt) : SSt :=
   if (eCfg (stepAt s.state).1).length ≤ s.budget then
     ⟨foldEnd s.state, s.budget, (s.output ++ (stepAt s.state).2.toList).take 2⟩
   else
-    ⟨((s.state.desc, s.state.cfg), (s.state.stepsLeft - 1, s.state.cfg.inputPos, 0)),
+    ⟨{ s.state with
+        stepsLeft := s.state.stepsLeft - 1, countdown := s.state.cfg.inputPos, cur := 0 },
       s.budget, s.output⟩
 
 /-- Whether another pass follows. -/
@@ -245,17 +246,23 @@ private def foldFinishS (s : SSt) : List ℕ × Bool := (s.output, s.state.cfg.s
 
 lemma streamState_foldNextS (s : SSt) (l : List Bool) (j : ℕ) :
     streamState s foldNextS l j =
-      ⟨(s.state.1, (s.state.stepsLeft, (l.take j).foldl scan s.state.scanState)),
+      ⟨{ s.state with
+          countdown := ((l.take j).foldl scan (s.state.countdown, s.state.cur)).1,
+          cur := ((l.take j).foldl scan (s.state.countdown, s.state.cur)).2 },
         s.budget, s.output⟩ :=
-  List.foldl_hom (fun a => SSt.mk (s.state.1, (s.state.stepsLeft, a)) s.budget s.output)
-    (fun _ _ => rfl)
+  List.foldl_hom
+    (fun a : ℕ × ℕ =>
+      SSt.mk (St.mk s.state.toSimState s.state.stepsLeft a.1 a.2) s.budget s.output)
+    (g₁ := scan) (g₂ := fun s b => foldNextS (s, b)) (l := l.take j)
+    (init := (s.state.countdown, s.state.cur)) (fun _ _ => rfl)
 
 /-- **The passes within the budget** follow the run within the budget, as long as steps are
 left. -/
 private theorem passState_foldS (t i : ℕ) :
     passState (foldInitS (d, x, t, b)) foldNextS foldEndS (events x) i =
-      ⟨((d, ((budgetStep d x b)^[min i t] (init d, [])).1),
-        (t - i, ((budgetStep d x b)^[min i t] (init d, [])).1.inputPos, 0)), b,
+      ⟨{ desc := d, cfg := ((budgetStep d x b)^[min i t] (init d, [])).1,
+          stepsLeft := t - i,
+          countdown := ((budgetStep d x b)^[min i t] (init d, [])).1.inputPos, cur := 0 }, b,
         ((budgetStep d x b)^[min i t] (init d, [])).2⟩ := by
   induction i with
   | zero => rfl
@@ -265,14 +272,14 @@ private theorem passState_foldS (t i : ℕ) :
     rcases Nat.lt_or_ge i t with h | h
     · rw [Nat.min_eq_left (Nat.succ_le_of_lt h), Nat.min_eq_left h.le,
         Function.iterate_succ_apply', foldEndS, stepAt_scan d x, budgetStep]
-      simp only [Nat.sub_ne_zero_iff_lt.mpr h, ↓reduceIte, foldEnd, St.desc, St.stepsLeft,
-        stepAt_scan d x]
-      split_ifs <;> simp only [SSt.mk.injEq, Prod.mk.injEq, true_and, and_true] <;> omega
+      simp only [Nat.sub_ne_zero_iff_lt.mpr h, ↓reduceIte, foldEnd, stepAt_scan d x]
+      split_ifs <;>
+        simp only [SSt.mk.injEq, St.mk.injEq, true_and, and_true] <;> omega
     · rw [Nat.min_eq_right (Nat.le_succ_of_le h), Nat.min_eq_right h, foldEndS, stepAt_scan d x]
-      simp only [Nat.sub_eq_zero_of_le h, ↓reduceIte, foldEnd, St.desc, St.stepsLeft,
-        stepAt_scan d x, Option.toList_none,
+      simp only [Nat.sub_eq_zero_of_le h, ↓reduceIte, foldEnd, stepAt_scan d x, Option.toList_none,
         List.append_nil, List.take_of_length_le (length_budgetStep_iterate_le d x b t)]
-      split_ifs <;> simp only [SSt.mk.injEq, Prod.mk.injEq, true_and, and_true] <;> omega
+      split_ifs <;>
+        simp only [SSt.mk.injEq, St.mk.injEq, true_and, and_true] <;> omega
 
 /-! ### The events of the input -/
 
@@ -310,7 +317,7 @@ private lemma length_eSSt_le (t i j : ℕ) :
     (b := descLen d) fun o ho => by
       simpa only [encUnary_apply, List.length_replicate] using hinv₂ o (List.mem_of_mem_take ho)
   have ho' := Nat.mul_le_mul_right (2 * descLen d + 1) hout
-  enc_len [budgetSpace, descLen, eSSt_apply, St.stepsLeft, St.scanState] at *
+  enc_len [budgetSpace, descLen, eSSt_apply, eSt_apply, eSimState_apply] at *
 
 /-! ### The parts of the fold, within bounds in the length of the state -/
 
@@ -351,9 +358,8 @@ private lemma foldInitS_inO : ComputableInO foldInitS eInS eSSt
     (encIn := eInS) (encOut := eBudgetHeader) fun ⟨d, x, t, b⟩ =>
     (extractT_run_delimit (eDesc d) (encList encUnary x) (encProd encNat encUnary (t, b))).symm
   have hd := eBudgetHeader_desc_inO
-  have hst := (hd.prod (init_inO.comp hd)).prod
-    (eBudgetHeader_steps_inO.prod
-      ((const (encMid := encNat) 1).prod (const (encMid := encUnary) 0)))
+  have hst := eSt_mk_inO (eSimState_mk_inO hd (init_inO.comp hd)) eBudgetHeader_steps_inO
+    (const (encMid := encNat) 1) (const (encMid := encUnary) 0)
   have hg := eSSt_mk_inO hst eBudgetHeader_budget_inO (const (encMid := encList encUnary) [])
   refine ((hg.comp hext).of_enc_eq (g := foldInitS) fun ⟨_, _, _, _⟩ => rfl).mono 20 (fun i => ?_)
     fun i => ?_
@@ -395,7 +401,8 @@ private lemma foldContS_inO : ComputableInO foldContS eSSt encBool
 private lemma foldFinishS_inO : ComputableInO foldFinishS eSSt eOut
     (fun s => ((eSSt s).length + 1) ^ 3) fun s => (eSSt s).length + 1 := by
   -- bridge for #862: tidy client of the plain `state_inO`
-  have hst := state_inO.comp_linear eSSt_state_inO.fst'.snd'
+  have hst := state_inO.comp_linear
+    (eSimState_cfg_inO.comp_linear (eSt_toSimState_inO.comp_linear eSSt_state_inO))
   have hnone := (by degree : ComputableInDegree (fun o : Option ℕ => !o.isSome)
     eSym encBool 1 0).inO_one.comp_linear hst
   refine ((eSSt_output_inO.prod hnone).of_enc_eq (g := foldFinishS) fun s => ?_).mono 2
@@ -477,30 +484,25 @@ private lemma foldEndS_inO : ComputableInO foldEndS eSSt eSSt
       have hA : (A + 1) ^ 3 ≤ (L + 1) ^ 3 := Nat.pow_le_pow_left (by omega) 3
       omega
   -- the configuration stays
-  have hpos := (eSSt_state_inO.fst'.snd'.of_enc_eq (encOut := eCfgFields)
-    (g := fun s : SSt => (s.state.cfg.state, s.state.cfg.inputPos, s.state.cfg.workTapes))
-    fun _ => rfl).snd'.fst'
+  have hsim := eSt_toSimState_inO.comp_linear eSSt_state_inO
+  have hpos := eCfg_inputPos_inO.comp_linear (eSimState_cfg_inO.comp_linear hsim)
   have hstay : ComputableInO (fun s : SSt =>
-      SSt.mk ((s.state.desc, s.state.cfg), (s.state.stepsLeft - 1, s.state.cfg.inputPos, 0))
+      SSt.mk { s.state with
+          stepsLeft := s.state.stepsLeft - 1, countdown := s.state.cfg.inputPos, cur := 0 }
         s.budget s.output)
       eSSt eSSt (fun s => ((eSSt s).length + 1) ^ 3) fun s => (eSSt s).length + 1 := by
-    have hst := eSSt_state_inO.fst'.prod ((ComputableInO.natPred.comp eSSt_state_inO.snd'.fst').prod
-      (hpos.prod (const (encMid := encUnary) 0)))
+    have hst := eSt_mk_inO hsim
+      (ComputableInO.natPred.comp (eSt_stepsLeft_inO.comp_linear eSSt_state_inO))
+      hpos (const (encMid := encUnary) 0)
     refine (eSSt_mk_inO hst eSSt_budget_inO eSSt_output_inO).mono 10 (fun s => ?_) fun s => ?_
     all_goals
-      have e₁ := length_eSSt s
-      have e₃ := length_encProd (enc₁ := encProd eDesc eCfg)
-        (enc₂ := encProd encNat (encProd encNat encUnary)) s.state
-      have e₄ := length_encProd (enc₁ := encNat) (enc₂ := encProd encNat encUnary) s.state.2
-      generalize (eSSt s).length = L at *
-      have hr : (encNat s.state.stepsLeft).length + 1 ≤ L + 1 := by
-        change (eSt s.state).length = _ at e₃
-        dsimp only [St.stepsLeft]
-        omega
+      have hr : (encNat s.state.stepsLeft).length + 1 ≤ (eSSt s).length + 1 :=
+        Nat.add_le_add_right ((eSt_stepsLeft_length_le s.state).trans (eSSt_state_length_le s)) 1
       have hsq := Nat.pow_le_pow_left hr 2
-      dsimp only [St.stepsLeft] at hr hsq
-      have hX : L + 1 ≤ (L + 1) ^ 3 := Nat.le_self_pow (by norm_num) _
-      have hX2 : (L + 1) ^ 2 ≤ (L + 1) ^ 3 := Nat.pow_le_pow_right (by omega) (by omega)
+      have hX : (eSSt s).length + 1 ≤ ((eSSt s).length + 1) ^ 3 := Nat.le_self_pow (by norm_num) _
+      have hX2 : ((eSSt s).length + 1) ^ 2 ≤ ((eSSt s).length + 1) ^ 3 :=
+        Nat.pow_le_pow_right (by omega) (by omega)
+      dsimp only [Function.comp_apply]
       omega
   refine ((budgetTest_inO.ite htaken hstay).of_enc_eq (g := foldEndS) fun s => ?_).mono 2
     (fun s => ?_) fun s => ?_
@@ -539,7 +541,7 @@ public theorem computableInTimeAndSpace_budgetedUniversal : ∃ c,
   case refine_1 =>
     rintro ⟨d, x, t, b⟩ i hi
     rw [events_eInS, passState_foldS]
-    simp only [foldContS, foldCont, St.stepsLeft, decide_eq_decide]
+    simp only [foldContS, foldCont, decide_eq_decide]
     omega
   case refine_2 =>
     rintro ⟨d, x, t, b⟩
