@@ -6219,6 +6219,7 @@ public import CslibFrontier.Computability.Complexity.Classes.MIP.CorrectionHones
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
 public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.Pigeonhole
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.Subtree
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.ClockedVerifier
 public import CslibFrontier.Languages.CombinatoryLogic.KleeneSecondModel
 public import CslibFrontier.Probability.MarkovChain.Metropolis
 public import CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Maintenance.AdjH

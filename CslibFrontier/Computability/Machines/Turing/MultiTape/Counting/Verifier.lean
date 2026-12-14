@@ -7,24 +7,23 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Composition
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Guess
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.OutputPrefix
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Run
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.LinearPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Bounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Execution
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
+public import CslibFrontier.Foundations.Data.BitString.Enumeration
+public import Cslib.Computability.Encoding.Basic
+public import Mathlib.Algebra.Polynomial.Eval.Defs
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.ClockedVerifier
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
 
 /-!
 # Native parsimonious guess-and-verify machines
 
-The witness-length routine, binary scanner, framed input writer and deterministic verifier
-are actual finite native machines. Singleton lifting and the shared compilers retain every
-occurrence. Polynomial clocks include the unary length computation, framing, buffer preparation
-and tidy workspace restoration. The contracts concern encoded instances; no behavior on
-words outside the instance encoding is asserted.
+Specialize the native machines of `Counting.ClockedVerifier` to polynomial witness lengths
+and polynomial-time Boolean verifiers. The verifier budget uses the exact length of a
+framed instance and witness. Enlarging the machine clock to a polynomial in the input
+length preserves every output occurrence. The contracts concern encoded instances.
 
 ## Main results
 
@@ -44,9 +43,32 @@ public section
 
 namespace Turing.MultiTapeCTM
 
-open Cslib MultiTapeTM MultiTapeMachine Polynomial
+open Cslib Cslib.Encoding MultiTapeTM Polynomial
 
 variable {α : Type}
+
+private theorem polynomial_clock {β γ : Type} {f : β → γ} {input : β ↪ List Bool}
+    {output : γ ↪ List Bool} (hf : ComputableInPolyTime f input output) :
+    ∃ P : Polynomial ℕ, ComputableInBigO f input output
+      (fun x => P.eval (input x).length) (fun x => P.eval (input x).length) := by
+  obtain ⟨c, d, h⟩ := computableInPolyTime_exists_timeAndSpace hf
+  refine ⟨C c * (X + 1) ^ d, 1, h.mono (fun x => ?_) (fun x => ?_)⟩ <;> simp
+
+private theorem prepare_clock (enc : α ↪ List Bool) (p : Polynomial ℕ) :
+    ∃ P : Polynomial ℕ, ComputableInBigO (fun a => p.eval (enc a).length) enc encUnary
+      (fun a => P.eval (enc a).length) (fun a => P.eval (enc a).length) :=
+  polynomial_clock ((ComputableInPolyTime.unary_eval p).comp
+    (ComputableInPolyTime.encoding_length enc))
+
+private theorem pad_clock {k : ℕ} {State : Type} {machine : MultiTapeCTM k Bool State}
+    {input : List Bool} {cfg : Cfg k Bool State input} {t t' : ℕ} {out : List (List Bool)}
+    (h : machine.HaltsWithin t cfg ∧ ((machine.runList t cfg).map Cfg.output).Perm out)
+    (hle : t ≤ t') :
+    machine.HaltsWithin t' cfg ∧ ((machine.runList t' cfg).map Cfg.output).Perm out := by
+  refine ⟨h.1.mono hle, ?_⟩
+  obtain ⟨r, rfl⟩ := Nat.exists_eq_add_of_le hle
+  rw [runList_add_of_halted machine t r cfg (fun _ => h.1.halted_of_mem_runList)]
+  exact h.2
 
 /-- Compute the witness length in unary and run the actual binary scanner. The finite machine
 is fixed before the instance is supplied, and emits each witness once, including the empty word. -/
@@ -57,55 +79,11 @@ theorem exists_guess_machine (enc : α ↪ List Bool) (p : Polynomial ℕ) :
         ((machine.runList (clock.eval (enc a).length)
           (machine.initialConfig (enc a)).tapes).map Cfg.output).Perm
           (BitString.enumList (p.eval (enc a).length)) := by
-  have hprepare : ComputableInPolyTime
-      (fun a => p.eval (enc a).length) enc encUnary :=
-    (ComputableInPolyTime.unary_eval p).comp
-      (ComputableInPolyTime.encoding_length enc)
-  obtain ⟨c, d, k, State, hfinite, initializer, hi⟩ :=
-    Turing.MultiTapeTM.Internal.NormalForm.polyTime hprepare
-  let prepareClock : Polynomial ℕ := C c * (X + 1) ^ d
-  let source := ofDeterministic initializer
-  let compiled := guessMachine.comp source true
-  let clock := prepareClock + (prepareClock + 4 + (p + 1))
-  have hnon := (nonblocking_ofDeterministic initializer).comp GuessMachine.nonblocking true
-  refine ⟨_, _, inferInstance, compiled, clock, hnon, fun a => ?_⟩
-  have hprep : initializer.runFrom (initializer.initCfg (enc a))
-      (prepareClock.eval (enc a).length) =
-      wordsCfg (enc a) none (fun _ => []) (encUnary (p.eval (enc a).length)) := by
-    simpa only [prepareClock, eval_mul, eval_C, eval_pow, eval_add, eval_X, eval_one,
-      encUnary_apply] using (hi a).runFrom_initCfg_eq
-  have hfirst : source.HaltsWithin (prepareClock.eval (enc a).length)
-      (source.initialConfig (enc a)).tapes := by
-    rw [haltsWithin_ofDeterministic_iff]
-    change (initializer.runFrom (initializer.initCfg (enc a)) _).Halted
-    rw [hprep]
-    rfl
-  have hrun : source.runList (prepareClock.eval (enc a).length)
-      (source.initialConfig (enc a)).tapes =
-      [wordsCfg (enc a) none (fun _ => []) (encUnary (p.eval (enc a).length))] := by
-    rw [runList_ofDeterministic]
-    exact congrArg List.singleton hprep
-  have hsecond : ∀ result ∈ source.runList (prepareClock.eval (enc a).length)
-      (source.initialConfig (enc a)).tapes,
-      guessMachine.HaltsWithin (p.eval (enc a).length + 1)
-        (guessMachine.initialConfig result.output).tapes := by
-    rw [hrun, List.forall_mem_singleton]
-    simpa only [wordsCfg, encUnary_apply, List.length_replicate, initialConfig] using
-      GuessMachine.haltsWithin (encUnary (p.eval (enc a).length))
-  have hhalt := HaltsWithin.comp source guessMachine (nonblocking_ofDeterministic initializer)
-    GuessMachine.nonblocking true (enc a) _ _ hfirst hsecond
-  constructor
-  · simpa only [clock, eval_add, eval_ofNat, eval_one] using hhalt
-  · simp only [clock, eval_add, eval_ofNat, eval_one]
-    unfold compiled
-    rw [runList_comp source guessMachine (nonblocking_ofDeterministic initializer)
-      GuessMachine.nonblocking true (enc a) _ _ hfirst hsecond, hrun, List.flatMap_singleton]
-    dsimp only [Config.emptyOracleEquiv]
-    rw [List.map_map]
-    change ((guessMachine.runList (p.eval (enc a).length + 1)
-      (guessMachine.initialConfig (encUnary (p.eval (enc a).length))).tapes).map Cfg.output).Perm _
-    simpa [runList, GuessMachine.config, Function.comp_def, encUnary_apply, initialConfig] using
-      (GuessMachine.interpret_runProgram (encUnary (p.eval (enc a).length))).map Cfg.output
+  obtain ⟨P, hP⟩ := prepare_clock enc p
+  obtain ⟨c, k, Q, hQ, machine, -, hn, run⟩ := exists_guess_machine_bigO enc _ _ _ hP
+  let prep := C c * (P + 1)
+  refine ⟨k, Q, hQ, machine, prep + (prep + 4 + (p + 1)), hn, fun a => ?_⟩
+  simpa only [prep, eval_add, eval_mul, eval_C, eval_one, eval_ofNat] using run a
 
 /-- A tidy frame writer surrounds the complete guessing computation, so the scanner still reads
 only the unary witness length. Every output is exactly the verifier's framed pair encoding. -/
@@ -117,45 +95,11 @@ theorem exists_framedGuess_machine (enc : α ↪ List Bool) (p : Polynomial ℕ)
           (machine.initialConfig (enc a)).tapes).map Cfg.output).Perm
           ((BitString.enumList (p.eval (enc a).length)).map
             (fun word => encProd enc encBits (a, word))) := by
-  obtain ⟨ks, State, hfinite, source, sourceClock, hnon, hs⟩ := exists_guess_machine enc p
-  have hframe : ComputableInPolyTime (fun a => delimit (enc a)) enc encBits :=
-    (ComputableInDegree.of_delimit (f := fun a => delimit (enc a))
-      (encIn := enc) (encMid := encBits) fun _ => rfl).computableInPolyTime
-  obtain ⟨c, d, ki, InitState, hfinite', initializer, hi⟩ :=
-    Turing.MultiTapeTM.Internal.NormalForm.polyTime hframe
-  let prepare := initializer.extendTapes (Fin.castAddEmb ks)
-  let runner := source.extendTapes (Fin.natAddEmb ki)
-  let compiled := (ofDeterministic prepare).seq runner
-  let prepareClock : Polynomial ℕ := C c * (X + 1) ^ d
-  have hnonrunner : Nonblocking runner := hnon.extendTapes _
-  refine ⟨_, _, inferInstance, compiled, prepareClock + sourceClock,
-    (nonblocking_ofDeterministic prepare).seq hnonrunner, fun a => ?_⟩
-  have hprep : prepare.runFrom (prepare.initCfg (enc a)) (prepareClock.eval (enc a).length) =
-      wordsCfg (enc a) none (fun _ => []) (delimit (enc a)) := by
-    simpa only [prepareClock, eval_mul, eval_C, eval_pow, eval_add, eval_X, eval_one,
-      encBits_apply] using
-      ((hi a).extendTapes (Fin.castAddEmb ks)).runFrom_initCfg_eq
-  have hrunner : MultiTapeCTM.HaltsWithin runner (sourceClock.eval (enc a).length)
-      (runner.initialConfig (enc a)).tapes := by
-    rw [initialConfig_extendTapes]
-    exact HaltsWithin.embed hnon _ (source.initialConfig (enc a)) _ _ _ (hs a).1
-  constructor
-  · simpa only [eval_add] using haltsWithin_seq_prependOutput prepare runner hnonrunner
-      (enc a) (delimit (enc a)) _ _ hprep hrunner
-  · simp only [eval_add]
-    rw [runList_seq_prependOutput prepare runner (enc a) (delimit (enc a))
-      _ _ hprep hrunner, List.map_map]
-    change ((runList runner (sourceClock.eval (enc a).length)
-      (runner.initialConfig (enc a)).tapes).map
-        (fun final => delimit (enc a) ++ final.output)).Perm _
-    rw [initialConfig_extendTapes, runList_embed]
-    dsimp only [Config.emptyOracleEquiv]
-    rw [List.map_map]
-    change ((source.runList (sourceClock.eval (enc a).length)
-      (source.initialConfig (enc a)).tapes).map
-        (fun final => delimit (enc a) ++ final.output)).Perm _
-    simpa only [List.map_map, Function.comp_def, encProd_apply, encBits_apply] using
-      ((hs a).2).map (delimit (enc a) ++ ·)
+  obtain ⟨P, hP⟩ := prepare_clock enc p
+  obtain ⟨c, k, Q, hQ, machine, clock, -, hn, bound, run⟩ :=
+    exists_framedGuess_machine_bigO enc _ _ _ hP
+  refine ⟨k, Q, hQ, machine, C c * (P + X + p + 1), hn, fun a => pad_clock (run a) ?_⟩
+  simpa only [eval_mul, eval_C, eval_add, eval_X, eval_one] using bound a
 
 /-- Run the native verifier once for each witness. Equal Boolean outcomes retain separate List
 occurrences; all branches halt at one polynomial clock in the original encoded input length. -/
@@ -169,64 +113,21 @@ theorem exists_verifier_machine (enc : α ↪ List Bool) (p : Polynomial ℕ)
           (machine.initialConfig (enc a)).tapes).map Cfg.output).Perm
           ((BitString.enumList (p.eval (enc a).length)).map
             (fun word => encBool (verifier (a, word)))) := by
-  obtain ⟨ks, State, hfinite, source, sourceClock, hnon, hs⟩ := exists_framedGuess_machine enc p
-  obtain ⟨c, d, kv, VerifyState, hfinite', nativeVerifier, hv⟩ :=
-    Internal.NormalForm.polyTime hverify
-  let consumer := ofDeterministic nativeVerifier
-  let compiled := consumer.comp source true
-  let verifyClock : Polynomial ℕ := C c * (2 * X + 1 + p + 1) ^ d
-  let clock := sourceClock + (sourceClock + 4 + verifyClock)
-  have hnonconsumer := nonblocking_ofDeterministic nativeVerifier
-  refine ⟨_, _, inferInstance, compiled, clock, hnon.comp hnonconsumer true, fun a => ?_⟩
-  have hnative (word : List Bool) (hword : word.length = p.eval (enc a).length) :
-      nativeVerifier.runFrom (nativeVerifier.initCfg (encProd enc encBits (a, word)))
-        (verifyClock.eval (enc a).length) =
-      wordsCfg (encProd enc encBits (a, word)) none (fun _ => [])
-        (encBool (verifier (a, word))) := by
-    have htime : c * ((encProd enc encBits (a, word)).length + 1) ^ d ≤
-        verifyClock.eval (enc a).length := by
-      simp [verifyClock, hword]
-    exact ((hv (a, word)).mono htime le_rfl).runFrom_initCfg_eq
-  have hsecond : ∀ result ∈ source.runList (sourceClock.eval (enc a).length)
-      (source.initialConfig (enc a)).tapes,
-      consumer.HaltsWithin (verifyClock.eval (enc a).length)
-        (consumer.initialConfig result.output).tapes := by
-    intro result hresult
-    have hout := (hs a).2.mem_iff.mp (List.mem_map.mpr ⟨result, hresult, rfl⟩)
-    obtain ⟨word, hword, heq⟩ := List.mem_map.mp hout
-    rw [← heq, haltsWithin_ofDeterministic_iff]
-    change (nativeVerifier.runFrom
-      (nativeVerifier.initCfg (encProd enc encBits (a, word))) _).Halted
-    rw [hnative word (BitString.length_of_mem_enumList hword)]
-    rfl
-  constructor
-  · simpa only [clock, eval_add, eval_ofNat] using
-      HaltsWithin.comp source consumer hnon hnonconsumer true (enc a) _ _ (hs a).1 hsecond
-  · let finish := fun word : List Bool =>
-      (consumer.runList (verifyClock.eval (enc a).length)
-        (consumer.initialConfig word).tapes).map Cfg.output
-    have hfinish (word : List Bool) (hword : word ∈ BitString.enumList (p.eval (enc a).length)) :
-        finish (encProd enc encBits (a, word)) = [encBool (verifier (a, word))] := by
-      dsimp only [finish]
-      rw [runList_ofDeterministic]
-      change [(nativeVerifier.runFrom (nativeVerifier.initCfg (encProd enc encBits (a, word)))
-        (verifyClock.eval (enc a).length)).output] = _
-      rw [hnative word (BitString.length_of_mem_enumList hword)]
-      rfl
-    have hout : (compiled.runList (clock.eval (enc a).length)
-        (compiled.initialConfig (enc a)).tapes).map Cfg.output =
-        ((source.runList (sourceClock.eval (enc a).length)
-          (source.initialConfig (enc a)).tapes).map Cfg.output).flatMap finish := by
-      simp only [clock, eval_add, eval_ofNat]
-      unfold compiled
-      rw [runList_comp source consumer hnon hnonconsumer true (enc a) _ _ (hs a).1 hsecond]
-      dsimp only [Config.emptyOracleEquiv]
-      simp only [List.map_flatMap, List.flatMap_map, List.map_map]
-      rfl
-    rw [hout]
-    refine ((hs a).2.flatMap_right finish).trans ?_
-    rw [List.flatMap_map]
-    conv_rhs => rw [List.map_eq_flatMap]
-    exact List.Perm.flatMap_left _ fun word hword => List.Perm.of_eq (hfinish word hword)
+  obtain ⟨P, hP⟩ := prepare_clock enc p
+  let valid (a : α × List Bool) := a.2.length = p.eval (enc a.1).length
+  let input := (Function.Embedding.subtype valid).trans (encProd enc encBits)
+  have hv : ComputableInPolyTime ((encBool ∘ verifier) ∘ Subtype.val) input encBits :=
+    (hverify.comp (ComputableInPolyTime.of_eq (f := Subtype.val) fun _ => rfl)).of_enc_eq
+      fun _ => rfl
+  obtain ⟨V, hV⟩ := polynomial_clock hv
+  let budget := V.comp (2 * X + 1 + p)
+  have hbudget (a : Subtype valid) :
+      V.eval (input a).length ≤ budget.eval (enc a.val.1).length := by
+    simp [budget, input, eval_comp, show a.val.2.length = _ from a.property]
+  obtain ⟨c, k, Q, hQ, machine, clock, -, hn, bound, run⟩ :=
+    exists_verifier_machine_onLength_bigO enc _ _ _ hP (encBool ∘ verifier) _ _ hV
+      (fun a => budget.eval (enc a).length) hbudget
+  refine ⟨k, Q, hQ, machine, C c * (P + X + p + budget + 1), hn, fun a => pad_clock (run a) ?_⟩
+  simpa only [eval_mul, eval_C, eval_add, eval_X, eval_one] using bound a
 
 end Turing.MultiTapeCTM

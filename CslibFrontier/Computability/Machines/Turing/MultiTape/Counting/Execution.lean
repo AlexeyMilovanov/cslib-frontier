@@ -22,6 +22,7 @@ The interpreter is an auxiliary mathematical observation, not an uncharged machi
 
 ## Main definitions
 
+* `Turing.MultiTapeCTM.Binary` bounds the number of choices per transition.
 * `Turing.MultiTapeCTM.runList`: List interpretation of the shared clocked run program.
 
 ## Main results
@@ -42,6 +43,10 @@ Native labelled branches and their source credit are in `MultiTape.Counting`.
 namespace Turing.MultiTapeCTM
 
 open Cslib
+
+/-- Each transition has at most two choices, counting repeated actions separately. -/
+def Binary {k : ℕ} {Symbol State : Type*} (machine : MultiTapeCTM k Symbol State) : Prop :=
+  ∀ q i w, (machine.tr q i w Empty.elim).length ≤ 2
 
 variable {k : ℕ} {Symbol State : Type} {input : List Symbol}
 

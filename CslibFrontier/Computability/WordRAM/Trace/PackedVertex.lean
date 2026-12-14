@@ -180,8 +180,7 @@ theorem exists_vertexWord_count :
   let Q := Scan × Option Bool × Bool
   let e : Q ↪ ℕ := (Fintype.equivFin Q).toEmbedding.trans Fin.valEmbedding
   let program := Signed.descCounting e M
-  have hbin (q : Q) (i : Option Bool) (w : Fin 0 → Option Bool) :
-      (M.tr q i w Empty.elim).length ≤ 2 := by simp [M, MultiTapeCTM.ofDeterministic]
+  have hbin : M.Binary := MultiTapeCTM.Binary.ofDeterministic tm
   refine ⟨program, Signed.valid_descCounting e M hbin, fun n vs hfit => ?_⟩
   have hn : 3 ≤ n := by
     simp only [length_delimit, eDesc_apply, length_encProd] at hfit

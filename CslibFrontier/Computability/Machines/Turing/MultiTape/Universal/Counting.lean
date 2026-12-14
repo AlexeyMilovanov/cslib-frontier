@@ -104,7 +104,7 @@ private theorem binarySymbol_write (b : Option (Option Bool)) :
   cases b <;> simp [binarySymbol_map]
 
 /-- At most two alternatives at each local view suffice for a valid signed description. -/
-theorem valid_descCounting (h : ∀ q i w, (M.tr q i w Empty.elim).length ≤ 2) :
+theorem valid_descCounting (h : M.Binary) :
     valid (descCounting e M) := by
   unfold valid
   apply List.all_eq_true.mpr
@@ -136,7 +136,7 @@ private def mapHalt (next : State → Move State) (sign : SignType → SignType)
   | other => other
 
 private theorem count_mapHalt_toCfg (sign : SignType → SignType) (hZero : sign .zero = .zero)
-    (h : ∀ q i w, (M.tr q i w Empty.elim).length ≤ 2) {x : List Bool}
+    (h : M.Binary) {x : List Bool}
     (t : ℕ) (s : State) (c : Cfg k Bool Q x) (hs : s.cfg.WellShaped k (x.map eBit))
     (hc : s.cfg.toCfg k (x.map eBit) s.output = c.map e eBit) :
     count (mapHalt (move (descCounting e M) (x.map eBit)) sign) t s =
@@ -193,7 +193,7 @@ private theorem count_mapHalt_toCfg (sign : SignType → SignType) (hZero : sign
         omega
 
 private theorem count_mapHalt_initial (sign : SignType → SignType) (hZero : sign .zero = .zero)
-    (h : ∀ q i w, (M.tr q i w Empty.elim).length ≤ 2) (t : ℕ) (x : List Bool) :
+    (h : M.Binary) (t : ℕ) (x : List Bool) :
     let d := descCounting e M
     count (mapHalt (move d (x.map eBit)) sign) t (initial d) =
       (sign .pos : ℤ) * M.acceptCount t (M.initialConfig x).tapes +
@@ -224,7 +224,7 @@ private theorem count_mapHalt_initial (sign : SignType → SignType) (hZero : si
 
 /-- Running the framed signed description preserves the difference of the two native counts
 of terminal single-bit outputs at the same clock. Both machines read the entire framed input. -/
-theorem run_descCounting (h : ∀ q i w, (M.tr q i w Empty.elim).length ≤ 2)
+theorem run_descCounting (h : M.Binary)
     (t : ℕ) (suffix : List Bool) :
     let d := descCounting e M
     let x := delimit (eDesc d) ++ suffix
@@ -251,7 +251,7 @@ private def acceptingSign : SignType → SignType
 
 /-- Positive acceptance of the signed description on an unframed job input equals the
 native binary counting machine's positive accepting branch count at the same clock. -/
-theorem count_accepting_descCounting (h : ∀ q i w, (M.tr q i w Empty.elim).length ≤ 2)
+theorem count_accepting_descCounting (h : M.Binary)
     (t : ℕ) (input : List Bool) :
     let d := descCounting e M
     count (PrivateBatch.accepting (move d (input.map eBit))) t (initial d) =

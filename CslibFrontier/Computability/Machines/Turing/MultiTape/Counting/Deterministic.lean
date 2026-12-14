@@ -46,6 +46,12 @@ noncomputable def ofDeterministic (machine : MultiTapeTM k Symbol State) :
   initial := machine.q₀
   tr state symbol work _ := [.step (machine.tr state symbol work) Empty.elim Empty.elim]
 
+/-- A deterministic instruction gives a single choice in the counting machine. -/
+theorem Binary.ofDeterministic (machine : MultiTapeTM k Symbol State) :
+    Binary (MultiTapeCTM.ofDeterministic machine) := by
+  intro q i w
+  simp [MultiTapeCTM.ofDeterministic]
+
 /-- The live transition list has exactly the original deterministic action. -/
 theorem actions_ofDeterministic (machine : MultiTapeTM k Symbol State)
     (cfg : Cfg k Symbol State input) (state : State) (h : cfg.state = some state) :
