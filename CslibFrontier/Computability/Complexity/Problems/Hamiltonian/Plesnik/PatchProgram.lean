@@ -14,7 +14,11 @@ public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesni
 # Applying a sequence of gadget replacements
 
 Adapted from Luka Uljaj's rolling-die-np, commit
-e66bec0db4b21567cfb6b5411a1b718ccc0cec54, DiceReduction/PlesnikPatchProgram.lean.
+`e66bec0db4b21567cfb6b5411a1b718ccc0cec54`, in the
+[patch program](https://github.com/luljaj/rolling-die-np/blob/e66bec0db4b21567cfb6b5411a1b718ccc0cec54/DiceReduction/PlesnikPatchProgram.lean),
+[template map](https://github.com/luljaj/rolling-die-np/blob/e66bec0db4b21567cfb6b5411a1b718ccc0cec54/DiceReduction/PlesnikTemplateMap.lean),
+and
+[program chains](https://github.com/luljaj/rolling-die-np/blob/e66bec0db4b21567cfb6b5411a1b718ccc0cec54/DiceReduction/PlesnikProgramChains.lean).
 -/
 
 public section
@@ -30,10 +34,17 @@ inductive Patch (V : Type)
   | single (a : Coupling V)
   | crossing (vertical across : Coupling V)
 
+/-- Slots in template port order. The two ports of the primary coupling come first. -/
+@[expose] def Patch.ports : Patch V → List (Tag V)
+  | .single a => [a.1, a.2]
+  | .crossing a b => [a.1, a.2, b.1, b.2]
+
 /-- Number of original slots served by an instruction. -/
-@[expose] def Patch.portCount : Patch V → ℕ
-  | .single _ => 2
-  | .crossing _ _ => 4
+@[expose] def Patch.portCount (op : Patch V) : ℕ := op.ports.length
+
+/-- The slot at the corresponding terminal pair of the patch template. -/
+@[expose] def Patch.port (op : Patch V) (i : Fin op.portCount) : Tag V :=
+  op.ports[i.val]'i.isLt
 
 /-- Relabel the vertices of the patch's tagged slots, preserving their slot indices. -/
 @[expose] def Patch.map (f : V → W) : Patch V → Patch W :=
@@ -42,6 +53,11 @@ inductive Patch (V : Type)
   fun op => match op with
   | .single a => .single (pair a)
   | .crossing a b => .crossing (pair a) (pair b)
+
+/-- Relabelling a patch preserves the order of its ports and their slot bits. -/
+theorem Patch.ports_map (op : Patch V) (f : V → W) :
+    (op.map f).ports = op.ports.map (fun t => (f t.1, t.2)) := by
+  cases op <;> rfl
 
 /-- The primary coupling of the patch names two distinct slot tags. -/
 @[expose] def Patch.Valid : Patch V → Prop
@@ -75,6 +91,64 @@ theorem old_injective {V : Type} (n : Nat) {u v : V} (h : oldVertex n u = oldVer
   | .single a => ⟨_, g.xor a.1 a.2, Sum.inl, Sum.inl.inj, inferInstance⟩
   | .crossing a b => ⟨_, crossed g a b, crossedOld,
     fun eq => Sum.inl.inj (Sum.inl.inj (old_injective 5 eq)), inferInstance⟩
+
+private theorem xor_dest_of_away [DecidableEq V] (g : SlotGraph V) (a b t : Tag V)
+    (ha : t ≠ a) (hb : t ≠ b) :
+    (g.xor a b).dest (.inl t.1) t.2 = .inl (g.dest t.1 t.2) := by
+  rcases t with ⟨u, bit⟩
+  simp [xor, encode, ha, hb]
+
+private theorem wireAll_dest_of_away {V : Type} [DecidableEq V] (g : SlotGraph V) (n : ℕ)
+    (links : Fin n → Coupling V) (t : Tag V)
+    (away : ∀ i, t ≠ (links i).1 ∧ t ≠ (links i).2) :
+    (wireAll g n links).dest (oldVertex n t.1) t.2 = oldVertex n (g.dest t.1 t.2) := by
+  match n with
+  | 0 => rfl
+  | k + 1 =>
+    have liftAway (i : Fin k) :
+        ((Sum.inl t.1 : Sum V (Fin 8)), t.2) ≠ (liftPair (links i.succ)).1 ∧
+        ((Sum.inl t.1 : Sum V (Fin 8)), t.2) ≠ (liftPair (links i.succ)).2 := by
+      have h := away i.succ
+      rcases hh : links i.succ with ⟨⟨a, sa⟩, ⟨b, sb⟩⟩
+      simpa only [hh, liftPair, ne_eq, Prod.ext_iff, Sum.inl.injEq] using h
+    have tail := wireAll_dest_of_away (g.xor (links 0).1 (links 0).2) k
+      (fun i => liftPair (links i.succ)) (.inl t.1, t.2) liftAway
+    exact tail.trans (congrArg (oldVertex k)
+      (xor_dest_of_away g (links 0).1 (links 0).2 t (away 0).1 (away 0).2))
+
+/-- Slots outside a patch retain their destinations through installation. -/
+theorem install_dest_of_not_replaced [DecidableEq V] (g : SlotGraph V) (op : Patch V) (t : Tag V)
+    (away : t ∉ op.ports) :
+    (install g op).graph.dest ((install g op).original t.1) t.2 =
+      (install g op).original (g.dest t.1 t.2) := by
+  cases op with
+  | single a =>
+    have h : t ≠ a.1 ∧ t ≠ a.2 := by simpa [Patch.ports] using away
+    exact xor_dest_of_away g a.1 a.2 t h.1 h.2
+  | crossing a b =>
+    simp only [Patch.ports, List.mem_cons, List.not_mem_nil, or_false, not_or] at away
+    let tag : Tag (Core V) := (.inl (.inl t.1), t.2)
+    have hmini (i : Fin 5) : tag ≠ (mini b i).1 ∧ tag ≠ (mini b i).2 := by
+      rcases (by decide : ∀ i : Fin 5, i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4) i with
+        rfl | rfl | rfl | rfl | rfl
+      · simpa [tag, mini, Prod.ext_iff] using away.2.2.1
+      · simp [tag, mini]
+      · simp [tag, mini]
+      · simp [tag, mini, show (3 : Fin 5).val = 3 from rfl]
+      · simpa [tag, mini, Prod.ext_iff, show (4 : Fin 5).val = 4 from rfl] using away.2.2.2
+    have core : (crossCore g a).dest tag.1 tag.2 = .inl (.inl (g.dest t.1 t.2)) := by
+      change Sum.inl ((g.xor a.1 a.2).dest (.inl t.1) t.2) = _
+      rw [xor_dest_of_away g a.1 a.2 t away.1 away.2.1]
+    exact (wireAll_dest_of_away (crossCore g a) 5 (mini b) tag hmini).trans
+      (congrArg (oldVertex 5) core)
+
+/-- Installing one patch preserves every original slot's enabled flag. -/
+theorem install_enabled [DecidableEq V] (g : SlotGraph V) (op : Patch V)
+    (v : V) (b : Bool) :
+    (install g op).graph.enabled ((install g op).original v) b = g.enabled v b := by
+  cases op with
+  | single _ => rfl
+  | crossing c d => exact wireAll_enabled_old (crossCore g c) 5 (mini d) _ b
 
 theorem install_fixed [DecidableEq V] (g : SlotGraph V) (op : Patch V) (valid : op.Valid) (p : V
   → Bool) :
@@ -114,6 +188,52 @@ def patchProgram {W : Type} [DecidableEq W] (g : SlotGraph W) (loc : V → W) : 
     letI := a.decEq
     let b := patchProgram a.graph (a.original ∘ loc) rest
     ⟨b.Vertex, b.graph, b.original ∘ a.original, fun eq => a.injective (b.injective eq), b.decEq⟩
+
+/-- Registering more patches preserves the enabled flags of every original slot. -/
+theorem patchProgram_enabled {V W : Type} [DecidableEq W] (g : SlotGraph W)
+    (loc : V → W) (ops : List (Patch V)) (v : W) (b : Bool) :
+    (patchProgram g loc ops).graph.enabled ((patchProgram g loc ops).original v) b =
+      g.enabled v b := by
+  match ops with
+  | [] => rfl
+  | op :: rest =>
+    let step := install g (op.map loc)
+    let _ := step.decEq
+    exact (patchProgram_enabled step.graph (step.original ∘ loc) rest (step.original v) b).trans
+      (install_enabled g (op.map loc) v b)
+
+private theorem mem_ports_map_iff {f : V → W} (hf : Function.Injective f)
+    (op : Patch V) (t : Tag V) :
+    (f t.1, t.2) ∈ (op.map f).ports ↔ t ∈ op.ports := by
+  cases op <;> simp [Patch.ports, Patch.map, Prod.ext_iff, hf.eq_iff]
+
+/-- A slot untouched by every instruction retains its destination through the program. -/
+theorem patchProgram_dest_of_not_replaced {V W : Type} [DecidableEq W] (g : SlotGraph W)
+    (loc : V → W) (ops : List (Patch V)) (t : Tag W)
+    (away : ∀ op ∈ ops, t ∉ (op.map loc).ports) :
+    (patchProgram g loc ops).graph.dest ((patchProgram g loc ops).original t.1) t.2 =
+      (patchProgram g loc ops).original (g.dest t.1 t.2) := by
+  match ops with
+  | [] => rfl
+  | op :: rest =>
+    let a := install g (op.map loc)
+    let _ := a.decEq
+    have step := install_dest_of_not_replaced g (op.map loc) t (away _ (by simp))
+    have restAway (p : Patch V) (hp : p ∈ rest) :
+        (a.original t.1, t.2) ∉ (p.map (a.original ∘ loc)).ports := by
+      have hm : p.map (a.original ∘ loc) = (p.map loc).map a.original := by cases p <;> rfl
+      rw [hm, mem_ports_map_iff (fun _ _ => a.injective)]
+      exact away _ (List.mem_cons_of_mem _ hp)
+    have ih := patchProgram_dest_of_not_replaced a.graph (a.original ∘ loc) rest
+      (a.original t.1, t.2) restAway
+    exact ih.trans (congrArg (patchProgram a.graph (a.original ∘ loc) rest).original step)
+
+-- The alternate slot at a replaced source can still go straight to its old destination.
+private example (g : SlotGraph (Fin 2)) :
+    let op : Patch (Fin 2) := .single ((0, false), (1, false))
+    let out := install g op
+    out.graph.dest (out.original 0) true = out.original (g.dest 0 true) :=
+  install_dest_of_not_replaced g _ (0, true) (by simp [Patch.ports])
 
 theorem patchProgram_fixed {W : Type} [DecidableEq W] (g : SlotGraph W) (loc : V → W)
     (inj : ∀ {a b}, loc a = loc b → a = b) (ops : List (Patch V)) (valid : ∀ op ∈ ops,

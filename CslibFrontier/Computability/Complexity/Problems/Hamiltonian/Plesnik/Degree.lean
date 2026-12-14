@@ -300,13 +300,6 @@ private def LivePatch (g : SlotGraph V) : Patch V → Prop
   | .single c => LivePair g c
   | .crossing c d => LivePair g c ∧ LivePair g d
 
-private theorem wire_enabled {V : Type} [DecidableEq V] (g : SlotGraph V) (n : Nat)
-    (c : Fin n → Coupling V) (v : V) (b : Bool) :
-    (wireAll g n c).enabled (oldVertex n v) b = g.enabled v b := by
-  match n with
-  | 0 => rfl
-  | k + 1 => exact wire_enabled (g.xor (c 0).1 (c 0).2) k (fun i => liftPair (c i.succ)) (.inl v) b
-
 private theorem wire_proper {V : Type} [DecidableEq V] (g : SlotGraph V) (h : Proper g) (n : Nat)
     (c : Fin n → Coupling V) (diff : ∀ i, (c i).1 ≠ (c i).2)
     (live : ∀ i, LivePair g (c i)) : Proper (wireAll g n c) := by
@@ -337,13 +330,6 @@ private theorem cross_proper [DecidableEq V] (g : SlotGraph V) (h : Proper g) (c
   · exact ⟨rfl, rfl⟩
   · exact ⟨rfl, rfl⟩
   · exact ⟨rfl, across.2⟩
-
-private theorem install_enabled [DecidableEq V] (g : SlotGraph V) (op : Patch V)
-    (v : V) (b : Bool) :
-    (install g op).graph.enabled ((install g op).original v) b = g.enabled v b := by
-  cases op with
-  | single _ => rfl
-  | crossing c d => exact wire_enabled (crossCore g c) 5 (mini d) _ b
 
 private theorem install_proper [DecidableEq V] (g : SlotGraph V) (op : Patch V) (cubic : Proper g)
     (valid : op.Valid) (live : LivePatch g op) :
@@ -445,37 +431,6 @@ private theorem base_proper (m r n : Nat) : Proper (Base.base m r n) := by
   have pair := append_ok doubleStation doubleStation double_ok double_ok
   exact (line_ok _ _ clause_ok (line_ok _ _ double_ok (line_ok _ _ pair pair n) r) m).1
 
-private theorem enabled_cell [DecidableEq V] (a : Station V) (b : Station W) (k : Nat)
-    (i : Fin k) (v : V) (s : Bool) :
-    (line a b k).enabled (atCell k i v) s = a.enabled v s := by
-  induction k with
-  | zero => exact Fin.elim0 i
-  | succ k ih => exact Fin.cases rfl (fun j => ih j) i
-
-private theorem enabled_tail [DecidableEq V] (a : Station V) (b : Station W) (k : Nat)
-    (v : W) (s : Bool) :
-    (line a b k).enabled (atTail k v) s = b.enabled v s := by
-  induction k with
-  | zero => rfl
-  | succ k ih => exact ih
-
-private theorem branch_enabled (v : Base.Branch m r n) (s : Bool) :
-    (Base.base m r n).enabled (Base.vertex v) s = true := by
-  cases v with
-  | literal j i =>
-    simp only [Base.base, close, Base.vertex, enabled_cell]
-    exact (by decide : ∀ (i : Fin 3) (s : Bool),
-      ThreeOr.clauseStation.enabled (ThreeOr.site i) s = true) i s
-  | relay i =>
-    simp only [Base.base, close, Base.vertex, enabled_tail, enabled_cell]
-    rfl
-  | «variable» x b =>
-    simp only [Base.base, close, Base.vertex, enabled_tail, enabled_cell]
-    cases b <;> rfl
-  | spare b =>
-    simp only [Base.base, close, Base.vertex, enabled_tail]
-    cases b <;> rfl
-
 private theorem mixed_proper (ops : List (Patch (Base.Branch m r n))) (valid : ∀ o ∈ ops, o.Valid) :
     let output := patchProgram (Base.base m r n) Base.vertex ops
     @Proper _ output.decEq output.graph := by
@@ -484,9 +439,10 @@ private theorem mixed_proper (ops : List (Patch (Base.Branch m r n))) (valid : �
     exact map_valid Base.vertex Base.vertex_inj o (valid o mem)
   · intro o _
     cases o with
-    | single a => exact ⟨branch_enabled _ _, branch_enabled _ _⟩
+    | single a => exact ⟨Base.branch_enabled _ _, Base.branch_enabled _ _⟩
     | crossing a b =>
-      exact ⟨⟨branch_enabled _ _, branch_enabled _ _⟩, branch_enabled _ _, branch_enabled _ _⟩
+      exact ⟨⟨Base.branch_enabled _ _, Base.branch_enabled _ _⟩,
+        Base.branch_enabled _ _, Base.branch_enabled _ _⟩
 
 /-! ### Transferring the count to the listed graph -/
 

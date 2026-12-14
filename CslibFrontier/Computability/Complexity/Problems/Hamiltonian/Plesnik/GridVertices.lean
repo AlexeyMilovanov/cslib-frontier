@@ -133,7 +133,7 @@ private theorem PlacedPatch.length_newPositions {V : Type} (p : PlacedPatch V) :
     p.newPositions.length = Numbering.added p.instruction := by
   rw [PlacedPatch.newPositions, List.length_drop, p.planar.vertexCount]
   cases p.instruction <;>
-    simp [patchTemplateGraph, patchTerminalCount, Patch.portCount, Numbering.added,
+    simp [patchTemplateGraph, patchTerminalCount, Patch.portCount, Patch.ports, Numbering.added,
       ExclusiveOr.slabGraph_vertices, Crossover.graph_vertices]
 
 /-- Coordinates in compiler vertex order. Each tile contributes only its new vertices. -/

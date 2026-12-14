@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.Direct
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.Routing
+import CslibFrontier.Foundations.Data.List.NodupFlatMap
 
 /-!
 # Installing the routed literal and variable couplings
@@ -32,6 +33,14 @@ open SlotGraph Base
 /-- Bottom-to-top order of the occurrence wires after the first k columns. -/
 @[expose] def orderAt (F : Formula n) (k : Nat) : List (Occurrence F) :=
   route ((scheduleLayers F).take k).flatten (occurrences F)
+
+private theorem occurrence_order_nodup (F : Formula n) : (occurrences F).Nodup :=
+  List.nodup_flatMap_map (List.nodup_finRange F.length) (fun _ => List.nodup_finRange 3)
+    (fun _ _ _ _ eq => Prod.mk.inj eq)
+
+/-- A routing layer lists each occurrence once. -/
+theorem orderAt_nodup (F : Formula n) (j : ℕ) : (orderAt F j).Nodup :=
+  (route_perm _ _).nodup_iff.mpr (occurrence_order_nodup F)
 
 /-- The number of relay columns in the parallel layout. -/
 @[expose] def columns (F : Formula n) : Nat := (scheduleLayers F).length

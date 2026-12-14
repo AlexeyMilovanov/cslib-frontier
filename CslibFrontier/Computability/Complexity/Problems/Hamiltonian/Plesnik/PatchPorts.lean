@@ -180,11 +180,6 @@ private theorem crossed_agrees [DecidableEq X] [DecidableEq Y] (M : PortMap X Y)
 
 /-! ### Templates for the single and crossing patches -/
 
-/-- Slots in template port order. The two ports of the primary coupling come first. -/
-@[expose] def Patch.port : (op : Patch V) → Fin op.portCount → Tag V
-  | .single a, i => [a.1, a.2][i.val]
-  | .crossing a b, i => [a.1, a.2, b.1, b.2][i.val]
-
 private def Patch.templateHost : (op : Patch V) → SlotGraph (Fin (2 * op.portCount))
   | .single _ => terminalArcs 1
   | .crossing _ _ => terminalArcs 3
@@ -265,12 +260,13 @@ theorem installPortMap_agrees [DecidableEq V] (g : SlotGraph V) (op : Patch V)
     (installPortMap g op unique).Agrees op.template.graph (install g op).graph := by
   cases op with
   | single a =>
-    let M := PortMap.terminals g (Patch.single a).port unique
-    exact xor_agrees M (terminals_agree g _ _ live) (0, false) (2, false) ⟨rfl, rfl⟩ ⟨rfl, rfl⟩
+    let M : PortMap (Fin 4) V := PortMap.terminals (k := 1) g (Patch.single a).port unique
+    have ok : M.Agrees (terminalArcs 1) g := terminals_agree (k := 1) g _ _ live
+    exact xor_agrees M ok (0, false) (2, false) ⟨rfl, rfl⟩ ⟨rfl, rfl⟩
   | crossing a b =>
-    let M := PortMap.terminals g (Patch.crossing a b).port unique
-    exact crossed_agrees M (terminals_agree g _ _ live)
-      ((0, false), (2, false)) ((4, false), (6, false))
+    let M : PortMap (Fin 8) V := PortMap.terminals (k := 3) g (Patch.crossing a b).port unique
+    have ok : M.Agrees (terminalArcs 3) g := terminals_agree (k := 3) g _ _ live
+    exact crossed_agrees M ok ((0, false), (2, false)) ((4, false), (6, false))
       ⟨⟨rfl, rfl⟩, ⟨rfl, rfl⟩⟩ ⟨⟨rfl, rfl⟩, ⟨rfl, rfl⟩⟩
 
 private theorem extendWires_valid_iff {X Y : Type} (M : PortMap X Y) (k : ℕ)

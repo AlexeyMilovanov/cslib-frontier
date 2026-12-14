@@ -59,6 +59,15 @@ theorem liftPair_ne {c : Coupling V} (h : c.1 ≠ c.2) :
   | 0, _ => g
   | n + 1, c => wireAll (g.xor (c 0).1 (c 0).2) n (fun i => liftPair (c i.succ))
 
+/-- A wire sequence retains the enabled flags at its original vertices. -/
+theorem wireAll_enabled_old {V : Type} [DecidableEq V] (g : SlotGraph V) (n : Nat)
+    (c : Fin n → Coupling V) (v : V) (b : Bool) :
+    (wireAll g n c).enabled (oldVertex n v) b = g.enabled v b := by
+  match n with
+  | 0 => rfl
+  | k + 1 =>
+    exact wireAll_enabled_old (g.xor (c 0).1 (c 0).2) k (fun i => liftPair (c i.succ)) (.inl v) b
+
 /-- Exactly one of the coupling's two tags is selected. -/
 @[expose] def agrees {V} (p : V → Bool) (c : Coupling V) : Prop := selected p c.1 ↔ ¬selected p c.2
 

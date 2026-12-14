@@ -53,6 +53,22 @@ def line [DecidableEq V] (a : Station V) (b : Station W) : (n : Nat) → Station
   | 0, w => w
   | n + 1, w => .inr (atTail n w)
 
+/-- A vertex in a repeated cell keeps its station's enabled slots. -/
+theorem enabled_atCell [DecidableEq V] (a : Station V) (b : Station W) (k : Nat)
+    (i : Fin k) (v : V) (s : Bool) :
+    (line a b k).enabled (atCell k i v) s = a.enabled v s := by
+  induction k with
+  | zero => exact Fin.elim0 i
+  | succ k ih => exact Fin.cases rfl (fun j => ih j) i
+
+/-- A vertex in the terminal station keeps its station's enabled slots. -/
+theorem enabled_atTail [DecidableEq V] (a : Station V) (b : Station W) (k : Nat)
+    (v : W) (s : Bool) :
+    (line a b k).enabled (atTail k v) s = b.enabled v s := by
+  induction k with
+  | zero => rfl
+  | succ k ih => exact ih
+
 /-- Assemble a slot selection on the line from its station selections. -/
 def assign {V W : Type} : (n : Nat) → (Fin n → V → Bool) → (W → Bool) → Line V W n → Bool
   | 0, _, last => last

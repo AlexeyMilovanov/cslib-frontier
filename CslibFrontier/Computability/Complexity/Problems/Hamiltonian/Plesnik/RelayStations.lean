@@ -25,20 +25,6 @@ open Orthogonal
 
 variable {n : ℕ}
 
-private theorem occurrence_order_nodup (F : Formula n) : (occurrences F).Nodup := by
-  apply List.pairwise_flatMap.mpr
-  refine ⟨fun _ _ => (List.nodup_finRange 3).map ?_, ?_⟩
-  · intro a b e
-    exact congrArg Prod.snd e
-  · apply (List.nodup_finRange F.length).imp
-    intro j k h a ha b hb
-    obtain ⟨u, _, rfl⟩ := List.mem_map.mp ha
-    obtain ⟨v, _, rfl⟩ := List.mem_map.mp hb
-    exact fun e => h (congrArg Prod.fst e)
-
-private theorem orderAt_nodup (F : Formula n) (j : ℕ) : (orderAt F j).Nodup :=
-  (route_perm _ _).nodup_iff.mpr (occurrence_order_nodup F)
-
 /-- Each occurrence labels at most one relay in a given column. -/
 theorem relayNames_nodup (F : Formula n) : (relayNames F).Nodup := by
   apply List.pairwise_flatMap.mpr
@@ -83,7 +69,7 @@ theorem relayStationPoint_final (F : Formula n) (lane : Fin (grouped F).length) 
   have hcol : (lastCol F).val = 6 * F.length := by simp [lastCol, columns_eq]; omega
   have hos : orderAt F ((lastCol F).val + 1) = grouped F := by
     rw [show (lastCol F).val + 1 = columns F by rw [hcol, columns_eq]; omega, final_order]
-  have hn : (grouped F).Nodup := (grouped_perm F).nodup_iff.mpr (occurrence_order_nodup F)
+  have hn : (grouped F).Nodup := final_order F ▸ orderAt_nodup F (columns F)
   have hEven : ((lastCol F).val % 2 == 0) = true := by
     rw [hcol, beq_iff_eq]
     omega

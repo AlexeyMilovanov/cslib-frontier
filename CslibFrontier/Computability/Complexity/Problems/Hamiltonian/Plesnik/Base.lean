@@ -126,6 +126,24 @@ theorem base_modes (bits : Branch m r n → Bool) :
     | «variable» x s => simp [p, vertex, mid, tail, vars, pair_bits]
     | spare s => simp [p, vertex, mid, tail, spare, pair_bits]
 
+/-- Both slots at each named branch of the host cycle are enabled. -/
+theorem branch_enabled (v : Branch m r n) (s : Bool) :
+    (base m r n).enabled (vertex v) s = true := by
+  cases v with
+  | literal j i =>
+    simp only [base, close, vertex, enabled_atCell]
+    exact (by decide : ∀ (i : Fin 3) (s : Bool),
+      ThreeOr.clauseStation.enabled (ThreeOr.site i) s = true) i s
+  | relay i =>
+    simp only [base, close, vertex, enabled_atTail, enabled_atCell]
+    rfl
+  | «variable» x b =>
+    simp only [base, close, vertex, enabled_atTail, enabled_atCell]
+    cases b <;> rfl
+  | spare b =>
+    simp only [base, close, vertex, enabled_atTail]
+    cases b <;> rfl
+
 private theorem tail_inj {V W} (k : Nat) {x y : W}
     (e : atTail (V := V) k x = atTail k y) : x = y := by
   induction k with
