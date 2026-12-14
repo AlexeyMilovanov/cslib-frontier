@@ -14,7 +14,6 @@ public import CslibFrontier.Crypto.Game.Inversion
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindCompare
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.UniformPoint
@@ -72,15 +71,19 @@ between tests and predictors are `Cslib.Crypto.PRG.nextBitPredictor` and
   the hybrid gaps telescope, so one of them is at least the average.
 * `Cslib.Crypto.PRG.Generator.toReal_predictionExperiment_nextBitPredictor`: the predictor built
   from a test is correct with probability `1 / 2` plus a hybrid gap.
-* `Cslib.Crypto.PRG.Generator.advantage_le_sum_predictionAdvantage`,
-  `Cslib.Crypto.PRG.Generator.exists_half_add_div_le_predictionExperiment`: a test with
-  advantage `ε` yields a predictor for some position with success probability `1 / 2 + ε / m`.
+* `Cslib.Crypto.PRG.Generator.advantage_le_sum_predictionAdvantage`: the advantage of a test is at
+  most the sum of the advantages of the predictors built from it.
+* `Cslib.Crypto.PRG.Generator.exists_half_add_div_le_predictionExperiment`: when `0 < m`, a test
+  with real-minus-ideal acceptance gap at least `ε` yields a predictor for some position with
+  success probability at least `1 / 2 + ε / m`.
 * `Cslib.Crypto.PRG.Generator.advantage_predictionTest`: the test built from a predictor has the
   advantage of the predictor.
 
 The uniform next-bit theorem for strict-PPT adversaries is
-`Cslib.Crypto.pseudorandomGenerator_iff_nextBitUnpredictable`, with the random-position form
-`Cslib.Crypto.pseudorandomGenerator_iff_nextBitUnpredictableRandomIndex`, in
+`Cslib.Crypto.pseudorandomGenerator_iff_nextBitUnpredictable` (via
+`Cslib.Crypto.guessingAdvantage_nextBitExperiment_wordNextBitTwoStage`), with the random-position
+form `Cslib.Crypto.pseudorandomGenerator_iff_nextBitUnpredictableRandomIndex` (via
+`Cslib.Crypto.guessingAdvantage_nextBitPredictionGame_wordNextBitPredictor`), in
 `CslibFrontier.Crypto.Computational.PseudorandomGenerator.NextBit`.
 
 ## References
@@ -354,19 +357,6 @@ theorem Generator.advantage_le_sum_predictionAdvantage (G : Generator Seed (Fin 
     G.advantage adversary ≤ ∑ i, G.predictionAdvantage i (nextBitPredictor adversary i) := by
   rw [Generator.advantage, ← G.sum_hybridGap]
   simpa only [G.predictionAdvantage_nextBitPredictor] using Finset.abs_sum_le_sum_abs _ _
-
-/-- If `0 < m`, then for some position the predictor built from a test has advantage at least
-the advantage of the test divided by `m`. -/
-theorem Generator.exists_div_le_predictionAdvantage (G : Generator Seed (Fin m → Bool))
-    (adversary : Adversary (Fin m → Bool)) (hm : 0 < m) :
-    ∃ i, G.advantage adversary / m ≤ G.predictionAdvantage i (nextBitPredictor adversary i) := by
-  obtain ⟨i, -, hi⟩ := Finset.exists_le_of_sum_le (f := fun _ => G.advantage adversary / m)
-    (g := fun i => G.predictionAdvantage i (nextBitPredictor adversary i))
-    ⟨⟨0, hm⟩, Finset.mem_univ _⟩ (by
-      rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
-        mul_div_cancel₀ _ (by positivity)]
-      exact G.advantage_le_sum_predictionAdvantage adversary)
-  exact ⟨i, hi⟩
 
 /-- A step of the next-bit theorem, in the one-sided form of
 [Arora and Barak, Chapter 9][AroraBarak09], for an arbitrary test: if `0 < m` and a test accepts in
