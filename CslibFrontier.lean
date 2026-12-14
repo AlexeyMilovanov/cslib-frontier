@@ -10052,6 +10052,7 @@ public import CslibFrontier.Foundations.Computability.RecursiveInContinuous
 public import CslibFrontier.Computability.Complexity.Classes.FunctionTime.Decide
 public import CslibFrontier.Computability.Complexity.Classes.Promise.CoinSplit
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.PrepareReplay
+public import CslibFrontier.Probability.MarkovChain.EdgeLaw
 public import CslibFrontier.Crypto.Computational.Homomorphic.GSW.Parameters
 public import CslibFrontier.Foundations.MeasureTheory.Integral.Pi
 public import CslibFrontier.Algorithms.Lean.Arborescence.Table
