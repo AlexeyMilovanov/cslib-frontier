@@ -4035,6 +4035,7 @@ public import CslibFrontier.Crypto.Primitives.Garbling.WRK17.Protocol
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.RetainedIndex
 public import CslibFrontier.Probability.HashFamily.Uniform
 public import CslibFrontier.Computability.Complexity.Problems.RangeAvoidance.IndexedSelection
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.VarBitArrayRead
 public import CslibFrontier.Computability.Circuit.Quantum.QAC0Depth2Parity.VariationalBound
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootBTree.Descend
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.KneserTucker
