@@ -173,7 +173,7 @@ noncomputable def binPunctureAltGame {σ : Type}
 /-! ### Real versus Alt for a fixed key -/
 
 /-- A uniform word of `k` bits is the binary word of a uniform number below `2 ^ k`. -/
-private theorem uniformList_eq_map_binaryWord (k : ℕ) :
+theorem uniformList_eq_map_binaryWord (k : ℕ) :
     uniformList k =
       (PMF.uniformOfFintype (Fin (2 ^ k))).map fun i : Fin (2 ^ k) => binaryWord k i := by
   have hid : (uniformList k).map (fun w => binaryWord k (binaryValue w)) = uniformList k := by

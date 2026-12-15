@@ -8,6 +8,8 @@ module
 -- upstream: local-only (test)
 
 public import CslibFrontier.Crypto.Computational.ProgrammablePRF.KeySize
+import CslibFrontier.Crypto.Computational.ProgrammablePRF.Concrete
+import CslibFrontier.Crypto.Computational.ProgrammablePRF.ParallelCorrect
 import CslibFrontier.Crypto.Computational.ProgrammablePRF.Pseudorandom
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Computability.Probabilistic.Sampling
@@ -334,5 +336,136 @@ theorem not_pseudorandom_failAtFalse : ¬ failAtFalse.Pseudorandom := by
       List.head?_cons, Option.getD_some, id_eq]
     exact Cslib.Probability.PMF.uniformOfFintype_map_equiv Bool.involutive_not.toPerm
   simpa only [hreal, hideal] using hneg
+
+/-! ### Concrete security bounds, regimes, and refutations (`Concrete`) -/
+
+/-- Concrete `parallel` correctness bound and `0`-output boundary apply to `pointBit`. -/
+example (outLen : ℕ → ℕ) (n : ℕ) (v : List Bool) (hv : v.length = outLen n) :
+    Game.failProbability (ProbComp.eval ((pointBit.parallel outLen).correctnessGame n [] v)) ≤
+      0 := by
+  have h := failProbability_parallel_correctnessGame_le pointBit outLen hv (n := n) (x := [])
+    (ν := 0) fun b => by
+      have heval : ProbComp.eval (pointBit.correctnessGame n [] [b]) = PMF.pure true := by
+        simp only [correctnessGame, pointBit, List.isEmpty_iff, pure_bind, ProbComp.eval_bind,
+          ProbComp.eval_pure]
+        simp
+      simp [Game.failProbability, heval]
+  simpa using h
+
+example (outLen : ℕ → ℕ) {n : ℕ} (h0 : outLen n = 0) (x : List Bool) :
+    Game.failProbability (ProbComp.eval ((pointBit.parallel outLen).correctnessGame n x [])) =
+      0 :=
+  failProbability_parallel_correctnessGame_zero pointBit outLen h0
+
+/-- Concrete `GGM.binBallError` inverse-power regime and vacuity threshold. -/
+example (binBits ballBits : ℕ → ℕ) (n : ℕ) (hk : binBits n + 6 ≤ ballBits n) :
+    GGM.binBallError binBits ballBits n ≤ ((2 : ℝ≥0) ^ 4)⁻¹ :=
+  GGM.binBallError_le_inv_two_pow (k := 3) hk
+
+example (n : ℕ) : (1 : ℝ≥0) ≤ GGM.binBallError (fun _ => 2) (fun _ => 0) n :=
+  not_lt.mp fun h => absurd ((GGM.binBallError_lt_one_iff _ _ n).mp h) (by decide)
+
+/-- Concrete `TwoStageControlWithin` privacy break on `failAtFalse`: `progFailAdversary` hits
+advantage `1` along a fixed polynomial `TwoStageControlBudget` schedule. -/
+example (sim : ℕ → ProbComp (List Bool)) (n : ℕ) :
+    ∃ budget : ℕ → TwoStageControlBudget, TwoStageControlBudget.IsPolynomial budget ∧
+      ∀ {ε : ℕ → TwoStageControlBudget → ℝ≥0}, ε n (budget n) < 1 →
+        ¬ Game.IndistinguishableWithin
+          (fun adversary n => ProbComp.eval (failAtFalse.progPrivRealGame
+            (xorFamily failAtFalse.outLen) adversary n))
+          (fun adversary n => ProbComp.eval (failAtFalse.progPrivIdealGame sim adversary n))
+          (TwoStageControlWithin encUnit (encProd encBits encBits) (encOption encBits) encBool
+            encUnit) ε := by
+  have hnone : ∀ msk ∈ (ProbComp.eval (failAtFalse.gen n)).support,
+      ∀ v ∈ (ProbComp.eval ((xorFamily failAtFalse.outLen).apply n []
+        (failAtFalse.eval n msk []))).support,
+        ProbComp.eval (failAtFalse.prog n msk [] v) = PMF.pure none := by
+    intro msk _ v hv
+    simp only [failAtFalse, xorFamily, BitString.listXor, ProbComp.eval_pure, PMF.support_pure,
+      Set.mem_singleton_iff] at hv
+    subst hv
+    simp [failAtFalse]
+  obtain ⟨budget, hpoly, hbreak⟩ := not_functionalProgPrivateWithin_of_prog_none encBits
+    failAtFalse sim (ComputableInPolyTime.const []) (ComputableInPolyTime.const [])
+  exact ⟨budget, hpoly, fun hε => hbreak n rfl hnone hε⟩
+
+/-- Concrete `TwoStageControlWithin` and `WithinQueries` breaks for `constFalseFamily` and
+`failAtFalse` below `2⁻¹`. -/
+example (n q : ℕ) (hq : 1 ≤ q) :
+    (∃ budget : ℕ → TwoStageControlBudget, TwoStageControlBudget.IsPolynomial budget ∧
+      ∀ {ε : ℕ → TwoStageControlBudget → ℝ≥0}, ε n (budget n) < 2⁻¹ →
+        ¬ Game.IndistinguishableWithin
+          (fun adversary n => ProbComp.eval (constFalseFamily.randomToRandomRealGame
+            (fun _ => 1) adversary n))
+          (fun adversary n => ProbComp.eval (FunctionFamily.randomToRandomIdealGame
+            (fun _ => 1) adversary n))
+          (TwoStageControlWithin encUnit encUnit encBits encBool encUnit) ε) ∧
+      ¬ Game.IndistinguishableWithin
+          (fun adversary n => ProbComp.eval (failAtFalse.prfRealGame adversary n))
+          (fun adversary n => ProbComp.eval (prfIdealGameOn failAtFalse.valid failAtFalse.outLen
+            adversary n))
+          (Game.WithinQueries (Query := Unit × List Bool) (α := Bool) (spec := fun _ => List Bool))
+          (fun _ _ => 4⁻¹) := by
+  obtain ⟨budget, hpoly, hbreak⟩ := not_randomToRandomWithin_of_constHead
+    constFalseFamily (fun _ => 1) (ComputableInPolyTime.const ()) false
+  refine ⟨⟨budget, hpoly, fun hε => hbreak n le_rfl (fun _ _ w hw => by
+    simp only [constFalseFamily, ProbComp.eval_pure, PMF.support_pure,
+      Set.mem_singleton_iff] at hw
+    subst hw; rfl) hε⟩, ?_⟩
+  exact not_pseudorandomWithin_queries_of_constEval failAtFalse (fun _ => []) false n q hq rfl
+    (fun _ _ => rfl) (by norm_num)
+
+/-- Concrete empty-bin refutation of `smallDomainPRF` with `4` bins and `1` ball: both uniform
+polynomial `TwoStageControlWithin` below `2⁻¹` and asymptotic `XorFunctionalProgPrivate` with error
+`4⁻¹` fail. -/
+example (generator : List Bool → List Bool) (sim : ℕ → ProbComp GGM.SmallDomainProgKey) (n : ℕ) :
+    (∃ budget : ℕ → TwoStageControlBudget, TwoStageControlBudget.IsPolynomial budget ∧
+      ∀ {ε : ℕ → TwoStageControlBudget → ℝ≥0}, ε n (budget n) < 2⁻¹ →
+        ¬ Game.IndistinguishableWithin
+          (fun adversary n => ProbComp.eval ((GGM.smallDomainPRF generator (fun _ => 2)
+            (fun _ => 0)).progPrivRealGame
+            (xorFamily (GGM.smallDomainPRF generator (fun _ => 2) (fun _ => 0)).outLen)
+            adversary n))
+          (fun adversary n => ProbComp.eval ((GGM.smallDomainPRF generator (fun _ => 2)
+            (fun _ => 0)).progPrivIdealGame sim adversary n))
+          (TwoStageControlWithin encUnit (encProd encBits encBits)
+            (encOption GGM.encSmallDomainProgKey) encBool encUnit) ε) ∧
+      ¬ (GGM.smallDomainPRF generator (fun _ => 2) (fun _ => 0)).XorFunctionalProgPrivate
+          GGM.encSmallDomainProgKey (fun _ => 4⁻¹) := by
+  obtain ⟨budget, hpoly, hbreak⟩ := GGM.not_smallDomainPRF_xorProgPrivateWithWithin_of_tooFewBalls
+    generator (ComputableInPolyTime.const 2) sim
+  refine ⟨⟨budget, hpoly, fun hε => hbreak n (by decide) hε⟩, ?_⟩
+  exact GGM.not_smallDomainPRF_xorProgPrivate_of_tooFewBalls generator
+    (ComputableInPolyTime.const 2) (c := 4⁻¹) (by norm_num)
+    (Filter.Frequently.of_forall fun _ => ⟨by decide, by norm_num⟩)
+
+/-- Concrete `TwoStageControlWithin` asymptotic recovery bridges preserve
+`FunctionFamily.RandomToRandom` and `ProgrammablePRF.XorFunctionalProgPrivate`. -/
+example {MasterKey ProgKey Index : Type} (encProgKey : ProgKey ↪ List Bool)
+    (P : ProgrammablePRF MasterKey ProgKey) (encIndex : Index ↪ List Bool)
+    (F : FunctionFamily Index) (sim : ℕ → ProbComp ProgKey)
+    (hsim : IsPPTOn encUnary encProgKey sim) (outLen : ℕ → ℕ) (δ : ℕ → ℝ≥0)
+    (ε1 ε2 : ℕ → TwoStageControlBudget → ℝ≥0)
+    (hrtr : ∀ {σ : Type} (encσ : σ ↪ List Bool),
+      Game.IndistinguishableWithin
+        (fun adversary n => ProbComp.eval (F.randomToRandomRealGame outLen adversary n))
+        (fun adversary n =>
+          ProbComp.eval (FunctionFamily.randomToRandomIdealGame outLen adversary n))
+        (TwoStageControlWithin encUnit encIndex encBits encBool encσ)
+        fun n B => δ n + ε1 n B)
+    (hneg1 : ∀ budget : ℕ → TwoStageControlBudget, TwoStageControlBudget.IsPolynomial budget →
+      Negligible fun n => ε1 n (budget n))
+    (hxor : ∀ {σ : Type} (encσ : σ ↪ List Bool),
+      Game.IndistinguishableWithin
+        (fun adversary n => ProbComp.eval (P.progPrivRealGame (xorFamily P.outLen) adversary n))
+        (fun adversary n => ProbComp.eval (P.progPrivIdealGame sim adversary n))
+        (TwoStageControlWithin encUnit (encProd encBits encBits) (encOption encProgKey) encBool
+          encσ)
+        fun n B => δ n + ε2 n B)
+    (hneg2 : ∀ budget : ℕ → TwoStageControlBudget, TwoStageControlBudget.IsPolynomial budget →
+      Negligible fun n => ε2 n (budget n)) :
+    F.RandomToRandom encIndex outLen δ ∧ P.XorFunctionalProgPrivate encProgKey δ :=
+  ⟨FunctionFamily.randomToRandom_of_controlWithin encIndex F outLen δ ε1 hrtr hneg1,
+    xorFunctionalProgPrivate_of_controlWithin encProgKey P sim hsim δ ε2 hxor hneg2⟩
 
 end CslibFrontierTests.Crypto.ProgrammablePRF

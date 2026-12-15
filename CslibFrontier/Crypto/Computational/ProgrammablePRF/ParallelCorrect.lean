@@ -264,6 +264,40 @@ theorem eval_replicate_bind_zip_targets {α β γ : Type} (c : ProbComp α) (L :
   rw [zip_eq_map_zip_range keys (T keys) f (hTlen.trans hlen.symm) hTget, hlen, List.mapM_map]
   rfl
 
+/-- **Pointwise concrete programming-correctness bound for `parallel P outLen`:** if both
+single-bit correctness games of `P` at `(n, x)` fail with probability at most `ν`, then
+`(P.parallel outLen).correctnessGame n x v` fails with probability at most `outLen n * (2 * ν)`. -/
+theorem failProbability_parallel_correctnessGame_le (outLen : ℕ → ℕ)
+    {n : ℕ} {x v : List Bool} (hv : v.length = outLen n) {ν : ℝ≥0}
+    (hcor : ∀ b : Bool, Game.failProbability (ProbComp.eval (P.correctnessGame n x [b])) ≤ ν) :
+    Game.failProbability (ProbComp.eval ((P.parallel outLen).correctnessGame n x v)) ≤
+      (outLen n : ℝ≥0) * (2 * ν) := by
+  classical
+  rw [Game.failProbability_le_iff_apply_false_le]
+  simp only [correctnessGame, parallel, pmf_norm]
+  rw [PMF.bind_comm]
+  refine Probability.PMF.bind_apply_le_on_support _ fun pad _ => ?_
+  set T := BitString.listXor (outLen n) [v, pad] with hT
+  rw [eval_replicate_bind_zip_targets (P.gen n) (outLen n) (fun _ => T) (fun _ k => T.getD k false)
+    (fun _ _ => ⟨by simp [T], fun _ _ => rfl⟩)]
+  refine (Probability.PMF.map_apply_le_toOuterMeasure _ _ _ fun pairs hsupp hbad => ?_).trans
+    ((toOuterMeasure_mapM_progCopy_le P hcor (outLen n) fun k _ => T.getD k false).trans
+      (by push_cast; exact le_rfl))
+  rintro ⟨keys, hkeys, hpx, hpx'⟩
+  have hlen : pairs.length = outLen n := by
+    simpa using ((ProbComp.mem_support_mapM_iff _ _ _).mp hsupp).length_eq.symm
+  have hTk : pairs.mapIdx (fun k _ => T.getD k false) = T :=
+    List.ext_getElem (by simp [T, hlen]) fun k _ _ => by
+      rw [List.getElem_mapIdx, List.getD_eq_getElem]
+  simp only [hkeys, Option.map_some] at hbad
+  refine of_decide_eq_false hbad ⟨?_, fun x' hx' hne => ?_⟩
+  · change BitString.listXor (outLen n) [pevalBits P n x keys, pad] = v
+    rw [hpx, hTk, hT, BitString.listXor_pair_comm, BitString.listXor_pair_comm _ v,
+      BitString.listXor_pair_self_left_of_length _ hv]
+  · change BitString.listXor (outLen n) [pevalBits P n x' keys, pad] =
+      BitString.listXor (outLen n) [evalBits P n x' (pairs.map Prod.fst), pad]
+    rw [hpx' x' hx' hne]
+
 /-- **Programming correctness of Figure 7**, the correctness claim of Theorem 5.3 of
 [GhoshalZhouShiPeng2025]; its privacy claim is
 `parallel_functionalProgPrivate_of_nonuniformRandomToRandom`. If the one-bit scheme `P` satisfies
@@ -277,37 +311,10 @@ hence below one for all large `n`. -/
 theorem parallel_programmingCorrect (outLen : ℕ → ℕ) (hbit : ∀ n, P.outLen n = 1)
     (hcorrect : P.ProgrammingCorrect) (houtLen : PolynomiallyBounded outLen) :
     (P.parallel outLen).ProgrammingCorrect := by
-  classical
   obtain ⟨ν, hν, hbound⟩ := hcorrect
-  refine ⟨fun n => (outLen n : ℝ≥0) * (2 * ν n), by negligible, fun n x v hx hv => ?_⟩
-  have hv' : v.length = outLen n := hv
-  rw [Game.failProbability_le_iff_apply_false_le]
-  simp only [correctnessGame, parallel, pmf_norm]
-  rw [PMF.bind_comm]
-  refine Probability.PMF.bind_apply_le_on_support _ fun pad hpad => ?_
-  have hpadlen : pad.length = outLen n :=
-    BitString.length_of_mem_support_uniformList (by simpa using hpad)
-  set T := BitString.listXor (outLen n) [v, pad] with hT
-  rw [eval_replicate_bind_zip_targets (P.gen n) (outLen n) (fun _ => T) (fun _ k => T.getD k false)
-    (fun _ _ => ⟨by simp [T], fun _ _ => rfl⟩)]
-  refine (Probability.PMF.map_apply_le_toOuterMeasure _ _ _ fun pairs hsupp hbad => ?_).trans
-    ((toOuterMeasure_mapM_progCopy_le P (fun b => hbound n x [b] hx (by simp [hbit]))
-      (outLen n) fun k _ => T.getD k false).trans
-      (by push_cast; exact le_rfl))
-  rintro ⟨keys, hkeys, hpx, hpx'⟩
-  have hlen : pairs.length = outLen n := by
-    simpa using ((ProbComp.mem_support_mapM_iff _ _ _).mp hsupp).length_eq.symm
-  have hTk : pairs.mapIdx (fun k _ => T.getD k false) = T :=
-    List.ext_getElem (by simp [T, hlen]) fun k _ _ => by
-      rw [List.getElem_mapIdx, List.getD_eq_getElem]
-  simp only [hkeys, Option.map_some] at hbad
-  refine of_decide_eq_false hbad ⟨?_, fun x' hx' hne => ?_⟩
-  · change BitString.listXor (outLen n) [pevalBits P n x keys, pad] = v
-    rw [hpx, hTk, hT, BitString.listXor_pair_comm, BitString.listXor_pair_comm _ v,
-      BitString.listXor_pair_self_left_of_length _ hv']
-  · change BitString.listXor (outLen n) [pevalBits P n x' keys, pad] =
-      BitString.listXor (outLen n) [evalBits P n x' (pairs.map Prod.fst), pad]
-    rw [hpx' x' hx' hne]
+  exact ⟨fun n => (outLen n : ℝ≥0) * (2 * ν n), by negligible, fun n x v hx hv =>
+    failProbability_parallel_correctnessGame_le P outLen hv fun b =>
+      hbound n x [b] hx (by simp [hbit])⟩
 
 end ProgrammablePRF
 

@@ -2337,6 +2337,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSymmetricAE.PPT
 public import CslibFrontier.Algorithms.WordRAM.Dijkstra.FibonacciStatement
 public import CslibFrontier.Tactic.WramOmega.Init
 public import CslibFrontier.Algorithms.Lean.StableMatching.Adachi
+public import CslibFrontier.Crypto.Computational.ProgrammablePRF.Concrete
 public import CslibFrontier.Computability.WordRAM.Multiword.Digits
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Annihilator
 public import CslibFrontier.Languages.Electrical.ScatteringChecks
