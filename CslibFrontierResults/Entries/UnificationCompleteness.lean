@@ -44,4 +44,5 @@ register_result "explicit-finite-unification-logspace-p-complete" where
   reviewNote := "DKM use RAM conventions and ask for a most general unifier graph on success \
     (p. 40). We use the string representation (p. 38) and the decision predicate (p. 39). \
     DKM cite earlier work for membership in P. We implement §3 by Horn saturation. \
-    The simple DAG and unrestricted cases remain tracked in #16337."
+    The term-dag-finite-unification entry covers shared inputs. Unrestricted unification \
+    remains tracked in #16337."

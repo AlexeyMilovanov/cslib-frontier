@@ -7,7 +7,7 @@ Authors: Win Wang
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Problems.TermMatching.Encoding
+public import CslibFrontier.Computability.Complexity.Problems.TermGraphQuery
 public import CslibFrontier.Foundations.TermRewriting.TermGraph.Matching
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace
 public import CslibFrontier.Computability.Circuit.Boolean.UniformDepth
@@ -76,6 +76,8 @@ open Turing.MultiTapeTM Cslib.TermRewriting
 open Turing.MultiTapeTM.ComputableInLogSpace
 
 namespace Cslib.Complexity.TermMatching
+
+open TermGraphQuery
 
 /-- Canonical words encoding valid DAGs in which the pattern matches the target. -/
 @[expose] def matching : Set (List Bool) :=
@@ -169,8 +171,9 @@ private theorem all {P : α → ℕ → Prop} (hr : ComputableInLogSpace r e enc
   cases det
   · exact LogSpaceCTTReducible.mem_NL ⟨r, id, ⟨hr, .id⟩, fun _ => Iff.rfl⟩ hA
   · obtain ⟨f, hf, hfa⟩ := hA
-    exact ⟨_, (bitsAll id).comp' (hr.mapToBits_range hf), fun a => by
-      simp [List.all_eq_true, hfa]⟩
+    classical
+    exact ⟨_, hr.forall_lt (P := fun a i => f (a, i) = true)
+      (hf.congr_fun fun _ => by simp), fun _ => by simp [hfa]⟩
 
 private theorem ex {P : α → ℕ → Prop} (hr : ComputableInLogSpace r e encUnary)
     (h : Checks det (encProd e encUnary) (fun z => ok z.1 ∧ z.2 < r z.1)
@@ -192,30 +195,6 @@ end Checks
 open Relation
 
 variable {α : Type} {e : α ↪ List Bool} {ok : α → Prop}
-
-@[local fun_prop]
-private theorem size_logSpace {α : Type} {e : α ↪ List Bool} {g : α → TermGraph (List Bool)}
-    (hg : ComputableInLogSpace g e encGraph) :
-    ComputableInLogSpace (fun a => (g a).rows.length) e encUnary :=
-  listLength.comp' (encGraph_rows_logSpace.comp' hg)
-
-/-! ### Local checks -/
-
-private theorem wellFormed (det : Bool) :
-    Checks det encGraph (fun _ => True) TermGraph.WellFormed := by
-  change Checks det encGraph (fun _ => True) (fun g => g.WellFormed)
-  simp_rw [TermGraph.wellFormed_iff]
-  refine Checks.and ?_ (.and ?_ ?_)
-  · refine Checks.all ?_ (.imp (.dec ?_) (.dec ?_)) <;> fun_prop
-  · refine Checks.all ?_ (.all ?_ (.imp (.dec ?_) (.imp (.dec ?_) (.imp (.dec ?_) (.dec ?_)))))
-    all_goals fun_prop
-  · refine Checks.all ?_ (.all ?_ (.dec ?_)) <;> fun_prop
-
-private theorem simple : Checks true encGraph (fun _ => True) TermGraph.Simple := by
-  unfold TermGraph.Simple
-  refine Checks.all ?_ (.all ?_ (.all ?_ (.all ?_
-    (.imp (.dec ?_) (.imp (.dec ?_) (.and (.dec ?_) (.dec ?_)))))))
-  all_goals fun_prop
 
 variable {det : Bool} {g : α → TermGraph (List Bool)} {x y u v : α → ℕ}
 
@@ -307,45 +286,24 @@ private theorem matchesByPaths :
 
 /-! ### From graph tests to languages on all bit strings -/
 
-private theorem ready (det : Bool) : Checks det encGraph (fun _ => True) (Ready det) := by
-  cases det
-  · exact (wellFormed false).congr fun _ _ => by simp [Ready]
-  · exact ((wellFormed true).and simple).congr fun _ _ => by simp [Ready]
-
--- A total decoder can also parse junk. Test exact re-encoding before using its output.
-private theorem of_input_test {P : Instance → Prop}
-    (h : Checks det encInstance (fun _ => True) P) :
-    encInstance '' {p | P p} ∈ spaceClass det encBits := by
-  have H := h.comap decoder_logSpace
-  have raw : ComputableInLogSpace id encBits encBits := .id
-  have roundTrip : Checks det encBits (fun _ => True)
-      (fun w => encInstance (decoder.decode w) = w) :=
-    .dec (decoder_logSpace.encoding_comp.equal raw)
-  have inv : Function.LeftInverse decoder.decode encInstance := decoder.decode_enc
-  have canonical : Checks det encBits (fun _ => True) (fun w => w ∈ Set.range encInstance) :=
-    roundTrip.congr fun _ _ => ⟨fun eq => ⟨_, eq⟩, fun h => inv.rightInvOn_range h⟩
-  rw [inv.image_eq]
-  exact (canonical.and H).finish
-
 private theorem classify (det : Bool) (answer : Prop → Prop)
     (test : Checks det encInstance (fun p => p.InBounds ∧ Ready det p.graph)
       (fun p => answer (p.graph.MatchesByPaths p.lhs p.rhs))) :
     encInstance '' {p | p.InBounds ∧ (det → p.graph.Simple) ∧
       ∃ h : p.graph.Valid, answer (h.Matches p.lhs p.rhs)} ∈ spaceClass det encBits := by
-  apply of_input_test
-  have indices : Checks det encInstance (fun _ => True) Instance.InBounds := by
-    unfold Instance.InBounds
-    refine Checks.and (.dec ?_) (.dec ?_) <;> fun_prop
-  have tables := ((ready det).andThen acyclic (fun _ _ h => h)).comap encInstance_graph_logSpace
-  refine ((indices.and tables).andThen test (fun _ _ h => ⟨h.1, h.2.1⟩)).congr ?_
-  intro p _
+  have gate := localWords_mem_L det
+  rw [Function.LeftInverse.image_eq decoder.decode_enc] at gate ⊢
+  have checks := test.andThen (acyclic.comap encInstance_graph_logSpace) (fun _ h _ => h.2)
+  apply Checks.finish
+  refine ((Checks.of_L gate).andThen (checks.comap decoder_logSpace) (fun _ _ h => h.2)).congr ?_
+  intro w _
   constructor
-  · rintro ⟨⟨b, ⟨w, d⟩, c⟩, m⟩
-    refine ⟨b, d, ⟨w, c⟩, ?_⟩
+  · rintro ⟨⟨hw, b, wf, d⟩, h, c⟩
+    refine ⟨hw, b, d, ⟨wf, c⟩, ?_⟩
     rwa [TermGraph.Valid.matches_iff _ b.1 b.2]
-  · rintro ⟨b, d, h, m⟩
-    rw [h.matches_iff b.1 b.2] at m
-    exact ⟨⟨b, ⟨h.toWellFormed, d⟩, h.acyclic⟩, m⟩
+  · rintro ⟨hw, b, d, H, h⟩
+    rw [H.matches_iff b.1 b.2] at h
+    exact ⟨⟨hw, b, H.toWellFormed, d⟩, h, H.acyclic⟩
 
 /-! ### Space and circuit bounds -/
 

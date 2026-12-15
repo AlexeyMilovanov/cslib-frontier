@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Equality
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.MapRange
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Tabulation
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.UnaryHeader
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
@@ -263,38 +264,6 @@ private theorem computableInLogSpace_binaryWord {γ : Type} {encIn : γ ↪ List
     (fun a => List.replicate (width a - (value a).bits.length) false ++ (value a).bits.reverse)
     encIn encBits
   logspace
-
-private def firstTrueT : Transducer Bool Bool where
-  q₀ := true
-  step
-    | true, false => (true, [true])
-    | true, true => (false, [])
-    | false, _ => (false, [])
-  final _ := []
-  length_step_le q b := by cases q <;> cases b <;> simp
-  length_final_le _ := by simp
-
-private theorem firstTrueT_run_false (w : List Bool) : firstTrueT.run false w = [] := by
-  induction w with
-  | nil => rfl
-  | cons b w ih => simpa [Transducer.run_cons, firstTrueT] using ih
-
-private theorem firstTrueT_run_true (w : List Bool) :
-    firstTrueT.run true w = List.replicate (w.findIdx id) true := by
-  induction w with
-  | nil => rfl
-  | cons b w ih =>
-    rw [Transducer.run_cons]
-    cases b
-    · change [true] ++ firstTrueT.run true w = _
-      simp [ih, List.findIdx_cons, List.replicate_succ]
-    · change [] ++ firstTrueT.run false w = _
-      simp [firstTrueT_run_false, List.findIdx_cons]
-
-@[local fun_prop]
-private theorem computableInLogSpace_findIdx :
-    ComputableInLogSpace (fun w : List Bool => w.findIdx id) encBits encUnary :=
-  firstTrueT.computableInLogSpace fun w => (firstTrueT_run_true w).symm
 
 private def selectNthTrue (p : List Bool × ℕ) : ℕ :=
   ((List.range p.1.length).map fun t => decide (p.2 < (p.1.take (t + 1)).count true)).findIdx id

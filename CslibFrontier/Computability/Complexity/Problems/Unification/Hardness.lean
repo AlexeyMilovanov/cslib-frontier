@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.MonotoneCircuitValue
-public import CslibFrontier.Computability.Complexity.Problems.Unification
+public import CslibFrontier.Computability.Complexity.Problems.Unification.FixedSignature
 import CslibFrontier.Computability.Circuit.Encoding.Layer
 import CslibFrontier.Computability.Complexity.Problems.MonotoneCircuitValue.Completeness
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Equality
@@ -33,12 +33,8 @@ a slot for every gate argument lets the construction handle arbitrary fan-out.
 
 ## Main definitions
 
-* `Cslib.Complexity.Unification.Symbol`, `Cslib.Complexity.Unification.language` and
-  `Cslib.Complexity.Unification.Term` fix the signature and variable type.
 * `Cslib.Complexity.Unification.packEquations` combines a list of equations into one.
 * `Cslib.Complexity.Unification.mcvToUnification` constructs the equation for a circuit.
-* `Cslib.Complexity.Unification.symbolCode` numbers symbols for
-  `Cslib.Complexity.encUnificationInstance`.
 
 ## Main results
 
@@ -60,25 +56,6 @@ open Cslib.TermRewriting Cslib.Circuits Cslib.Circuits.Boolean
 open FirstOrder Turing.MultiTapeTM
 
 namespace Cslib.Complexity.Unification
-
-/-- The fixed signature's symbols: two constants and one binary constructor. -/
-inductive Symbol : ℕ → Type
-  /-- The first constant. -/
-  | zero : Symbol 0
-  /-- The second constant. -/
-  | one : Symbol 0
-  /-- The binary constructor. -/
-  | pair : Symbol 2
-  deriving DecidableEq
-
-/-- The fixed signature. -/
-@[expose] def language : FirstOrder.Language := ⟨Symbol, fun _ => Empty⟩
-
-instance (n : ℕ) : DecidableEq (language.Functions n) :=
-  inferInstanceAs (DecidableEq (Symbol n))
-
-/-- Finite terms over the fixed signature, with natural-number variables. -/
-abbrev Term := language.Term ℕ
 
 section
 
@@ -446,34 +423,18 @@ theorem mcvToUnification_mem_unifiable_iff (x : MonotoneCircuitValueInstance) :
 
 /-! ### Prefix encoding -/
 
-/-- Prefix symbols numbered from zero. The constructor has number 0, the constants
-have numbers 1 and 2, and a variable `v` has number `v + 3`. -/
-@[expose] def symbolCode : ℕ ⊕ (Σ n, language.Functions n) ↪ ℕ where
-  toFun
-    | .inl v => v + 3
-    | .inr ⟨_, Symbol.pair⟩ => 0
-    | .inr ⟨_, Symbol.zero⟩ => 1
-    | .inr ⟨_, Symbol.one⟩ => 2
-  inj' := by
-    rintro (a | ⟨_, _ | _ | _⟩) (b | ⟨_, _ | _ | _⟩) h <;> simp at h ⊢
-    omega
-
-@[local simp] private theorem termCode_var (v : ℕ) : termCode symbolCode (.var v) = [v + 3] := rfl
+attribute [local simp] termCode_var
 
 @[local simp] private theorem termCode_constant (b : Bool) :
     termCode symbolCode (constant b) = [if b then 2 else 1] := by
   cases b <;> rfl
-
-private theorem pair_code (l r : Term) :
-    termCode symbolCode (pair l r) = 0 :: (termCode symbolCode l ++ termCode symbolCode r) := by
-  simp [termCode, pair, Language.Term.listEncode, List.finRange_succ, symbolCode]
 
 private theorem termCode_pack (l : List Term) :
     termCode symbolCode (pack l) = l.flatMap (fun t => 0 :: termCode symbolCode t) ++ [1] := by
   induction l with
   | nil => rfl
   | cons t ts ih =>
-    simp [pack, pair_code, ih, List.append_assoc]
+    simp [pack, pair, termCode_pair, ih, List.append_assoc]
 
 private def Slot.code {i n : ℕ} : Slot i n → ℕ
   | .const b => if b then 2 else 1

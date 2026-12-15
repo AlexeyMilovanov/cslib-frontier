@@ -28,6 +28,7 @@ decision problem as the finitely supported substitutions in [DworkKanellakisMitc
 
 ## Main results
 
+* `Cslib.Complexity.mem_unifiable_of_isUnifier` accepts a unifier over another variable type.
 * `Cslib.Complexity.mem_unifiable_iff_finite_support` shows that finite support suffices.
 * `Cslib.Complexity.mem_unifiable_iff_unify` relates membership to the library unifier.
 -/
@@ -52,6 +53,14 @@ structure UnificationInstance (L : FirstOrder.Language) (α : Type*) where
 section
 
 variable {L : FirstOrder.Language} {α : Type*}
+
+/-- A unifier may use a different variable type in its images. A most general unifier
+witnesses solvability over the original variables. -/
+theorem mem_unifiable_of_isUnifier {β : Type*} {s t : L.Term α}
+    {σ : α → L.Term β} (h : IsUnifier σ s t) :
+    ⟨s, t⟩ ∈ Unifiable L α := by
+  obtain ⟨μ, hm, _⟩ := exists_isMGU_of_isUnifier h
+  exact ⟨μ, hm.1⟩
 
 /-- Solvability is unchanged if a substitution must fix all but finitely many variables. -/
 theorem mem_unifiable_iff_finite_support (p : UnificationInstance L α) :
