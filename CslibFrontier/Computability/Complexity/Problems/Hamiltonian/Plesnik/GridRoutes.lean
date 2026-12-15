@@ -24,7 +24,8 @@ between their boundary terminals. Distinct such links have disjoint supports, in
 when one tile supplies an exit for one link and an entry for the other.
 The first and last tiles also join to the source and exit of the signed variable station.
 Each complement tile serves the basic slots of its two stations, while an empty station
-uses its original alternate slot on the rail.
+uses its original alternate slot on the rail. The signed-station coverage combines these
+with the first fan link and the host-cycle exit, retaining the selected layout route.
 Clause and relay arms join column tile arcs at their matching numbered wall terminals.
 The fan jogs attach the final relays to the boundary arcs of the fan tiles.
 The relay arms and fan jogs identify the installed destinations of the entry slots.
@@ -1151,15 +1152,22 @@ private theorem gridVertexPositions_signedVariable (F : Formula n)
   exact gridVertexPositions_rail F rank exit
 
 /-- A station join at the first or last occurrence of a signed variable draws
-the corresponding boundary arc of the numbered compiler output. -/
+the corresponding boundary arc of the numbered compiler output. An entering link
+identifies the source and the installed destination of its alternate slot. -/
 theorem stationFanLinkRoute_draws_arc (F : Formula n) (lane : Fin (grouped F).length)
     (exit : Bool)
     (extreme : ∀ j : Fin (grouped F).length,
       target F (grouped F)[j.val] = target F (grouped F)[lane.val] →
       if exit then j ≤ lane else lane ≤ j) :
     let r := stationFanLinkRoute F lane exit
+    let key := target F (grouped F)[lane.val]
+    let name : Name F := .variable key.1 key.2
     ∃ u v, (u, v) ∈ (directedGraph F).edges ∧
-      (gridVertexPositions F)[u]? = r.head? ∧ (gridVertexPositions F)[v]? = r.getLast? := by
+      (gridVertexPositions F)[u]? = r.head? ∧ (gridVertexPositions F)[v]? = r.getLast? ∧
+      (exit = false → u = Numbering.branchNumber name ∧
+        let out := routedGraph F
+        ((numbering F).encode (out.graph.dest (out.original (Base.vertex name)) true)).val =
+          v) := by
   obtain ⟨before, after, plan, beforeAway, afterAway⟩ := placedPatches_split_fan F lane
   let tile := fanPatch F lane
   let op := tile.instruction
@@ -1180,12 +1188,14 @@ theorem stationFanLinkRoute_draws_arc (F : Formula n) (lane : Fin (grouped F).le
     have h := gridVertexPositions_signedVariable F key.1.castSucc key.2 s
     rwa [signed, rank] at h
   cases exit
-  · have edge := mem_directedGraph_base_to_tile_entry F _ _ op program port
-      (instructions_avoid (afterAway extreme))
-    dsimp only at edge
+  · have last := instructions_avoid (afterAway extreme)
+    have edge := mem_directedGraph_base_to_tile_entry F _ _ op program port last
+    have dest := numbered_base_port_dest F _ _ op program port last
+    dsimp only at edge dest
     rw [tag, Numbering.encode_baseVertex] at edge
+    rw [tag] at dest
     have valid := stationFanLinkRoute_entry_valid F lane extreme
-    refine ⟨_, _, edge, ?_, ?_⟩
+    refine ⟨_, _, edge, ?_, ?_, fun _ => ⟨rfl, dest⟩⟩
     · rw [valid.1]
       exact stationPosition false
     · rw [valid.2.1]
@@ -1195,23 +1205,27 @@ theorem stationFanLinkRoute_draws_arc (F : Formula n) (lane : Fin (grouped F).le
     dsimp only at edge
     rw [tag, Numbering.encode_baseVariable_dest] at edge
     have valid := stationFanLinkRoute_exit_valid F lane extreme
-    refine ⟨_, _, edge, ?_, ?_⟩
+    refine ⟨_, _, edge, ?_, ?_, fun h => by contradiction⟩
     · rw [valid.1]
       exact gridVertexPositions_patch_internal F before after tile plan (op.exitOffset port)
     · rw [valid.2.1]
       exact stationPosition true
 
 /-- A signed station with no occurrence tile retains its alternate slot.
-The straight rail route draws that arc, also for either spare station. -/
+The straight rail route draws that arc, also for either spare station, and the
+installed destination retains its original label. -/
 theorem emptyStationRoute_draws_arc (F : Formula n) (v : Fin (n + 1)) (positive : Bool)
     (empty : ∀ o ∈ grouped F, (Base.signedVariable v positive : Name F) ≠
       .variable (target F o).1 (target F o).2) :
-    let source := Numbering.branchNumber (Base.signedVariable
-      (m := F.length) (r := (relayNames F).length) v positive)
+    let name : Name F := Base.signedVariable v positive
+    let source := Numbering.branchNumber name
     let route := emptyStationRoute F (2 * v.val + (!positive).toNat)
     (source, source + 1) ∈ (directedGraph F).edges ∧
       (gridVertexPositions F)[source]? = route.head? ∧
-      (gridVertexPositions F)[source + 1]? = route.getLast? := by
+      (gridVertexPositions F)[source + 1]? = route.getLast? ∧
+      let out := routedGraph F
+      ((numbering F).encode (out.graph.dest (out.original (Base.vertex name)) true)).val =
+        source + 1 := by
   let name : Name F := Base.signedVariable v positive
   have untouched (q : Patch (Name F)) (hq : q ∈ routedProgram F) :
       (Base.vertex name, true) ∉ (q.map Base.vertex).ports := by
@@ -1221,10 +1235,12 @@ theorem emptyStationRoute_draws_arc (F : Formula n) (v : Fin (n + 1)) (positive 
     exact placedPatches_avoid_emptyStation F v positive empty p hp
   have edge := mem_directedGraph_unpatched_slot F (Base.vertex name, true)
     (Base.branch_enabled name true) untouched
-  dsimp only at edge
+  have dest := numbered_base_unpatched_dest F (Base.vertex name, true) untouched
+  dsimp only at edge dest
   rw [Numbering.encode_baseVertex, Numbering.encode_baseSignedVariable_dest] at edge
+  rw [Numbering.encode_baseSignedVariable_dest] at dest
   exact ⟨edge, gridVertexPositions_signedVariable F v positive false,
-    gridVertexPositions_signedVariable F v positive true⟩
+    gridVertexPositions_signedVariable F v positive true, dest⟩
 
 private def complementPort (F : Formula n) (v : Fin (n + 1)) (positive : Bool) :
     Fin (complementPatch F v).instruction.portCount :=
@@ -1264,12 +1280,18 @@ theorem complementStationRoute_valid (F : Formula n) (v : Fin (n + 1)) (positive
       arc.point_bounds (variableComplement_fits F v) h⟩
 
 /-- The complement boundary route draws the basic slot's entry or exit arc in the
-numbered output, including for either branch of the spare pair. -/
+numbered output, including for either branch of the spare pair. An entering route
+identifies the source and installed destination of the basic slot. -/
 theorem complementStationRoute_draws_arc (F : Formula n) (v : Fin (n + 1))
     (positive exit : Bool) :
     let r := complementStationRoute F v positive exit
+    let name : Name F := Base.signedVariable v positive
     ∃ u w, (u, w) ∈ (directedGraph F).edges ∧
-      (gridVertexPositions F)[u]? = r.head? ∧ (gridVertexPositions F)[w]? = r.getLast? := by
+      (gridVertexPositions F)[u]? = r.head? ∧ (gridVertexPositions F)[w]? = r.getLast? ∧
+      (exit = false → u = Numbering.branchNumber name ∧
+        let out := routedGraph F
+        ((numbering F).encode (out.graph.dest (out.original (Base.vertex name)) false)).val =
+          w) := by
   obtain ⟨before, after, plan, only⟩ := placedPatches_split_complement F v
   let tile := complementPatch F v
   let op := tile.instruction
@@ -1285,11 +1307,13 @@ theorem complementStationRoute_draws_arc (F : Formula n) (v : Fin (n + 1))
   rw [placedPatches_instructions, List.map_append, List.map_cons] at program
   cases exit
   · let arc := tile.entryArc i
-    have edge := mem_directedGraph_base_to_tile_entry F _ _ op program i
-      (avoidance fun _ hp => List.mem_append_right _ hp)
-    dsimp only at edge
+    have last := avoidance fun _ hp => List.mem_append_right _ hp
+    have edge := mem_directedGraph_base_to_tile_entry F _ _ op program i last
+    have dest := numbered_base_port_dest F _ _ op program i last
+    dsimp only at edge dest
     rw [tag, Numbering.encode_baseVertex] at edge
-    refine ⟨_, _, edge, ?_, ?_⟩
+    rw [tag] at dest
+    refine ⟨_, _, edge, ?_, ?_, fun _ => ⟨rfl, dest⟩⟩
     · change _ = arc.route.head?
       rw [arc.start]
       exact (gridVertexPositions_signedVariable F v positive false).trans
@@ -1302,7 +1326,7 @@ theorem complementStationRoute_draws_arc (F : Formula n) (v : Fin (n + 1))
       (avoidance fun _ hp => List.mem_append_left _ hp)
     dsimp only at edge
     rw [tag, Numbering.encode_baseSignedVariable_dest] at edge
-    refine ⟨_, _, edge, ?_, ?_⟩
+    refine ⟨_, _, edge, ?_, ?_, fun h => by contradiction⟩
     · change _ = arc.route.head?
       rw [arc.start]
       exact gridVertexPositions_patch_internal F before after tile plan (op.exitOffset i)
@@ -1310,6 +1334,95 @@ theorem complementStationRoute_draws_arc (F : Formula n) (v : Fin (n + 1))
       rw [arc.finish]
       exact (gridVertexPositions_signedVariable F v positive true).trans
         (congrArg some (complementTerminal F v positive true)).symm
+
+private theorem firstStationFanLane (F : Formula n) (name : Name F)
+    (used : ∃ o ∈ grouped F, name = .variable (target F o).1 (target F o).2) :
+    ∃ lane : Fin (grouped F).length,
+      name = .variable (target F (grouped F)[lane.val]).1 (target F (grouped F)[lane.val]).2 ∧
+        ∀ j : Fin (grouped F).length,
+          target F (grouped F)[j.val] = target F (grouped F)[lane.val] → lane ≤ j := by
+  let serves (o : Occurrence F) : Bool :=
+    decide (name = .variable (target F o).1 (target F o).2)
+  have bound : (grouped F).findIdx serves < (grouped F).length := by
+    obtain ⟨o, mem, tag⟩ := used
+    exact List.findIdx_lt_length_of_exists ⟨o, mem, decide_eq_true tag⟩
+  let lane : Fin (grouped F).length := ⟨(grouped F).findIdx serves, bound⟩
+  have tag : name = .variable (target F (grouped F)[lane.val]).1
+      (target F (grouped F)[lane.val]).2 :=
+    of_decide_eq_true (List.findIdx_getElem (p := serves) (w := bound))
+  refine ⟨lane, tag, fun j same => ?_⟩
+  apply Nat.le_of_not_gt
+  intro earlier
+  simpa [serves, same, tag] using List.not_of_lt_findIdx (p := serves) earlier
+
+/-- The layout routes out of one signed station, indexed by whether the source is its exit. -/
+inductive SignedVariableSourceRoute (F : Formula n) (v : Fin (n + 1)) (positive : Bool) :
+    Bool → Route → Prop
+  /-- The basic entry slot enters the complement tile. -/
+  | complement : SignedVariableSourceRoute F v positive false
+      (complementStationRoute F v positive false)
+  /-- The alternate entry slot enters the first tile of the station's fan. -/
+  | fan (lane : Fin (grouped F).length)
+      (belongs : let key := target F (grouped F)[lane.val]
+        (Base.signedVariable v positive : Name F) = .variable key.1 key.2)
+      (first : ∀ j : Fin (grouped F).length,
+        target F (grouped F)[j.val] = target F (grouped F)[lane.val] → lane ≤ j) :
+      SignedVariableSourceRoute F v positive false (stationFanLinkRoute F lane false)
+  /-- The alternate slot of a station without a fan follows its rail. -/
+  | rail (empty : ∀ o ∈ grouped F,
+      (Base.signedVariable v positive : Name F) ≠ .variable (target F o).1 (target F o).2) :
+      SignedVariableSourceRoute F v positive false
+        (emptyStationRoute F (2 * v.val + (!positive).toNat))
+  /-- An exit other than the last one continues along the bridge to the next station. -/
+  | bridge (next : v.val < n ∨ positive = true) :
+      SignedVariableSourceRoute F v positive true
+        (variableBridge F (2 * v.val + (!positive).toNat))
+  /-- The final spare station's exit returns to the initial station. -/
+  | returnArc (last : v.val = n) (negative : positive = false) :
+      SignedVariableSourceRoute F v positive true (hostReturn F)
+
+/-- Every arc from the entry vertex of a signed variable or spare station has a simple
+directed orthogonal route along its complement, first fan link, or unused-slot rail. -/
+private theorem signedVariableEntry_draws_arc (F : Formula n) (v : Fin (n + 1)) (positive : Bool)
+    {y : ℕ}
+    (edge : (Numbering.branchNumber
+      (Base.signedVariable (m := F.length) (r := (relayNames F).length) v positive), y) ∈
+        (directedGraph F).edges) :
+    let source := Numbering.branchNumber
+      (Base.signedVariable (m := F.length) (r := (relayNames F).length) v positive)
+    ∃ route : Route, IsOrthogonal route ∧ IsSimple route ∧
+      route.head? = (gridVertexPositions F)[source]? ∧
+      route.getLast? = (gridVertexPositions F)[y]? ∧
+      SignedVariableSourceRoute F v positive false route := by
+  let name : Name F := Base.signedVariable v positive
+  obtain ⟨bit, _, installed, _⟩ := mem_directedGraph_base_source_cases F (Base.vertex name)
+    (y := y) (by
+      dsimp only
+      rwa [Numbering.encode_baseVertex])
+  cases bit
+  · obtain ⟨u, w, _, start, finish, numbers⟩ :=
+      complementStationRoute_draws_arc F v positive false
+    obtain ⟨label, dest⟩ := numbers rfl
+    rw [label] at start
+    rw [dest.symm.trans installed] at finish
+    have valid := complementStationRoute_valid F v positive false
+    exact ⟨_, valid.1, valid.2.1, start.symm, finish.symm, .complement⟩
+  · by_cases used : ∃ o ∈ grouped F, name = .variable (target F o).1 (target F o).2
+    · obtain ⟨lane, tag, first⟩ := firstStationFanLane F name used
+      obtain ⟨u, w, _, start, finish, numbers⟩ :=
+        stationFanLinkRoute_draws_arc F lane false first
+      obtain ⟨label, dest⟩ := numbers rfl
+      rw [← tag] at label dest
+      rw [label] at start
+      rw [dest.symm.trans installed] at finish
+      obtain ⟨_, _, orthogonal, simple⟩ := stationFanLinkRoute_entry_valid F lane first
+      exact ⟨_, orthogonal, simple, start.symm, finish.symm, .fan lane tag first⟩
+    · have empty : ∀ o ∈ grouped F, name ≠ .variable (target F o).1 (target F o).2 :=
+        fun o mem same => used ⟨o, mem, same⟩
+      obtain ⟨_, start, finish, dest⟩ := emptyStationRoute_draws_arc F v positive empty
+      rw [dest.symm.trans installed] at finish
+      have valid := emptyStationRoute_valid F (2 * v.val + (!positive).toNat)
+      exact ⟨_, valid.1, valid.2, start.symm, finish.symm, .rail empty⟩
 
 private theorem routedProgram_avoid_odd_label (F : Formula n)
     (u : Base.Vertex F.length (relayNames F).length n) (s : Bool)
@@ -1339,6 +1452,36 @@ private theorem mem_directedGraph_odd_base_slot (F : Formula n)
   have edge := mem_directedGraph_unpatched_slot F (u, false) enabled unpatched
   change ((num.encode u).val, (num.encode (g.dest u false)).val) ∈ _ at edge
   rwa [source, dest] at edge
+
+private theorem mem_directedGraph_odd_base_slot_iff (F : Formula n)
+    (src : Fin (Numbering.baseNumbering F.length (relayNames F).length n).size)
+    (odd : src.val % 2 = 1) {target y : ℕ}
+    (basic : let num := Numbering.baseNumbering F.length (relayNames F).length n
+      (Base.base F.length (relayNames F).length n).enabled (num.decode src) false = true)
+    (next : let num := Numbering.baseNumbering F.length (relayNames F).length n
+      (num.encode ((Base.base F.length (relayNames F).length n).dest
+        (num.decode src) false)).val = target)
+    (disabled : let num := Numbering.baseNumbering F.length (relayNames F).length n
+      (Base.base F.length (relayNames F).length n).enabled (num.decode src) true = false) :
+    (src.val, y) ∈ (directedGraph F).edges ↔ y = target := by
+  let num := Numbering.baseNumbering F.length (relayNames F).length n
+  let u := num.decode src
+  have source : (num.encode u).val = src.val := congrArg Fin.val (num.right src)
+  constructor
+  · intro edge
+    obtain ⟨b, enabled, _, ⟨_, dest⟩ | ⟨before, op, after, i, plan, tag, _, _⟩⟩ :=
+      mem_directedGraph_base_source_cases F u (by
+        change ((num.encode u).val, y) ∈ _
+        rwa [source])
+    · cases b
+      · exact dest.trans next
+      · exact (Bool.false_ne_true (disabled.symm.trans enabled)).elim
+    · exfalso
+      apply routedProgram_avoid_odd_label F u b (source.symm ▸ odd) op (by simp [plan])
+      rw [Patch.ports_map]
+      exact List.mem_map.mpr ⟨op.port i, List.getElem_mem i.isLt, tag⟩
+  · rintro rfl
+    exact mem_directedGraph_odd_base_slot F src odd basic next
 
 private theorem mem_directedGraph_clauseExit (F : Formula n) (c : Fin F.length) :
     (24 * c.val + 17, 24 * (c.val + 1)) ∈ (directedGraph F).edges := by
@@ -1399,28 +1542,10 @@ theorem mem_directedGraph_relayExit_iff (F : Formula n)
     rw [Numbering.base_size]
     dsimp only [label]
     omega⟩
-  let u := num.decode src
-  have source : (num.encode u).val = label := congrArg Fin.val (num.right src)
-  have odd : label % 2 = 1 := by
-    dsimp only [label]
-    omega
   obtain ⟨basic, next, disabled⟩ := Numbering.baseRelayBridge_basic
     (m := F.length) (n := n) station
-  constructor
-  · intro edge
-    obtain ⟨b, enabled, _, ⟨_, dest⟩ | ⟨before, op, after, i, plan, tag, _, _⟩⟩ :=
-      mem_directedGraph_base_source_cases F u (by
-        change ((num.encode u).val, y) ∈ _
-        rwa [source])
-    · cases b
-      · exact dest.trans next
-      · exact (Bool.false_ne_true (disabled.symm.trans enabled)).elim
-    · exfalso
-      apply routedProgram_avoid_odd_label F u b (source.symm ▸ odd) op (by simp [plan])
-      rw [Patch.ports_map]
-      exact List.mem_map.mpr ⟨op.port i, List.getElem_mem i.isLt, tag⟩
-  · rintro rfl
-    exact mem_directedGraph_odd_base_slot F src odd basic next
+  exact mem_directedGraph_odd_base_slot_iff F src (by dsimp only [src, label]; omega)
+    basic next disabled
 
 private theorem relayExit_next (F : Formula n) (source target : Fin (relayNames F).length)
     (next : source.val + 1 = target.val) :
@@ -1759,7 +1884,8 @@ theorem variableBridge_draws_arc (F : Formula n) (i : Fin (n + 1)) (positive : B
     let label := 24 * F.length + 2 * (relayNames F).length + 2 * rank + 1
     (label, label + 1) ∈ (directedGraph F).edges ∧
       (gridVertexPositions F)[label]? = (variableBridge F rank).head? ∧
-      (gridVertexPositions F)[label + 1]? = (variableBridge F rank).getLast? := by
+      (gridVertexPositions F)[label + 1]? = (variableBridge F rank).getLast? ∧
+      ∀ y, (label, y) ∈ (directedGraph F).edges → y = label + 1 := by
   let rank := 2 * i.val + (!positive).toNat
   let label := 24 * F.length + 2 * (relayNames F).length + 2 * rank + 1
   let num := Numbering.baseNumbering F.length (relayNames F).length n
@@ -1772,11 +1898,11 @@ theorem variableBridge_draws_arc (F : Formula n) (i : Fin (n + 1)) (positive : B
     · change 2 * i.val + 0 < 2 * n + 1
       omega
   let src : Fin num.size := ⟨label, by rw [Numbering.base_size]; dsimp only [label]; omega⟩
-  have ⟨enabled, dest⟩ := Numbering.baseVariableBridge_basic
+  obtain ⟨enabled, dest, disabled⟩ := Numbering.baseVariableBridge_basic
     (m := F.length) (r := (relayNames F).length) i positive next
-  have edge := mem_directedGraph_odd_base_slot F src
-    (by dsimp only [src, label]; omega) enabled dest
-  refine ⟨edge, ?_, ?_⟩
+  have edges (y : ℕ) := mem_directedGraph_odd_base_slot_iff F src
+    (by dsimp only [src, label]; omega) (y := y) enabled dest disabled
+  refine ⟨(edges _).mpr rfl, ?_, ?_, fun y => (edges y).mp⟩
   · exact gridVertexPositions_rail F ⟨rank, by omega⟩ true
   · have h := gridVertexPositions_rail F ⟨rank + 1, by omega⟩ false
     have index : label + 1 =
@@ -1804,17 +1930,19 @@ theorem hostReturn_draws_arc (F : Formula n) :
     let label := 24 * F.length + 2 * (relayNames F).length + 4 * n + 3
     (label, 0) ∈ (directedGraph F).edges ∧
       (gridVertexPositions F)[label]? = (hostReturn F).head? ∧
-      (gridVertexPositions F)[0]? = (hostReturn F).getLast? := by
+      (gridVertexPositions F)[0]? = (hostReturn F).getLast? ∧
+      ∀ y, (label, y) ∈ (directedGraph F).edges → y = 0 := by
   let num := Numbering.baseNumbering F.length (relayNames F).length n
   let label := 24 * F.length + 2 * (relayNames F).length + 4 * n + 3
   have size : num.size = label + 1 := Numbering.base_size _ _ _
   let src : Fin num.size := ⟨num.size - 1, by omega⟩
-  have ⟨enabled, dest⟩ := Numbering.baseReturn_basic F.length (relayNames F).length n
+  obtain ⟨enabled, dest, disabled⟩ := Numbering.baseReturn_basic F.length (relayNames F).length n
   have source : src.val = label := by dsimp only [src]; omega
   have odd : src.val % 2 = 1 := by rw [source]; dsimp only [label]; omega
-  have edge := mem_directedGraph_odd_base_slot F src odd enabled dest
-  rw [source] at edge
-  refine ⟨edge, ?_, ?_⟩
+  have edges (y : ℕ) : (label, y) ∈ (directedGraph F).edges ↔ y = 0 := by
+    rw [← source]
+    exact mem_directedGraph_odd_base_slot_iff F src odd enabled dest disabled
+  refine ⟨(edges _).mpr rfl, ?_, ?_, fun y => (edges y).mp⟩
   · rw [(hostReturn_endpoints F).1]
     have h := gridVertexPositions_rail F ⟨2 * n + 1, by omega⟩ true
     have idx : label = 24 * F.length + 2 * (relayNames F).length + 2 * (2 * n + 1) + 1 := by
@@ -1830,6 +1958,48 @@ theorem hostReturn_draws_arc (F : Formula n) :
       simpa [relay_count] using h
     | cons c cs =>
       exact clauseTerminal_position (c :: cs) ⟨0, by simp⟩ false
+
+/-- Every arc from either vertex of a signed variable or spare station has a simple
+directed orthogonal route. The entry uses its complement, fan or rail, and the exit
+continues along the host bridge or returns to the first station. -/
+theorem signedVariableSource_draws_arc (F : Formula n) (v : Fin (n + 1))
+    (positive exit : Bool) {y : ℕ}
+    (edge : (Numbering.branchNumber
+      (Base.signedVariable (m := F.length) (r := (relayNames F).length) v positive) + exit.toNat,
+      y) ∈ (directedGraph F).edges) :
+    let source := Numbering.branchNumber
+      (Base.signedVariable (m := F.length) (r := (relayNames F).length) v positive) + exit.toNat
+    ∃ route : Route, IsOrthogonal route ∧ IsSimple route ∧
+      route.head? = (gridVertexPositions F)[source]? ∧
+      route.getLast? = (gridVertexPositions F)[y]? ∧
+      SignedVariableSourceRoute F v positive exit route := by
+  cases exit
+  · simpa only [Bool.toNat_false, Nat.add_zero] using
+      signedVariableEntry_draws_arc F v positive edge
+  · dsimp only
+    simp only [Numbering.branchNumber_signedVariable, Bool.toNat_true] at edge ⊢
+    by_cases next : v.val < n ∨ positive = true
+    · obtain ⟨_, start, finish, unique⟩ := variableBridge_draws_arc F v positive next
+      rw [unique y edge]
+      exact ⟨_, (variableBridge_valid F _).1, (variableBridge_valid F _).2,
+        start.symm, finish.symm, .bridge next⟩
+    · have last : v.val = n := by
+        have := v.isLt
+        omega
+      have negative : positive = false := by
+        cases positive
+        · rfl
+        · exact (next (Or.inr rfl)).elim
+      have label : 24 * F.length + 2 * (relayNames F).length +
+          2 * (2 * v.val + (!positive).toNat) + 1 =
+          24 * F.length + 2 * (relayNames F).length + 4 * n + 3 := by
+        simp only [last, negative, Bool.not_false, Bool.toNat_true]
+        omega
+      rw [label] at edge ⊢
+      obtain ⟨_, start, finish, unique⟩ := hostReturn_draws_arc F
+      rw [unique y edge]
+      exact ⟨_, (hostReturn_valid F).1, (hostReturn_valid F).2,
+        start.symm, finish.symm, .returnArc last negative⟩
 
 -- The first clause exits to the second and the second exits to the first relay.
 private example :
@@ -1999,11 +2169,27 @@ private example :
 -- The negative station bridges to the spare pair, and the last spare closes the host cycle.
 private example :
     let F : Formula 1 := []
-    (3, 4) ∈ (directedGraph F).edges ∧ (7, 0) ∈ (directedGraph F).edges := by
+    (3, 4) ∈ (directedGraph F).edges ∧ (7, 0) ∈ (directedGraph F).edges ∧
+      ∃ bridge ret : Route, bridge.head? = (gridVertexPositions F)[3]? ∧
+        bridge.getLast? = (gridVertexPositions F)[4]? ∧
+        ret.head? = (gridVertexPositions F)[7]? ∧ ret.getLast? = (gridVertexPositions F)[0]? ∧
+        SignedVariableSourceRoute F 0 false true bridge ∧
+        SignedVariableSourceRoute F (Fin.last 1) false true ret := by
   intro F
-  have bridge := (variableBridge_draws_arc F 0 false (Or.inl (by decide))).1
-  have returnArc := (hostReturn_draws_arc F).1
-  exact ⟨by simpa [F, relay_count] using bridge, by simpa [F, relay_count] using returnArc⟩
+  have bridge : (3, 4) ∈ (directedGraph F).edges := by
+    simpa [F, relay_count] using (variableBridge_draws_arc F 0 false (Or.inl (by decide))).1
+  have ret : (7, 0) ∈ (directedGraph F).edges := by
+    simpa [F, relay_count] using (hostReturn_draws_arc F).1
+  obtain ⟨r, _, _, start, finish, bridgeRoute⟩ :=
+    signedVariableSource_draws_arc F 0 false true (y := 4)
+      (by simpa [F, Numbering.branchNumber_signedVariable, relay_count] using bridge)
+  obtain ⟨s, _, _, back, root, returnRoute⟩ :=
+    signedVariableSource_draws_arc F (Fin.last 1) false true (y := 0)
+      (by simpa [F, Numbering.branchNumber_signedVariable, relay_count] using ret)
+  exact ⟨bridge, ret, r, s,
+    by simpa [F, Numbering.branchNumber_signedVariable, relay_count] using start, finish,
+    by simpa [F, Numbering.branchNumber_signedVariable, relay_count] using back,
+    root, bridgeRoute, returnRoute⟩
 
 -- Both spare signs have their alternate rail arc and both complement boundary arcs.
 private example :
@@ -2015,9 +2201,34 @@ private example :
   intro F
   have edge (positive : Bool) := (emptyStationRoute_draws_arc F 0 positive
     (fun o _ => Fin.elim0 o.1)).1
-  refine ⟨?_, ?_, complementStationRoute_draws_arc F 0⟩
+  refine ⟨?_, ?_, ?_⟩
   · simpa [F, Numbering.branchNumber_signedVariable, relay_count] using edge true
   · simpa [F, Numbering.branchNumber_signedVariable, relay_count] using edge false
+  · intro positive exit
+    obtain ⟨u, w, arc, start, finish, _⟩ := complementStationRoute_draws_arc F 0 positive exit
+    exact ⟨u, w, arc, start, finish⟩
+
+-- For an empty formula the signed spare station uses both the rail and its complement.
+private example (positive : Bool) :
+    let F : Formula 0 := []
+    let source := Numbering.branchNumber
+      (Base.signedVariable (m := F.length) (r := (relayNames F).length) (0 : Fin 1) positive)
+    ∃ rail tile : Route, IsSimple rail ∧ IsSimple tile ∧
+      rail.head? = (gridVertexPositions F)[source]? ∧
+      rail.getLast? = (gridVertexPositions F)[source + 1]? ∧
+      tile.head? = (gridVertexPositions F)[source]? ∧
+      SignedVariableSourceRoute F 0 positive false rail ∧
+      SignedVariableSourceRoute F 0 positive false tile := by
+  intro F source
+  have alternate := (emptyStationRoute_draws_arc F 0 positive
+    (fun o _ => Fin.elim0 o.1)).1
+  obtain ⟨_, y, edge, _, _, numbers⟩ := complementStationRoute_draws_arc F 0 positive false
+  rw [(numbers rfl).1] at edge
+  obtain ⟨rail, _, railSimple, railStart, railFinish, railRoute⟩ :=
+    signedVariableSource_draws_arc F 0 positive false alternate
+  obtain ⟨tile, _, tileSimple, tileStart, _, tileRoute⟩ :=
+    signedVariableSource_draws_arc F 0 positive false edge
+  exact ⟨rail, tile, railSimple, tileSimple, railStart, railFinish, tileStart, railRoute, tileRoute⟩
 
 -- With a single occurrence of a signed variable, both station joins attach to the same tile.
 private example :
@@ -2028,7 +2239,12 @@ private example :
         (support (stationFanLinkRoute F lane true)) ∧
       ∀ exit : Bool, ∃ u v, (u, v) ∈ (directedGraph F).edges ∧
         (gridVertexPositions F)[u]? = (stationFanLinkRoute F lane exit).head? ∧
-        (gridVertexPositions F)[v]? = (stationFanLinkRoute F lane exit).getLast? := by
+        (gridVertexPositions F)[v]? = (stationFanLinkRoute F lane exit).getLast? ∧
+        (exit = false → ∃ route : Route, IsSimple route ∧
+          route.head? = (gridVertexPositions F)[u]? ∧
+          route.getLast? = (gridVertexPositions F)[v]? ∧
+          let key := target F (grouped F)[lane.val]
+          SignedVariableSourceRoute F key.1.castSucc key.2 false route) := by
   intro F lane
   have onlyLane : ∀ j : Fin (grouped F).length,
       target F (grouped F)[j.val] = target F (grouped F)[lane.val] → j = lane := by decide
@@ -2042,10 +2258,25 @@ private example :
     (stationFanLinkRoute_exit_valid F lane last).2.2.2,
     stationFanLinkRoute_disjoint F le_rfl first last, ?_⟩
   intro exit
-  apply stationFanLinkRoute_draws_arc F lane exit
-  cases exit
-  · exact first
-  · exact last
+  have extreme : ∀ j : Fin (grouped F).length,
+      target F (grouped F)[j.val] = target F (grouped F)[lane.val] →
+        if exit then j ≤ lane else lane ≤ j := by
+    cases exit
+    · exact first
+    · exact last
+  obtain ⟨u, v, arc, start, finish, numbers⟩ :=
+    stationFanLinkRoute_draws_arc F lane exit extreme
+  refine ⟨u, v, arc, start, finish, ?_⟩
+  intro entry
+  subst exit
+  let key := target F (grouped F)[lane.val]
+  have label := (numbers rfl).1
+  rw [label] at arc ⊢
+  have link := signedVariableSource_draws_arc F key.1.castSucc key.2 false (y := v) (by
+    simpa only [Base.signedVariable, Fin.lastCases_castSucc, Bool.toNat_false, Nat.add_zero]
+      using arc)
+  obtain ⟨route, _, simple, coveredStart, coveredFinish, family⟩ := link
+  exact ⟨route, simple, coveredStart, coveredFinish, family⟩
 
 -- The two joins for three copies of a literal use disjoint stubs in the middle tile.
 private example :
