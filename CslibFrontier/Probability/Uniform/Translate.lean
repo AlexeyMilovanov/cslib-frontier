@@ -30,6 +30,8 @@ re-exports. They are kept in this leaf module because that file has many importe
   draw as `x - c` or `c - x` is unchanged.
 * `Cslib.Probability.PMF.uniformOfFintype_bind_bind_sub_right`: subtracting a function of a
   second independent draw leaves a uniform group element unchanged.
+* `Cslib.Probability.PMF.uniformOfFintype_bind_shifted_add_uniform`: drawing `(v, r)` independently
+  and uniformly makes `s (v - f r) + r` uniform for arbitrary `f : G → H` and `s : H → G`.
 -/
 
 public section
@@ -70,5 +72,18 @@ theorem uniformOfFintype_bind_bind_sub_right {H β : Type*}
   rw [PMF.bind_comm]
   conv_rhs => rw [PMF.bind_comm]
   exact congrArg _ (funext fun y => uniformOfFintype_bind_sub_right (g y) (fun x => f x y))
+
+/-- For any functions `f : G → H` and `s : H → G` between finite additive groups, drawing `(v, r)`
+independently and uniformly makes `s (v - f r) + r` uniform on `G`. -/
+theorem uniformOfFintype_bind_shifted_add_uniform {H : Type*} [AddGroup H] [Fintype H]
+    (f : G → H) (s : H → G) :
+    ((PMF.uniformOfFintype H).bind fun v =>
+        (PMF.uniformOfFintype G).map fun r => s (v - f r) + r) =
+      PMF.uniformOfFintype G := by
+  have h := uniformOfFintype_bind_bind_sub_right (PMF.uniformOfFintype G) f
+    (fun v r => PMF.pure (s v + r))
+  simp_rw [show ∀ g : G → G, (fun r => PMF.pure (g r)) = PMF.pure ∘ g from fun _ => rfl,
+    PMF.bind_pure_comp, uniformOfFintype_map_add_left, PMF.bind_const] at h
+  exact h
 
 end Cslib.Probability.PMF

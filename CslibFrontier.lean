@@ -2216,6 +2216,7 @@ public import CslibFrontier.Algorithms.Lean.Karger.Contraction
 public import CslibFrontier.Foundations.Data.Nat.Clog
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.IndependentTransversal
 public import CslibFrontier.Foundations.Analysis.ODE.LyapunovInertia
+public import CslibFrontier.Crypto.Primitives.OKVS.Seeded
 public import CslibFrontier.Algorithms.Lean.Sort.Bitonic.Layered
 public import CslibFrontier.Foundations.Combinatorics.SetFamily.HiltonMilnerGreeneKleitmanAndBaranyai.ErdosKoRado
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.DyadicSignEvaluation
@@ -10710,6 +10711,7 @@ public import CslibFrontier.Crypto.Computational.Lattice.BasisExtract
 public import CslibFrontier.Crypto.Computational.MAC.VerificationQueries
 public import CslibFrontier.Foundations.Algebra.CentralSimpleAlgebras.BrauerGroup
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.DoubleCounting.Predecessor
+public import CslibFrontier.Crypto.Protocols.OPPRF.OKVS
 public import CslibFrontier.Computability.Circuit.Quantum.IQP.RobustSelfReduction
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.OfflineOnline.Basic
 public import CslibFrontier.Crypto.Computational.MerkleDamgard.LengthPadding

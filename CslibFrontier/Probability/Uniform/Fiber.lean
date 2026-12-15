@@ -27,11 +27,18 @@ and `k` is uniform in the kernel. The argument is a bijective change of variable
 
 * `Cslib.Probability.PMF.uniformOfFintype_map_shifted_section`: exact joint law of the
   shifted target and solution for an arbitrary section of a finite-group homomorphism.
+* `Cslib.Probability.PMF.uniformOfFintype_map_shifted_section_snd`: marginal uniformity on the
+  fiber `{g : G // f g = y}` for an arbitrary section.
+* `Cslib.Probability.PMF.uniformOfFintype_map_shifted_section_restrict`: partial-target affine-fiber
+  uniformity on `{g : G // ∀ i ∈ Q, f g i = vals i}` when coordinates on `Q : Finset ι` are fixed
+  and coordinates outside `Q` are uniform.
 -/
 
 public section
 
 namespace Cslib.Probability.PMF
+
+section JointLaw
 
 variable {G H : Type*} [AddGroup G] [AddGroup H] [Fintype G] [Fintype H]
 
@@ -72,5 +79,83 @@ theorem uniformOfFintype_map_shifted_section (f : G →+ H) (s : H → G)
   · rfl
   · change s (y - f r) + r = x₀ + (-x₀ + (s (y - f r) + r))
     simp only [add_neg_cancel_left]
+
+end JointLaw
+
+open Classical in
+/-- Second marginal of `uniformOfFintype_map_shifted_section`: for any right inverse `s` of a
+finite-group homomorphism `f` and any particular solution `x₀` of `f x₀ = y`, shifting by a
+uniform `r : G` produces a uniform point `x₀ + k` of the affine fiber over `y`. -/
+theorem uniformOfFintype_map_shifted_section_snd {G H : Type*} [AddGroup G] [AddGroup H]
+    [Fintype G] (f : G →+ H) (s : H → G)
+    (hs : Function.RightInverse s f) (y : H) (x₀ : G) (hx₀ : f x₀ = y) :
+    (uniformOfFintype G).map (fun r => s (y - f r) + r) =
+      (uniformOfFintype f.ker).map fun k => x₀ + k.val := by
+  have : Finite H := Finite.of_surjective f hs.surjective
+  have : Fintype H := Fintype.ofFinite H
+  have h := congrArg (PMF.map Prod.snd) (uniformOfFintype_map_shifted_section f s hs y x₀ hx₀)
+  simpa only [PMF.map_comp, PMF.map_bind, Function.comp_def, PMF.bind_const] using h
+
+open Classical in
+/-- **Partial-target fiber uniformity**: let `f : G →+ (ι → R)` be a homomorphism of finite
+additive groups with any right inverse `s` (not required to be additive), and fix target values
+`vals` on `Q : Finset ι`. Drawing the off-`Q` target coordinates `u` uniformly alongside an
+independent uniform shift `r : G` produces a uniform point of the affine fiber
+`{g : G // ∀ i ∈ Q, f g i = vals i}`. -/
+theorem uniformOfFintype_map_shifted_section_restrict {G ι R : Type*}
+    [AddGroup G] [AddGroup R] [Fintype G] [Fintype ι] [DecidableEq ι] [Fintype R]
+    (f : G →+ (ι → R)) (s : (ι → R) → G) (hs : Function.RightInverse s f)
+    (Q : Finset ι) (vals : ι → R) :
+    ((uniformOfFintype ((j : {j // j ∉ Q}) → R)).bind fun u =>
+        (uniformOfFintype G).map fun r =>
+          s ((fun i => if h : i ∈ Q then vals i else u ⟨i, h⟩) - f r) + r) =
+      (@uniformOfFintype {g : G // ∀ i ∈ Q, f g i = vals i} _
+        ⟨⟨s vals, fun i _ => congrFun (hs vals) i⟩⟩).map Subtype.val := by
+  classical
+  let combine : ((j : {j // j ∉ Q}) → R) → (ι → R) :=
+    fun u i => if h : i ∈ Q then vals i else u ⟨i, h⟩
+  have hinner : ∀ u : (j : {j // j ∉ Q}) → R,
+      (uniformOfFintype G).map (fun r => s (combine u - f r) + r) =
+        (uniformOfFintype f.ker).map fun k => s (combine u) + k.val := fun u => by
+    convert uniformOfFintype_map_shifted_section_snd f s hs (combine u) (s (combine u))
+      (hs (combine u))
+  change ((uniformOfFintype ((j : {j // j ∉ Q}) → R)).bind fun u =>
+      (uniformOfFintype G).map fun r => s (combine u - f r) + r) = _
+  simp_rw [hinner]
+  rw [PMF.uniformOfFintype_bind_map]
+  have hfs : ∀ v, f (s v) = v := hs
+  let e : (((j : {j // j ∉ Q}) → R) × f.ker) ≃ {g : G // ∀ i ∈ Q, f g i = vals i} :=
+    { toFun := fun (u, k) =>
+        ⟨s (combine u) + k.val, fun i hi => by
+          have hk : f k.val i = 0 := congrFun k.property i
+          simp only [map_add, Pi.add_apply, hfs, combine, hi, ↓reduceDIte, hk, add_zero]⟩
+      invFun := fun g =>
+        let u : (j : {j // j ∉ Q}) → R := fun j => f g.val j.val
+        (u, ⟨-s (combine u) + g.val, by
+          ext i
+          change f (-s (combine u) + g.val) i = 0
+          by_cases hi : i ∈ Q
+          · simp only [map_add, map_neg, Pi.add_apply, Pi.neg_apply, hfs, combine, hi, ↓reduceDIte,
+              g.property i hi, neg_add_cancel]
+          · simp only [map_add, map_neg, Pi.add_apply, Pi.neg_apply, hfs, combine, hi, ↓reduceDIte,
+              u, neg_add_cancel]⟩)
+      left_inv := by
+        rintro ⟨u, k⟩
+        have hu : (fun j : {j // j ∉ Q} => f (s (combine u) + k.val) j.val) = u := by
+          funext ⟨j, hj⟩
+          have hk : f k.val j = 0 := congrFun k.property j
+          simp only [map_add, Pi.add_apply, hfs, combine, hj, ↓reduceDIte, hk, add_zero]
+        refine Prod.ext hu (Subtype.ext ?_)
+        dsimp only
+        rw [hu]
+        simp only [neg_add_cancel_left]
+      right_inv := by
+        intro g
+        apply Subtype.ext
+        dsimp only
+        simp only [add_neg_cancel_left] }
+  have : Nonempty {g : G // ∀ i ∈ Q, f g i = vals i} :=
+    ⟨⟨s vals, fun i _ => congrFun (hs vals) i⟩⟩
+  relabel_uniform e with p
 
 end Cslib.Probability.PMF

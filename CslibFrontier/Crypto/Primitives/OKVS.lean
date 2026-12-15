@@ -13,7 +13,7 @@ public import Mathlib.LinearAlgebra.Span.Defs
 public import Mathlib.LinearAlgebra.Vandermonde
 import CslibFrontier.Algorithms.Matching.Edmonds
 import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.Uniform
+import CslibFrontier.Probability.Uniform.Translate
 import Mathlib.LinearAlgebra.Lagrange
 
 /-!
@@ -159,6 +159,12 @@ variable {K R : Type*} {m n : ℕ}
 theorem rowMatrix_apply (O : LinearOKVS K R m) (keys : Fin n → K) (i : Fin n) (j : Fin m) :
     O.rowMatrix keys i j = O.row (keys i) j := rfl
 
+/-- Decoding the zero store gives `0`. -/
+@[simp]
+theorem decode_zero [Semiring R] (O : LinearOKVS K R m) (k : K) :
+    O.decode 0 k = 0 :=
+  dotProduct_zero (O.row k)
+
 /-- Decoding is additive in the store. -/
 @[simp]
 theorem decode_add [Semiring R] (O : LinearOKVS K R m) (P Q : Fin m → R) (k : K) :
@@ -187,6 +193,13 @@ affine fiber `{P | M *ᵥ P = v}` and attains every point of it (`mem_support_en
 noncomputable def encodeDist [Fintype R] (M : Matrix (Fin n) (Fin m) R)
     (Rinv : Matrix (Fin m) (Fin n) R) (v : Fin n → R) : PMF (Fin m → R) :=
   (PMF.uniformOfFintype (Fin m → R)).map fun u => Rinv *ᵥ v + (u - Rinv *ᵥ (M *ᵥ u))
+
+/-- Explicit pushforward formula for `encodeDist`. -/
+theorem encodeDist_eq [Fintype R] (M : Matrix (Fin n) (Fin m) R)
+    (Rinv : Matrix (Fin m) (Fin n) R) (v : Fin n → R) :
+    encodeDist M Rinv v =
+      (PMF.uniformOfFintype (Fin m → R)).map fun u => Rinv *ᵥ v + (u - Rinv *ᵥ (M *ᵥ u)) := by
+  rfl
 
 /-- A fixed right inverse of `M` when one exists, and `0` otherwise. Protocols whose encoded keys
 are themselves random, so that no right inverse can be fixed in advance, encode with
@@ -232,16 +245,10 @@ theorem encodeDist_uniform_of_uniform_values (M : Matrix (Fin n) (Fin m) R)
     (Rinv : Matrix (Fin m) (Fin n) R) :
     (PMF.uniformOfFintype (Fin n → R)).bind (encodeDist M Rinv) =
       PMF.uniformOfFintype (Fin m → R) := by
-  rw [show (PMF.uniformOfFintype (Fin n → R)).bind (encodeDist M Rinv) =
-      (PMF.uniformOfFintype ((Fin n → R) × (Fin m → R))).map
-        (fun p => Rinv *ᵥ p.1 + (p.2 - Rinv *ᵥ (M *ᵥ p.2))) from
-    PMF.uniformOfFintype_bind_map (fun v u => Rinv *ᵥ v + (u - Rinv *ᵥ (M *ᵥ u)))]
-  refine PMF.uniformOfFintype_map_of_shift fun t =>
-    ⟨Equiv.addRight (M *ᵥ t, t), fun ⟨v, u⟩ => ?_⟩
-  change Rinv *ᵥ (v + M *ᵥ t) + (u + t - Rinv *ᵥ (M *ᵥ (u + t))) =
-    Rinv *ᵥ v + (u - Rinv *ᵥ (M *ᵥ u)) + t
-  simp only [mulVec_add]
-  abel
+  rw [← PMF.uniformOfFintype_bind_shifted_add_uniform M.mulVec Rinv.mulVec]
+  refine congrArg (PMF.bind _) (funext fun v => congrArg (PMF.map · _) (funext fun u => ?_))
+  change Rinv *ᵥ v + (u - Rinv *ᵥ (M *ᵥ u)) = Rinv *ᵥ (v - M *ᵥ u) + u
+  rw [mulVec_sub]; abel
 
 end Core
 
