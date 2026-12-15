@@ -104,6 +104,8 @@ super-polynomial key universes (`U > n ^ (1 + α_max)`) are out of scope here.
   `iterLog_treeDepth_le`, `lt_iterLog_of_lt_treeDepth`: clamped redundancy and tree-depth bounds.
 * `TreeSchedule.numNodes_mul_idUniv_mul_quotUniv`: exact `paddedUniv` factorization across all tree
   levels.
+* `TreeSchedule.two_pow_branchBits_mul_routerRightUniv_zero`: root router domain factorization
+  `2 ^ P.branchBits 0 * P.routerRightUniv 0 = P.paddedUniv`.
 * `TreeSchedule.leaf_add_inner_slots_eq`, `TreeSchedule.total_value_slots_eq_cap`: telescoping
   value-slot conservation across leaves, inner storage tables, and the shared root value pool.
 
@@ -463,6 +465,12 @@ theorem numNodes_mul_idUniv_mul_quotUniv {ℓ : ℕ} (h1 : 1 ≤ ℓ) (hℓ : �
 def routerRightUniv (ℓ : ℕ) : ℕ :=
   if ℓ = 0 then 2 ^ P.idBits 1 * P.quotOne
   else 2 ^ (P.idBits ℓ - P.branchBits ℓ)
+
+/-- Root router domain factorization `2 ^ P.branchBits 0 * P.routerRightUniv 0 = P.paddedUniv`. -/
+theorem two_pow_branchBits_mul_routerRightUniv_zero :
+    2 ^ P.branchBits 0 * P.routerRightUniv 0 = P.paddedUniv := by
+  dsimp only [routerRightUniv, paddedUniv, branchFactor]
+  rw [ite_eq_left rfl, Nat.mul_assoc]
 
 /-- Right-coordinate universe `T'_ℓ` of the level-`ℓ` Feistel ID compressor (`Q_1` at `ℓ = 1`,
 `2 ^ (I_{ℓ - 1} - s_{ℓ - 1} - I_ℓ) = 2 ^ remBits (ℓ - 1)` for `2 ≤ ℓ ≤ depth`). -/

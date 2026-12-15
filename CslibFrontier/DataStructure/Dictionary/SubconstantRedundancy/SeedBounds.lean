@@ -297,11 +297,6 @@ theorem nFloor_ge_pow_256 {U V n R p_min q_min p_max q_max : ℕ}
   rw [canonicalSchedule_nFloor_eq]
   exact canonical_nFloor_ge_pow_256 h hj
 
-/-- The root router maps the padded universe: `2 ^ s₀ * T₀ = paddedUniv`. -/
-private theorem TreeSchedule.two_pow_branchBits_mul_routerRightUniv_zero (P : TreeSchedule) :
-    2 ^ P.branchBits 0 * P.routerRightUniv 0 = P.paddedUniv := by
-  simp [routerRightUniv, paddedUniv, branchFactor, Nat.mul_assoc]
-
 /-- The canonical ID width in terms of the floor load of the schedule. -/
 private theorem canonicalSchedule_idBits_eq_clog {U V n R p_min q_min p_max q_max : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) (ℓ : ℕ) :
