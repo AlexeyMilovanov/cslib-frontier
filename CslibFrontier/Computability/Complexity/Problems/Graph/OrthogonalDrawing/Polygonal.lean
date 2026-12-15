@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDrawing.Routes
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing
 public import CslibFrontier.Foundations.Geometry.Orthogonal.Polygonal
-import Mathlib.Data.List.GetD
 
 /-!
 # Supplied orthogonal embeddings as polygonal embeddings
@@ -40,33 +39,24 @@ retaining the original listed graph, vertices and indexed edge occurrences. -/
   route e := toPolygonalRoute (sourceRoute G d e).reverse
     (by simpa only [List.length_reverse] using sourceRoute_length_ge_two hd e.isLt)
   endpoint_eq e side := by
-    have he := sourceRoute_endpoints hd e.isLt
+    obtain ⟨hhead, hlast⟩ := (sourceRoute_reverse_spec hd e.isLt).2.1
+    rw [← Fin.getElem_fin, Dart.edge_eq_vertices e] at hhead hlast
     have hlen : 2 ≤ (sourceRoute G d e).reverse.length := by
       simpa only [List.length_reverse] using sourceRoute_length_ge_two hd e.isLt
-    have hhead : (sourceRoute G d e).reverse.head? = some (sourceFinish G d e) := by
-      simpa only [List.head?_reverse] using he.2
-    have hlast : (sourceRoute G d e).reverse.getLast? = some (sourceStart G d e) := by
-      simpa only [List.getLast?_reverse] using he.1
     cases side
     · rw [List.head?_eq_getElem?, List.getElem?_eq_getElem (by omega)] at hhead
       change (toPolygonalRoute _ _).start = _
       rw [start_toPolygonalRoute, Option.some.inj hhead]
-      unfold sourceFinish Dart.vertex edgeEndpoint
-      rw [List.getD_eq_getElem _ _ e.isLt]
-      rfl
     · rw [List.getLast?_eq_getElem?, List.getElem?_eq_getElem (by omega)] at hlast
       change (toPolygonalRoute _ _).finish = _
       rw [finish_toPolygonalRoute, Option.some.inj hlast]
-      unfold sourceStart Dart.vertex edgeEndpoint
-      rw [List.getD_eq_getElem _ _ e.isLt]
-      rfl
 
 private theorem polygonalDrawing_eval_mem_support {G : Graph} {d : OrthogonalDrawing}
     (hd : IsPlanarOrthogonalDrawing G d) (e : Fin G.edges.length)
     (i : Fin (hd.polygonalDrawing.route e).segments) {t : ℝ} (ht : t ∈ Set.Icc 0 1) :
     Complex.equivRealProdCLM ((hd.polygonalDrawing.route e).eval i t) ∈
       support (d.routes.getD e []) := by
-  rw [← support_sourceRoute G d e, ← support_reverse (sourceRoute G d e)]
+  rw [← (sourceRoute_reverse_spec hd e.isLt).2.2]
   exact eval_toPolygonalRoute_mem_support _
     (by simpa only [List.length_reverse] using sourceRoute_length_ge_two hd e.isLt) i ht
 
@@ -78,7 +68,7 @@ private theorem polygonalDrawing_vertex_contact {G : Graph} {d : OrthogonalDrawi
     ∃ b, (hd.polygonalDrawing.route e).AtEnd i t b ∧ Dart.vertex (e, b) = v := by
   have hlen : 2 ≤ (sourceRoute G d e).reverse.length := by
     simpa only [List.length_reverse] using sourceRoute_length_ge_two hd e.isLt
-  have hsimple := (isSimple_reverse_iff _).mpr (sourceRoute_regular hd e.isLt).2
+  have hsimple := (sourceRoute_reverse_spec hd e.isLt).1.2
   have hs := polygonalDrawing_eval_mem_support hd e i ht
   have he' := congrArg Complex.equivRealProdCLM he
   change Complex.equivRealProdCLM ((hd.polygonalDrawing.route e).eval i t) =
@@ -106,7 +96,7 @@ theorem IsPlanarOrthogonalDrawing.isEmbedding_polygonalDrawing
   vertices_injective := fun _ hv _ hw he => drawingPosition_injOn hd hv hw
     (complexPoint_injective he)
   simple e := isSimple_toPolygonalRoute
-    ((isSimple_reverse_iff _).mpr (sourceRoute_regular hd e.isLt).2)
+    (sourceRoute_reverse_spec hd e.isLt).1.2
     (by simpa only [List.length_reverse] using sourceRoute_length_ge_two hd e.isLt)
   vertex_contacts := polygonalDrawing_vertex_contact hd
   edge_contacts e f hef i j s t hs ht he := by

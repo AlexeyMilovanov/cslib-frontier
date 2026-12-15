@@ -59,8 +59,7 @@ theorem IsPlanarOrthogonalDrawing.axisAligned_exitNeighbor
   let r := (sourceRoute G d e).reverse
   have hlen : 2 ≤ r.length := by
     simpa only [r, List.length_reverse] using sourceRoute_length_ge_two hd e.isLt
-  have horth : IsOrthogonal r :=
-    (isOrthogonal_reverse_iff _).mpr (sourceRoute_regular hd e.isLt).1
+  have horth : IsOrthogonal r := (sourceRoute_reverse_spec hd e.isLt).1.1
   rw [exitNeighbor_index]
   cases side
   · rw [← complexPoint_injective (hd.polygonalDrawing.endpoint_eq e false)]

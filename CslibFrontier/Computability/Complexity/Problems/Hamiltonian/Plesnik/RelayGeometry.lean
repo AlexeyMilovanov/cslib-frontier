@@ -129,6 +129,17 @@ theorem columnLane_exists (F : Formula n) (j : Fin (columns F)) (k : Fin (3 * F.
     List.exists_flatMap_prefix_add (column F j) ColumnPiece.before hk
   exact ⟨⟨i, hi⟩, ⟨lane, hlane⟩, known.symm⟩
 
+/-- A clause literal's lane lies in a tile of the first column at its clause offset. -/
+theorem clauseLane_exists (F : Formula n) (c : Fin F.length) (literal : Fin 3) :
+    ∃ (j : Fin (columns F)) (i : Fin (column F j).length)
+      (lane : Fin ((column F j)[i.val].before).length),
+      j.val = 0 ∧ columnLane F j i.val + lane.val = 3 * c.val + literal.val := by
+  let j : Fin (columns F) := ⟨0, by rw [columns_eq]; omega⟩
+  have hc := c.isLt
+  have hl := literal.isLt
+  obtain ⟨i, lane, align⟩ := columnLane_exists F j ⟨3 * c.val + literal.val, by omega⟩
+  exact ⟨j, i, lane, rfl, align⟩
+
 /-- A column piece has the same number of input and output lanes. -/
 theorem ColumnPiece.after_length (p : ColumnPiece A) : p.after.length = p.before.length := by
   cases p <;> rfl

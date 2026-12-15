@@ -63,23 +63,12 @@ private def PlacedPatch.orient (tile : PlacedPatch V) (e : ℕ × ℕ)
     (mem : e ∈ (patchTemplateGraph tile.instruction).edges) : tile.Arc e.1 e.2 := by
   let G := patchTemplateGraph tile.instruction
   let d := tile.drawing
-  let i := G.edges.idxOf e
-  have hi : i < G.edges.length := List.idxOf_lt_length_of_mem mem
-  have index : G.edges.getD i (0, 0) = e := by
-    rw [List.getD_eq_getElem _ _ hi, List.getElem_idxOf]
-  let r := Graph.OrthogonalDrawing.sourceRoute G d i
-  have ends := Graph.OrthogonalDrawing.sourceRoute_endpoints tile.planar hi
-  have valid := Graph.OrthogonalDrawing.sourceRoute_regular tile.planar hi
-  change r.head? = some (Graph.OrthogonalDrawing.sourceStart G d i) ∧
-    r.getLast? = some (Graph.OrthogonalDrawing.sourceFinish G d i) at ends
-  simp only [Graph.OrthogonalDrawing.sourceStart, Graph.OrthogonalDrawing.sourceFinish,
-    index] at ends
-  refine ⟨r.reverse, ?_, ?_, (isOrthogonal_reverse_iff _).mpr valid.1,
-    (isSimple_reverse_iff _).mpr valid.2, ⟨i, hi⟩, ?_, ?_⟩
-  · simpa only [List.head?_reverse] using ends.2
-  · simpa only [List.getLast?_reverse] using ends.1
-  · exact List.getElem_idxOf hi
-  · rw [support_reverse, Graph.OrthogonalDrawing.support_sourceRoute]
+  let i : Fin G.edges.length := ⟨G.edges.idxOf e, List.idxOf_lt_length_of_mem mem⟩
+  have index : G.edges[i.val] = e := List.getElem_idxOf i.isLt
+  obtain ⟨⟨orthogonal, simple⟩, ⟨start, finish⟩, trace⟩ :=
+    Graph.OrthogonalDrawing.sourceRoute_reverse_spec tile.planar i.isLt
+  rw [index] at start finish
+  exact ⟨_, start, finish, orthogonal, simple, i, index, trace⟩
 
 private theorem PlacedPatch.Arc.supporting_route {tile : PlacedPatch V} {u v : ℕ}
     (arc : tile.Arc u v) :
@@ -515,18 +504,17 @@ theorem tileInternalRoute_draws_arc (F : Formula n) {i : ℕ} (hi : i < (placedP
   rw [read e.1 uLo uMem, read e.2 vLo vMem]
   exact ⟨edge.mpr mem, tile.planar.endpoints j.val j.isLt⟩
 
-/-- Each listed route of an opened clause cap joins the corresponding numbered vertices. -/
+/-- A listed clause-cap edge has a simple orthogonal route oriented between its numbered
+vertices, with the support of the corresponding cap drawing route. -/
 theorem clauseCapRoute_draws_arc (F : Formula n) (c : Fin F.length)
     (i : Fin ThreeOr.capGraph.edges.length) :
     let e := ThreeOr.capGraph.edges[i.val]
     let u := 24 * c.val + e.1
     let v := 24 * c.val + e.2
-    let route := (placedClause c.val).routes.getD i.val []
     (u, v) ∈ (directedGraph F).edges ∧
-      ((route.head? = (gridVertexPositions F)[u]? ∧
-        route.getLast? = (gridVertexPositions F)[v]?) ∨
-        (route.head? = (gridVertexPositions F)[v]? ∧
-          route.getLast? = (gridVertexPositions F)[u]?)) := by
+      ∃ route : Route, IsOrthogonal route ∧ IsSimple route ∧
+        route.head? = (gridVertexPositions F)[u]? ∧ route.getLast? = (gridVertexPositions F)[v]? ∧
+        support route = support ((placedClause c.val).routes.getD i.val []) := by
   let e := ThreeOr.capGraph.edges[i.val]
   have mem : e ∈ ThreeOr.capGraph.edges := List.getElem_mem _
   rw [ThreeOr.capGraph_edges] at mem
@@ -538,12 +526,13 @@ theorem clauseCapRoute_draws_arc (F : Formula n) (c : Fin F.length)
         some (ThreeOr.capGraph.drawingPosition (placedClause c.val) k.val) :=
     (gridVertexPositions_clause F c k).trans
       (drawing_getElem?_eq_drawingPosition planar ThreeOr.capGraph_vertices k.isLt)
-  have ends := planar.endpoints i.val i.isLt
-  dsimp only at ends ⊢
+  obtain ⟨⟨orthogonal, simple⟩, ⟨start, finish⟩, trace⟩ :=
+    Graph.OrthogonalDrawing.sourceRoute_reverse_spec planar i.isLt
+  dsimp only
   change (u.val, v.val) = ThreeOr.capGraph.edges[i.val] at hv
-  rw [← hv] at ends ⊢
+  rw [← hv] at start finish ⊢
   rw [position u, position v]
-  exact ⟨mem_directedGraph_clause_cap_arc F c arc, ends⟩
+  exact ⟨mem_directedGraph_clause_cap_arc F c arc, _, orthogonal, simple, start, finish, trace⟩
 
 private theorem gridVertexPositions_clause_pin (F : Formula n) (c : Fin F.length)
     (literal : Fin 3) (exit : Bool) :
@@ -612,7 +601,12 @@ private theorem draw_unique_port_arc (F : Formula n) (tile : PlacedPatch (Name F
         internal = (Numbering.baseNumbering F.length (relayNames F).length n).size +
           ((before.map PlacedPatch.instruction).map Numbering.added).sum +
           (if exit then (tile.instruction.exitOffset port).val
-            else (tile.instruction.entryOffset port).val)) := by
+            else (tile.instruction.entryOffset port).val)) ∧
+      (exit = false →
+        let out := routedGraph F
+        let t := tile.instruction.port port
+        ((numbering F).encode (out.graph.dest (out.original (Base.vertex t.1)) t.2)).val =
+          internal) := by
   obtain ⟨before, after, plan⟩ := List.append_of_mem installed
   let op := tile.instruction
   have program := congrArg (List.map PlacedPatch.instruction) plan
@@ -620,20 +614,23 @@ private theorem draw_unique_port_arc (F : Formula n) (tile : PlacedPatch (Name F
   rw [program] at unique
   have avoid := patch_port_avoids_of_unique _ _ op port unique
   cases exit
-  · have edge := mem_directedGraph_base_to_tile_entry F _ _ op program port
-      (fun q hq => avoid q (List.mem_append_right _ hq))
+  · have lastPort (q : Patch (Name F)) (hq : q ∈ after.map PlacedPatch.instruction) :=
+      avoid q (List.mem_append_right _ hq)
+    have edge := mem_directedGraph_base_to_tile_entry F _ _ op program port lastPort
     dsimp only at edge
     rw [Numbering.encode_baseVertex] at edge
     exact ⟨_, edge, head.symm,
       (gridVertexPositions_patch_internal F before after tile plan (op.entryOffset port)).trans
-        (last.trans (tile.entryArc port).finish).symm, ⟨before, after, plan, rfl⟩⟩
+        (last.trans (tile.entryArc port).finish).symm, ⟨before, after, plan, rfl⟩,
+      fun _ => numbered_base_port_dest F _ _ op program port lastPort⟩
   · have edge := mem_directedGraph_tile_exit_to_base F _ _ op program port
       (fun q hq => avoid q (List.mem_append_left _ hq))
     dsimp only at edge dest
     rw [dest] at edge
     exact ⟨_, edge,
       (gridVertexPositions_patch_internal F before after tile plan (op.exitOffset port)).trans
-        (head.trans (tile.exitArc port).start).symm, last.symm, ⟨before, after, plan, rfl⟩⟩
+        (head.trans (tile.exitArc port).start).symm, last.symm,
+      ⟨before, after, plan, rfl⟩, fun h => by contradiction⟩
 
 /-- The arm between a clause cap and its first-column tile draws the entry or
 exit arc of that literal's bypass slot in the numbered graph. Its support is
@@ -652,7 +649,12 @@ theorem clauseArm_draws_arc (F : Formula n) (j : Fin (columns F)) (first : j.val
       IsOrthogonal route ∧ IsSimple route ∧ support route = support arm ∪ support stub ∧
       ∃ internal, (if exit then (internal, pin) else (pin, internal)) ∈ (directedGraph F).edges ∧
         (gridVertexPositions F)[if exit then internal else pin]? = route.head? ∧
-        (gridVertexPositions F)[if exit then pin else internal]? = route.getLast? := by
+        (gridVertexPositions F)[if exit then pin else internal]? = route.getLast? ∧
+      (exit = false →
+        let out := routedGraph F
+        let t : Tag (Name F) := (.literal c literal, false)
+        ((numbering F).encode (out.graph.dest (out.original (Base.vertex t.1)) t.2)).val =
+          internal) := by
   obtain ⟨port, tag, position⟩ := columnPatch_clause_port F j first i lane c literal align exit
   let tile := columnPatch F j i
   let op := tile.instruction
@@ -689,9 +691,9 @@ theorem clauseArm_draws_arc (F : Formula n) (j : Fin (columns F)) (first : j.val
         exact finish.trans (gridVertexPositions_clause_pin F c literal true).symm)
   dsimp only at drawn
   rw [tag] at drawn
-  obtain ⟨internal, edge, start, finish, _⟩ := drawn
+  obtain ⟨internal, edge, start, finish, _, number⟩ := drawn
   exact ⟨internal, by simpa only [Numbering.branchNumber, Nat.add_assoc] using edge,
-    start, finish⟩
+    start, finish, number⟩
 
 private theorem relayLane_position (F : Formula n) (j : Fin (columns F))
     (lane : Fin (orderAt F (j.val + 1)).length) (exit : Bool) :
@@ -761,7 +763,8 @@ theorem relayArm_draws_arc (F : Formula n) (j k : Fin (columns F)) (east exit : 
         exact finish.trans pin.symm)
   dsimp only at drawn
   rw [tag] at drawn
-  exact drawn
+  obtain ⟨internal, edge, starts, ends, placement, _⟩ := drawn
+  exact ⟨internal, edge, starts, ends, placement⟩
 
 /-- The port of a fan tile on the final relay's basic slot. -/
 def fanRelayPort (F : Formula n) (lane : Fin (grouped F).length) :
@@ -1569,6 +1572,43 @@ theorem clauseTurn_draws_arc (F : Formula n) (nonempty : F ≠ []) :
     change some (46, (laneHeight (3 * c.val + 2) true : ℤ)) = _
     rw [portHeight]
 
+/-- Every arc leaving a clause vertex has a simple directed orthogonal route along its cap,
+host connector, or bypass arm and tile entry. -/
+theorem clauseSource_draws_arc (F : Formula n) (c : Fin F.length) (u : Fin 24) {y : ℕ}
+    (edge : (24 * c.val + u.val, y) ∈ (directedGraph F).edges) :
+    ∃ route : Route, IsOrthogonal route ∧ IsSimple route ∧
+      route.head? = (gridVertexPositions F)[24 * c.val + u.val]? ∧
+      route.getLast? = (gridVertexPositions F)[y]? := by
+  rcases mem_directedGraph_clause_source_cases F c u edge with
+    ⟨v, arc, dest⟩ | ⟨rfl, rfl⟩ | ⟨literal, rfl, dest⟩
+  · have mem : (u.val, v.val) ∈ ThreeOr.capGraph.edges := by
+      rw [ThreeOr.capGraph_edges]
+      exact List.mem_flatMap.mpr ⟨u, List.mem_finRange _, List.mem_map.mpr ⟨v, arc, rfl⟩⟩
+    obtain ⟨i, hi, eq⟩ := List.mem_iff_getElem.mp mem
+    have h := (clauseCapRoute_draws_arc F c ⟨i, hi⟩).2
+    dsimp only at h
+    rw [eq] at h
+    rw [← dest] at h
+    obtain ⟨route, orthogonal, simple, start, finish, _⟩ := h
+    exact ⟨route, orthogonal, simple, start, finish⟩
+  · by_cases next : c.val + 1 < F.length
+    · have ⟨_, start, finish⟩ := clauseBridge_draws_arc F c next
+      exact ⟨_, (clauseBridge_valid c.val).1, (clauseBridge_valid c.val).2, start.symm, finish.symm⟩
+    · have last : c.val + 1 = F.length := by have := c.isLt; omega
+      have nonempty : F ≠ [] := List.length_pos_iff.mp (Nat.zero_lt_of_lt c.isLt)
+      have ⟨_, start, finish⟩ := clauseTurn_draws_arc F nonempty
+      have index : F.length - 1 = c.val := by omega
+      rw [index] at start finish
+      rw [last]
+      exact ⟨_, (clauseTurn_valid _).1, (clauseTurn_valid _).2, start.symm, finish.symm⟩
+  · obtain ⟨j, i, lane, first, align⟩ := clauseLane_exists F c literal
+    obtain ⟨_, _, orthogonal, simple, _, internal, _, start, finish, number⟩ :=
+      clauseArm_draws_arc F j first i lane c literal align false
+    have same : internal = y := (number rfl).symm.trans dest
+    refine ⟨_, orthogonal, simple, ?_, ?_⟩
+    · simpa only [Bool.toNat_false, Nat.add_zero, Bool.false_eq_true, ite_false] using start.symm
+    · simpa only [Bool.false_eq_true, ite_false, ← same] using finish.symm
+
 /-- A bridge between successive signed stations draws the unpatched basic exit
 arc in the exact numbered output. -/
 theorem variableBridge_draws_arc (F : Formula n) (i : Fin (n + 1)) (positive : Bool)
@@ -1692,14 +1732,22 @@ private theorem connectorFixture_position
 private example (literal : Fin 3) (exit : Bool) :
     let pin := (ThreeOr.site literal).val + exit.toNat
     ∃ internal, (if exit then (internal, pin) else (pin, internal)) ∈
-      (directedGraph connectorFixture).edges := by
-  let j : Fin (columns connectorFixture) := ⟨0, by rw [columns_eq]; omega⟩
+      (directedGraph connectorFixture).edges ∧
+        (exit = false → ∃ route : Route, IsSimple route ∧
+          route.head? = (gridVertexPositions connectorFixture)[pin]? ∧
+          route.getLast? = (gridVertexPositions connectorFixture)[internal]?) := by
   let c : Fin connectorFixture.length := ⟨0, by decide⟩
-  have bound : literal.val < 3 * connectorFixture.length := literal.isLt
-  obtain ⟨i, lane, align⟩ := columnLane_exists connectorFixture j ⟨literal.val, bound⟩
-  obtain ⟨_, _, _, _, _, internal, arc, _, _⟩ :=
-    clauseArm_draws_arc connectorFixture j rfl i lane c literal (by simpa [c] using align) exit
-  exact ⟨internal, by simpa [c] using arc⟩
+  obtain ⟨j, i, lane, first, align⟩ := clauseLane_exists connectorFixture c literal
+  obtain ⟨_, _, _, _, _, internal, arc, _, _, _⟩ :=
+    clauseArm_draws_arc connectorFixture j first i lane c literal align exit
+  refine ⟨internal, by simpa [c] using arc, ?_⟩
+  intro entry
+  subst exit
+  have h := clauseSource_draws_arc connectorFixture c (ThreeOr.site literal)
+    (y := internal) (by
+      simpa only [Bool.toNat_false, Nat.add_zero, Bool.false_eq_true, ite_false] using arc)
+  obtain ⟨route, _, simple, head, last⟩ := h
+  exact ⟨route, simple, by simpa [c] using head, last⟩
 
 private def firstGapColumn (east : Bool) : Fin (columns connectorFixture) :=
   ⟨if east then 0 else 1, by rw [columns_eq]; cases east <;> decide⟩

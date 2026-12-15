@@ -190,6 +190,16 @@ theorem routedProgram_literal_port_count_le_one (F : Formula n) (c : Fin F.lengt
   rw [slabPorts, (slabOps_ports_perm _ _ _ _).mem_iff]
   simp [spanLink, prior, later]
 
+/-- The first relay slab uses every literal occurrence's bypass slot. -/
+theorem routedProgram_literal_bypass_used (F : Formula n) (c : Fin F.length) (i : Fin 3) :
+    (.literal c i, false) ∈ (routedProgram F).flatMap Patch.ports := by
+  rw [← List.count_pos_iff, literal_port_count_eq, List.count_pos_iff]
+  let j : Fin (columns F) := ⟨0, by rw [columns_eq]; omega⟩
+  refine List.mem_flatMap.mpr ⟨j, List.mem_finRange _, ?_⟩
+  rw [slabPorts, (slabOps_ports_perm _ _ _ _).mem_iff]
+  refine List.mem_flatMap.mpr ⟨(c, i), Base.occurrences_all F _, ?_⟩
+  simp [spanLink, prior, j]
+
 /-- The routed program leaves every literal's alternate slot in its clause cap. -/
 theorem routedProgram_literal_alternate_unused (F : Formula n) (c : Fin F.length)
     (i : Fin 3) : (.literal c i, true) ∉ (routedProgram F).flatMap Patch.ports := by

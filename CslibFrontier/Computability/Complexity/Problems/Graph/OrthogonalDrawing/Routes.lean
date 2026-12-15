@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDr
 public import CslibFrontier.Foundations.Geometry.Orthogonal.Trim
 public import CslibFrontier.Foundations.Geometry.Orthogonal
 import Mathlib.Data.List.GetD
-import Mathlib.Data.List.Nodup
 
 /-!
 # Orientation-independent supplied incidence routes
@@ -131,6 +130,22 @@ theorem sourceRoute_regular {G : Graph} {d : Graph.OrthogonalDrawing}
   · exact ⟨hd.orthogonal i hi, hd.simple i hi⟩
   · exact ⟨(isOrthogonal_reverse_iff _).mpr (hd.orthogonal i hi),
       (isSimple_reverse_iff _).mpr (hd.simple i hi)⟩
+
+/-- In the first-to-second direction, a normalized incidence has the listed endpoint
+positions, remains orthogonal and simple, and has the supplied route's support. -/
+theorem sourceRoute_reverse_spec {G : Graph} {d : Graph.OrthogonalDrawing}
+    (hd : Graph.IsPlanarOrthogonalDrawing G d) {i : ℕ} (hi : i < G.edges.length) :
+    let r := (sourceRoute G d i).reverse
+    (IsOrthogonal r ∧ IsSimple r) ∧
+      (r.head? = some (G.drawingPosition d G.edges[i].1) ∧
+        r.getLast? = some (G.drawingPosition d G.edges[i].2)) ∧
+      support r = support (d.routes.getD i []) := by
+  obtain ⟨start, finish⟩ := sourceRoute_endpoints hd hi
+  obtain ⟨orthogonal, simple⟩ := sourceRoute_regular hd hi
+  simp only [sourceStart, sourceFinish, List.getD_eq_getElem _ _ hi] at start finish
+  exact ⟨⟨(isOrthogonal_reverse_iff _).mpr orthogonal, (isSimple_reverse_iff _).mpr simple⟩,
+    ⟨List.head?_reverse.trans finish, List.getLast?_reverse.trans start⟩,
+    (support_reverse _).trans (support_sourceRoute G d i)⟩
 
 /-- A normalized incidence starts with its actual second endpoint and a proper next point. -/
 theorem sourceRoute_shape {G : Graph} {d : Graph.OrthogonalDrawing}
