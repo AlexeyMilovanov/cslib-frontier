@@ -5843,6 +5843,7 @@ public import CslibFrontier.Computability.QueryComplexity.DirectSum.Deterministi
 public import CslibFrontier.Crypto.Computational.Homomorphic.BitEncryption.Time
 public import CslibFrontier.Computability.LogSpaceDerandomization.ConditionalProductMean
 public import CslibFrontier.Computability.MCSP.FormulaMagnification.ShrinkageBarrier
+public import CslibFrontier.Computability.Circuit.Boolean.Broadcast.ScanUniform
 public import CslibFrontier.Probability.MarkovChain.Spectral
 public import CslibFrontier.Logics.Propositional.CSP.Occurrence.Nullary
 public import CslibFrontier.Algorithms.WordRAM.StochasticGame.LPFreeOrder.Theory.PermEval
