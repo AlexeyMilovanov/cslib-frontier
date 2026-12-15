@@ -2835,6 +2835,7 @@ public import CslibFrontier.Foundations.Data.MvPolynomial.DisjointVars
 public import CslibFrontier.Foundations.Combinatorics.CoveringTower.Load
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Exp
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.OutputToTape
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Routing
 public import CslibFrontier.Computability.Communication.Lifting.SafeParities
 public import CslibFrontier.Crypto.Primitives.SLHDSA.Parameters
 public import CslibFrontier.Crypto.Computational.Factoring.LinearRelation
@@ -6717,6 +6718,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Dealing.
 public import CslibFrontier.Foundations.RingTheory.Polynomial.Hermite
 public import CslibFrontier.Computability.Circuit.Quantum.Counter
 public import CslibFrontier.Crypto.Protocols.UC.AdaptiveDummyAdversary
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.DependentExecutionRouter
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.BatsonSpielmanSrivastava
 public import CslibFrontier.Crypto.Computational.Homomorphic.BitEncryption.CoinTape
 public import CslibFrontier.DataStructure.FusionTree.WordRAM.Node.Sketch
