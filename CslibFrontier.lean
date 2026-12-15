@@ -7925,6 +7925,7 @@ public import CslibFrontier.DataStructure.Dictionary.CellProbe.LowerBound.Prefix
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Space
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.SharedBottom
 public import CslibFrontier.Computability.Circuit.Arithmetic.SparseCompleteness
+public import CslibFrontier.Crypto.Computational.LWE.KernelInversion
 public import CslibFrontier.Computability.PCP.TwoProverGame.GameAlgebraPerfect
 public import CslibFrontier.DataStructure.WordRAM.Randomized.HighProbability
 public import CslibFrontier.Crypto.Protocols.BatchVerify.Concrete
