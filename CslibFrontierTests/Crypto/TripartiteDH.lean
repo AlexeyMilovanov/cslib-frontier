@@ -11,9 +11,10 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Computational.DiffieHellman.Static
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
-import CslibFrontier.Crypto.Computational.Pairing.SOK
+import CslibFrontier.Crypto.Computational.Pairing.SOK.Concrete
 import CslibFrontier.Crypto.Computational.SakaiKasaharaIBE.Security
 import CslibFrontier.Crypto.Computational.Signcryption.Security
+import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Crypto.Protocols.Signcryption.Security
 import CslibFrontier.Crypto.Protocols.TripartiteDH
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
@@ -355,27 +356,56 @@ theorem not_sokKeyExchange_eavSecure_const (P : PairingGroupFamily) (d : P.G₀.
         P.encSOKTranscript P.encSOKKey fun _ => P.sokIdealKey := by
   intro hsec
   refine BLSSignature.not_decisionBDH_const P d fun D hD => ?_
-  let A : Eavesdropper P.SOKTranscript P.SOKKey :=
-    fun n v => D n v.transcript.groupParameters v.transcript.masterPubZero
-      v.transcript.masterPubOne v.transcript.aliceShare v.transcript.bobShare v.key
-  have hkey : ComputableInPolyTime
-      (fun p : ℕ × View P.SOKTranscript P.SOKKey =>
-        P.GT.encode p.2.transcript.groupParameters p.2.key)
-      (encEavInput P.encSOKTranscript P.encSOKKey) encBits := by
-    change ComputableInPolyTime
-      (fun p : ℕ × View P.SOKTranscript P.SOKKey => P.encSOKKey p.2.transcript p.2.key) _ _
-    fun_prop
-  have hA : A.IsPPT P.encSOKTranscript P.encSOKKey :=
-    IsPPTOn.preprocess (input := encEavInput P.encSOKTranscript P.encSOKKey) hD
-      (prepare := fun p : ℕ × View P.SOKTranscript P.SOKKey =>
-        (⟨p.1, p.2.transcript.groupParameters, p.2.transcript.masterPubZero,
-          p.2.transcript.masterPubOne, p.2.transcript.aliceShare, p.2.transcript.bobShare,
-          p.2.key⟩ : P.DBDHInput))
-      (by fun_prop)
-  have hEq : P.sokEavToDBDH A = D := rfl
-  simpa only [realGame_sokKeyExchange, idealGame_sokKeyExchange, hEq] using hsec A hA
+  have hEq : P.sokEavToDBDH (P.dbdhToSOKEav D) = D := rfl
+  simpa only [realGame_sokKeyExchange, idealGame_sokKeyExchange, hEq] using
+    hsec (P.dbdhToSOKEav D) (P.isPPT_dbdhToSOKEav hD)
 
 end CslibFrontierTests.Crypto.SakaiOhgishiKasahara
+
+section SakaiOhgishiKasaharaConcrete
+
+open Cslib Cslib.Crypto Cslib.Crypto.PairingGroupFamily Cslib.Probability
+  Cslib.Probability.ControlTime CslibFrontierTests.Crypto
+open scoped NNReal ENNReal
+
+example (P : PairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
+    {εDBDH : ℕ → ControlProfile → ℝ≥0}
+    (hDBDH : Game.IndistinguishableWithin (P.dbdhRealGame setup) (P.dbdhRandomGame setup)
+      (WithinDBDHControl P) εDBDH)
+    (hneg : ∀ B : ControlProfile, PolynomiallyBounded B.profile →
+      Negligible fun n => εDBDH n B) :
+    (P.sokKeyExchangeProb setup).EavSecure P.encSOKTranscript P.encSOKKey
+      fun _ => P.sokIdealKey := by
+  obtain ⟨kGlue, sGlue, c, d, -, -, htr⟩ := P.sokKeyExchangeProb_controlWithin_of_dbdh
+  refine eavSecure_of_withinSOKEavControl (htr hDBDH) fun B hB => ?_
+  exact (hneg _ (polynomiallyBounded_prepareSteps hB)).add (negligible_const_div_two_pow 6)
+
+example :
+    ∃ B₀ : ControlProfile, PolynomiallyBounded B₀.profile ∧
+      (∀ n, Pairing.primePairing.WithinSOKEavControl n B₀ Pairing.primePairing.sokZeroKeyTester) ∧
+      ∀ {ε : ℕ → ControlProfile → ℝ≥0}, ε 6 B₀ ≤ 1 / 30 →
+        ¬ Game.IndistinguishableWithin
+          (Pairing.primePairing.sokKeyExchangeProb (fun _ => PMF.pure Pairing.d7)).realGame
+          ((Pairing.primePairing.sokKeyExchangeProb (fun _ => PMF.pure Pairing.d7)).idealGame
+            fun _ => Pairing.primePairing.sokIdealKey)
+          (WithinSOKEavControl Pairing.primePairing) ε := by
+  obtain ⟨B₀, hB₀, hw⟩ := Pairing.primePairing.exists_withinSOKEavControl_sokZeroKeyTester
+  refine ⟨B₀, hB₀, hw, fun {ε} hε => ?_⟩
+  refine Pairing.primePairing.not_sokKeyExchangeProb_controlWithin_lt
+    (fun _ => PMF.pure Pairing.d7) (hw 6) ?_
+  have hsum :
+      (∑' d', (PMF.pure Pairing.d7) d' * (Pairing.primePairing.G₀.order d' : ℝ≥0∞)⁻¹).toNNReal =
+        (7 : ℝ≥0)⁻¹ := by
+    rw [tsum_eq_single Pairing.d7 fun _ hx => by
+      simp only [PMF.pure_apply, hx, ↓reduceIte, zero_mul]]
+    simp only [PMF.pure_apply, ↓reduceIte, one_mul, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
+    rfl
+  rw [hsum]
+  have hnum : 2 * (1 / 30 : ℝ≥0) + 4 / 2 ^ 6 < (7 : ℝ≥0)⁻¹ := by norm_num
+  exact lt_of_le_of_lt
+    (add_le_add (mul_le_mul_of_nonneg_left hε zero_le_two) le_rfl) hnum
+
+end SakaiOhgishiKasaharaConcrete
 
 /-!
 ## Static Diffie–Hellman and ElGamal key recovery: checked instances and probes
