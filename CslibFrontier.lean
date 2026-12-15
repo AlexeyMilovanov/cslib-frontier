@@ -17429,6 +17429,7 @@ public import CslibFrontier.DataStructure.BPlusTree.NodeAccess.Basic
 public import CslibFrontier.Foundations.Data.MvPolynomial.AffineLine
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.Dispatch.Resource
 public import CslibFrontier.Foundations.Combinatorics.Expander.BoxProduct
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorScalarKey
 public import CslibFrontier.Computability.Communication.Discrepancy.LinearThreshold
 public import CslibFrontier.Computability.PolyTime.CSP.SortMetadata
 public import CslibFrontier.Crypto.Computational.DiffieHellman.Decodable
