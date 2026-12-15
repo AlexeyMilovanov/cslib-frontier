@@ -574,6 +574,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Compiler.GateSweep.St
 public import CslibFrontier.Computability.Circuit.Boolean.UniformNC.BerkowitzDeterminant
 public import CslibFrontier.Algorithms.PlantedClique.Directional
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.Budget
+public import CslibFrontier.Crypto.Computational.LinkableRingSig.Concrete
 public import CslibFrontier.Computability.Complexity.Problems.Unification.Hardness
 public import CslibFrontier.Languages.Probabilistic.RandomOracle.Sum
 public import CslibFrontier.Crypto.Protocols.UC.JointState

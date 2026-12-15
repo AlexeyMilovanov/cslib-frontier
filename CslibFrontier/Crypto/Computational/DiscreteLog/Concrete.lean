@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Probabilistic.ControlTime.Composition
 public import CslibFrontier.Crypto.Computational.DiscreteLog
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
@@ -24,6 +25,8 @@ Explicit zero-guessing attack `PrimeOrderGroupFamily.dlogZeroGuesser` and finite
 * `dlogZeroGuesser` is uniform strict PPT (`isPPTOn_dlogZeroGuesser`) and succeeds in
   `F.discreteLogGame setup` with probability at least `(M : ℝ≥0)⁻¹` whenever every group in
   `(setup n).support` has order at most `M` (`inv_le_succProbability_discreteLogGame_zeroGuesser`).
+* `findExpAux` (`computableInPolyTime_findExpAux`, `ofBits_findExpAux_eq`) provides bounded
+  brute-force discrete-logarithm search up to `M` for small-order sharp counterexamples.
 * `WithinDiscreteLogControl` bounds `discreteLogGame` solvers by finite-control
   `ControlTime.ControlProfile` (`WithinControlProfile F.encDiscreteLogInput encBits`) and
   recovers asymptotic `PrimeOrderGroupFamily.DiscreteLog` when the error surface is negligible for
@@ -96,6 +99,58 @@ theorem discreteLog_of_controlWithin {setup : ℕ → PMF F.Desc}
   intro adv hA
   obtain ⟨b, hb, hw⟩ := exists_withinControlProfile_of_isPPTOn hA
   exact negligible_of_le (hneg b hb) fun n => hdlog n b adv (hw n)
+
+/-- Bounded brute-force discrete-logarithm search: scans exponents `M, M - 1, …, 1, 0` until
+`F.smul (d, k, F.encode d (F.generator d))` matches `pk`, returning `k.bits` (or `[]` at `0`). -/
+@[expose] def findExpAux (d : F.Desc) (pk : List Bool) : ℕ → List Bool
+  | 0 => []
+  | k + 1 =>
+    if F.smul (d, k + 1, F.encode d (F.generator d)) == pk then (k + 1).bits
+    else findExpAux d pk k
+
+/-- Bounded exponent search `F.findExpAux` for fixed bound `M` is computable in polynomial
+time. -/
+@[fun_prop] theorem computableInPolyTime_findExpAux (M : ℕ) :
+    ComputableInPolyTime (fun p : F.Desc × List Bool => F.findExpAux p.1 p.2 M)
+      (encProd F.encDesc encBits) encBits := by
+  induction M with
+  | zero => dsimp only [findExpAux]; fun_prop
+  | succ k ih => dsimp only [findExpAux]; fun_prop
+
+variable {F} in
+/-- Composition form of `computableInPolyTime_findExpAux` for `fun_prop`. -/
+@[fun_prop] theorem computableInPolyTime_findExpAux_comp {α : Type} {enc : α ↪ List Bool}
+    {d : α → F.Desc} {pk : α → List Bool}
+    (hd : ComputableInPolyTime d enc F.encDesc)
+    (hpk : ComputableInPolyTime pk enc encBits) (M : ℕ) :
+    ComputableInPolyTime (fun a => F.findExpAux (d a) (pk a) M) enc encBits :=
+  (F.computableInPolyTime_findExpAux M).comp (hd.prod hpk)
+
+/-- Whenever `α.val ≤ k`, `F.findExpAux d (F.encode d (α • F.generator d)) k` recovers a word
+whose `ofBits` value modulo `F.order d` equals `α`. -/
+theorem ofBits_findExpAux_eq (d : F.Desc) (α : ZMod (F.order d)) :
+    ∀ k : ℕ, α.val ≤ k →
+      (ofBits (F.findExpAux d (F.encode d (α • F.generator d)) k) : ZMod (F.order d)) = α
+  | 0, hle => by
+    have hz : α = 0 := by
+      rw [← ZMod.natCast_zmod_val α, Nat.le_zero.mp hle, Nat.cast_zero]
+    simp [findExpAux, hz, ofBits]
+  | k + 1, hle => by
+    dsimp only [findExpAux]
+    by_cases hmatch : (F.smul (d, k + 1, F.encode d (F.generator d)) ==
+        F.encode d (α • F.generator d)) = true
+    · simp only [hmatch, ↓reduceIte]
+      have heq : F.encode d (((k + 1 : ℕ) : ZMod (F.order d)) • F.generator d) =
+          F.encode d (α • F.generator d) := by
+        simpa [F.smul_encode] using beq_iff_eq.mp hmatch
+      rw [ofBits_bits]
+      exact F.smul_generator_injective d (F.encode_injective d heq)
+    · simp only [hmatch]
+      have hne : α.val ≠ k + 1 := by
+        intro hval
+        apply hmatch
+        simp only [beq_iff_eq, F.smul_encode, ← hval, ZMod.natCast_zmod_val]
+      exact ofBits_findExpAux_eq d α k (Nat.lt_succ_iff.mp (lt_of_le_of_ne hle hne))
 
 /-- Lift a uniform strict-PPT `(clock, queryBound, pkLen)`-parameterized discrete-logarithm solver
 to uniform `ComputesInTimeOn` with parameter-independent polynomial constants `(C, D)`. -/
