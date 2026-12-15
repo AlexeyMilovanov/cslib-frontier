@@ -7787,6 +7787,7 @@ public import CslibFrontier.Computability.Automata.NA.Map
 public import CslibFrontier.Computability.Complexity.Classes.Space
 public import CslibFrontier.Foundations.LinearAlgebra.ReplacementDesign
 public import CslibFrontier.Computability.Probabilistic.Vector
+public import CslibFrontier.Computability.DecisionTree.QueryTree
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.ParameterExclusion
 public import CslibFrontier.DataStructure.DisjointSet.InverseAckermannLowerBound.AckermannSandwich
 public import CslibFrontier.Computability.Complexity.FineGrained.ExhaustiveSearch
