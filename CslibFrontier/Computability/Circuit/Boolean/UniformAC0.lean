@@ -527,10 +527,6 @@ private theorem gateCoord_allChild {w K m b j g : ℕ} (hm : m + 1 ≤ K) (hj : 
       rw [hsplit]; ring
     rw [hrew, gateCoord_mul_two_pow_add r'.isLt, gateCoord_mod_two_pow r'.isLt]
 
-private theorem toNat_castLE {n a b : ℕ} (h : a ≤ b) (w : Wire n a) :
-    (Wire.castLE h w).toNat = w.toNat := by
-  cases w <;> rfl
-
 /-! #### Flat-table `AC⁰` circuit construction for `n ≥ 2` -/
 
 private def nodeKindCode (n g : ℕ) : FlatNode → ℕ
@@ -1204,7 +1200,7 @@ private theorem dcl_flatCircuit_iff (nodes : List FlatNode) (K : ℕ)
       dclNodeList_eq_true_iff, hlookup (fun node => nodeEdgeMatch K m a0 a1 a2 node = true)]
     refine exists_congr fun hg => ?_
     rw [Program.lines_ofLines]
-    simp only [Line.mapWires, Function.comp_apply, toNat_castLE, flatGateLine]
+    simp only [Line.mapWires, Function.comp_apply, Wire.toNat_castLE, flatGateLine]
     exact flatGateLineOfNode_edge_iff K m a0 a1 a2 _ _
   | tag + 3 =>
     simp only [Nat.add_eq_zero_iff, OfNat.ofNat_ne_zero, and_false, false_and,

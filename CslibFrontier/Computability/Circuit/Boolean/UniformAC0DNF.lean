@@ -42,10 +42,12 @@ the upper layers onto it requires no wire renumbering (`code_dnfCircuit`).
   `Cslib.Circuits.Boolean.Unbounded.code_dnfCircuit`: semantics, depth `≤ 3`, and exact code.
 * `Cslib.Circuits.Boolean.mem_LogspaceUniformAC_zero_of_dnf`: logspace-uniform `AC⁰` membership
   for any fixed-clause-count logspace-uniform DNF family.
+* `Cslib.Circuits.Boolean.mem_LogspaceUniformAC_zero_of_dnf_range`: generalization to
+  logspace-computable variable clause counts `M N`.
 * `Cslib.Circuits.Boolean.mem_LogspaceUniformAC_zero_prefixBits`,
-  `Cslib.Circuits.Boolean.mem_LogspaceUniformAC_zero_prefixUnary`: `LogspaceUniformAC 0`
-  membership for bounded-index prefix query languages over `encProd encUnary encBits` and
-  `encProd encUnary encUnary`.
+  `Cslib.Circuits.Boolean.mem_LogspaceUniformAC_zero_prefixUnary`,
+  `Cslib.Circuits.Boolean.mem_LogspaceUniformAC_zero_unaryQuery`: `LogspaceUniformAC 0`
+  membership for bounded-index prefix query languages and unbounded unary pair queries.
 -/
 
 public section
@@ -211,6 +213,35 @@ theorem computableInLogSpace_listOfFn {β : Type} {enc : β ↪ List Bool} :
       (computableInLogSpace_listOfFn (fun i => f i.succ) fun i => hf i.succ)).congr_fun
       fun _ => List.ofFn_succ
 
+private theorem computableInLogSpace_dnfNeg :
+    ComputableInLogSpace (fun N => List.ofFn fun i : Fin N => (Unbounded.Op.not, [i.val]))
+      encUnary (encList (Circuit.encGate Unbounded.encOp)) := by
+  have hrow : ComputableInLogSpace (fun p : ℕ × ℕ => (Unbounded.Op.not, [p.2]))
+      (encProd encUnary encUnary) (Circuit.encGate Unbounded.encOp) := by
+    have hbin : ComputableInLogSpace (fun p : ℕ × ℕ => p.2) (encProd encUnary encUnary) encNat :=
+      ComputableInLogSpace.unaryToBinary (by logspace)
+    logspace
+  exact (ComputableInLogSpace.map_range .unary (ComputableInLogSpace.id (encIn := encUnary))
+    hrow).congr_fun fun _ => List.ext_getElem (by simp) fun _ _ _ => by simp
+
+private theorem computableInLogSpace_dnfOrRow (M : ℕ → ℕ)
+    (hM : ComputableInLogSpace M encUnary encUnary) :
+    ComputableInLogSpace
+      (fun N => [(Unbounded.Op.or (M N), List.ofFn fun j : Fin (M N) => N + N + j.val)])
+      encUnary (encList (Circuit.encGate Unbounded.encOp)) := by
+  have horWires : ComputableInLogSpace (fun N => List.ofFn fun j : Fin (M N) => N + N + j.val)
+      encUnary (encList encNat) :=
+    (ComputableInLogSpace.map_range .unary hM (ComputableInLogSpace.unaryToBinary (by
+      have h : ComputableInLogSpace (fun p : ℕ × ℕ => p.1 + p.1 + p.2)
+          (encProd encUnary encUnary) encUnary := by logspace
+      exact h))).congr_fun fun N => List.ext_getElem (by simp) fun j hj₁ _ => by
+      have hj : j < M N := by simpa using hj₁
+      simp
+  have horOp : ComputableInLogSpace (fun N => Unbounded.Op.or (M N)) encUnary Unbounded.encOp :=
+    (show ComputableInLogSpace (fun N : ℕ => 2 * M N + 2) encUnary encUnary by logspace).congr
+      fun _ => rfl
+  exact ComputableInLogSpace.listSingleton.comp (ComputableInLogSpace.pair horOp horWires)
+
 /-- **Logspace-uniform `AC⁰` membership via fixed-clause DNF**: any language whose length-`N`
 slices match a finite-indexed `Unbounded.dnfCircuit` with logspace-computable clause rows
 lies in `LogspaceUniformAC 0`. -/
@@ -227,25 +258,7 @@ theorem mem_LogspaceUniformAC_zero_of_dnf {ι : Type} [Finite ι] (L : Language 
   let e : ι ≃ Fin M := Fintype.equivFin ι
   let act' (j : Fin M) := active (e.symm j)
   let lits' (j : Fin M) := lits (e.symm j)
-  have hneg : ComputableInLogSpace (fun N => List.ofFn fun i : Fin N => (Unbounded.Op.not, [i.val]))
-      encUnary (encList (Circuit.encGate Unbounded.encOp)) :=
-    (ComputableInLogSpace.map_range .unary (ComputableInLogSpace.id (encIn := encUnary))
-      (ComputableInLogSpace.pair (ComputableInLogSpace.const Unbounded.Op.not)
-        (ComputableInLogSpace.listCons
-          (ComputableInLogSpace.unaryToBinary (ComputableInLogSpace.snd encUnary encUnary))
-          (ComputableInLogSpace.const [])))).congr_fun fun _ =>
-      List.ext_getElem (by simp) fun _ _ _ => by simp
   have hclauses := computableInLogSpace_listOfFn _ fun j => hcode (e.symm j)
-  have horWires : ComputableInLogSpace (fun N => List.ofFn fun j : Fin M => N + N + j.val)
-      encUnary (encList encNat) :=
-    computableInLogSpace_listOfFn _ fun j => ComputableInLogSpace.unaryToBinary (by
-      have h : ComputableInLogSpace (fun N : ℕ => N + N + j.val) encUnary encUnary := by logspace
-      exact h)
-  have hor : ComputableInLogSpace
-      (fun N => [(Unbounded.Op.or M, List.ofFn fun j : Fin M => N + N + j.val)])
-      encUnary (encList (Circuit.encGate Unbounded.encOp)) :=
-    ComputableInLogSpace.listSingleton.comp
-      (ComputableInLogSpace.pair (ComputableInLogSpace.const (Unbounded.Op.or M)) horWires)
   have hout : ComputableInLogSpace (fun N => [N + N + M]) encUnary (encList encNat) :=
     ComputableInLogSpace.listSingleton.comp (ComputableInLogSpace.unaryToBinary (by
       have h : ComputableInLogSpace (fun N : ℕ => N + N + M) encUnary encUnary := by logspace
@@ -253,7 +266,9 @@ theorem mem_LogspaceUniformAC_zero_of_dnf {ι : Type} [Finite ι] (L : Language 
   have hunif : Circuit.IsLogspaceUniform Unbounded.encOp (Unbounded.dnfCircuit M act' lits') :=
     (ComputableInLogSpace.pair (ComputableInLogSpace.id (encIn := encUnary))
       (ComputableInLogSpace.pair
-        (ComputableInLogSpace.listAppend (ComputableInLogSpace.listAppend hneg hclauses) hor)
+        (ComputableInLogSpace.listAppend
+          (ComputableInLogSpace.listAppend computableInLogSpace_dnfNeg hclauses)
+          (computableInLogSpace_dnfOrRow (fun _ => M) (ComputableInLogSpace.const M)))
         hout)).congr fun N => by rw [Circuit.encCircuit_apply, Unbounded.code_dnfCircuit]
   refine ⟨Unbounded.dnfCircuit M act' lits', hunif, 3, fun N => ⟨?_, ?_⟩⟩
   · refine Circuit.computes_single_iff.mpr fun x => ?_
@@ -261,6 +276,60 @@ theorem mem_LogspaceUniformAC_zero_of_dnf {ι : Type} [Finite ι] (L : Language 
       ← heval N x]
     exact ⟨fun ⟨j, h⟩ => ⟨e.symm j, h⟩, fun ⟨j, h⟩ => ⟨e j, by simpa [act', lits'] using h⟩⟩
   · simpa using Unbounded.depth_dnfCircuit_le M act' lits' N
+
+/-- **Logspace-uniform `AC⁰` membership via input-length-dependent DNF**: generalization of
+`mem_LogspaceUniformAC_zero_of_dnf` where the clause count `M N` grows logspace-computably
+with the input length `N`. -/
+theorem mem_LogspaceUniformAC_zero_of_dnf_range (L : Language Bool) (M : ℕ → ℕ)
+    (active : ℕ → ℕ → Bool) (lits : (N : ℕ) → ℕ → List (Fin N × Bool))
+    (hM : ComputableInLogSpace M encUnary encUnary)
+    (hcode : ComputableInLogSpace
+      (fun p : ℕ × ℕ => Unbounded.dnfClauseRow (active p.1 p.2) (lits p.1 p.2))
+      (encProd encUnary encUnary) (Circuit.encGate Unbounded.encOp))
+    (heval : ∀ (N : ℕ) (x : BitString N),
+      (∃ j < M N, active N j = true ∧ ∀ p ∈ lits N j, x p.1 = p.2) ↔ List.ofFn x ∈ L) :
+    L ∈ LogspaceUniformAC 0 := by
+  let act' (N : ℕ) (j : Fin (M N)) (_ : ℕ) : Bool := active N j.val
+  let lits' (N : ℕ) (j : Fin (M N)) (N' : ℕ) : List (Fin N' × Bool) :=
+    if h : N' = N then (lits N j.val).map fun p => (Fin.cast h.symm p.1, p.2) else []
+  let C (N : ℕ) : Circuit Unbounded.signature N 1 :=
+    Unbounded.dnfCircuit (M N) (act' N) (lits' N) N
+  have hclauses : ComputableInLogSpace
+      (fun N => List.ofFn fun j : Fin (M N) =>
+        Unbounded.dnfClauseRow (act' N j N) (lits' N j N))
+      encUnary (encList (Circuit.encGate Unbounded.encOp)) :=
+    (ComputableInLogSpace.map_range .unary hM hcode).congr_fun fun N =>
+      List.ext_getElem (by simp) fun j hj₁ hj₂ => by
+        have hj : j < M N := by simpa using hj₁
+        simp [act', lits', Unbounded.dnfClauseRow]
+  have hout : ComputableInLogSpace (fun N => [N + N + M N]) encUnary (encList encNat) :=
+    ComputableInLogSpace.listSingleton.comp (ComputableInLogSpace.unaryToBinary (by
+      have h : ComputableInLogSpace (fun N : ℕ => N + N + M N) encUnary encUnary := by logspace
+      exact h))
+  have hunif : Circuit.IsLogspaceUniform Unbounded.encOp C :=
+    (ComputableInLogSpace.pair (ComputableInLogSpace.id (encIn := encUnary))
+      (ComputableInLogSpace.pair
+        (ComputableInLogSpace.listAppend
+          (ComputableInLogSpace.listAppend computableInLogSpace_dnfNeg hclauses)
+          (computableInLogSpace_dnfOrRow M hM))
+        hout)).congr fun N => by rw [Circuit.encCircuit_apply, Unbounded.code_dnfCircuit]
+  refine ⟨C, hunif, 3, fun N => ⟨?_, ?_⟩⟩
+  · refine Circuit.computes_single_iff.mpr fun x => ?_
+    rw [Bool.eq_iff_iff, Unbounded.eval_dnfCircuit_eq_true_iff, Language.slice_eq_true_iff,
+      ← heval N x]
+    constructor
+    · rintro ⟨j, hj, hall⟩
+      refine ⟨j.val, j.isLt, hj, fun p hp => ?_⟩
+      exact hall (Fin.cast rfl p.1, p.2) (by
+        simp only [lits', ↓reduceDIte, List.mem_map]
+        exact ⟨p, hp, rfl⟩)
+    · rintro ⟨j, hj, hact, hall⟩
+      refine ⟨⟨j, hj⟩, hact, fun p hp => ?_⟩
+      simp only [lits', ↓reduceDIte, List.mem_map] at hp
+      obtain ⟨q, hq, hpeq⟩ := hp
+      rw [← hpeq]
+      exact hall q hq
+  · simpa using Unbounded.depth_dnfCircuit_le (M N) (act' N) (lits' N) N
 
 /-! ### Prefix-bounded query languages over `encProd encUnary` -/
 
@@ -273,7 +342,8 @@ private theorem delimit_encUnary (j : ℕ) :
       show 2 * (j + 1) = (2 * j + 1) + 1 by omega, List.replicate_succ, List.replicate_succ]
     rfl
 
-private theorem ofFn_eq_encProd_encUnary_encBits_iff {N : ℕ} (x : BitString N) (j : ℕ)
+/-- Characterization of bitstrings encoding a pair `(j, w)` under `encProd encUnary encBits`. -/
+theorem ofFn_eq_encProd_encUnary_encBits_iff {N : ℕ} (x : BitString N) (j : ℕ)
     (w : List Bool) :
     List.ofFn x = encProd encUnary encBits (j, w) ↔
       ∃ hlen : 2 * j < N, (∀ r : Fin N, r.val < 2 * j → x r = true) ∧
@@ -427,65 +497,128 @@ theorem mem_LogspaceUniformAC_zero_prefixBits (M : ℕ) (P : Fin M → Option Bo
           simp [prefixBitsSign, hr1, hr2, ob, h1.1,
             show (⟨r.val, by omega⟩ : Fin N) = ⟨2 * j.val + 1, h1.1⟩ from Fin.ext h1.2]
 
+private theorem unaryQuery_dnf_iff (P : ℕ → ℕ → Bool) (N : ℕ) (x : BitString N) :
+    (∃ j < N, (P j (N - (2 * j + 1)) && decide (2 * j < N)) = true ∧
+      ∀ p ∈ List.ofFn fun r : Fin N => (r, decide (r.val ≠ 2 * j)), x p.1 = p.2) ↔
+      ∃ j m : ℕ, List.ofFn x = encProd encUnary encUnary (j, m) ∧ P j m = true := by
+  constructor
+  · rintro ⟨j, _, hc, hall⟩
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
+    simp only [List.mem_ofFn, forall_exists_index, forall_apply_eq_imp_iff] at hall
+    refine ⟨j, N - (2 * j + 1), (ofFn_eq_encProd_encUnary_encBits_iff x j _).mpr
+      ⟨hc.2, fun r hr => by simpa [show r.val ≠ 2 * j by omega] using hall r,
+       by simpa using hall ⟨2 * j, hc.2⟩, ?_⟩, hc.1⟩
+    refine List.ext_getElem (by simp) fun r _ hr₂ => ?_
+    simpa [encUnary_apply, show 2 * j + 1 + r ≠ 2 * j by omega] using
+      (hall ⟨2 * j + 1 + r, by simp at hr₂; omega⟩).symm
+  · rintro ⟨j, m, hxeq, hP⟩
+    obtain ⟨hlen, hones, hzero, hdrop⟩ :=
+      (ofFn_eq_encProd_encUnary_encBits_iff x j (encUnary m)).mp hxeq
+    have hm : m = N - (2 * j + 1) := by
+      have := congrArg List.length hdrop; simp at this; omega
+    refine ⟨j, by omega, by simp [hP, hlen, ← hm], ?_⟩
+    simp only [List.mem_ofFn, forall_exists_index, forall_apply_eq_imp_iff]
+    intro r
+    by_cases hlt : r.val < 2 * j
+    · simp [show r.val ≠ 2 * j by omega, hones r hlt]
+    · by_cases heq : r.val = 2 * j
+      · simp [show r = ⟨2 * j, hlen⟩ from Fin.ext heq, hzero]
+      · have hrk : r.val - (2 * j + 1) < m := by
+          have := congrArg List.length hdrop; simp at this; omega
+        have hg := congrArg (fun l : List Bool => l[r.val - (2 * j + 1)]?) hdrop
+        rw [encUnary_apply, List.getElem?_replicate, ite_eq_left hrk, List.getElem?_drop,
+          show 2 * j + 1 + (r.val - (2 * j + 1)) = r.val by omega,
+          List.getElem?_ofFn, dite_eq_left r.isLt, Option.some.injEq] at hg
+        simp [heq, hg.symm]
+
+/-- Any language of pairs `encProd encUnary encUnary (j, m)` decided by a logspace-computable
+predicate `P j m` on unary inputs belongs to `LogspaceUniformAC 0`. -/
+theorem mem_LogspaceUniformAC_zero_unaryQuery (P : ℕ → ℕ → Bool)
+    (hP : ComputableInLogSpace (fun p : ℕ × ℕ => P p.1 p.2)
+      (encProd encUnary encUnary) encBool) :
+    ({w : List Bool | ∃ (j m : ℕ),
+      w = encProd encUnary encUnary (j, m) ∧ P j m = true} : Language Bool) ∈
+      LogspaceUniformAC 0 := by
+  let active (N j : ℕ) : Bool := P j (N - (2 * j + 1)) && decide (2 * j < N)
+  let lits (N j : ℕ) : List (Fin N × Bool) :=
+    List.ofFn fun r : Fin N => (r, decide (r.val ≠ 2 * j))
+  refine mem_LogspaceUniformAC_zero_of_dnf_range _ id active lits .id ?_
+    (fun N x => unaryQuery_dnf_iff P N x)
+  have hsub : ComputableInLogSpace (fun p : ℕ × ℕ => p.1 - (2 * p.2 + 1))
+      (encProd encUnary encUnary) encUnary := by logspace
+  have hp : ComputableInLogSpace (fun p : ℕ × ℕ => P p.2 (p.1 - (2 * p.2 + 1)))
+      (encProd encUnary encUnary) encBool :=
+    hP.comp (ComputableInLogSpace.pair (ComputableInLogSpace.snd encUnary encUnary) hsub)
+  have hlt : ComputableInLogSpace (fun p : ℕ × ℕ => decide (2 * p.2 < p.1))
+      (encProd encUnary encUnary) encBool := by logspace
+  have hcond : ComputableInLogSpace (fun p : ℕ × ℕ => active p.1 p.2)
+      (encProd encUnary encUnary) encBool :=
+    ComputableInLogSpace.bool_and hp hlt
+  have hop : ComputableInLogSpace (fun p : ℕ × ℕ => Unbounded.Op.and p.1)
+      (encProd encUnary encUnary) Unbounded.encOp :=
+    (show ComputableInLogSpace (fun p : ℕ × ℕ => 2 * p.1 + 1)
+        (encProd encUnary encUnary) encUnary by logspace).congr fun _ => rfl
+  have hbody : ComputableInLogSpace
+      (fun q : (ℕ × ℕ) × ℕ => if decide (q.2 = 2 * q.1.2) then q.1.1 + q.2 else q.2)
+      (encProd (encProd encUnary encUnary) encUnary) encNat :=
+    ComputableInLogSpace.unaryToBinary (ComputableInLogSpace.ite (by logspace)
+      (by logspace) (by logspace))
+  have hwires := ComputableInLogSpace.map_range (.pair .unary .unary)
+    (ComputableInLogSpace.fst encUnary encUnary) hbody
+  refine (ComputableInLogSpace.ite hcond (ComputableInLogSpace.pair hop hwires)
+    (ComputableInLogSpace.const (Unbounded.Op.or 0, ([] : List ℕ)))).congr_fun fun p => ?_
+  cases hc : active p.1 p.2 with
+  | false => simp [Unbounded.dnfClauseRow]
+  | true =>
+    simp only [Unbounded.dnfClauseRow, ↓reduceIte, lits, List.length_ofFn, Prod.mk.injEq,
+      true_and]
+    refine List.ext_getElem (by simp) fun r hr₁ hr₂ => ?_
+    simp only [List.getElem_map, List.getElem_ofFn, List.getElem_range]
+    by_cases hr : r = 2 * p.2 <;> simp [hr]
+
+private theorem computableInLogSpace_finLookup (M : ℕ) (P : Fin M → Bool) :
+    ComputableInLogSpace (fun j : ℕ => if h : j < M then P ⟨j, h⟩ else false)
+      encUnary encBool := by
+  induction M with
+  | zero =>
+    exact (ComputableInLogSpace.const false :
+      ComputableInLogSpace (fun _ : ℕ => false) encUnary encBool).congr_fun fun j => by
+        simp
+  | succ M ih =>
+    have hstep := ComputableInLogSpace.ite
+      (by logspace : ComputableInLogSpace (fun j : ℕ => decide (j = M)) encUnary encBool)
+      (ComputableInLogSpace.const (P (Fin.last M)))
+      (ih fun i => P i.castSucc)
+    refine hstep.congr_fun fun j => ?_
+    by_cases hjm : j = M
+    · subst hjm
+      simp [Fin.last]
+    · by_cases hjlt : j < M
+      · simp [hjm, hjlt, Nat.lt_succ_of_lt hjlt]
+      · simp [hjm, hjlt, show ¬ j < M + 1 by omega]
+
 /-- Any language of pairs `encProd encUnary encUnary (j, k)` constrained by a bounded index `j < M`
 belongs to `LogspaceUniformAC 0`. -/
 theorem mem_LogspaceUniformAC_zero_prefixUnary (M : ℕ) (P : Fin M → Bool) :
     ({w : List Bool | ∃ (j : Fin M) (k : ℕ),
       w = encProd encUnary encUnary (j.val, k) ∧ P j = true} : Language Bool) ∈
       LogspaceUniformAC 0 := by
-  let active (j : Fin M) (N : ℕ) : Bool := P j && decide (2 * j.val < N)
-  let lits (j : Fin M) (N : ℕ) : List (Fin N × Bool) :=
-    List.ofFn fun r : Fin N => (r, decide (r.val ≠ 2 * j.val))
-  refine mem_LogspaceUniformAC_zero_of_dnf (ι := Fin M) _ active lits (fun j => ?_) (fun N x => ?_)
-  · have hcond : ComputableInLogSpace (active j) encUnary encBool :=
-      (ComputableInLogSpace.bool_and (ComputableInLogSpace.const (P j)) (by logspace)).congr_fun
-        fun _ => rfl
-    have hop : ComputableInLogSpace (fun N : ℕ => Unbounded.Op.and N) encUnary Unbounded.encOp :=
-      (show ComputableInLogSpace (fun n : ℕ => 2 * n + 1) encUnary encUnary by logspace).congr
-        fun _ => rfl
-    have hbody : ComputableInLogSpace
-        (fun p : ℕ × ℕ => if decide (p.2 = 2 * j.val) then p.1 + p.2 else p.2)
-        (encProd encUnary encUnary) encNat :=
-      ComputableInLogSpace.unaryToBinary (ComputableInLogSpace.ite (by logspace)
-        (by logspace) (by logspace))
-    have hwires := ComputableInLogSpace.map_range .unary
-      (ComputableInLogSpace.id (encIn := encUnary)) hbody
-    refine (ComputableInLogSpace.ite hcond (ComputableInLogSpace.pair hop hwires)
-      (ComputableInLogSpace.const (Unbounded.Op.or 0, ([] : List ℕ)))).congr_fun fun N => ?_
-    cases hc : active j N with
-    | false => simp [Unbounded.dnfClauseRow]
-    | true =>
-      simp only [Unbounded.dnfClauseRow, ↓reduceIte, lits, List.length_ofFn, Prod.mk.injEq,
-        true_and]
-      refine List.ext_getElem (by simp) fun r hr₁ hr₂ => ?_
-      simp only [List.getElem_map, List.getElem_ofFn, List.getElem_range]
-      by_cases hr : r = 2 * j.val <;> simp [hr]
-  · constructor
-    · rintro ⟨j, hc, hall⟩
-      simp only [active, Bool.and_eq_true, decide_eq_true_eq] at hc
-      simp only [lits, List.mem_ofFn, forall_exists_index, forall_apply_eq_imp_iff] at hall
-      refine ⟨j, N - (2 * j.val + 1), (ofFn_eq_encProd_encUnary_encBits_iff x j.val _).mpr
-        ⟨hc.2, fun r hr => by simpa [show r.val ≠ 2 * j.val by omega] using hall r,
-         by simpa using hall ⟨2 * j.val, hc.2⟩, ?_⟩, hc.1⟩
-      refine List.ext_getElem (by simp) fun r _ hr₂ => ?_
-      simpa [encUnary_apply, show 2 * j.val + 1 + r ≠ 2 * j.val by omega] using
-        (hall ⟨2 * j.val + 1 + r, by simp at hr₂; omega⟩).symm
-    · rintro ⟨j, k, hxeq, hP⟩
-      obtain ⟨hlen, hones, hzero, hdrop⟩ :=
-        (ofFn_eq_encProd_encUnary_encBits_iff x j.val (encUnary k)).mp hxeq
-      refine ⟨j, by simp [active, hP, hlen], ?_⟩
-      simp only [lits, List.mem_ofFn, forall_exists_index, forall_apply_eq_imp_iff]
-      intro r
-      by_cases hlt : r.val < 2 * j.val
-      · simp [show r.val ≠ 2 * j.val by omega, hones r hlt]
-      · by_cases heq : r.val = 2 * j.val
-        · simp [show r = ⟨2 * j.val, hlen⟩ from Fin.ext heq, hzero]
-        · have hrk : r.val - (2 * j.val + 1) < k := by
-            have := congrArg List.length hdrop; simp at this; omega
-          have hg := congrArg (fun l : List Bool => l[r.val - (2 * j.val + 1)]?) hdrop
-          rw [encUnary_apply, List.getElem?_replicate, ite_eq_left hrk, List.getElem?_drop,
-            show 2 * j.val + 1 + (r.val - (2 * j.val + 1)) = r.val by omega,
-            List.getElem?_ofFn, dite_eq_left r.isLt, Option.some.injEq] at hg
-          simp [heq, hg.symm]
+  let Q : ℕ → ℕ → Bool := fun j _ => if h : j < M then P ⟨j, h⟩ else false
+  have hQ : ComputableInLogSpace (fun p : ℕ × ℕ => Q p.1 p.2)
+      (encProd encUnary encUnary) encBool :=
+    (computableInLogSpace_finLookup M P).comp (ComputableInLogSpace.fst encUnary encUnary)
+  have hlang : ({w : List Bool | ∃ (j : Fin M) (k : ℕ),
+      w = encProd encUnary encUnary (j.val, k) ∧ P j = true} : Language Bool) =
+      {w : List Bool | ∃ (j m : ℕ), w = encProd encUnary encUnary (j, m) ∧ Q j m = true} := by
+    ext w
+    constructor
+    · rintro ⟨j, k, hw, hP⟩
+      exact ⟨j.val, k, hw, by simp [Q, j.isLt, hP]⟩
+    · rintro ⟨j, m, hw, hQ'⟩
+      by_cases hj : j < M
+      · exact ⟨⟨j, hj⟩, m, hw, by simpa [Q, hj] using hQ'⟩
+      · simp [Q, hj] at hQ'
+  rw [hlang]
+  exact mem_LogspaceUniformAC_zero_unaryQuery Q hQ
 
 end Cslib.Circuits.Boolean

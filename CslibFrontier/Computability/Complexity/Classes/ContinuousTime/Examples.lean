@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.ContinuousTime
+public import CslibFrontier.Computability.Complexity.Classes.ContinuousTime.MaxUniformity.Core
 import CslibFrontier.Computability.Circuit.Boolean.UniformAC0DNF
+import CslibFrontier.Computability.Complexity.Classes.ContinuousTime.MaxUniformity
 import CslibFrontier.Foundations.Analysis.ODE.AcyclicStability
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.TotalDegree
@@ -56,21 +58,20 @@ This module exercises the continuous-time model of
    * `haltingTime_maxTrajectory_le` and `le_haltingTime_maxTrajectory_unitGap`: the halting time
      into `Metric.closedBall (Pi.single k 1) (1 / 4)` is `≤ log (4 * m)` whenever the gap is `≥ 1`
      and `≥ log (3 * (m - 1))` on unit-gap instances `[1, ..., 1, 2]` (`m ≥ 2`);
-   * `boundedMaxIndex_mem_FCLOG_of_hypotheses`: a conditional intermediate step toward the cited
-     `MAX ∈ FCLOG` result (not the unconditional result itself; tracked in #15231). For
-     bounded-entry instances `BoundedMaxInstance B` (`2 ≤ B`, retaining arbitrary list length `m`
-     and all unit-gap `Θ(log m)` instances), assuming the five `LogspaceUniformNC 1` / `NC`
-     circuit-compilation obligations packaged in `MaxFlowHypotheses B nc1Discipline` places
-     `boundedMaxIndexFun B` in `FCLOG`. Discharging `MaxFlowHypotheses` and treating
-     arbitrary-bit-width input rescaling to obtain the unconditional `MAX ∈ FCLOG` theorem are
-     tracked in #15231.
+   * `boundedMaxIndex_mem_FCLOG`, `maxIndex_mem_FCLOG`, and `maxZeroLang_mem_CLOG`: discharging all
+     five `LogspaceUniformNC 1` / `NC` circuit-compilation obligations via `MaxUniformity` yields
+     unconditional `MAX ∈ FCLOG` and decision `MAX ∈ CLOG` for both bounded-entry
+     (`BoundedMaxInstance B`, `2 ≤ B`, feeding raw `a.entries` directly into the replicator ODE)
+     and arbitrary-bit-width (`MaxInstance`, precomputing the unique-maximum indicator in
+     `nc1Discipline.paramClass = LogspaceUniformNC 1` into `{2, 3}` via `maxIndicatorParams`)
+     inputs, as well as `boundedMaxZeroLang_mem_CLOG`.
 
 ## Main definitions
 
 * `Cslib.Complexity.ContinuousTime.firstBitLang`: bitstrings whose first bit is `true`.
 * `Cslib.Complexity.ContinuousTime.MaxInstance`, `BoundedMaxInstance`: integer `MAX` instances.
 * `Cslib.Complexity.ContinuousTime.openSimplex`, `maxVectorField`, `maxFlowDenom`, `maxFlow`,
-  `maxBasin`, `maxTrajectory`, `maxJacobian`, `maxRefInstance`, `maxReadout`, `MaxFlowHypotheses`.
+  `maxBasin`, `maxTrajectory`, `maxJacobian`, `maxRefInstance`, `maxReadout`.
 
 ## Main results
 
@@ -82,9 +83,10 @@ This module exercises the continuous-time model of
 * `Cslib.Complexity.ContinuousTime.isElementaryFamily_maxVectorField`,
   `hasFormulaDepth_ac0_maxVectorField`, `isIntegralCurveOn_maxFlow`,
   `attractsExponentiallyOn_maxBasin`, `jacobianMatrix_max`, `isHurwitz_maxJacobian`,
-  `characteristicTime_maxRefJacobian`, `haltingTime_maxTrajectory_le`,
-  `le_haltingTime_maxTrajectory_unitGap`, `maxReadout_eq_of_mem_closedBall`,
-  `boundedMaxIndex_mem_FCLOG_of_hypotheses`.
+  `characteristicTime_maxRefJacobian`, `characteristicTime_maxRefIndicatorJacobian`,
+  `haltingTime_maxTrajectory_le`, `le_haltingTime_maxTrajectory_unitGap`,
+  `maxReadout_eq_of_mem_closedBall`, `boundedMaxIndex_mem_FCLOG`, `maxIndex_mem_FCLOG`,
+  `maxZeroLang_mem_CLOG`, `boundedMaxZeroLang_mem_CLOG`.
 
 ## References
 
@@ -518,81 +520,6 @@ theorem no_system_with_unbounded_precision (D : UniformityDiscipline) :
   linarith
 
 /-! ### Part 3: The `MAX` replicator flow -/
-
-/-- An instance of the integer maximum-finding problem (`MAX`): a list of at least two positive
-integers with a unique maximum entry at `maxIdx`. -/
-structure MaxInstance where
-  /-- The input list of positive integers `c₀, ..., c_{m-1}`. -/
-  entries : List ℤ
-  /-- At least two entries (ensuring a non-degenerate simplex comparison). -/
-  two_le_length : 2 ≤ entries.length
-  /-- Every entry is strictly positive (ensuring negative radial Jacobian eigenvalue `-c_k < 0`). -/
-  pos : ∀ i : Fin entries.length, 0 < entries[i]
-  /-- Index of the unique maximum entry. -/
-  maxIdx : Fin entries.length
-  /-- Strict maximality of `entries[maxIdx]`. -/
-  strict_max : ∀ j : Fin entries.length, j ≠ maxIdx → entries[j] < entries[maxIdx]
-
-/-- Two `MaxInstance`s with equal entry lists are equal (the unique maximum index is determined). -/
-theorem MaxInstance.ext_entries {a b : MaxInstance} (h : a.entries = b.entries) : a = b := by
-  cases a with
-  | mk ea h2a hpa ia hsa =>
-    cases b with
-    | mk eb h2b hpb ib hsb =>
-      dsimp only at h
-      subst h
-      have hi : ia = ib := by
-        by_contra hne
-        have h1 := hsa ib (Ne.symm hne)
-        have h2 := hsb ia hne
-        omega
-      subst hi
-      rfl
-
-/-- Bounded-entry `MAX` instance whose positive integer entries are bounded above by `B`.
-For any fixed `B ≥ 2`, this retains arbitrary list lengths `m ≥ 2` and all unit-gap `[1, ..., 1, 2]`
-instances exhibiting `Θ(log m)` halting time while satisfying `ContinuousTimeSystem`'s uniform
-parameter, speed, and spectral bounds. -/
-structure BoundedMaxInstance (B : ℕ) extends MaxInstance where
-  /-- Uniform upper bound `entries[i] ≤ B` on all entries. -/
-  le_bound : ∀ i : Fin entries.length, entries[i] ≤ B
-
-/-- Two `BoundedMaxInstance B` values with equal entry lists are equal. -/
-theorem BoundedMaxInstance.ext_entries {B : ℕ} {a b : BoundedMaxInstance B}
-    (h : a.entries = b.entries) : a = b := by
-  cases a with
-  | mk ma ha =>
-    cases b with
-    | mk mb hb =>
-      have h' : ma = mb := MaxInstance.ext_entries h
-      subst h'
-      rfl
-
-/-- Binary encoding of `BoundedMaxInstance B` using the integer-list encoding `encIntList`. -/
-@[expose] def encBoundedMaxInstance (B : ℕ) : BoundedMaxInstance B ↪ List Bool where
-  toFun a := encIntList a.entries
-  inj' _ _ h := BoundedMaxInstance.ext_entries (encIntList.injective h)
-
-/-- The target function of bounded-entry `MAX`: return the index `a.maxIdx.val` of the unique
-maximum entry. -/
-@[expose] def boundedMaxIndexFun (B : ℕ) (a : BoundedMaxInstance B) : ℕ :=
-  a.maxIdx.val
-
-/-- Rational parameters extracted from a `MaxInstance`. -/
-@[expose] def maxParams (a : MaxInstance) : Fin a.entries.length → ℚ :=
-  fun i => (a.entries[i] : ℚ)
-
-/-- The open standard `(m - 1)`-simplex `{x ∈ ℝ^m | (∀ i, 0 < x i) ∧ ∑ i, x i = 1}`. -/
-@[expose] def openSimplex (m : ℕ) : Set (Fin m → ℝ) :=
-  {x | (∀ i, 0 < x i) ∧ ∑ i, x i = 1}
-
-/-- The simplex replicator vector field for `MAX` ([BenHurSiegelmannFishman2002]):
-for `m ≥ 2`, `F_i(x; c) = x_i * (c_i - ∑_j c_j * x_j)`; for `m = 1`, `1 - x₀`. -/
-@[expose] def maxVectorField (m : ℕ) : VectorFieldFormula m m :=
-  if m = 1 then
-    fun i => VectorFieldExpr.sub (.const 1) (.var i)
-  else
-    fun i => .mul (.var i) (.sub (.param i) (.sum m fun j => .mul (.param j) (.var j)))
 
 /-- Evaluation formula for `maxVectorField m` when `2 ≤ m`. -/
 theorem evalField_maxVectorField {m : ℕ} (hm : 2 ≤ m) (c : Fin m → ℚ) (x : Fin m → ℝ)
@@ -1287,46 +1214,66 @@ theorem norm_le_of_mem_spectrum_maxJacobian {m : ℕ} (c : Fin m → ℚ) (k : F
   maxIdx := 1
   strict_max j hj := by fin_cases j <;> simp_all
 
-/-- The reference characteristic time of the `MAX` flow at `[1, 2]` is `1`. -/
-theorem characteristicTime_maxRefJacobian :
+private theorem characteristicTime_maxJacobian_two (c : Fin 2 → ℚ)
+    (h0 : c 0 + 1 = c 1) (hc1 : (1 : ℝ) ≤ (c 1 : ℝ)) :
     characteristicTime
-      (jacobianMatrix (evalField (maxVectorField 2) (maxParams maxRefInstance))
-        (Pi.single (M := fun _ => ℝ) maxRefInstance.maxIdx (1 : ℝ)))
+      (jacobianMatrix (evalField (maxVectorField 2) c)
+        (Pi.single (M := fun _ => ℝ) (1 : Fin 2) (1 : ℝ)))
       (by omega) = 1 := by
-  let cRef : Fin 2 → ℚ := maxParams maxRefInstance
-  let kRef : Fin 2 := maxRefInstance.maxIdx
   rw [characteristicTime_eq, spectralDecayRate_eq]
-  have hjac : jacobianMatrix (evalField (maxVectorField 2) (maxParams maxRefInstance))
-      (Pi.single (M := fun _ => ℝ) maxRefInstance.maxIdx (1 : ℝ)) = maxJacobian 2 cRef kRef :=
-    jacobianMatrix_max le_rfl cRef kRef
+  have hjac : jacobianMatrix (evalField (maxVectorField 2) c)
+      (Pi.single (M := fun _ => ℝ) (1 : Fin 2) (1 : ℝ)) = maxJacobian 2 c 1 :=
+    jacobianMatrix_max le_rfl c 1
+  have hc01 : (c 0 : ℝ) - (c 1 : ℝ) = -1 := by cast_linarith
   have hset : eigenvalueNegReals
-      (jacobianMatrix (evalField (maxVectorField 2) (maxParams maxRefInstance))
-        (Pi.single (M := fun _ => ℝ) maxRefInstance.maxIdx (1 : ℝ))) = {1, 2} := by
+      (jacobianMatrix (evalField (maxVectorField 2) c)
+        (Pi.single (M := fun _ => ℝ) (1 : Fin 2) (1 : ℝ))) = {1, (c 1 : ℝ)} := by
     ext r
     rw [mem_eigenvalueNegReals_iff, hjac]
     simp only [mem_spectrum_maxJacobian_iff, Finset.mem_insert, Finset.mem_singleton]
     constructor
     · rintro ⟨μ, ⟨i, rfl⟩, rfl⟩
       fin_cases i
-      · simp [cRef, kRef, maxParams, maxRefInstance]
-        norm_num
-      · simp [cRef, kRef, maxParams, maxRefInstance]
+      · simp [hc01]
+      · simp
     · rintro (rfl | rfl)
-      · refine ⟨(-1 : ℝ), ⟨0, ?_⟩, by norm_num⟩
-        simp [cRef, kRef, maxParams, maxRefInstance]
-        norm_num
-      · exact ⟨(-2 : ℝ), ⟨1, by simp [cRef, kRef, maxParams, maxRefInstance]⟩, by norm_num⟩
+      · exact ⟨(-1 : ℝ), ⟨0, by simp [hc01]⟩, by norm_num⟩
+      · exact ⟨(-(c 1 : ℝ) : ℂ), ⟨1, by simp⟩, by simp⟩
   have hmin : (eigenvalueNegReals
-      (jacobianMatrix (evalField (maxVectorField 2) (maxParams maxRefInstance))
-        (Pi.single (M := fun _ => ℝ) maxRefInstance.maxIdx (1 : ℝ)))).min'
+      (jacobianMatrix (evalField (maxVectorField 2) c)
+        (Pi.single (M := fun _ => ℝ) (1 : Fin 2) (1 : ℝ)))).min'
       (eigenvalueNegReals_nonempty _ (by omega)) = 1 := by
     refine le_antisymm (Finset.min'_le _ 1 (by rw [hset]; simp))
       (Finset.le_min' _ _ _ fun r hr => ?_)
     rw [hset, Finset.mem_insert, Finset.mem_singleton] at hr
-    rcases hr with rfl | rfl <;> norm_num
+    rcases hr with rfl | rfl <;> linarith
   rw [hmin, inv_one]
 
-/-! #### Threshold readout and conditional `BoundedMaxInstance` `FCLOG` membership -/
+/-- The reference characteristic time of the `MAX` flow at `[1, 2]` is `1`. -/
+theorem characteristicTime_maxRefJacobian :
+    characteristicTime
+      (jacobianMatrix (evalField (maxVectorField 2) (maxParams maxRefInstance))
+        (Pi.single (M := fun _ => ℝ) maxRefInstance.maxIdx (1 : ℝ)))
+      (by omega) = 1 :=
+  characteristicTime_maxJacobian_two (maxParams maxRefInstance)
+    (by
+      simp [maxParams, maxRefInstance]
+      norm_num)
+    (by simp [maxParams, maxRefInstance])
+
+/-- The reference characteristic time of the `{2, 3}`-indicator `MAX` flow at `[1, 2]` is `1`. -/
+theorem characteristicTime_maxRefIndicatorJacobian :
+    characteristicTime
+      (jacobianMatrix (evalField (maxVectorField 2) (maxIndicatorParams maxRefInstance))
+        (Pi.single (M := fun _ => ℝ) maxRefInstance.maxIdx (1 : ℝ)))
+      (by omega) = 1 :=
+  characteristicTime_maxJacobian_two (maxIndicatorParams maxRefInstance)
+    (by
+      simp [maxIndicatorParams, maxRefInstance]
+      norm_num)
+    (by simp [maxIndicatorParams, maxRefInstance])
+
+/-! #### Threshold readout and unconditional `MAX` in `FCLOG` and `CLOG` -/
 
 /-- Quantized threshold readout for `MAX`: index of the first `1 / 2`-thresholded coordinate bit,
 matching `ContinuousTimeSystem.readout` with decoder `List.findIdx id`. -/
@@ -1354,127 +1301,87 @@ theorem maxReadout_eq_of_mem_closedBall {m : ℕ} (k : Fin m) {x : Fin m → ℝ
     omega
   simpa using hother ⟨j, by omega⟩ hjk
 
-/-- **Remaining circuit-compilation hypotheses for the conditional bounded-entry `MAX ∈ FCLOG`
-step** (a step after [BenHurSiegelmannFishman2002], §§4 and 7; discharging these obligations and
-arbitrary-bit-width input rescaling for the unconditional `MAX ∈ FCLOG` theorem is tracked in
-#15231): all dynamical obligations — `IsElementaryFamily`, `AC⁰` formula depth, exact ODE
-trajectory, unconditional full-dimensional basin attraction (`attractsExponentiallyOn_maxBasin`),
-unconditional Hurwitz stability and spectral radius bounds (`isHurwitz_maxJacobian`,
-`norm_le_of_mem_spectrum_maxJacobian`), reference characteristic time `τ_ref = 1`, quantized
-threshold readout, and `Θ(log m)` halting bounds — are proved unconditionally above. Only the five
-`D`-uniform circuit-compilation obligations remain here. -/
-structure MaxFlowHypotheses (B : ℕ) (D : UniformityDiscipline) : Prop where
-  /-- Uniform extraction of `a.entries.length` in `D.paramClass`. -/
-  shape_uniform : BitComputableIn D.paramClass (encBoundedMaxInstance B) encUnary
-    (fun a => a.entries.length)
-  /-- Uniform extraction of rational parameters `maxParams a.toMaxInstance` in `D.paramClass`. -/
-  params_uniform : BitComputableIn D.paramClass (encBoundedMaxInstance B) encRatList
-    (fun a => List.ofFn (maxParams a.toMaxInstance))
-  /-- Uniform generation of `maxVectorField (max m 1)` in `D.fieldClass`. -/
-  field_uniform : BitComputableIn D.fieldClass encUnary encFieldSpec
-    (fun m => ⟨max m 1, max m 1, maxVectorField (max m 1)⟩)
-  /-- Uniform `D.initClass` (`NC`) initialization of `(1 / m, ..., 1 / m)`. -/
-  init_uniform : BitComputableIn D.initClass (encBoundedMaxInstance B) encRatList
-    (fun a => List.ofFn fun _ : Fin a.entries.length => ((a.entries.length : ℚ))⁻¹)
-  /-- Uniform `D.paramClass` decoding of the first `true` threshold bit index. -/
-  decode_uniform : BitComputableIn D.paramClass encBits encNat (fun bs => bs.findIdx id)
-
 private theorem max_length_eq (a : MaxInstance) : max a.entries.length 1 = a.entries.length := by
   have := a.two_le_length
   exact max_eq_left (by omega)
 
-private theorem max_cast_attracts (a : MaxInstance) {n : ℕ} (hn : n = a.entries.length) :
-    AttractsExponentiallyOn (evalField (maxVectorField n) (fun i => maxParams a (Fin.cast hn i)))
-      {x | (fun i => x (Fin.cast hn.symm i)) ∈ maxBasin (maxParams a) a.maxIdx}
+private theorem max_cast_attracts (a : MaxInstance) (c : Fin a.entries.length → ℚ)
+    (hc1 : ∀ i, (1 : ℚ) ≤ c i) (hc_gap : ∀ j ≠ a.maxIdx, c j + 1 ≤ c a.maxIdx)
+    {n : ℕ} (hn : n = a.entries.length) :
+    AttractsExponentiallyOn (evalField (maxVectorField n) (fun i => c (Fin.cast hn i)))
+      {x | (fun i => x (Fin.cast hn.symm i)) ∈ maxBasin c a.maxIdx}
       (fun i => Pi.single (M := fun _ => ℝ) a.maxIdx (1 : ℝ) (Fin.cast hn i)) := by
   subst hn
-  have hck : (1 : ℝ) ≤ (maxParams a a.maxIdx : ℝ) := by
-    have := a.pos a.maxIdx
-    dsimp [maxParams]
-    exact_mod_cast (by omega : (1 : ℤ) ≤ a.entries[a.maxIdx])
+  have hck : (1 : ℝ) ≤ (c a.maxIdx : ℝ) := by exact_mod_cast hc1 a.maxIdx
   have hgap : ∀ j : Fin a.entries.length, j ≠ a.maxIdx →
-      (maxParams a j : ℝ) + 1 ≤ (maxParams a a.maxIdx : ℝ) := fun j hjk => by
-    have := a.strict_max j hjk
-    dsimp [maxParams]
-    exact_mod_cast (by omega : a.entries[j] + 1 ≤ a.entries[a.maxIdx])
-  exact attractsExponentiallyOn_maxBasin a.two_le_length (maxParams a) a.maxIdx hck hgap
+      (c j : ℝ) + 1 ≤ (c a.maxIdx : ℝ) := fun j hjk => by exact_mod_cast hc_gap j hjk
+  exact attractsExponentiallyOn_maxBasin a.two_le_length c a.maxIdx hck hgap
 
-private theorem max_cast_hurwitz (a : MaxInstance) {n : ℕ} (hn : n = a.entries.length) :
-    (jacobianMatrix (evalField (maxVectorField n) (fun i => maxParams a (Fin.cast hn i)))
+private theorem max_cast_hurwitz (a : MaxInstance) (c : Fin a.entries.length → ℚ)
+    (hc0 : ∀ i, (0 : ℚ) < c i) (hc_lt : ∀ i ≠ a.maxIdx, c i < c a.maxIdx)
+    {n : ℕ} (hn : n = a.entries.length) :
+    (jacobianMatrix (evalField (maxVectorField n) (fun i => c (Fin.cast hn i)))
       (fun i => Pi.single (M := fun _ => ℝ) a.maxIdx (1 : ℝ) (Fin.cast hn i))).IsHurwitz := by
   subst hn
   simp only [Fin.cast_refl, id_eq]
   rw [jacobianMatrix_max a.two_le_length]
-  exact isHurwitz_maxJacobian (maxParams a) a.maxIdx
-    (by dsimp [maxParams]; exact_mod_cast a.pos a.maxIdx)
-    fun i hi => by dsimp [maxParams]; exact_mod_cast a.strict_max i hi
+  exact isHurwitz_maxJacobian c a.maxIdx (by exact_mod_cast hc0 a.maxIdx)
+    fun i hi => by exact_mod_cast hc_lt i hi
 
-private theorem max_cast_spectral {B : ℕ} (a : BoundedMaxInstance B) {n : ℕ}
-    (hn : n = a.entries.length) {μ : ℂ}
+private theorem max_cast_spectral (a : MaxInstance) (c : Fin a.entries.length → ℚ) (B : ℕ)
+    (hc0 : ∀ i, (0 : ℚ) ≤ c i) (hcB : ∀ i, c i ≤ (B : ℚ))
+    (hc_le : ∀ i, c i ≤ c a.maxIdx) {n : ℕ} (hn : n = a.entries.length) {μ : ℂ}
     (hμ : μ ∈ spectrum ℂ ((jacobianMatrix
-      (evalField (maxVectorField n) (fun i => maxParams a.toMaxInstance (Fin.cast hn i)))
+      (evalField (maxVectorField n) (fun i => c (Fin.cast hn i)))
       (fun i => Pi.single (M := fun _ => ℝ) a.maxIdx (1 : ℝ) (Fin.cast hn i))).map
         (algebraMap ℝ ℂ))) :
     ‖μ‖ ≤ (B : ℝ) := by
   subst hn
   simp only [Fin.cast_refl, id_eq] at hμ
   rw [jacobianMatrix_max a.two_le_length] at hμ
-  refine norm_le_of_mem_spectrum_maxJacobian (maxParams a.toMaxInstance) a.maxIdx
-    (fun i => by dsimp [maxParams]; exact_mod_cast (a.pos i).le)
-    (by dsimp [maxParams]; exact_mod_cast a.le_bound a.maxIdx)
-    (fun i => ?_) hμ
-  by_cases hi : i = a.maxIdx
-  · simp [hi]
-  · exact le_of_lt (by dsimp [maxParams]; exact_mod_cast a.strict_max i hi)
+  exact norm_le_of_mem_spectrum_maxJacobian c a.maxIdx (fun i => by exact_mod_cast hc0 i)
+    (by exact_mod_cast hcB a.maxIdx) (fun i => by exact_mod_cast hc_le i) hμ
 
-private theorem max_cast_speed {B : ℕ} (a : BoundedMaxInstance B) {n : ℕ}
-    (hn : n = a.entries.length) (t : ℝ) :
-    ‖evalField (maxVectorField n) (fun i => maxParams a.toMaxInstance (Fin.cast hn i))
-      (fun i => maxTrajectory (maxParams a.toMaxInstance) t (Fin.cast hn i))‖ ≤ 2 * (B : ℝ) := by
+private theorem max_cast_speed (a : MaxInstance) (c : Fin a.entries.length → ℚ) (B : ℕ)
+    (hc0 : ∀ i, (0 : ℚ) ≤ c i) (hcB : ∀ i, c i ≤ (B : ℚ))
+    {n : ℕ} (hn : n = a.entries.length) (t : ℝ) :
+    ‖evalField (maxVectorField n) (fun i => c (Fin.cast hn i))
+      (fun i => maxTrajectory c t (Fin.cast hn i))‖ ≤ 2 * (B : ℝ) := by
   subst hn
   simp only [Fin.cast_refl, id_eq]
   have hB0 : (0 : ℝ) ≤ (B : ℝ) := Nat.cast_nonneg B
   rw [pi_norm_le_iff_of_nonneg (by positivity)]
   intro i
   rw [evalField_maxVectorField a.two_le_length]
-  have hsimp := maxTrajectory_mem_openSimplex (by have := a.two_le_length; omega)
-    (maxParams a.toMaxInstance) t
-  have hxi1 : maxTrajectory (maxParams a.toMaxInstance) t i ≤ 1 := by
+  have hsimp := maxTrajectory_mem_openSimplex (by have := a.two_le_length; omega) c t
+  have hxi1 : maxTrajectory c t i ≤ 1 := by
     rw [← hsimp.2]
     exact Finset.single_le_sum (fun j _ => (hsimp.1 j).le) (Finset.mem_univ i)
-  have havg_lo : (0 : ℝ) ≤ ∑ j : Fin a.entries.length,
-      (maxParams a.toMaxInstance j : ℝ) * maxTrajectory (maxParams a.toMaxInstance) t j :=
+  have havg_lo : (0 : ℝ) ≤ ∑ j : Fin a.entries.length, (c j : ℝ) * maxTrajectory c t j :=
     Finset.sum_nonneg fun j _ =>
-      mul_nonneg (by dsimp [maxParams]; exact_mod_cast (a.pos j).le) (hsimp.1 j).le
-  have havg_hi : ∑ j : Fin a.entries.length,
-      (maxParams a.toMaxInstance j : ℝ) * maxTrajectory (maxParams a.toMaxInstance) t j ≤
-      (B : ℝ) := by
-    calc ∑ j : Fin a.entries.length,
-          (maxParams a.toMaxInstance j : ℝ) * maxTrajectory (maxParams a.toMaxInstance) t j
-        ≤ ∑ j : Fin a.entries.length, (B : ℝ) * maxTrajectory (maxParams a.toMaxInstance) t j :=
+      mul_nonneg (by exact_mod_cast hc0 j) (hsimp.1 j).le
+  have havg_hi : ∑ j : Fin a.entries.length, (c j : ℝ) * maxTrajectory c t j ≤ (B : ℝ) := by
+    calc ∑ j : Fin a.entries.length, (c j : ℝ) * maxTrajectory c t j
+        ≤ ∑ j : Fin a.entries.length, (B : ℝ) * maxTrajectory c t j :=
           Finset.sum_le_sum fun j _ =>
-            mul_le_mul_of_nonneg_right (by dsimp [maxParams]; exact_mod_cast a.le_bound j)
-              (hsimp.1 j).le
-      _ = (B : ℝ) * ∑ j : Fin a.entries.length, maxTrajectory (maxParams a.toMaxInstance) t j :=
-          (Finset.mul_sum ..).symm
+            mul_le_mul_of_nonneg_right (by exact_mod_cast hcB j) (hsimp.1 j).le
+      _ = (B : ℝ) * ∑ j : Fin a.entries.length, maxTrajectory c t j := (Finset.mul_sum ..).symm
       _ = (B : ℝ) := by rw [hsimp.2, mul_one]
-  have hci_pos : (0 : ℝ) < (maxParams a.toMaxInstance i : ℝ) := by
-    dsimp [maxParams]; exact_mod_cast a.pos i
-  have hci_le : (maxParams a.toMaxInstance i : ℝ) ≤ (B : ℝ) := by
-    dsimp [maxParams]; exact_mod_cast a.le_bound i
+  have hci_nonneg : (0 : ℝ) ≤ (c i : ℝ) := by exact_mod_cast hc0 i
+  have hci_le : (c i : ℝ) ≤ (B : ℝ) := by exact_mod_cast hcB i
   rw [Real.norm_eq_abs, abs_mul, abs_of_pos (hsimp.1 i)]
-  have hdiff : |(maxParams a.toMaxInstance i : ℝ) - ∑ j : Fin a.entries.length,
-      (maxParams a.toMaxInstance j : ℝ) * maxTrajectory (maxParams a.toMaxInstance) t j| ≤
-        2 * (B : ℝ) :=
+  have hdiff : |(c i : ℝ) - ∑ j : Fin a.entries.length, (c j : ℝ) * maxTrajectory c t j| ≤
+      2 * (B : ℝ) :=
     abs_le.mpr ⟨by linarith, by linarith⟩
   nlinarith [hsimp.1 i, hxi1, hdiff]
 
-private theorem max_cast_integralCurve (a : MaxInstance) {n : ℕ} (hn : n = a.entries.length) :
-    IsIntegralCurveOn (fun t i => maxTrajectory (maxParams a) t (Fin.cast hn i))
-      (fun _ => evalField (maxVectorField n) (fun i => maxParams a (Fin.cast hn i)))
+private theorem max_cast_integralCurve (a : MaxInstance) (c : Fin a.entries.length → ℚ)
+    {n : ℕ} (hn : n = a.entries.length) :
+    IsIntegralCurveOn (fun t i => maxTrajectory c t (Fin.cast hn i))
+      (fun _ => evalField (maxVectorField n) (fun i => c (Fin.cast hn i)))
       (Set.Ici 0) := by
   subst hn
-  exact isIntegralCurveOn_maxTrajectory a.two_le_length (maxParams a)
+  exact isIntegralCurveOn_maxTrajectory a.two_le_length c
 
 private theorem max_cast_readout (a : MaxInstance) {n : ℕ} (hn : n = a.entries.length)
     (x : Fin n → ℝ)
@@ -1484,71 +1391,97 @@ private theorem max_cast_readout (a : MaxInstance) {n : ℕ} (hn : n = a.entries
   subst hn
   exact maxReadout_eq_of_mem_closedBall a.maxIdx hx
 
-private theorem max_cast_haltingTime (a : MaxInstance) {n : ℕ} (hn : n = a.entries.length) :
-    haltingTime (fun t i => maxTrajectory (maxParams a) t (Fin.cast hn i))
+private theorem max_cast_haltingTime (a : MaxInstance) (c : Fin a.entries.length → ℚ)
+    (hc_gap : ∀ j ≠ a.maxIdx, c j + 1 ≤ c a.maxIdx) {n : ℕ} (hn : n = a.entries.length) :
+    haltingTime (fun t i => maxTrajectory c t (Fin.cast hn i))
       (Metric.closedBall
         (fun i : Fin n => Pi.single (M := fun _ => ℝ) a.maxIdx (1 : ℝ) (Fin.cast hn i))
         (1 / 4)) ≤
       Real.log (4 * (a.entries.length : ℝ)) := by
   subst hn
-  refine haltingTime_maxTrajectory_le (maxParams a) a.maxIdx fun j hjk => ?_
-  have := a.strict_max j hjk
-  dsimp [maxParams]
-  exact_mod_cast (by omega : a.entries[j] + 1 ≤ a.entries[a.maxIdx])
+  refine haltingTime_maxTrajectory_le c a.maxIdx fun j hjk => by exact_mod_cast hc_gap j hjk
 
-private theorem max_paramBound {B : ℕ} (a : BoundedMaxInstance B)
+private theorem max_paramBound (a : MaxInstance) (c : Fin a.entries.length → ℚ) (B : ℕ)
+    (hc0 : ∀ i, (0 : ℚ) ≤ c i) (hcB : ∀ i, c i ≤ (B : ℚ))
     (i : Fin (max a.entries.length 1)) :
-    |maxParams a.toMaxInstance (Fin.cast (max_length_eq a.toMaxInstance) i)| ≤ (B : ℚ) := by
-  have h1 : (0 : ℚ) < maxParams a.toMaxInstance (Fin.cast (max_length_eq a.toMaxInstance) i) := by
-    dsimp [maxParams]
-    exact_mod_cast a.pos (Fin.cast (max_length_eq a.toMaxInstance) i)
-  have h2 : maxParams a.toMaxInstance (Fin.cast (max_length_eq a.toMaxInstance) i) ≤ (B : ℚ) := by
-    dsimp [maxParams]
-    exact_mod_cast a.le_bound (Fin.cast (max_length_eq a.toMaxInstance) i)
-  rw [abs_of_pos h1]
-  exact h2
+    |c (Fin.cast (max_length_eq a) i)| ≤ (B : ℚ) := by
+  rw [abs_of_nonneg (hc0 _)]
+  exact hcB _
 
-private theorem max_formula_depth {B : ℕ} (H : MaxFlowHypotheses B nc1Discipline) :
+private theorem max_formula_depth :
     nc1Discipline.HasFormulaDepth (fun m => maxVectorField (max m 1)) := by
   have hac0 : ac0Discipline.HasFormulaDepth (fun m => maxVectorField (max m 1)) :=
     let ⟨c, hc⟩ := hasFormulaDepth_ac0_maxVectorField
     ⟨c, fun m i => hc (max m 1) i⟩
-  obtain ⟨p, hp, hlen⟩ := H.field_uniform.polyOutLen
+  obtain ⟨p, hp, hlen⟩ := maxField_uniform.polyOutLen
   exact hasFormulaDepth_nc1_of_ac0 hac0 ⟨p, hp, fun m => by simpa using hlen m⟩
 
-private theorem max_init_mem_region (a : MaxInstance) :
+private theorem max_init_mem_region (a : MaxInstance) (c : Fin a.entries.length → ℚ) :
     (fun _ : Fin a.entries.length => (((a.entries.length : ℚ)⁻¹ : ℚ) : ℝ)) ∈
-      maxBasin (maxParams a) a.maxIdx := by
+      maxBasin c a.maxIdx := by
   have hpos : (0 : ℝ) < (a.entries.length : ℝ) := by
     have := a.two_le_length
     exact_mod_cast (by omega : 0 < a.entries.length)
-  refine openSimplex_subset_maxBasin (maxParams a) a.maxIdx ⟨fun _ => ?_, ?_⟩
+  refine openSimplex_subset_maxBasin c a.maxIdx ⟨fun _ => ?_, ?_⟩
   · simp only [Rat.cast_inv, Rat.cast_natCast]
     exact inv_pos.mpr hpos
   · simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
       Rat.cast_inv, Rat.cast_natCast]
     exact mul_inv_cancel₀ hpos.ne'
 
-private theorem max_stateBound (a : MaxInstance) (t : ℝ) :
+private theorem max_stateBound (a : MaxInstance) (c : Fin a.entries.length → ℚ) (t : ℝ) :
     ‖fun i : Fin (max a.entries.length 1) =>
-      maxTrajectory (maxParams a) t (Fin.cast (max_length_eq a) i)‖ ≤ 1 := by
+      maxTrajectory c t (Fin.cast (max_length_eq a) i)‖ ≤ 1 := by
   rw [pi_norm_le_iff_of_nonneg zero_le_one]
   intro i
-  have hsimp := maxTrajectory_mem_openSimplex (by have := a.two_le_length; omega) (maxParams a) t
+  have hsimp := maxTrajectory_mem_openSimplex (by have := a.two_le_length; omega) c t
   rw [Real.norm_eq_abs, abs_of_pos (hsimp.1 _), ← hsimp.2]
   exact Finset.single_le_sum (fun j _ => (hsimp.1 j).le) (Finset.mem_univ _)
 
-private noncomputable def boundedMaxSystem (B : ℕ) (hB : 2 ≤ B)
-    (H : MaxFlowHypotheses B nc1Discipline) :
-    ContinuousTimeSystem (encBoundedMaxInstance B) encNat nc1Discipline where
-  shape := fun a => a.entries.length
+private theorem maxParams_hc1 (a : MaxInstance) : ∀ i, (1 : ℚ) ≤ maxParams a i := fun i => by
+  have := a.pos i; dsimp [maxParams]; exact_mod_cast (by omega : (1 : ℤ) ≤ a.entries[i])
+
+private theorem maxParams_hcGap (a : MaxInstance) :
+    ∀ j ≠ a.maxIdx, maxParams a j + 1 ≤ maxParams a a.maxIdx := fun j hj => by
+  have := a.strict_max j hj; dsimp [maxParams]
+  exact_mod_cast (by omega : a.entries[j] + 1 ≤ a.entries[a.maxIdx])
+
+private theorem indicator_hc1 (a : MaxInstance) : ∀ i, (1 : ℚ) ≤ maxIndicatorParams a i :=
+  fun i => by dsimp [maxIndicatorParams]; split_ifs <;> norm_num
+
+private theorem indicator_hcGap (a : MaxInstance) :
+    ∀ j ≠ a.maxIdx, maxIndicatorParams a j + 1 ≤ maxIndicatorParams a a.maxIdx :=
+  fun j hj => by simp [maxIndicatorParams, hj]; norm_num
+
+private theorem indicator_hcLe (a : MaxInstance) :
+    ∀ i, maxIndicatorParams a i ≤ (3 : ℚ) := fun i => by
+  dsimp [maxIndicatorParams]; split_ifs <;> norm_num
+
+private noncomputable def mkMaxSystem {α β : Type} {encIn : α ↪ List Bool}
+    {encOut : β ↪ List Bool} (toMax : α → MaxInstance) (B : ℕ)
+    (paramsFn : ∀ a : α, Fin (toMax a).entries.length → ℚ)
+    (hc1 : ∀ a i, (1 : ℚ) ≤ paramsFn a i)
+    (hcB : ∀ a i, paramsFn a i ≤ (B : ℚ))
+    (hcGap : ∀ a, ∀ j ≠ (toMax a).maxIdx, paramsFn a j + 1 ≤ paramsFn a (toMax a).maxIdx)
+    (hshape : BitComputableIn nc1Discipline.paramClass encIn encUnary
+      (fun a => (toMax a).entries.length))
+    (hparams : BitComputableIn nc1Discipline.paramClass encIn encRatList
+      (fun a => List.ofFn (paramsFn a)))
+    (hinit : BitComputableIn nc1Discipline.initClass encIn encRatList
+      (fun a => List.ofFn fun _ : Fin (toMax a).entries.length =>
+        (((toMax a).entries.length : ℚ))⁻¹))
+    (ref : α) (decode : List Bool → β)
+    (hdec : BitComputableIn nc1Discipline.paramClass encBits encOut decode) :
+    ContinuousTimeSystem encIn encOut nc1Discipline where
+  shape := fun a => (toMax a).entries.length
   dim := fun m => max m 1
   dim_pos := fun m => Nat.lt_of_lt_of_le Nat.zero_lt_one (le_max_right m 1)
   dim_poly := PolynomiallyBounded.of_forall_le 1 1 fun m => by simp
   paramDim := fun m => max m 1
   paramDim_poly := PolynomiallyBounded.of_forall_le 1 1 fun m => by simp
-  params := fun a i => maxParams a.toMaxInstance (Fin.cast (max_length_eq a.toMaxInstance) i)
-  exists_paramBound := ⟨(B : ℚ), max_paramBound⟩
+  params := fun a i => paramsFn a (Fin.cast (max_length_eq (toMax a)) i)
+  exists_paramBound := ⟨(B : ℚ), fun a i => max_paramBound (toMax a) (paramsFn a) B
+    (fun j => zero_le_one.trans (hc1 a j)) (hcB a) i⟩
   field := fun m => maxVectorField (max m 1)
   elementary := {
     exists_constSet :=
@@ -1562,74 +1495,181 @@ private noncomputable def boundedMaxSystem (B : ℕ) (hB : 2 ≤ B)
       ⟨C, hC, fun m i s => hc (max m 1) i s⟩
     noParamMul := fun m i => isElementaryFamily_maxVectorField.noParamMul (max m 1) i
   }
-  shape_uniform := H.shape_uniform
+  shape_uniform := hshape
   params_uniform := by
-    convert H.params_uniform using 1
+    convert hparams using 1
     funext a
-    exact List.ext_getElem (by simp [max_length_eq a.toMaxInstance]) fun _ _ _ => by simp
-  field_uniform := H.field_uniform
-  formula_depth := max_formula_depth H
-  init := fun a _ => ((a.entries.length : ℚ))⁻¹
+    exact List.ext_getElem (by simp [max_length_eq (toMax a)]) fun _ _ _ => by
+      simp only [List.getElem_ofFn, Fin.cast_mk]
+  field_uniform := maxField_uniform
+  formula_depth := max_formula_depth
+  init := fun a _ => (((toMax a).entries.length : ℚ))⁻¹
   init_uniform := by
-    convert H.init_uniform using 1
+    convert hinit using 1
     funext a
-    exact List.ext_getElem (by simp [max_length_eq a.toMaxInstance]) fun _ _ _ => by simp
+    exact List.ext_getElem (by simp [max_length_eq (toMax a)]) fun _ _ _ => by
+      simp only [List.getElem_ofFn]
   attractor := fun a i =>
-    Pi.single (M := fun _ => ℝ) a.maxIdx (1 : ℝ) (Fin.cast (max_length_eq a.toMaxInstance) i)
+    Pi.single (M := fun _ => ℝ) (toMax a).maxIdx (1 : ℝ) (Fin.cast (max_length_eq (toMax a)) i)
   region := fun a =>
-    {x | (fun i : Fin a.entries.length => x (Fin.cast (max_length_eq a.toMaxInstance).symm i)) ∈
-      maxBasin (maxParams a.toMaxInstance) a.maxIdx}
-  init_mem_region a := max_init_mem_region a.toMaxInstance
-  attracts a := max_cast_attracts a.toMaxInstance (max_length_eq a.toMaxInstance)
+    {x | (fun i : Fin (toMax a).entries.length =>
+      x (Fin.cast (max_length_eq (toMax a)).symm i)) ∈
+      maxBasin (paramsFn a) (toMax a).maxIdx}
+  init_mem_region a := max_init_mem_region (toMax a) (paramsFn a)
+  attracts a := max_cast_attracts (toMax a) (paramsFn a) (hc1 a) (hcGap a)
+    (max_length_eq (toMax a))
   precision := fun _ => 1 / 4
   precision_pos := fun _ => by norm_num
   precision_lt_half := fun _ => by norm_num
   trajectory := fun a t i =>
-    maxTrajectory (maxParams a.toMaxInstance) t (Fin.cast (max_length_eq a.toMaxInstance) i)
+    maxTrajectory (paramsFn a) t (Fin.cast (max_length_eq (toMax a)) i)
   trajectory_init a := funext fun _ => by simp [maxTrajectory_zero]
   trajectory_isIntegralCurveOn a :=
-    max_cast_integralCurve a.toMaxInstance (max_length_eq a.toMaxInstance)
-  exists_stateBound := ⟨1, fun a t _ => max_stateBound a.toMaxInstance t⟩
+    max_cast_integralCurve (toMax a) (paramsFn a) (max_length_eq (toMax a))
+  exists_stateBound := ⟨1, fun a t _ => max_stateBound (toMax a) (paramsFn a) t⟩
   exists_speedBound := ⟨2 * (B : ℝ), fun a t _ =>
-    max_cast_speed a (max_length_eq a.toMaxInstance) t⟩
-  attractor_hurwitz a := max_cast_hurwitz a.toMaxInstance (max_length_eq a.toMaxInstance)
+    max_cast_speed (toMax a) (paramsFn a) B (fun j => zero_le_one.trans (hc1 a j))
+      (hcB a) (max_length_eq (toMax a)) t⟩
+  attractor_hurwitz a := max_cast_hurwitz (toMax a) (paramsFn a)
+    (fun j => zero_lt_one.trans_le (hc1 a j))
+    (fun j hj => lt_of_lt_of_le (lt_add_one _) (hcGap a j hj)) (max_length_eq (toMax a))
   exists_spectralBound := ⟨(B : ℝ), fun a _ hμ =>
-    max_cast_spectral a (max_length_eq a.toMaxInstance) hμ⟩
-  decode := fun bs => bs.findIdx id
-  decode_uniform := H.decode_uniform
-  ref := ⟨maxRefInstance, fun i => by fin_cases i <;> simp [maxRefInstance] <;> omega⟩
+    max_cast_spectral (toMax a) (paramsFn a) B (fun j => zero_le_one.trans (hc1 a j))
+      (hcB a) (fun j => by
+        by_cases h : j = (toMax a).maxIdx
+        · simp [h]
+        · linarith [hcGap a j h])
+      (max_length_eq (toMax a)) hμ⟩
+  decode := decode
+  decode_uniform := hdec
+  ref := ref
 
-/-- Conditional intermediate step toward `MAX ∈ FCLOG` — not the unconditional cited
-`MAX ∈ FCLOG` result of [BenHurSiegelmannFishman2002], §§4 and 7 (discharging `MaxFlowHypotheses`
-and arbitrary-bit-width input rescaling to obtain the unconditional theorem is tracked in #15231).
-For bounded-entry instances `BoundedMaxInstance B` (`2 ≤ B`), assuming the five
-`LogspaceUniformNC 1` / `NC` circuit-compilation hypotheses `MaxFlowHypotheses B nc1Discipline`
-places `boundedMaxIndexFun B` in `FCLOG (encBoundedMaxInstance B) encNat`; all dynamical,
-full-basin attraction, Hurwitz stability, spectral, readout, and `Θ(log m)` halting-time
-obligations are discharged unconditionally above. -/
-theorem boundedMaxIndex_mem_FCLOG_of_hypotheses (B : ℕ) (hB : 2 ≤ B)
-    (H : MaxFlowHypotheses B nc1Discipline) :
-    boundedMaxIndexFun B ∈ FCLOG (encBoundedMaxInstance B) encNat := by
-  let S := boundedMaxSystem B hB H
-  have htau : S.refCharacteristicTime = 1 := characteristicTime_maxRefJacobian
-  refine ⟨S, 1, Real.log 4, zero_le_one, Real.log_nonneg (by norm_num), ?_, ?_⟩
-  · intro a x hx
-    exact max_cast_readout a.toMaxInstance (max_length_eq a.toMaxInstance) x hx
-  · intro a
-    rw [ContinuousTimeSystem.normalizedHaltingTime, htau, div_one, one_mul]
-    have hhalt : S.haltingTimeAt a ≤ Real.log (4 * (a.entries.length : ℝ)) :=
-      max_cast_haltingTime a.toMaxInstance (max_length_eq a.toMaxInstance)
-    have hm_pos : (0 : ℝ) < (a.entries.length : ℝ) := by
-      have := a.two_le_length
-      exact_mod_cast (by omega : 0 < a.entries.length)
-    have hlen : a.entries.length ≤ (encBoundedMaxInstance B a).length :=
-      Turing.MultiTapeTM.length_le_length_encList encIntBin a.entries
-    have hlog_le : Real.log (a.entries.length : ℝ) ≤
-        Real.log (((encBoundedMaxInstance B a).length : ℝ) + 2) :=
-      Real.log_le_log hm_pos (by cast_linarith [hlen])
-    have hmul : Real.log (4 * (a.entries.length : ℝ)) =
-        Real.log 4 + Real.log (a.entries.length : ℝ) :=
-      Real.log_mul (by norm_num) hm_pos.ne'
+private noncomputable def boundedMaxSystemCore (B : ℕ) (hB : 2 ≤ B) {β : Type}
+    {encOut : β ↪ List Bool} (decode : List Bool → β)
+    (hdec : BitComputableIn nc1Discipline.paramClass encBits encOut decode) :
+    ContinuousTimeSystem (encBoundedMaxInstance B) encOut nc1Discipline :=
+  mkMaxSystem BoundedMaxInstance.toMaxInstance B (fun a => maxParams a.toMaxInstance)
+    (fun a => maxParams_hc1 a.toMaxInstance)
+    (fun a j => by dsimp [maxParams]; exact_mod_cast a.le_bound j)
+    (fun a => maxParams_hcGap a.toMaxInstance)
+    (boundedMaxShape_uniform B) (boundedMaxParams_uniform B) (boundedMaxInit_uniform B)
+    ⟨maxRefInstance, fun i => by fin_cases i <;> simp [maxRefInstance] <;> omega⟩
+    decode hdec
+
+private noncomputable def maxSystemCore {β : Type} {encOut : β ↪ List Bool}
+    (decode : List Bool → β)
+    (hdec : BitComputableIn nc1Discipline.paramClass encBits encOut decode) :
+    ContinuousTimeSystem encMaxInstance encOut nc1Discipline :=
+  mkMaxSystem id 3 maxIndicatorParams indicator_hc1 indicator_hcLe indicator_hcGap
+    maxShape_uniform maxIndicatorParams_uniform maxInit_uniform maxRefInstance decode hdec
+
+private theorem maxZero_readout (a : MaxInstance) {n : ℕ} (hn : n = a.entries.length)
+    (x : Fin n → ℝ)
+    (hx : x ∈ Metric.closedBall
+      (fun i : Fin n => Pi.single (M := fun _ => ℝ) a.maxIdx (1 : ℝ) (Fin.cast hn i)) (1 / 4)) :
+    (thresholdBits x).headD false = indicator maxZeroLang a := by
+  subst hn
+  have h0 : 0 < a.entries.length := by have := a.two_le_length; omega
+  rw [Metric.mem_closedBall, dist_eq_norm] at hx
+  have hx0 := (pi_norm_le_iff_of_nonneg (by norm_num : (0 : ℝ) ≤ 1 / 4)).mp hx ⟨0, h0⟩
+  simp only [Pi.sub_apply, Fin.cast_refl, id_eq, Real.norm_eq_abs, abs_le] at hx0
+  have hhead : (thresholdBits x).headD false = decide (1 / 2 ≤ x ⟨0, h0⟩) := by
+    rw [List.headD_eq_head?, List.head?_eq_getElem?, thresholdBits, List.getElem?_ofFn,
+      dite_eq_left h0, Option.getD_some]
+  rw [hhead]
+  by_cases hzero : a.maxIdx.val = 0
+  · have hi : (⟨0, h0⟩ : Fin a.entries.length) = a.maxIdx := Fin.ext hzero.symm
+    rw [hi, Pi.single_eq_same, ← hi] at hx0
+    simp [indicator, maxZeroLang, hzero]
     linarith
+  · have hi : (⟨0, h0⟩ : Fin a.entries.length) ≠ a.maxIdx :=
+      fun h => hzero (congrArg Fin.val h).symm
+    simp only [Pi.single_eq_of_ne hi] at hx0
+    simp [indicator, maxZeroLang, hzero]
+    linarith
+
+private theorem maxHead_uniform :
+    BitComputableIn nc1Discipline.paramClass encBits encBool (fun bs => bs.headD false) :=
+  (bitComputableIn_AC0_of_head encBool (fun bs => bs.headD false) fun _ _ h => by
+    simp [h]).of_ac0_to_nc1
+
+private theorem max_normalizedHaltingTime_le {α β : Type} {encIn : α ↪ List Bool}
+    {encOut : β ↪ List Bool} (S : ContinuousTimeSystem encIn encOut nc1Discipline) (a : α)
+    (m : ℕ) (hm : 0 < m) (htau : S.refCharacteristicTime = 1)
+    (hhalt : S.haltingTimeAt a ≤ Real.log (4 * (m : ℝ))) (hlen : m ≤ (encIn a).length) :
+    S.normalizedHaltingTime a ≤ 1 * Real.log (((encIn a).length : ℝ) + 2) + Real.log 4 := by
+  rw [ContinuousTimeSystem.normalizedHaltingTime, htau, div_one, one_mul]
+  have hm_pos : (0 : ℝ) < (m : ℝ) := by exact_mod_cast hm
+  have hlog_le : Real.log (m : ℝ) ≤ Real.log (((encIn a).length : ℝ) + 2) :=
+    Real.log_le_log hm_pos (by exact_mod_cast Nat.le_trans hlen (Nat.le_add_right _ 2))
+  have hmul : Real.log (4 * (m : ℝ)) = Real.log 4 + Real.log (m : ℝ) :=
+    Real.log_mul (by norm_num) hm_pos.ne'
+  linarith
+
+private theorem mkMaxSystem_mem_FCLOG {α β : Type} {encIn : α ↪ List Bool}
+    {encOut : β ↪ List Bool} (S : ContinuousTimeSystem encIn encOut nc1Discipline)
+    (toMax : α → MaxInstance) (f : α → β) (htau : S.refCharacteristicTime = 1)
+    (hread : ∀ a x, x ∈ S.haltingRegion a → S.readout x = f a)
+    (hhalt : ∀ a, S.haltingTimeAt a ≤ Real.log (4 * ((toMax a).entries.length : ℝ)))
+    (hlen : ∀ a, (toMax a).entries.length ≤ (encIn a).length) :
+    f ∈ FCLOG encIn encOut :=
+  ⟨S, 1, Real.log 4, zero_le_one, Real.log_nonneg (by norm_num), hread, fun a =>
+    max_normalizedHaltingTime_le S a (toMax a).entries.length
+      (by have := (toMax a).two_le_length; omega) htau (hhalt a) (hlen a)⟩
+
+/-- **Unconditional bounded-entry `MAX ∈ FCLOG`** ([BenHurSiegelmannFishman2002]):
+for every integer bound `B ≥ 2`, `boundedMaxIndexFun B` lies in
+`FCLOG (encBoundedMaxInstance B) encNat`, feeding raw input entries `a.entries` directly into the
+replicator ODE with all dynamical, attraction, spectral, readout, `Θ(log m)` halting-time, and
+`LogspaceUniformNC 1` / `NC` circuit obligations proved unconditionally. -/
+theorem boundedMaxIndex_mem_FCLOG (B : ℕ) (hB : 2 ≤ B) :
+    boundedMaxIndexFun B ∈ FCLOG (encBoundedMaxInstance B) encNat :=
+  mkMaxSystem_mem_FCLOG (boundedMaxSystemCore B hB (fun bs => bs.findIdx id) maxDecode_uniform)
+    BoundedMaxInstance.toMaxInstance (boundedMaxIndexFun B) characteristicTime_maxRefJacobian
+    (fun a x hx => max_cast_readout a.toMaxInstance (max_length_eq a.toMaxInstance) x hx)
+    (fun a => max_cast_haltingTime a.toMaxInstance (maxParams a.toMaxInstance)
+      (maxParams_hcGap a.toMaxInstance) (max_length_eq a.toMaxInstance))
+    (fun a => Turing.MultiTapeTM.length_le_length_encList encIntBin a.entries)
+
+/-- **Unconditional bounded-entry decision `MAX ∈ CLOG`**: testing whether the unique maximum of
+a `BoundedMaxInstance B` (`B ≥ 2`) sits at index `0` lies in `CLOG (encBoundedMaxInstance B)`. -/
+theorem boundedMaxZeroLang_mem_CLOG (B : ℕ) (hB : 2 ≤ B) :
+    boundedMaxZeroLang B ∈ CLOG (encBoundedMaxInstance B) :=
+  mkMaxSystem_mem_FCLOG (boundedMaxSystemCore B hB (fun bs => bs.headD false) maxHead_uniform)
+    BoundedMaxInstance.toMaxInstance (indicator (boundedMaxZeroLang B))
+    characteristicTime_maxRefJacobian
+    (fun a x hx => by
+      have hind : indicator (boundedMaxZeroLang B) a = indicator maxZeroLang a.toMaxInstance := by
+        by_cases h : a.maxIdx.val = 0 <;> simp [indicator, boundedMaxZeroLang, maxZeroLang, h]
+      exact (maxZero_readout a.toMaxInstance (max_length_eq a.toMaxInstance) x hx).trans hind.symm)
+    (fun a => max_cast_haltingTime a.toMaxInstance (maxParams a.toMaxInstance)
+      (maxParams_hcGap a.toMaxInstance) (max_length_eq a.toMaxInstance))
+    (fun a => Turing.MultiTapeTM.length_le_length_encList encIntBin a.entries)
+
+/-- **Unconditional general `MAX ∈ FCLOG`** ([BenHurSiegelmannFishman2002]):
+for arbitrary-bit-width positive integer lists `MaxInstance`, precomputing the unique-maximum
+indicator into `{2, 3}` in `nc1Discipline.paramClass = LogspaceUniformNC 1`
+(`maxIndicatorParams`) keeps parameter, speed, and spectral bounds `≤ 3` (`τ_ref = 1`,
+halting time `O(log (L + 2))`) and places `maxIndexFun` unconditionally in
+`FCLOG encMaxInstance encNat`. -/
+theorem maxIndex_mem_FCLOG : maxIndexFun ∈ FCLOG encMaxInstance encNat :=
+  mkMaxSystem_mem_FCLOG (maxSystemCore (fun bs => bs.findIdx id) maxDecode_uniform)
+    id maxIndexFun characteristicTime_maxRefIndicatorJacobian
+    (fun a x hx => max_cast_readout a (max_length_eq a) x hx)
+    (fun a => max_cast_haltingTime a (maxIndicatorParams a) (indicator_hcGap a)
+      (max_length_eq a))
+    (fun a => Turing.MultiTapeTM.length_le_length_encList encIntBin a.entries)
+
+/-- **Unconditional general decision `MAX ∈ CLOG`** ([BenHurSiegelmannFishman2002]):
+deciding whether the unique maximum of an arbitrary-bit-width `MaxInstance` sits at index `0`
+(`maxZeroLang`) lies unconditionally in `CLOG encMaxInstance`, precomputing the `{2, 3}`
+unique-maximum indicator in `nc1Discipline.paramClass = LogspaceUniformNC 1`. -/
+theorem maxZeroLang_mem_CLOG : maxZeroLang ∈ CLOG encMaxInstance :=
+  mkMaxSystem_mem_FCLOG (maxSystemCore (fun bs => bs.headD false) maxHead_uniform)
+    id (indicator maxZeroLang) characteristicTime_maxRefIndicatorJacobian
+    (fun a x hx => maxZero_readout a (max_length_eq a) x hx)
+    (fun a => max_cast_haltingTime a (maxIndicatorParams a) (indicator_hcGap a)
+      (max_length_eq a))
+    (fun a => Turing.MultiTapeTM.length_le_length_encList encIntBin a.entries)
 
 end Cslib.Complexity.ContinuousTime
