@@ -11674,6 +11674,7 @@ public import CslibFrontier.Crypto.Computational.MLDSA.SharedKeyGame
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 public import CslibFrontier.DataStructure.StateTransition.Refinement
 public import CslibFrontier.Foundations.GroupTheory.GowersQuasirandom.AlternatingBase
+public import CslibFrontier.Crypto.Computational.HashChainAuth.Concrete
 public import CslibFrontier.Foundations.Probability.Gaussian.NoiseSemigroup
 public import CslibFrontier.Computability.Distributed.ABD.Liveness
 public import CslibFrontier.Computability.Interactive.GKR.Protocol
