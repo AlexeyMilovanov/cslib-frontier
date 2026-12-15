@@ -1614,6 +1614,7 @@ public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.Drawi
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SixPartySlotEnergy
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.Pure
 public import CslibFrontier.Computability.Probabilistic.ExponentialIterate
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComMul.Protocol
 public import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 public import CslibFrontier.Foundations.Data.BitString.Graph
 public import CslibFrontier.Foundations.Combinatorics.HalvingCover
@@ -8467,6 +8468,7 @@ public import CslibFrontier.Computability.Communication.GapHamming.Projection
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.UniversalMap
 public import CslibFrontier.Computability.Circuit.Quantum.ReversibleArith
 public import CslibFrontier.Computability.Circuit.Arithmetic.ConstantDepthAllFields
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComMul.Sim
 public import CslibFrontier.Crypto.Computational.Kilian.Succinct
 public import CslibFrontier.Crypto.Computational.ProgrammablePRF.BinPunctureCertificates
 public import CslibFrontier.Computability.Complexity.Classes.QIP

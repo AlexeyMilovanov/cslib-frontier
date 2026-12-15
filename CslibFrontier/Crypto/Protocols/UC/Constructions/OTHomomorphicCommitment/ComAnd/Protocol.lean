@@ -1954,14 +1954,6 @@ theorem midMachine_init_eval (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     IdealFunctionality.toProtocol, corruptRouter, ProbComp.eval_bind, ProbComp.eval_pure,
     PMF.pure_bind]
 
-private theorem runFrom_liftParty_bind_of_pure {n : ℕ} {In Out NetQ NetR α β : Type}
-    (R : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))
-    {p : ProbOracleComp (partySpec n In Out) α}
-    (k : α → ProbOracleComp (partySpec n In Out) β) {s s' : R.State} {a : α}
-    (hp : R.runFrom (liftParty p) s = pure (a, s')) :
-    R.runFrom (liftParty (p >>= k)) s = R.runFrom (liftParty (k a)) s' := by
-  rw [liftParty_bind, Machine.runFrom_bind, hp, pure_bind]
-
 private theorem runFrom_fHCom2_party (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     {i : Fin 2} (hi : i ∉ C) (x : HComInput) (s : HCom2State) :
     (corruptRouter C ((fHCom2 (extCap cap)).toProtocol κ C)).runFrom
