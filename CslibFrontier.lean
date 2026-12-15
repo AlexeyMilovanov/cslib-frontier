@@ -14281,6 +14281,7 @@ public import CslibFrontier.Computability.Distributed.OrientedCycle.LCL.Basic
 public import CslibFrontier.Computability.WordRAM.Realization.PrefixFrame
 public import CslibFrontier.Computability.Circuit.Arithmetic.SyntacticMultilinear.RazMatrix
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.StirlingLower
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorExponentCheck
 public import CslibFrontier.Computability.Distributed.MutualExclusion.SingleRegisterImpossibility
 public import CslibFrontier.GameTheory.SocialChoice.StochasticDominance
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.ApproxRound
