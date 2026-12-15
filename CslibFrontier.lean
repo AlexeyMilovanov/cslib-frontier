@@ -17236,6 +17236,7 @@ public import CslibFrontier.Computability.Complexity.Classes.PH.BoundedConjuncti
 public import CslibFrontier.Computability.Circuit.Arithmetic.KoiranSequence
 public import CslibFrontier.Computability.Complexity.Problems.TQBF.QuantifierFree
 public import CslibFrontier.Algorithms.WordRAM.PushRelabel
+public import CslibFrontier.Crypto.Computational.Pairing.BGLS.Concrete
 public import CslibFrontier.Crypto.Computational.GGM.Evaluation
 public import CslibFrontier.Computability.BSS.AlgTree
 public import CslibFrontier.Crypto.Protocols.PolynomialCommitment.LigeroProximity
