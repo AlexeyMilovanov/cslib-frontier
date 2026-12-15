@@ -11,17 +11,21 @@ public import CslibFrontier.Computability.Circuit.Boolean.Formula.Restriction
 import CslibFrontier.Computability.Circuit.Boolean.Formula.ConstantFree
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Tactic.NatLog
-import Mathlib.Data.Fintype.Option
 
 /-!
 # Counting De Morgan formulas by leaf size
 
 After normalization, a formula with `L` leaves has `2 * L - 1` postfix tokens.
-Each token is an AND or OR, a signed input, or padding. Evaluating these words covers
-all functions of the corresponding leaf budget.
+Each token is an AND or OR, a signed input, or padding. An operator with fewer than two
+arguments on the stack pushes its unit (`true` for AND, `false` for OR), so one token also
+encodes each constant. Evaluating these words covers all functions of the corresponding
+leaf budget, for every budget `s ≥ 1`.
 
 ## Main results
 
+* `Cslib.Circuits.Boolean.card_formulaSize_le`: cardinality bound `(2 * b + 3) ^ (2 * s)` on
+  `b`-bit Boolean functions of formula leaf size at most `s ≥ 1`. At `s = 0` both constants
+  have leaf size `0`, so the bound `1` fails.
 * `Cslib.Circuits.Boolean.exists_hard_function_formulaSize_log`: some function on `b` bits
   requires at least `2 ^ b / (2 * (Nat.log 2 b + 3))` leaves for all sufficiently large `b`.
 
@@ -45,7 +49,7 @@ private def evalToken {b : ℕ} (x : BitString b) (stack : List Bool) :
   | some (.inl op) =>
       match stack with
       | right :: left :: tail => (if op then left && right else left || right) :: tail
-      | _ => stack
+      | _ => op :: stack
 
 private theorem exists_postfix {b : ℕ} {F : Formula signature b}
     (hnnf : F.IsNNF) (hfree : F.IsConstantFree) :
@@ -73,24 +77,56 @@ private theorem exists_postfix {b : ℕ} {F : Formula signature b}
       omega
     · simp [List.foldl_append, he₁, he₂, evalToken]
 
+/-- A function of leaf size at most one is a constant or a signed input, so one token
+encodes it. -/
+private theorem exists_token_of_leafSize_le_one {b : ℕ} {F : Formula signature b}
+    (hF : F.leafSize ≤ 1) :
+    ∃ t : FormulaToken b, ∀ x, (evalToken x [] t).headD false = F.eval interpretation x := by
+  have hconst (c : Bool) (h : ∀ x, F.eval interpretation x = c) :
+      ∃ t : FormulaToken b, ∀ x, (evalToken x [] t).headD false = F.eval interpretation x :=
+    ⟨some (.inl c), fun x => by simp [evalToken, h]⟩
+  rcases Nat.le_one_iff_eq_zero_or_eq_one.mp hF with h0 | h1
+  · exact hconst _ fun x => eval_eq_of_leafSize_eq_zero h0 interpretation x fun _ => false
+  obtain ⟨i, hi⟩ := exists_dependsOn_eval_of_leafSize_eq_one h1 interpretation
+  have he (x : BitString b) : F.eval interpretation x = F.eval interpretation fun _ => x i :=
+    hi fun j hj => (Set.mem_singleton_iff.mp hj).symm ▸ rfl
+  by_cases hc : F.eval interpretation (fun _ => true) = F.eval interpretation fun _ => false
+  · exact hconst (F.eval interpretation fun _ => false) fun x => by
+      rw [he x]; cases x i <;> simp [hc]
+  refine ⟨some (.inr (i, F.eval interpretation fun _ => false)), fun x => ?_⟩
+  simp only [evalToken, List.headD_cons]
+  rw [he x]
+  revert hc
+  cases x i <;> cases F.eval interpretation (fun _ => true) <;>
+    cases F.eval interpretation (fun _ => false) <;> simp
+
 private def evalFormulaWord {b k : ℕ} (code : Fin k → FormulaToken b) : BooleanFunction b :=
   fun x => ((List.ofFn code).foldl (evalToken x) []).headD false
 
 /-- Count functions of leaf size at most `s` by padded postfix words for normalized formulas. -/
-private theorem card_formulaSize_le (b s : ℕ) (hb : 0 < b) (hs : 2 ≤ s) :
+theorem card_formulaSize_le (b s : ℕ) (hs : 1 ≤ s) :
     (Finset.univ.filter fun f : BooleanFunction b => formulaSize f ≤ s).card ≤
       (2 * b + 3) ^ (2 * s) := by
   classical
+  rcases Nat.eq_zero_or_pos b with rfl | hb
+  · refine (Finset.card_le_univ _).trans ?_
+    simp only [BooleanFunction, Fintype.card_fun, Fintype.card_bool, mul_zero, zero_add]
+    exact Nat.le_self_pow (by omega) 3 |>.trans' (by decide)
   let eval := evalFormulaWord (b := b) (k := 2 * s)
   have hsub : (Finset.univ.filter fun f : BooleanFunction b => formulaSize f ≤ s) ⊆
       Finset.univ.image eval := by
     intro f hf
     obtain ⟨F, hF, hsize⟩ := exists_computes_leafSize_eq f
-    obtain ⟨G, hfree, hnnf, heval, hle⟩ := exists_constantFree_isNNF_leafSize_le hb F
-    obtain ⟨w, hw, hstack⟩ := exists_postfix hnnf hfree
-    have hg : G.leafSize ≤ s :=
-      hle.trans (max_le hs (hsize.le.trans (Finset.mem_filter.mp hf).2))
-    have hwle : w.length ≤ 2 * s := by omega
+    have hfs : F.leafSize ≤ s := hsize.le.trans (Finset.mem_filter.mp hf).2
+    obtain ⟨w, hwle, hstack⟩ : ∃ w : List (FormulaToken b), w.length ≤ 2 * s ∧
+        ∀ x, (w.foldl (evalToken x) []).headD false = F.eval interpretation x := by
+      by_cases h1 : F.leafSize ≤ 1
+      · obtain ⟨t, ht⟩ := exists_token_of_leafSize_le_one h1
+        exact ⟨[t], by simp only [List.length_singleton]; omega, fun x => by simpa using ht x⟩
+      obtain ⟨G, hfree, hnnf, heval, hle⟩ := exists_constantFree_isNNF_leafSize_le hb F
+      obtain ⟨w, hw, hstack⟩ := exists_postfix hnnf hfree
+      have hg : G.leafSize ≤ s := hle.trans (max_le (by omega) hfs)
+      exact ⟨w, by omega, fun x => by simp [hstack, heval]⟩
     let padded := w ++ List.replicate (2 * s - w.length) (none : FormulaToken b)
     have hlen : padded.length = 2 * s := by
       simp only [padded, List.length_append, List.length_replicate]
@@ -108,8 +144,7 @@ private theorem card_formulaSize_le (b s : ℕ) (hb : 0 < b) (hs : 2 ≤ s) :
       induction k with
       | zero => rfl
       | succ k ih => simpa only [List.replicate_succ, List.foldl_cons, evalToken] using ih
-    simpa only [eval, evalFormulaWord, hcode, padded, List.foldl_append, hpad, hstack,
-      List.headD_cons, heval] using hF x
+    simpa only [eval, evalFormulaWord, hcode, padded, List.foldl_append, hpad, hstack] using hF x
   calc
     _ ≤ (Finset.univ.image eval).card := Finset.card_le_card hsub
     _ ≤ Fintype.card (Fin (2 * s) → FormulaToken b) :=
@@ -147,7 +182,7 @@ theorem exists_hard_function_formulaSize_log :
   by_contra! h
   have hall (f : BooleanFunction b) : formulaSize f ≤ s :=
     (Nat.le_div_iff_mul_le hk).2 (by simpa only [Nat.mul_comm] using Nat.le_sub_one_of_lt (h f))
-  have hcard := card_formulaSize_le b s (by omega) hs
+  have hcard := card_formulaSize_le b s (by omega)
   have huniv : (Finset.univ.filter fun f : BooleanFunction b => formulaSize f ≤ s) =
       Finset.univ := Finset.filter_true_of_mem fun f _ => hall f
   rw [huniv, Finset.card_univ, Fintype.card_fun] at hcard
