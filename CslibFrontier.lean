@@ -13519,6 +13519,7 @@ public import CslibFrontier.Computability.PCP.ReedSolomonRowsColumns
 public import CslibFrontier.Crypto.Computational.Rompel
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.SelfImprovementConsistency
 public import CslibFrontier.Crypto.Protocols.UC.GlobalSetupConcrete
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkStepEnergy
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.InputPrefix
 public import CslibFrontier.Crypto.Protocols.TreeSpecialSound.CoordFork
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Basic
