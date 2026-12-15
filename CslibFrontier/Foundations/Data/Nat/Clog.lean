@@ -21,6 +21,7 @@ is at most `m · ⌈log_b n⌉` (`Nat.clog_pow_le_mul`), the cost of encoding ea
 
 * `Nat.clog_pow_le_mul`: `⌈log_b (n ^ m)⌉ ≤ m · ⌈log_b n⌉`.
 * `Nat.clog_mul_le`: `⌈log_b (a * c)⌉ ≤ ⌈log_b a⌉ + ⌈log_b c⌉`.
+* `Nat.add_clog_le_clog_mul_add_one`: `⌈log_b a⌉ + ⌈log_b c⌉ ≤ ⌈log_b (a * c)⌉ + 1` for `1 ≤ a, c`.
 * `Nat.clog_succ_le`: `⌈log_b (n + 1)⌉ ≤ ⌈log_b n⌉ + 1`.
 * `Nat.clog_le_self`: `⌈log_b n⌉ ≤ n`.
 * `Nat.clog_add_one_le_of_le_div`: `⌈log_b t⌉ + 1 ≤ ⌈log_b n⌉` when `t ≤ (n + b - 1) / b`.
@@ -49,6 +50,27 @@ theorem clog_mul_le (b a c : ℕ) : clog b (a * c) ≤ clog b a + clog b c := by
   · refine (clog_le_iff_le_pow hb).mpr ?_
     rw [Nat.pow_add]
     exact Nat.mul_le_mul (le_pow_clog hb a) (le_pow_clog hb c)
+
+/-- Converse ceiling-logarithm multiplication bound: for `1 ≤ a` and `1 ≤ c`,
+`⌈log_b a⌉ + ⌈log_b c⌉ ≤ ⌈log_b (a * c)⌉ + 1`. -/
+theorem add_clog_le_clog_mul_add_one (b a c : ℕ) (ha : 1 ≤ a) (hc : 1 ≤ c) :
+    clog b a + clog b c ≤ clog b (a * c) + 1 := by
+  rcases le_or_gt b 1 with hb | hb
+  · rw [clog_of_left_le_one hb, clog_of_left_le_one hb]
+    omega
+  · rcases eq_or_lt_of_le ha with rfl | ha1
+    · rw [clog_one_right, Nat.zero_add, Nat.one_mul]
+      exact Nat.le_add_right _ _
+    · rcases eq_or_lt_of_le hc with rfl | hc1
+      · rw [clog_one_right, Nat.add_zero, Nat.mul_one]
+        exact Nat.le_add_right _ _
+      · have hca : 1 ≤ clog b a := clog_pos hb ha1
+        have hcc : 1 ≤ clog b c := clog_pos hb hc1
+        have hprod : b ^ (clog b a + clog b c - 2) < a * c := by
+          rw [show clog b a + clog b c - 2 = (clog b a - 1) + (clog b c - 1) by omega, Nat.pow_add]
+          exact Nat.mul_lt_mul'' (pow_pred_clog_lt_self b ha1) (pow_pred_clog_lt_self b hc1)
+        have hlt := (lt_clog_iff_pow_lt hb).mpr hprod
+        omega
 
 /-- Incrementing the argument increases the ceiling logarithm by at most `1`:
 `⌈log_b (n + 1)⌉ ≤ ⌈log_b n⌉ + 1`. -/

@@ -456,7 +456,7 @@ theorem redundancySlack_le_mul_effRedundancy {U V n R p_min q_min p_max q_max : 
 
 /-- Explicit universal constant `O(1)` in the pure tree bit-budget bound
 `totalTreeBits ≤ infoBits U V n + spaceConst * R`. -/
-def spaceConst : ℕ := 160000
+@[expose] def spaceConst : ℕ := 160000
 
 /-- **Headline Section 5 Pure Tree Bit-Budget Bound** (`[LiLiangYuZhou2024, Sections 5.2 & 5.6]`):
 across all `ValidRegime U V n R p_min q_min p_max q_max` (with no upper bound on `V`),

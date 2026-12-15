@@ -13962,6 +13962,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Defs
 public import CslibFrontier.MachineLearning.LossMinimization.HighProbabilityStability
 public import CslibFrontier.Computability.PolyTime.CSP.CyclicDifference.Size
 public import CslibFrontier.Computability.Probabilistic.Oracle.ReplayParameter
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout.Space
 public import CslibFrontier.Foundations.Data.Fin.Tuple
 public import CslibFrontier.Logics.FirstOrder.FiniteVariable.BijectiveGame
 public import CslibFrontier.Probability.PMF.UniformIndex
