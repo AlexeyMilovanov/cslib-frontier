@@ -556,21 +556,6 @@ private theorem isCostBounded_checkTargetProg (stateEquiv : State ≃ Digest × 
   hp.bind fun x => ((IsCostBounded.query (PermQuery.forward x)).bind fun _ => .pure _ 0).mono
     (by simpa using hc x)
 
-omit [Fintype Tail] [DecidableEq Digest] in
-/-- A supported `answer` step records its answer: the entry `toCacheEntry ⟨q, a⟩` is in the new
-cache, whether it was already cached or freshly sampled. -/
-private theorem toCacheEntry_mem_of_mem_support_answer {cache : Cache State}
-    (hpb : IsPartialBijection cache) {q : PermQuery State} {a : State} {cache' : Cache State}
-    (h : (a, cache') ∈ (answer q cache).support) :
-    PermQuery.toCacheEntry ⟨q, a⟩ ∈ cache' := by
-  cases hq : cachedAnswer cache q with
-  | some b =>
-    supp_cases h [answer_of_cachedAnswer_eq_some hq]
-    exact toCacheEntry_mem_of_cachedAnswer_eq_some hq
-  | none =>
-    supp_cases h [answer_of_cachedAnswer_eq_none hq (hpb.freshAnswers_nonempty hq)]
-    exact List.mem_cons_self
-
 omit [Fintype Tail] in
 private theorem mem_support_checkTargetProg_true (stateEquiv : State ≃ Digest × Tail)
     (Valid : Finset State) (cStar : Digest) (p : OracleComp (PermOracleSpec State) State)
@@ -581,11 +566,9 @@ private theorem mem_support_checkTargetProg_true (stateEquiv : State ≃ Digest 
     HasTargetHit stateEquiv Valid cStar res.2 := by
   simp only [checkTargetProg, OracleComp.run_interpret_bind, OracleComp.run_interpret_query,
     OracleComp.run_interpret_pure] at hmem
-  supp_cases hmem with ⟨⟨x, c₁⟩, hx, ⟨y, c₂⟩, hy, rfl⟩
-  have hpb := OracleComp.run_interpret_invariant answer IsPartialBijection
-    answer_preserve_isPartialBijection p [] isPartialBijection_nil x c₁ hx
+  supp_cases hmem with ⟨⟨x, c₁⟩, _, ⟨y, c₂⟩, hy, rfl⟩
   simp only [decide_eq_true_eq] at htrue
-  exact ⟨(x, y), toCacheEntry_mem_of_mem_support_answer hpb hy, htrue⟩
+  exact ⟨(x, y), toCacheEntry_mem_of_mem_support_answer hy, htrue⟩
 
 /-- Bidirectional ideal-permutation fixed-target preimage bound: any adversary making at most
 `Q_fwd` forward queries and `Q_inv` inverse queries to `π ← uniform (Equiv.Perm State)` outputs

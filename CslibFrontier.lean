@@ -2870,6 +2870,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.RazS
 public import CslibFrontier.GameTheory.LoadBalancing.GeneralBallsIntoBins
 public import CslibFrontier.Crypto.Primitives.IdealCipher.Compression
 public import CslibFrontier.DataStructure.Dictionary.CellProbe.LowerBound.CandidateReplay
+public import CslibFrontier.Crypto.Protocols.Commitment.IdealPerm.Collision
 public import CslibFrontier.Logics.Propositional.Frege.BoundedDepthTseitin
 public import CslibFrontier.Crypto.Computational.Homomorphic.FixedKey.Bootstrapping
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.CrossingRows
@@ -13120,6 +13121,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Bi
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootPool.Pop
 public import CslibFrontier.Computability.Communication.NOF.ExactlyNMulti.BehrendUpperBound
 public import CslibFrontier.Probability.BitString.UniformSplit
+public import CslibFrontier.Crypto.Primitives.PRF.IdealPermModel
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.LabelLength
 public import CslibFrontier.Foundations.Analysis.Normed.Module.Normalize
 public import CslibFrontier.Foundations.Combinatorics.Expander.Family

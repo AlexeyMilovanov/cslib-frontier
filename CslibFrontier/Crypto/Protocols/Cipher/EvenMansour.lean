@@ -1369,34 +1369,11 @@ private theorem CacheRel.cons_perm {k : G × G} {c_e c_π c : Cache G}
       mem_iff := fun p => by simp only [List.mem_cons, hrel.mem_iff, or_left_comm] }⟩
 
 omit [AddGroup G] in
-/-- One lazy permutation answer leaves the cache unchanged or prepends one entry. -/
-private theorem eq_or_exists_cons_of_mem_answer_support {q : PermQuery G} {cache cache' : Cache G}
-    {a : G} (hmem : (a, cache') ∈ (RandomPermutation.answer q cache).support) :
-    cache' = cache ∨ ∃ e, cache' = e :: cache := by
-  cases hq : cachedAnswer cache q with
-  | some b =>
-    supp_cases hmem [RandomPermutation.answer_of_cachedAnswer_eq_some hq]
-    exact .inl rfl
-  | none =>
-    by_cases hne : (freshAnswers cache q).Nonempty
-    · supp_cases hmem [RandomPermutation.answer_of_cachedAnswer_eq_none hq hne]
-      exact .inr ⟨_, rfl⟩
-    · supp_cases hmem [RandomPermutation.answer_of_cachedAnswer_eq_none_of_not_nonempty hq hne]
-      exact .inr ⟨_, rfl⟩
-
-omit [AddGroup G] in
-private theorem mem_of_mem_answer_support {q : PermQuery G} {cache cache' : Cache G} {a : G}
-    (hmem : (a, cache') ∈ (RandomPermutation.answer q cache).support) :
-    ∀ e ∈ cache, e ∈ cache' := by
-  rcases eq_or_exists_cons_of_mem_answer_support hmem with rfl | ⟨_, rfl⟩
-  · exact fun _ h => h
-  · exact fun _ h => List.mem_cons_of_mem _ h
-
-omit [AddGroup G] in
 private theorem length_le_of_mem_answer_support {q : PermQuery G} {cache cache' : Cache G} {a : G}
     (hmem : (a, cache') ∈ (RandomPermutation.answer q cache).support) :
     cache'.length ≤ cache.length + 1 := by
-  rcases eq_or_exists_cons_of_mem_answer_support hmem with rfl | ⟨_, rfl⟩ <;> simp
+  rcases RandomPermutation.mem_support_answer hmem with ⟨_, h'⟩ | ⟨_, h'⟩ <;>
+    dsimp only at h' <;> subst h' <;> simp
 
 omit [Fintype G] [Nonempty G] in
 private theorem isBadEvenMansourKey_mono {c_e c_e' c_π c_π' : Cache G} {k : G × G}
@@ -1416,9 +1393,11 @@ private theorem isBadEvenMansourKey_of_run_idealLazyHandler {α : Type}
     (fun st => isBadEvenMansourKey st.1 st.2 k = true) ?_ program (c_e, c_π) hbad res.1 res.2 hmem
   rintro (qe | qπ) ⟨ce, cπ⟩ hb ans ⟨ce', cπ'⟩ hstep
   · obtain ⟨hmem₀, rfl⟩ := mem_support_idealLazyHandler_inl.mp hstep
-    exact isBadEvenMansourKey_mono (mem_of_mem_answer_support hmem₀) (fun _ h => h) hb
+    exact isBadEvenMansourKey_mono (RandomPermutation.subset_of_mem_support_answer hmem₀)
+      (fun _ h => h) hb
   · obtain ⟨hmem₀, rfl⟩ := mem_support_idealLazyHandler_inr.mp hstep
-    exact isBadEvenMansourKey_mono (fun _ h => h) (mem_of_mem_answer_support hmem₀) hb
+    exact isBadEvenMansourKey_mono (fun _ h => h)
+      (RandomPermutation.subset_of_mem_support_answer hmem₀) hb
 
 private theorem toOuterMeasure_run_idealLazyHandler_eq_zero_of_bad {α : Type}
     (program : OracleComp (EvenMansourSpec G) α) (P : α → Prop) {c_e c_π : Cache G} {k : G × G}

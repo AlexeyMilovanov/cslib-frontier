@@ -155,6 +155,39 @@ theorem answer_inverse_of_none {y : α} {cache : Cache α} (h : invLookup cache 
   · rw [answer_of_cachedAnswer_eq_none_of_not_nonempty (q := .inverse y) h hne, dite_eq_right hne]
     rfl
 
+/-- A supported `answer` step either answers from `cache` and leaves it unchanged, or misses and
+prepends the entry recording its answer. -/
+theorem mem_support_answer {q : PermQuery α} {cache : Cache α} {r : α × Cache α}
+    (h : r ∈ (answer q cache).support) :
+    (cachedAnswer cache q = some r.1 ∧ r.2 = cache) ∨
+      (cachedAnswer cache q = none ∧ r.2 = PermQuery.toCacheEntry ⟨q, r.1⟩ :: cache) := by
+  cases hc : cachedAnswer cache q with
+  | some a =>
+    supp_cases h [answer_of_cachedAnswer_eq_some hc]
+    exact Or.inl ⟨rfl, rfl⟩
+  | none =>
+    by_cases hne : (freshAnswers cache q).Nonempty
+    · supp_cases h [answer_of_cachedAnswer_eq_none hc hne]
+      exact Or.inr ⟨rfl, rfl⟩
+    · supp_cases h [answer_of_cachedAnswer_eq_none_of_not_nonempty hc hne]
+      exact Or.inr ⟨rfl, rfl⟩
+
+/-- A supported `answer` step records its answer entry in the resulting cache. -/
+theorem toCacheEntry_mem_of_mem_support_answer {q : PermQuery α} {cache cache' : Cache α} {a : α}
+    (h : (a, cache') ∈ (answer q cache).support) :
+    PermQuery.toCacheEntry ⟨q, a⟩ ∈ cache' := by
+  rcases mem_support_answer h with ⟨hc, h'⟩ | ⟨_, h'⟩ <;> dsimp only at h' <;> subst h'
+  · exact toCacheEntry_mem_of_cachedAnswer_eq_some hc
+  · exact List.mem_cons_self
+
+/-- A supported `answer` step is monotone on the cache (every prior entry remains present). -/
+theorem subset_of_mem_support_answer {q : PermQuery α} {cache cache' : Cache α} {a : α}
+    (h : (a, cache') ∈ (answer q cache).support) :
+    ∀ e ∈ cache, e ∈ cache' := by
+  rcases mem_support_answer h with ⟨_, h'⟩ | ⟨_, h'⟩ <;> dsimp only at h' <;> subst h'
+  · exact fun _ he => he
+  · exact fun _ he => List.mem_cons_of_mem _ he
+
 /-- `answer` preserves `IsPartialBijection` on every supported transition. -/
 theorem answer_preserve_isPartialBijection (q : PermQuery α) (cache : Cache α)
     (hcache : IsPartialBijection cache) (a : α) (cache' : Cache α)
