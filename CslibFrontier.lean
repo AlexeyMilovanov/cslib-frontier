@@ -7510,6 +7510,7 @@ public import CslibFrontier.Crypto.Primitives.UHF.XorHash.Word
 public import CslibFrontier.DataStructure.AVLTree.PointerMachine.Representation
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierCopyBlocks
 public import CslibFrontier.Computability.WordRAM.Word
+public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.CriticalIndex
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Swap
 public import CslibFrontier.Computability.Automata.MPDA.StoreLanguage
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Step
