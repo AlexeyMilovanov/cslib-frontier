@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Encoding.Check
 public import CslibFrontier.Computability.Circuit.Encoding.Evaluation
 public import Cslib.Foundations.Data.BitString
+import CslibFrontier.Foundations.Data.List.GetD
 import Mathlib.Data.List.GetD
 import Mathlib.Data.List.OfFn
 
@@ -52,6 +53,12 @@ with fewer operands than its arity) and a flip-flop whose `D` is beyond the last
 this happens in a well-formed netlist, whose step map is the evaluation of its circuit
 (`Cslib.Digital.Netlist.step_eq_eval`).
 
+**Congruence.** A set of signals `S` is closed under operands when every operand of a gate in `S`
+is in `S`; then, in one cycle, the signals in `S` depend only on the inputs and flip-flop outputs
+in `S` (`Cslib.Digital.Netlist.getD_signals_congr_of_closed`), for any netlist. The cone of
+influence (`Cslib.Digital.Netlist.getD_signals_congr`) and the support certificate of
+glitch-extended probes (`Cslib.Digital.Netlist.getD_signals_eq_of_supportCheck`) are instances.
+
 ## Main definitions
 
 * `Cslib.Digital.Op`, `Cslib.Digital.signature`, `Cslib.Digital.interpretation`,
@@ -63,6 +70,8 @@ this happens in a well-formed netlist, whose step map is the evaluation of its c
 
 * `Cslib.Digital.Netlist.step_eq_eval`: the step map of a well-formed netlist is the evaluation of
   its circuit, on the inputs followed by the state.
+* `Cslib.Digital.Netlist.getD_signals_congr_of_closed`: on a set of signals closed under operands,
+  the signals depend only on the inputs and flip-flop outputs in the set.
 -/
 
 @[expose] public section
@@ -177,6 +186,54 @@ theorem step_eq_eval (h : N.WellFormed = true) (u : BitString N.inputs) (x : Bit
     simpa [Circuit.code, code, List.getD_eq_getElem?_getD] using this
   rw [h1, h2]
   rfl
+
+/-- The gates `gs`, starting at signal `E.length`, keep a set `S` of signals closed under
+operands: two evaluations that agree on `S` before the gates agree on `S` after them. -/
+private theorem getD_evalCode_congr (S : ℕ → Prop) (gs : List (Op × List ℕ)) :
+    ∀ E E' : List Bool, E.length = E'.length →
+      (∀ i g, gs[i]? = some g → S (E.length + i) → ∀ w ∈ g.2, S w) →
+      (∀ j, S j → E.getD j false = E'.getD j false) →
+      ∀ j, S j → (evalCode interpretation false E gs).getD j false =
+        (evalCode interpretation false E' gs).getD j false := by
+  induction gs with
+  | nil => exact fun _ _ _ _ hE => hE
+  | cons g gs ih =>
+    intro E E' hlen hS hE
+    obtain ⟨op, args⟩ := g
+    refine ih _ _ (by simp [evalCodeStep, hlen])
+      (fun i g hg hi => hS (i + 1) g hg ?_) fun j hj => ?_
+    · have hl : (evalCodeStep interpretation false (E, (op, args))).length + i =
+          E.length + (i + 1) := by simp [evalCodeStep]; omega
+      rwa [hl] at hi
+    simp only [evalCodeStep, List.getD_append_singleton, ← hlen]
+    split_ifs with h1 h2
+    · exact hE j hj
+    · subst h2
+      have hargs := hS 0 (op, args) rfl (by simpa using hj)
+      congr 1
+      funext a
+      rcases h : args[a.val]? with _ | w
+      · rfl
+      · exact hE w (hargs w (List.mem_of_getElem? h))
+    · rfl
+
+variable {N}
+
+/-- **One cycle, on a set closed under operands**: if every operand of a gate in `S` is in `S`,
+the signals in `S` depend only on the inputs and flip-flop outputs in `S`. The netlist need not
+be well formed. -/
+theorem getD_signals_congr_of_closed (S : ℕ → Prop)
+    (hS : ∀ i g, N.gates[i]? = some g → S (N.inputs + N.regs + i) → ∀ w ∈ g.2, S w)
+    {u u' : BitString N.inputs} {x x' : BitString N.regs}
+    (hu : ∀ i : Fin N.inputs, S i → u i = u' i)
+    (hx : ∀ i : Fin N.regs, S (N.inputs + i) → x i = x' i) :
+    ∀ j, S j → (N.signals u x).getD j false = (N.signals u' x').getD j false := by
+  refine getD_evalCode_congr S N.gates _ _ (by simp) (by simpa using hS) fun j hj => ?_
+  simp only [List.getD_ofFn_append]
+  split_ifs with h1 h2
+  · exact hu ⟨j, h1⟩ hj
+  · exact hx ⟨j - N.inputs, h2⟩ (by rwa [Nat.add_sub_cancel' (not_lt.1 h1)])
+  · rfl
 
 end Netlist
 

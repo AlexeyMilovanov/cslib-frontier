@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Languages.Digital.Netlist
-import CslibFrontier.Foundations.Data.List.GetD
 import Mathlib.Data.List.GetD
 
 /-!
@@ -58,8 +57,6 @@ that ran out of fuel gives a cone that fails the check.
 
 namespace Cslib.Digital.Netlist
 
-open Cslib.Circuits (evalCode evalCodeStep)
-
 variable (N : Netlist)
 
 /-- **The run** over the input sequence `us` from the state `x`: the state at each cycle. -/
@@ -107,36 +104,6 @@ def secretFree (secret targets : List ℕ) : Bool :=
   let C := N.cone targets
   targets.all C.contains && N.isClosed C && C.all fun j => !secret.contains j
 
-/-- The gates `gs` keep a set `C` of signals, starting at signal `E.length`, closed under
-operands: two evaluations that agree on `C` before the gates agree on `C` after them. -/
-private theorem getD_evalCode_congr (C : List ℕ) (gs : List (Op × List ℕ)) :
-    ∀ E E' : List Bool, E.length = E'.length →
-      (∀ i g, gs[i]? = some g → E.length + i ∈ C → ∀ w ∈ g.2, w ∈ C) →
-      (∀ j ∈ C, E.getD j false = E'.getD j false) →
-      ∀ j ∈ C, (evalCode interpretation false E gs).getD j false =
-        (evalCode interpretation false E' gs).getD j false := by
-  induction gs with
-  | nil => exact fun _ _ _ _ hE => hE
-  | cons g gs ih =>
-    intro E E' hlen hC hE
-    obtain ⟨op, args⟩ := g
-    refine ih _ _ (by simp [evalCodeStep, hlen])
-      (fun i g hg hi => hC (i + 1) g hg ?_) fun j hj => ?_
-    · have hl : (evalCodeStep interpretation false (E, (op, args))).length + i =
-          E.length + (i + 1) := by simp [evalCodeStep]; omega
-      rwa [hl] at hi
-    simp only [evalCodeStep, List.getD_append_singleton, ← hlen]
-    split_ifs with h1 h2
-    · exact hE j hj
-    · subst h2
-      have hargs := hC 0 (op, args) rfl (by simpa using hj)
-      congr 1
-      funext a
-      rcases h : args[a.val]? with _ | w
-      · rfl
-      · exact hE w (hargs w (List.mem_of_getElem? h))
-    · rfl
-
 variable {N}
 
 /-- A closed list contains the fan-in of each of its signals. -/
@@ -152,18 +119,12 @@ theorem getD_signals_congr {C : List ℕ} (hC : N.isClosed C = true)
     (hu : ∀ i : Fin N.inputs, (i : ℕ) ∈ C → u i = u' i)
     (hx : ∀ i : Fin N.regs, N.inputs + i ∈ C → x i = x' i) :
     ∀ j ∈ C, (N.signals u x).getD j false = (N.signals u' x').getD j false := by
-  refine getD_evalCode_congr C N.gates _ _ (by simp) (fun i g hg hi w hw => ?_) fun j hj => ?_
-  · refine mem_of_isClosed hC hi ?_
-    simp only [fanin, List.length_append, List.length_ofFn, Nat.add_sub_cancel_left,
-      show ¬ N.inputs + N.regs + i < N.inputs by omega,
-      show ¬ N.inputs + N.regs + i < N.inputs + N.regs by omega, ↓reduceIte]
-    rw [List.getD_eq_getElem?_getD, hg]
-    exact hw
-  · simp only [List.getD_ofFn_append]
-    split_ifs with h1 h2
-    · exact hu ⟨j, h1⟩ hj
-    · exact hx ⟨j - N.inputs, h2⟩ (by simpa [Nat.add_sub_cancel' (not_lt.1 h1)] using hj)
-    · rfl
+  refine getD_signals_congr_of_closed (· ∈ C) (fun i g hg hi w hw => ?_) hu hx
+  refine mem_of_isClosed hC hi ?_
+  simp only [fanin, Nat.add_sub_cancel_left, show ¬ N.inputs + N.regs + i < N.inputs by omega,
+    show ¬ N.inputs + N.regs + i < N.inputs + N.regs by omega, ↓reduceIte]
+  rw [List.getD_eq_getElem?_getD, hg]
+  exact hw
 
 /-- **The values of a closed list of signals** depend only on its inputs, at every cycle, and on
 its flip-flops, at the start. -/
