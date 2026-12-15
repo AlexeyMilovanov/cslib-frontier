@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Computational.Basic
 public import CslibFrontier.Foundations.Data.BitString.List.Operations
 public import CslibFrontier.Languages.Probabilistic.BitString
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Foundations.Data.BitString.List.Rows
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PMFSwap
@@ -345,7 +344,9 @@ private theorem subfieldVOLECorrelation_rsample_true_step (M : ℕ → ℕ) (n :
       refine Probability.PMF.bind_congr_on_support _ _ _ fun v hv => ?_
       simp [subfieldVOLEMask_involutive u' (BitString.length_of_mem_support_uniformList hv) delta]
 
-private theorem subfieldVOLECorrelation_rsample_exact (M : ℕ → ℕ) (known : Bool) (n : ℕ) :
+/-- Exact reverse-sampling identity for `subfieldVOLECorrelation`: sampling `(r₀, r₁)` and
+reverse-sampling either party equals `subfieldVOLECorrelation.sample`. -/
+theorem subfieldVOLECorrelation_rsample_exact (M : ℕ → ℕ) (known : Bool) (n : ℕ) :
     ProbComp.eval (do
       let p ← (do
         let u ← BitString.sampleList (M n)
@@ -438,57 +439,5 @@ theorem subfieldVOLECorrelation_rsample (M : ℕ → ℕ)
         let delta ← BitString.sampleList n
         return delta ++ subfieldVOLEMask n (M n) (r.take (M n)) (r.drop (M n)) delta := by
   unfold subfieldVOLECorrelation; rfl
-
-/-! Negative non-vacuity witness: a degenerate constant-empty `PCG` for `subfieldVOLECorrelation`
-fails both `PCG.Correct` and `PCG.SecureAt true` with advantage `1`. -/
-private example :
-    let C := subfieldVOLECorrelation (fun _ => 1) (by realize_ppt)
-    let bad : PCG C :=
-      { gen := fun _ => pure ([], [])
-        isPPT_gen := by realize_ppt
-        expand := fun _ _ _ => []
-        polyTime_expand := fun _ => by realize_ppt }
-    ¬ bad.Correct ∧ ¬ bad.SecureAt true := by
-  intro C bad
-  let dec := Decoder.pair Decoder.bits Decoder.bits
-  let D (snd : Bool) : Distinguisher := fun _ w =>
-    pure ((if snd then (dec.decode w).2 else (dec.decode w).1).length == 0)
-  have hD (snd : Bool) : IsPPT encBool (D snd) := by
-    have _ := dec.computableInPolyTime
-    cases snd <;> realize_ppt [D]
-  have hconst_ne : (Game.advantage (PMF.pure true) (PMF.pure false) : NNReal) ≠ 0 := by
-    norm_num [Game.advantage, Game.succProbability]
-  refine ⟨fun h => not_negligible_const hconst_ne ?_, fun h => not_negligible_const hconst_ne ?_⟩
-  · have hneg := h (D false) (hD false)
-    have hL (n : ℕ) : distinguishingGame (bad.realCorrelation n) (D false n) = PMF.pure true := by
-      simp only [distinguishingGame_eq_bind, PCG.realCorrelation, bad, ProbComp.eval_pure,
-        PMF.pure_map, PMF.monad_bind_eq_bind, PMF.pure_bind, D, dec.decode_enc,
-        Bool.false_eq_true, ↓reduceIte, List.length_nil, beq_self_eq_true]
-    have hR (n : ℕ) : distinguishingGame (C.dist n) (D false n) = PMF.pure false := by
-      simp only [distinguishingGame_eq_bind, CorrelationGenerator.dist, C,
-        subfieldVOLECorrelation_sample, ProbComp.eval_bind, BitString.eval_sampleList,
-        ProbComp.eval_pure, PMF.monad_bind_eq_bind, PMF.map_bind, PMF.pure_map, PMF.bind_bind,
-        PMF.pure_bind, D, dec.decode_enc, Bool.false_eq_true, ↓reduceIte]
-      trans (BitString.uniformList 1).bind fun _ => PMF.pure false
-      · refine Probability.PMF.bind_congr_on_support _ _ _ fun u hu => ?_
-        have hu_len := BitString.length_of_mem_support_uniformList hu
-        simp [hu_len, Nat.one_add, PMF.bind_const]
-      · exact PMF.bind_const _ _
-    simpa only [hL, hR] using hneg
-  · have hneg := h (D true) (hD true)
-    have hL (n : ℕ) : distinguishingGame (bad.realView true n) (D true n) = PMF.pure true := by
-      simp only [distinguishingGame_eq_bind, PCG.realView, bad, ProbComp.eval_pure,
-        PMF.pure_map, PMF.monad_bind_eq_bind, PMF.pure_bind, D, dec.decode_enc, ↓reduceIte,
-        List.length_nil, beq_self_eq_true]
-    have hR (n : ℕ) : distinguishingGame (bad.idealView true n) (D true n) = PMF.pure false := by
-      simp only [distinguishingGame_eq_bind, PCG.idealView, C, subfieldVOLECorrelation_rsample,
-        bad, ↓reduceIte, ProbComp.eval_bind, BitString.eval_sampleList, ProbComp.eval_pure,
-        PMF.monad_bind_eq_bind, PMF.bind_bind, PMF.pure_bind, D, dec.decode_enc]
-      trans (BitString.uniformList 1).bind fun _ => PMF.pure false
-      · refine Probability.PMF.bind_congr_on_support _ _ _ fun u hu => ?_
-        have hu_len := BitString.length_of_mem_support_uniformList hu
-        simp [hu_len, Nat.one_add]
-      · exact PMF.bind_const _ _
-    simpa only [hL, hR] using hneg
 
 end Cslib.Crypto
