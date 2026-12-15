@@ -1528,6 +1528,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pa
 public import CslibFrontier.Computability.Distributed.Paxos.Basic
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.Bounds
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Facts
+public import CslibFrontier.Crypto.Computational.WatersSig.Concrete
 public import CslibFrontier.Computability.Communication.Lifting.Partition
 public import CslibFrontier.Probability.KLocality.DirectProduct
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.ShiftedCriticalObjectiveEvaluation

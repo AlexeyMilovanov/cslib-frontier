@@ -7,6 +7,8 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape
+public import CslibFrontier.Crypto.Computational.DiffieHellman.Decodable
 public import CslibFrontier.Crypto.Computational.WatersSig.Scheme
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
@@ -15,7 +17,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape.QueryBounds
 import CslibFrontier.Computability.Probabilistic.Oracle.Replay
 import CslibFrontier.Computability.Probabilistic.Oracle.RunState
-import CslibFrontier.Crypto.Computational.DiffieHellman.Decodable
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Crypto.Computational.DiffieHellman.Order
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
@@ -526,11 +527,14 @@ private theorem length_watersPK_le_of_bound {n e : ℕ} {g1 g2 u' : List Bool} {
   dsimp only [watersPKLenBound]
   enc_len [encWatersPK_apply]
 
-private def watersQueryBudget (cCoins degCoins cEnc kEnc : ℕ) (n descLen : ℕ) : ℕ :=
+/-- Replay query and coin-length budget `Q` for a `WatersSig` forger at security parameter `n`. -/
+def watersQueryBudget (cCoins degCoins cEnc kEnc : ℕ) (n descLen : ℕ) : ℕ :=
   let e := cEnc * (descLen + 1) ^ kEnc
   cCoins * (2 * n + 2 + watersPKLenBound e n) ^ degCoins
 
-private theorem computableInPolyTime_watersQueryBudget (P : PrimeOrderGroupFamily)
+/-- `watersQueryBudget` is polynomial-time computable in unary `n` when `description` is
+polynomial-time computable. -/
+theorem computableInPolyTime_watersQueryBudget (P : PrimeOrderGroupFamily)
     {description : ℕ → P.Desc} (hDesc : ComputableInPolyTime description encUnary P.encDesc)
     (cCoins degCoins cEnc kEnc : ℕ) :
     ComputableInPolyTime
@@ -598,15 +602,15 @@ private def watersSimPKWord (P : DecodablePairingGroupFamily) (q : WatersSimPKIn
     ComputableInPolyTime (watersSimPKWord P) (encWatersSimPKInput P.G₀) encBits := by
   realize_ppt [watersSimPKWord]
 
-private noncomputable def watersCDHWordAdversary (P : DecodablePairingGroupFamily)
+/-- Explicit word-level CDH reduction adversary extracted from a saved-coin realization
+`(machine, cCoins, degCoins)` of a `WatersSig` forger. -/
+noncomputable def watersCDHWordAdversary (P : DecodablePairingGroupFamily)
     (description : ℕ → P.G₀.Desc)
     {kPT : ℕ} {Control : Type} (machine : MultiTapePTM kPT Bool Control Unit)
     (cCoins degCoins cEnc kEnc : ℕ) :
     ℕ → P.G₀.Desc × List Bool × List Bool → ProbComp (List Bool) :=
   fun n input => do
-    let d := input.1
-    let uWord := input.2.1
-    let vWord := input.2.2
+    let (d, uWord, vWord) := input
     let Q := watersQueryBudget cCoins degCoins cEnc kEnc n (P.G₀.encDesc (description n)).length
     let m := dyadicSize (2 * Q)
     let k ← ProbComp.sampleDyadicIndex n
@@ -627,7 +631,8 @@ private noncomputable def watersCDHWordAdversary (P : DecodablePairingGroupFamil
     let simRes ← watersSimReplay P machine caller
     return watersCDHWordFinish P d params simRes.1
 
-private theorem isPPTOn_watersCDHWordAdversary (P : DecodablePairingGroupFamily)
+/-- `watersCDHWordAdversary` is uniformly strict PPT on `P.G₀.encWordCDHInput`. -/
+theorem isPPTOn_watersCDHWordAdversary (P : DecodablePairingGroupFamily)
     {description : ℕ → P.G₀.Desc} (hDesc : ComputableInPolyTime description encUnary P.G₀.encDesc)
     {kPT : ℕ} {Control : Type} [Finite Control] (machine : MultiTapePTM kPT Bool Control Unit)
     (cCoins degCoins cEnc kEnc : ℕ) :
@@ -2382,7 +2387,10 @@ private theorem simIdeal_le_cdhWordGame (P : DecodablePairingGroupFamily)
   peel_binds α β k x' xs
   exact simIdealInner_le_cdhWord P description machine cCoins degCoins cEnc kEnc n α β k x' xs
 
-private theorem succProbability_eufCmaGame_waters_le (P : DecodablePairingGroupFamily)
+/-- Concrete EUF-CMA reduction inequality for `watersSignatureScheme`: bounds the forging
+probability of any saved-coin-realized `adversary` at parameter `n` in terms of the CDH word-game
+success probability of `watersCDHWordAdversary` whenever `K * m < P.G₀.order (description n)`. -/
+theorem succProbability_eufCmaGame_waters_le (P : DecodablePairingGroupFamily)
     (hSym : P.G₁ = P.G₀.self) (description : ℕ → P.G₀.Desc)
     (hDesc : ComputableInPolyTime description encUnary P.G₀.encDesc)
     (adversary : Forger)

@@ -8,6 +8,7 @@ module
 -- upstream: local-only (test)
 
 import CslibFrontier.Crypto.Computational.WatersSig
+import CslibFrontier.Crypto.Computational.WatersSig.Concrete
 import CslibFrontier.Tactic.PPT
 import CslibFrontierTests.Crypto.Pairing
 
@@ -260,5 +261,142 @@ private theorem isOraclePPT_watersAdaptiveForger :
   apply IsOraclePPTOn.bind_with (middle := encBits)
   · fun_prop
   · fun_prop
+
+/-! ### Concrete bounds, `< 1` regime, and refutations -/
+
+private theorem computableInPolyTime_constD7 :
+    ComputableInPolyTime constD7 encUnary primeDecodablePairing.G₀.encDesc :=
+  ComputableInPolyTime.const d7
+
+example : watersConcreteError 32 4 1 20 (1 / 1024) < 1 := by
+  unfold watersConcreteError
+  rw [← NNReal.coe_lt_coe]
+  push_cast
+  norm_num
+
+example {εCDH : ℕ → ControlTime.ControlProfile → ℝ≥0}
+    (hCDH : Game.SuccWithin
+      (primeDecodablePairing.G₀.cdhWordGame fun j => PMF.pure (constD7 j))
+      (PrimeOrderGroupFamily.WithinWordCDHControl primeDecodablePairing.G₀) εCDH) :
+    ∃ (Q : ℕ → ℕ) (B : ControlTime.ControlProfile),
+      PolynomiallyBounded Q ∧ PolynomiallyBounded B.profile ∧
+      ∀ n,
+        let K := Probability.dyadicSize n
+        let m := Probability.dyadicSize (2 * Q n)
+        Game.succProbability (ProbComp.eval
+          ((watersSignatureScheme primeDecodablePairing primeDecodablePairing_sym constD7
+              computableInPolyTime_constD7).eufCmaGame watersAdaptiveForger n)) ≤
+          if K * m < primeDecodablePairing.G₀.order (constD7 n) then
+            watersConcreteError K m (Q n) n (εCDH n B)
+          else 1 :=
+  succProbability_watersSignatureScheme_le_of_controlWithin primeDecodablePairing
+    primeDecodablePairing_sym constD7 computableInPolyTime_constD7 hCDH
+    isOraclePPT_watersAdaptiveForger
+
+example {εCDH εColl : ℕ → ControlTime.ControlProfile → ℝ≥0}
+    (hCDH : Game.SuccWithin
+      (primeDecodablePairing.G₀.cdhWordGame fun j => PMF.pure (constD7 j))
+      (PrimeOrderGroupFamily.WithinWordCDHControl primeDecodablePairing.G₀) εCDH)
+    (hCR : Game.SuccWithin
+      (fun c k => ProbComp.eval (collisionGame (fun s _ => s) (fun _ _ => true) c k))
+      (WithinCollisionControl encBits) εColl) :
+    ∃ (Q : ℕ → ℕ) (Bcdh Bcoll : ControlTime.ControlProfile),
+      PolynomiallyBounded Q ∧ PolynomiallyBounded Bcdh.profile ∧
+      PolynomiallyBounded Bcoll.profile ∧
+      ∀ n,
+        let K := Probability.dyadicSize n
+        let m := Probability.dyadicSize (2 * Q n)
+        Game.succProbability (ProbComp.eval
+          ((watersWordScheme primeDecodablePairing primeDecodablePairing_sym constD7
+              computableInPolyTime_constD7 (fun s _ => s) (ComputableInPolyTime.fst encBits encBits)
+              (fun _ _ => rfl)).eufCmaGame watersAdaptiveForger n)) ≤
+          (if K * m < primeDecodablePairing.G₀.order (constD7 n) then
+            watersConcreteError K m (Q n) n (εCDH n Bcdh)
+          else 1) + εColl n Bcoll :=
+  succProbability_watersWordScheme_le_of_controlWithin primeDecodablePairing
+    primeDecodablePairing_sym constD7 computableInPolyTime_constD7
+    (fun s _ => s) (ComputableInPolyTime.fst encBits encBits) (fun _ _ => rfl)
+    hCDH hCR isOraclePPT_watersAdaptiveForger
+
+example :
+    (7 : ℝ≥0)⁻¹ ≤ Game.succProbability (primeDecodablePairing.G₀.cdhWordGame
+      (fun j => PMF.pure (constD7 j)) primeDecodablePairing.G₀.wordZeroCDHSolver 0) ∧
+    ∀ ε : ℕ → ControlTime.ControlProfile → ℝ≥0,
+      (∀ B : ControlTime.ControlProfile, PolynomiallyBounded B.profile → ε 0 B < (7 : ℝ≥0)⁻¹) →
+      ¬ Game.SuccWithin (primeDecodablePairing.G₀.cdhWordGame (fun j => PMF.pure (constD7 j)))
+        (PrimeOrderGroupFamily.WithinWordCDHControl primeDecodablePairing.G₀) ε := by
+  have hle : ∀ d ∈ (PMF.pure (constD7 0)).support, primeDecodablePairing.G₀.order d ≤ 7 := by
+    intro d hd
+    simp only [constD7, PMF.support_pure, Set.mem_singleton_iff] at hd
+    subst hd
+    decide
+  refine ⟨primeDecodablePairing.G₀.inv_le_succProbability_cdhWordGame_wordZeroCDHSolver
+    (fun j => PMF.pure (constD7 j)) hle, fun ε hε => ?_⟩
+  obtain ⟨B, hB, hw⟩ := primeDecodablePairing.G₀.exists_withinWordCDHControl_wordZeroCDHSolver
+  exact Game.SuccWithin.not_of_lt 0 B primeDecodablePairing.G₀.wordZeroCDHSolver (hw 0)
+    (lt_of_lt_of_le (hε B hB)
+      (primeDecodablePairing.G₀.inv_le_succProbability_cdhWordGame_wordZeroCDHSolver
+        (fun j => PMF.pure (constD7 j)) hle))
+
+example :
+    (7 : ℝ≥0)⁻¹ - (1 : ℝ≥0) / 2 ^ 8 ≤
+      Game.succProbability (ProbComp.eval ((watersSignatureScheme primeDecodablePairing
+        primeDecodablePairing_sym constD7 computableInPolyTime_constD7).eufCmaGame
+        (watersZeroForger primeDecodablePairing constD7) 8)) ∧
+    ¬ Game.SuccWithin
+        (fun adv m => ProbComp.eval ((watersSignatureScheme primeDecodablePairing
+          primeDecodablePairing_sym constD7 computableInPolyTime_constD7).eufCmaGame adv m))
+        (fun m q adv => Game.WithinAllQueries m q adv ∧ IsOraclePPT (encProd encBits encBits) adv)
+        (fun _ _ => (8 : ℝ≥0)⁻¹ - (1 : ℝ≥0) / 2 ^ 8) ∧
+    ¬ (watersSignatureScheme primeDecodablePairing
+        primeDecodablePairing_sym constD7 computableInPolyTime_constD7).EUFCMA := by
+  have hord : primeDecodablePairing.G₀.order (constD7 8) = 7 := by decide
+  refine ⟨?_, ?_, ?_⟩
+  · simpa [hord] using inv_order_sub_le_succProbability_watersZeroForger primeDecodablePairing
+      primeDecodablePairing_sym constD7 computableInPolyTime_constD7 8
+  · have h8 : (1 : ℝ≥0) / 2 ^ 8 ≤ (8 : ℝ≥0)⁻¹ := by
+      rw [← NNReal.coe_le_coe]; push_cast; norm_num
+    have h7 : (1 : ℝ≥0) / 2 ^ 8 ≤ (↑(7 : ℕ) : ℝ≥0)⁻¹ := by
+      rw [← NNReal.coe_le_coe]; push_cast; norm_num
+    refine not_watersSignatureScheme_succWithin_of_order_le primeDecodablePairing
+      primeDecodablePairing_sym constD7 computableInPolyTime_constD7
+      (n := 8) (r := 0) (M := 7) (by decide)
+      ⟨fun _ => OracleComp.IsCostBounded.pure _ 0,
+        isOraclePPT_watersZeroForger primeDecodablePairing computableInPolyTime_constD7⟩ ?_
+    rw [← NNReal.coe_lt_coe, NNReal.coe_sub h8, NNReal.coe_sub h7]
+    push_cast
+    norm_num
+  · exact not_eufCma_watersSignatureScheme_of_bounded_order primeDecodablePairing
+      primeDecodablePairing_sym constD7 computableInPolyTime_constD7 7
+      (Filter.Eventually.of_forall fun _ => show primeDecodablePairing.G₀.order d7 ≤ 7 from
+        by decide)
+
+example :
+    ¬ Game.SuccWithin
+        (fun adv k => ProbComp.eval ((watersWordScheme primeDecodablePairing
+          primeDecodablePairing_sym constD7 computableInPolyTime_constD7
+          (fun s _ => s) (ComputableInPolyTime.fst encBits encBits)
+          (fun _ _ => rfl)).eufCmaGame adv k))
+        (fun m q adv => Game.WithinAllQueries m q adv ∧ IsOraclePPT (encProd encBits encBits) adv)
+        (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  have hlen : ∀ (d : primeDecodablePairing.G₀.Desc)
+      (x : primeDecodablePairing.G₀.Carrier d),
+      (primeDecodablePairing.G₀.encode d x).length ≤
+        1 * ((primeDecodablePairing.G₀.encDesc d).length + 1) ^ 1 := by
+    intro d x
+    have : NeZero d.val := ⟨d.property.ne_zero⟩
+    change x.val.bits.length ≤ 1 * (d.val.bits.length + 1) ^ 1
+    rw [Nat.size_eq_bits_len, Nat.size_eq_bits_len, one_mul, pow_one]
+    exact (Nat.size_le_size (ZMod.val_lt x).le).trans (Nat.le_succ _)
+  let bound := watersSigLenBound primeDecodablePairing constD7 1 1
+  exact not_watersWordScheme_succWithin_of_collision
+    primeDecodablePairing primeDecodablePairing_sym constD7 computableInPolyTime_constD7
+    (fun s _ => s) (ComputableInPolyTime.fst encBits encBits) (fun _ _ => rfl) hlen
+    (m₀ := [false]) (m₁ := [true]) (by decide) (fun _ => rfl) (n := 0) (r := 1)
+    ⟨fun _ => WordSignatureScheme.isQueryBounded_fixedPairForger bound [false] [true] 0 _,
+      WordSignatureScheme.isOraclePPT_fixedPairForger
+        (computableInPolyTime_watersSigLenBound primeDecodablePairing
+          computableInPolyTime_constD7 1 1) [false] [true]⟩
+    (by norm_num)
 
 end CslibFrontierTests.Crypto.WatersSigSecurity

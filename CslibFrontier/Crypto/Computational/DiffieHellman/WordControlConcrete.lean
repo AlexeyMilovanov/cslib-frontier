@@ -10,14 +10,17 @@ module
 public import CslibFrontier.Computability.Probabilistic.ControlTime.Composition
 public import CslibFrontier.Crypto.Computational.DiffieHellman.SquareDH
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Crypto.Game.Linear
+import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Probability.PMF.Bind
 
 /-!
 # Finite-control concrete bounds for word-level CDH and Square-DH
 
 Provides finite-control `ControlProfile` admissibility predicates (`WithinWordSqDHControl` and
-`WithinWordCDHControl`) over `PrimeOrderGroupFamily`, an existential finite-control certificate for
-`PrimeOrderGroupFamily.wordZeroCDHSolver`, and asymptotic recovery of
-`PrimeOrderGroupFamily.WordCDH` and `PrimeOrderGroupFamily.CDH`.
+`WithinWordCDHControl`) over `PrimeOrderGroupFamily`, an existential finite-control certificate and
+`(M : ℝ≥0)⁻¹` win-probability lower bound for `PrimeOrderGroupFamily.wordZeroCDHSolver`, and
+asymptotic recovery of `PrimeOrderGroupFamily.WordCDH` and `PrimeOrderGroupFamily.CDH`.
 
 ## Main definitions
 
@@ -30,6 +33,8 @@ Provides finite-control `ControlProfile` admissibility predicates (`WithinWordSq
 
 * `Cslib.Crypto.PrimeOrderGroupFamily.exists_withinWordCDHControl_wordZeroCDHSolver`: existential
   finite-control `ControlProfile` certificate for `F.wordZeroCDHSolver`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.inv_le_succProbability_cdhWordGame_wordZeroCDHSolver`:
+  `(M : ℝ≥0)⁻¹` win-probability lower bound for `F.wordZeroCDHSolver` on groups of order `≤ M`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.wordCDH_of_controlWithin`: asymptotic recovery of
   `PrimeOrderGroupFamily.WordCDH` from `WithinWordCDHControl` bounds negligible on polynomial step
   profiles.
@@ -43,7 +48,7 @@ public section
 namespace Cslib.Crypto.PrimeOrderGroupFamily
 
 open Probability Probability.ControlTime Turing.MultiTapeTM
-open scoped NNReal
+open scoped ENNReal NNReal
 
 variable (F : PrimeOrderGroupFamily)
 
@@ -62,6 +67,20 @@ theorem exists_withinWordCDHControl_wordZeroCDHSolver :
     ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
       ∀ n, F.WithinWordCDHControl n B F.wordZeroCDHSolver :=
   exists_withinControlProfile_of_isPPTOn F.isPPTOn_wordZeroCDHSolver
+
+/-- Whenever every supported group in `(setup n).support` has order at most `M`,
+`F.wordZeroCDHSolver` wins `F.cdhWordGame setup` with probability at least `(M : ℝ≥0)⁻¹`. -/
+theorem inv_le_succProbability_cdhWordGame_wordZeroCDHSolver (setup : ℕ → PMF F.Desc)
+    {n M : ℕ} (hM : ∀ d ∈ (setup n).support, F.order d ≤ M) :
+    (M : ℝ≥0)⁻¹ ≤ Game.succProbability (F.cdhWordGame setup F.wordZeroCDHSolver n) := by
+  refine Game.le_succProbability_iff_le_apply_true.mpr (ENNReal.coe_inv_le.trans ?_)
+  simp only [cdhWordGame, wordZeroCDHSolver, Game.withSetup, ProbComp.eval_bind,
+    ProbComp.eval_uniform, ProbComp.eval_pure, pmf_norm, ENNReal.coe_natCast]
+  refine Probability.PMF.le_bind_apply_on_support _ fun d hd => ?_
+  rw [PMF.bind_apply]
+  refine le_trans (ENNReal.inv_le_inv.mpr (Nat.cast_le.mpr (hM d hd)))
+    (le_trans ?_ (le_tsum _ (0 : ZMod (F.order d))))
+  simp [PMF.bind_const, PMF.uniformOfFintype_apply, PMF.pure_apply, ZMod.card]
 
 /-- Recover asymptotic `PrimeOrderGroupFamily.WordCDH` from finite-control `WithinWordCDHControl`
 bounds that are negligible along every polynomially bounded step profile. -/
