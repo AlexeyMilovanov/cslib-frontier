@@ -14,14 +14,14 @@ import all CslibFrontier.Crypto.Computational.SchnorrSignature.Concrete
 import all CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Adversary
 import all CslibFrontier.Crypto.Protocols.UC.Constructions.UCSymmetricAE.ProtocolPPT
 import all CslibFrontier.Crypto.Protocols.UC.Constructions.UCSymmetricAE.Reduction
-import all CslibFrontier.Crypto.Protocols.UC.PPT.Composition
+import CslibFrontier.Crypto.Protocols.UC.PPT.WordCodec
 
 set_option linter.privateModule false
 
 /-!
-# Encoding-word regression tests for private `enc_structure` migrations
+# Encoding-word regression tests for `enc_structure` migrations
 
-Checked `rfl` equalities verifying that private `enc_structure` encodings match their former
+Checked `rfl` equalities verifying that `enc_structure` encodings match their former
 nested `encProd` / `encHandlerCall` tuple encodings bit-for-bit.
 -/
 
@@ -105,15 +105,15 @@ namespace UCPPTComposition
 
 open Cslib.Crypto.Protocols.UC Cslib.Probability Turing.MultiTapeTM
 
-example {ι : Type} {Q : ι → Type} (iE : WordInterface Q) (ch : iE.Channel) (payload : List Bool) :
-    callRequestEnc iE ⟨ch, payload⟩ = encProd (encFinite iE.Channel) encBits (ch, payload) :=
+variable {Ch : Type} [Finite Ch]
+
+example (ch : Ch) (payload : List Bool) :
+    WordCodec.callRequestEnc ⟨ch, payload⟩ = encProd (encFinite Ch) encBits (ch, payload) :=
   rfl
 
-example {n : ℕ} {ι : Type} {Q : ι → Type} (iE : WordInterface Q) (p : PPTParam n)
-    (ch : iE.Channel) (payload stateWord : List Bool) :
-    callEnc n iE ⟨p, ⟨ch, payload⟩, stateWord⟩ =
-      encHandlerCall (encPPTParam n) (encFinite iE.Channel) encBits
-        (p, ((ch, payload), stateWord)) :=
+example {n : ℕ} (p : PPTParam n) (ch : Ch) (payload stateWord : List Bool) :
+    WordCodec.callEnc n ⟨p, ⟨ch, payload⟩, stateWord⟩ =
+      encHandlerCall (encPPTParam n) (encFinite Ch) encBits (p, ((ch, payload), stateWord)) :=
   rfl
 
 end UCPPTComposition

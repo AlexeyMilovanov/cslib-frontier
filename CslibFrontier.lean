@@ -3660,6 +3660,7 @@ public import CslibFrontier.Logics.FirstOrder.Interpretation.Unit
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.BoundaryHiding
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RecordCheck
 public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.BerlekampMassey
+public import CslibFrontier.Crypto.Protocols.UC.PPT.WordCodec
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.AndreevSharp
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.ColumnCompiler
 public import CslibFrontier.Algorithms.WordRAM.AKS.PolyMul
