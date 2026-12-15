@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.PseudorandomGenerator
 public import CslibFrontier.Foundations.Data.BitString.List
+public import CslibFrontier.Languages.Probabilistic.Repeat
 import CslibFrontier.Crypto.Computational.Hybrid.Sequence
 import CslibFrontier.Tactic.RealizePPT
 
@@ -50,6 +51,8 @@ Differences from [BonehShoup2023], Theorem 3.2 (pp. 54–59):
   efficiency certificate for `parallelGenerator`.
 * `Cslib.Crypto.length_parallelGenerator`: output length `count * length width` when `generator`
   maps every word to length `length word.length`.
+* `Cslib.Crypto.eval_replicate_sampleList_bind_flatten`: evaluating `count` independent
+  `width`-bit generator samples and flattening equals `parallelGenerator`.
 * `Cslib.Crypto.computationallyIndistinguishable_parallelGenerator`: [BonehShoup2023],
   Theorem 3.2 for uniform strict-PPT generators.
 
@@ -95,7 +98,9 @@ theorem length_parallelGenerator {generator : List Bool → List Bool} {length :
     Function.comp_def, hlen, BitString.length_listRow, List.map_const', List.length_range,
     List.sum_replicate, smul_eq_mul]
 
-private theorem eval_replicate_sampleList_bind_flatten (f : List Bool → List Bool)
+/-- Evaluating `count` independent `width`-bit generator samples and flattening coincides with
+`parallelGenerator`. -/
+theorem eval_replicate_sampleList_bind_flatten (f : List Bool → List Bool)
     (count width : ℕ) :
     ProbComp.eval (do
         let outs ← OracleComp.replicate count (BitString.sampleList width >>= fun s => pure (f s))

@@ -17,7 +17,6 @@ import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Crypto.Primitives.PRG.NextBit
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Languages.Probabilistic.UniformNat
 import CslibFrontier.Probability.Product.Split
 import CslibFrontier.Tactic.RealizePPT
 
@@ -286,6 +285,20 @@ theorem isPPT_wordNextBitPredictor {length : ℕ → ℕ} {adversary : Distingui
     IsPPT encBool (wordNextBitPredictor length adversary) := by
   realize_ppt [wordNextBitPredictor]
 
+theorem eval_wordNextBitPredictor (length : ℕ → ℕ) (adversary : Distinguisher)
+    (n : ℕ) (prefixBits : List Bool) :
+    ProbComp.eval (wordNextBitPredictor length adversary n prefixBits) =
+      if prefixBits.length < length n then
+        (PMF.uniformOfFintype Bool).bind fun candidate =>
+          (BitString.uniformList (length n - (prefixBits.length + 1))).bind fun suffix =>
+            (ProbComp.eval (adversary n (prefixBits ++ candidate :: suffix))).map
+              fun accept => if accept then candidate else !candidate
+      else PMF.uniformOfFintype Bool := by
+  unfold wordNextBitPredictor
+  by_cases hlt : prefixBits.length < length n
+  · simp [hlt, ProbComp.eval_bind, ProbComp.eval_uniform, BitString.eval_sampleList]
+  · simp [hlt, ProbComp.eval_uniform]
+
 private theorem eval_wordNextBitPredictor_ofFn {length : ℕ → ℕ}
     (adversary : Distinguisher) {n : ℕ} (i : Fin (length n)) (x : Fin i → Bool) :
     ProbComp.eval (wordNextBitPredictor length adversary n (List.ofFn x)) =
@@ -422,6 +435,27 @@ theorem isPPT_nextBitDistinguisher {length : ℕ → ℕ} {predictor : Distingui
     (hl : ComputableInPolyTime length encUnary encUnary) (hp : IsPPT encBool predictor) :
     IsPPT encBool (nextBitDistinguisher length predictor) := by
   realize_ppt [nextBitDistinguisher]
+
+theorem eval_nextBitDistinguisher (length : ℕ → ℕ) (predictor : Distinguisher)
+    (n : ℕ) (word : List Bool) :
+    ProbComp.eval (nextBitDistinguisher length predictor n word) =
+      if 0 < length n then
+        (PMF.uniformOfFintype (Fin (dyadicSize (length n - 1)))).bind fun i =>
+          if i.val < length n then
+            (ProbComp.eval (predictor n (word.take i.val))).map
+              fun guess => decide (guess = word.getD i.val false)
+          else PMF.uniformOfFintype Bool
+      else PMF.uniformOfFintype Bool := by
+  unfold nextBitDistinguisher
+  by_cases hpos : 0 < length n
+  · simp only [hpos, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_sampleDyadicIndex,
+      PMF.bind_map, Function.comp_def]
+    refine congrArg _ (funext fun i => ?_)
+    by_cases hi : i.val < length n
+    · simp only [hi, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure]
+      exact (PMF.bind_pure_comp _ _).symm
+    · simp [hi, ProbComp.eval_uniform]
+  · simp [hpos, ProbComp.eval_uniform]
 
 /-- On uniform ideal inputs, `nextBitDistinguisher length predictor` accepts with probability
 exactly `1 / 2`. -/
@@ -626,6 +660,19 @@ noncomputable def wordNextBitTwoStage (length : ℕ → ℕ) (adversary : Distin
     return (i, ())
   guess _ prefixBits := wordNextBitPredictor length adversary n prefixBits
 
+theorem eval_wordNextBitTwoStage_choose (length : ℕ → ℕ) (adversary : Distinguisher)
+    (n : ℕ) :
+    ProbComp.eval ((wordNextBitTwoStage length adversary n).choose ()) =
+      (PMF.uniformOfFintype (Fin (dyadicSize (length n - 1)))).map fun i => (i.val, ()) := by
+  simp [wordNextBitTwoStage, ProbComp.eval_sampleDyadicIndex, PMF.map_comp, Function.comp_def]
+
+theorem wordNextBitTwoStage_guess (length : ℕ → ℕ) (adversary : Distinguisher) (n : ℕ)
+    (prefixBits : List Bool) :
+    (wordNextBitTwoStage length adversary n).guess () prefixBits =
+      wordNextBitPredictor length adversary n prefixBits := by
+  unfold wordNextBitTwoStage
+  rfl
+
 /-- `wordNextBitTwoStage length adversary` is uniformly strict PPT whenever `length` is unary
 polynomial-time computable and `adversary` is uniformly strict PPT. -/
 theorem isPPT_wordNextBitTwoStage {length : ℕ → ℕ} {adversary : Distinguisher}
@@ -695,7 +742,7 @@ theorem isPPT_twoStageNextBitDistinguisher {σ : Type} {encσ : σ ↪ List Bool
     IsPPT encBool (twoStageNextBitDistinguisher length adversary) := by
   realize_ppt [twoStageNextBitDistinguisher]
 
-private theorem eval_twoStageNextBitDistinguisher_eq {σ : Type} (length : ℕ → ℕ)
+theorem eval_twoStageNextBitDistinguisher_eq {σ : Type} (length : ℕ → ℕ)
     (adversary : ℕ → TwoStage Unit ℕ (List Bool) Bool σ) (n : ℕ) (word : List Bool) :
     ProbComp.eval (twoStageNextBitDistinguisher length adversary n word) =
       (ProbComp.eval ((adversary n).choose ())).bind fun p =>

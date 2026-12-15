@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.PseudorandomGenerator
 public import CslibFrontier.Languages.Probabilistic.UniformNat
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
-import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.RealizePPT
@@ -97,7 +96,7 @@ theorem closeTo_uniformList_map_modWord (L m : ℕ) [NeZero m] :
 
 /-- The reduction of [BonehShoup2023], Example 3.3, p. 86: reduce the challenge word modulo
 `m n`, then run the given distinguisher on the residue. -/
-def modDistinguisher (m : ℕ → ℕ) (adversary : Distinguisher) : Distinguisher :=
+@[expose] def modDistinguisher (m : ℕ → ℕ) (adversary : Distinguisher) : Distinguisher :=
   fun n word => adversary n (modWord (m n) word)
 
 /-- Reduction modulo a modulus computed from the unary parameter is polynomial time. -/
