@@ -15767,6 +15767,7 @@ public import CslibFrontier.Computability.PCP.WrappedDeBruijnVerifier
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Word.Orthogonal
 public import CslibFrontier.Foundations.Algebra.Group.PowerResidue
 public import CslibFrontier.Crypto.Primitives.Garbling.Switch.Basic
+public import CslibFrontier.Foundations.RingTheory.LaurentSeries.CurvePole
 public import CslibFrontier.Foundations.Combinatorics.HighDimExpander.Basic
 public import CslibFrontier.Logics.Propositional.CSP.ToCNF
 public import CslibFrontier.Computability.BSS.HopcroftIncidenceLowerBound
