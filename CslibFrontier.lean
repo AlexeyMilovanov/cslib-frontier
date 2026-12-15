@@ -8708,6 +8708,7 @@ public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.WordRAMTI
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Doubled
 public import CslibFrontier.Crypto.Computational.Prediction
 public import CslibFrontier.Probability.PMF.TotalProbability
+public import CslibFrontier.Crypto.Computational.SchnorrNIZK.Concrete
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Nat
 public import CslibFrontier.Computability.WordRAM.CopySum
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite

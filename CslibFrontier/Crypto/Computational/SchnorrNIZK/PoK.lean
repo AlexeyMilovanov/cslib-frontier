@@ -70,6 +70,8 @@ remain open (`#5293`), while adaptive simulation-extractability (`fiatShamirNIZK
 * `Cslib.Crypto.PrimeOrderGroupFamily.discreteLogGame_schnorrNIZKPokForkingAdversary`: exact
   equality between `discreteLogGame` of `schnorrNIZKPokForkingAdversary` and `oneWayGame` of
   `fiatShamirNIZKExtract`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.succProbability_wordNIZKPokGame_bound`: single-parameter
+  concrete success-probability bound for `wordNIZKPokGame`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.DiscreteLog.negligible_wordNIZKPokGame`: discrete-log
   hardness implies negligible success in `wordNIZKPokGame` for every uniform oracle-PPT word
   prover.
@@ -856,47 +858,41 @@ private theorem wordNIZKPokGame_on_key_eq_fiatShamir {k : ℕ} {Control : Type}
   simp only [PMF.bind_map, Function.comp_def] at hcoins
   exact hcoins
 
-private theorem succProbability_wordNIZKPokGame_bound {k : ℕ} {Control : Type}
+/-- Quantitative single-parameter concrete bound for `wordNIZKPokGame`: for any saved-coin
+machine realization `(machine, c, e, keyC, keyD)` matching `prover` on `pk` words of length at
+most `keyC * (n + 1) ^ keyD` (covering all `pk` in the support of `schnorrSigKeyGen n
+(description n)`), the prover's winning probability in `wordNIZKPokGame` at parameter `n` is
+bounded explicitly in terms of `savedCoinBudget c e keyC keyD n`, `width n`, `n`, and the
+discrete-logarithm winning probability of `schnorrNIZKPokForkingAdversary`. -/
+theorem succProbability_wordNIZKPokGame_bound {k : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM k Bool Control Unit) (c e keyC keyD : ℕ)
-    (description : ℕ → F.Desc) (width : ℕ → ℕ) (hwq : ∀ n, 2 ^ width n ≤ F.order (description n))
-    (prover : ℕ → List Bool → FunctionOracleComp Unit (List Bool × List Bool))
-    (genC genD : ℕ)
-    (hgenLength : ∀ x y, y ∈ (ProbComp.eval (F.schnorrSigKeyGen x.fst x.snd)).support →
-      (encProd encBits encBits y).length ≤
-        genC * ((encProd encUnary F.encDesc x).length + 1) ^ genD)
-    (hinputBound : ∀ n, genC * (2 * (n + (F.encDesc (description n)).length + 2)) ^ genD ≤
-      keyC * (n + 1) ^ keyD)
-    (hsaved : ∀ n pk, pk.length ≤ keyC * (n + 1) ^ keyD →
+    (description : ℕ → F.Desc) (width : ℕ → ℕ)
+    (prover : List Bool → FunctionOracleComp Unit (List Bool × List Bool)) (n : ℕ)
+    (hwq : 2 ^ width n ≤ F.order (description n))
+    (hpk : ∀ pksk ∈ (ProbComp.eval (F.schnorrSigKeyGen n (description n))).support,
+      pksk.fst.length ≤ keyC * (n + 1) ^ keyD)
+    (hsaved : ∀ pk, pk.length ≤ keyC * (n + 1) ^ keyD →
       ∀ (Store : Type) (oracle : Unit × List Bool → StateT Store PMF (List Bool)) s,
-        ProbOracleComp.runWith oracle (encProd encBits encBits <$> prover n pk) s =
+        ProbOracleComp.runWith oracle (encProd encBits encBits <$> prover pk) s =
           (BitString.uniformList (savedCoinBudget c e keyC keyD n)).bind fun coins =>
             ProbOracleComp.runWith oracle
               (machine.runCoins (fun op word => ProbOracleComp.query (op, word))
                 (coins.take (c * ((encProd encUnary encBits (n, pk)).length + 1) ^ e))
-                (encProd encUnary encBits (n, pk))) s)
-    (n : ℕ) :
+                (encProd encUnary encBits (n, pk))) s) :
     (Game.succProbability
-      (F.wordNIZKPokGame n (description n) (width n) (prover n)) : ℝ) ≤
+      (F.wordNIZKPokGame n (description n) (width n) prover) : ℝ) ≤
       (savedCoinBudget c e keyC keyD n + 1) / 2 ^ width n +
         √((savedCoinBudget c e keyC keyD n + 1) *
           Game.succProbability (F.discreteLogGame (fun n => PMF.pure (description n))
             (F.schnorrNIZKPokForkingAdversary machine c e keyC keyD width) n)) +
         1 / 2 ^ n := by
-  have hpklen : ∀ pksk ∈ (ProbComp.eval (F.schnorrSigKeyGen n (description n))).support,
-      pksk.fst.length ≤ keyC * (n + 1) ^ keyD := by
-    intro pksk hmem
-    refine (length_le_encProd_left encBits encBits pksk).trans
-      ((hgenLength (n, description n) pksk hmem).trans ?_)
-    have hlen : (encProd encUnary F.encDesc (n, description n)).length + 1 ≤
-        2 * (n + (F.encDesc (description n)).length + 2) := by enc_len
-    exact (Nat.mul_le_mul_left genC (Nat.pow_le_pow_left hlen genD)).trans (hinputBound n)
-  have hgame_eq : F.wordNIZKPokGame n (description n) (width n) (prover n) =
+  have hgame_eq : F.wordNIZKPokGame n (description n) (width n) prover =
       (ProbComp.eval (F.schnorrSigKeyGen n (description n))).bind fun pksk =>
         fiatShamirNIZKPokGame (F.schnorrNIZKWordSigma (description n) (width n))
           (savedNIZKProver machine c e keyC keyD (width n) n) pksk.fst := by
     refine PMF.bind_congr_on_support _ _ _ fun ⟨pk, sk⟩ hmem => ?_
     exact wordNIZKPokGame_on_key_eq_fiatShamir F machine c e keyC keyD n (description n) (width n)
-      (prover n) (hpklen (pk, sk) hmem) (hsaved n pk (hpklen (pk, sk) hmem))
+      prover (hpk (pk, sk) hmem) (hsaved pk (hpk (pk, sk) hmem))
   have hkey_rhs :
       (F.schnorrIdealKeyGen (description n)).bind (fun pksk =>
         fiatShamirNIZKPokGame (F.schnorrNIZKWordSigma (description n) (width n))
@@ -908,7 +904,7 @@ private theorem succProbability_wordNIZKPokGame_bound {k : ℕ} {Control : Type}
     simp only [schnorrIdealKeyGen, PMF.bind_map]
     rfl
   have hkey_close : CloseTo
-      (F.wordNIZKPokGame n (description n) (width n) (prover n))
+      (F.wordNIZKPokGame n (description n) (width n) prover)
       (((PMF.uniformOfFintype (ZMod (F.order (description n)))).map fun α =>
           (α, F.encode (description n) (α • F.generator (description n)))).bind fun key =>
         fiatShamirNIZKPokGame (F.schnorrNIZKWordSigma (description n) (width n))
@@ -919,7 +915,7 @@ private theorem succProbability_wordNIZKPokGame_bound {k : ℕ} {Control : Type}
   have hworld := Game.coe_succProbability_le_add_of_advantage_le
     (NNReal.coe_le_coe.mpr (Game.closeTo_iff_advantage_le.mp hkey_close))
   have hpok := succProbability_fiatShamirNIZKPokKeyGen_le
-    (F.schnorrNIZKWordSigma_specialSoundOn (description n) (hwq n))
+    (F.schnorrNIZKWordSigma_specialSoundOn (description n) hwq)
     0 (savedNIZKProver machine c e keyC keyD (width n) n)
     (isQueryBounded_savedNIZKProver machine c e keyC keyD (width n) n)
   rw [← F.discreteLogGame_schnorrNIZKPokForkingAdversary machine c e keyC keyD width description n,
@@ -951,15 +947,22 @@ theorem DiscreteLog.negligible_wordNIZKPokGame {description : ℕ → F.Desc}
   have hadversary := F.isPPTOn_schnorrNIZKPokForkingAdversary machine c e keyC keyD hwidth
   have hbreak := hDL _ hadversary
   have hbudget := polynomiallyBounded_savedCoinBudget c e keyC keyD
+  have hpk : ∀ n pksk, pksk ∈ (ProbComp.eval (F.schnorrSigKeyGen n (description n))).support →
+      pksk.fst.length ≤ keyC * (n + 1) ^ keyD := fun n pksk hmem => by
+    refine (length_le_encProd_left encBits encBits pksk).trans
+      ((hgenLength (n, description n) pksk hmem).trans ?_)
+    have hlen : (encProd encUnary F.encDesc (n, description n)).length + 1 ≤
+        2 * (n + (F.encDesc (description n)).length + 2) := by enc_len
+    exact (Nat.mul_le_mul_left genC (Nat.pow_le_pow_left hlen genD)).trans (hinputBound n)
   have hbound : ∀ n, (Game.succProbability
       (F.wordNIZKPokGame n (description n) (width n) (prover n)) : ℝ) ≤
       (savedCoinBudget c e keyC keyD n + 1) / 2 ^ width n +
         √((savedCoinBudget c e keyC keyD n + 1) *
           Game.succProbability (F.discreteLogGame (fun n => PMF.pure (description n))
             (F.schnorrNIZKPokForkingAdversary machine c e keyC keyD width) n)) +
-        1 / 2 ^ n :=
-    succProbability_wordNIZKPokGame_bound F machine c e keyC keyD description width hwq prover
-      genC genD hgenLength hinputBound hsaved
+        1 / 2 ^ n := fun n =>
+    F.succProbability_wordNIZKPokGame_bound machine c e keyC keyD description width (prover n) n
+      (hwq n) (hpk n) (hsaved n)
   negligible using hbound
 
 end Law

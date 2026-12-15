@@ -72,6 +72,9 @@ the challenge public key `pk`.
   `Cslib.Crypto.DecodablePrimeOrderGroupFamily.discreteLogGame_schnorrNIZKSimPiExtractor`: exact
   `discreteLogGame` identifications with the `oneWayGame`s of `fiatShamirNIZKSimExtractWith` and
   `fiatShamirNIZKSimExtract`.
+* `DecodablePrimeOrderGroupFamily.succProbability_schnorrNativeNIZKRealExtGameOn_bound`,
+  `DecodablePrimeOrderGroupFamily.succProbability_schnorrNativeNIZKRealExtGame_bound`:
+  single-parameter concrete adaptive simulation-extractability bounds.
 * `DiscreteLog.negligible_schnorrNativeNIZKRealExtGameOn`,
   `DiscreteLog.negligible_schnorrNativeNIZKRealExtGame`:
   asymptotic adaptive simulation-extractability steps under `F.DiscreteLog` for deterministic group
@@ -1402,6 +1405,8 @@ theorem discreteLogGame_schnorrNIZKSimPiExtractor {k : ℕ} {Control : Type}
 
 /-! ### Native-to-ideal statistical transport and Jensen averaging -/
 
+/-- Polynomial upper bound on encoded group elements `(F.encode (description n) u).length` when
+`description` has polynomially bounded encoded description length. -/
 private theorem exists_encode_length_bound (description : ℕ → F.Desc)
     (hdescription : PolynomiallyBounded fun n => (F.encDesc (description n)).length) :
     ∃ keyC keyD : ℕ, ∀ n (u : F.Carrier (description n)),
@@ -1762,6 +1767,68 @@ private theorem negligible_of_realExt_step (c e keyC keyD : ℕ)
   have hbudget := polynomiallyBounded_savedCoinBudget c e keyC keyD
   negligible using hbound
 
+/-- Quantitative single-parameter concrete bound for `schnorrNativeNIZKRealExtGameOn`: for any
+saved-coin machine realization `(machine, c, e, keyC, keyD)` matching `prover` on `pk` words of
+length at most `keyC * (n + 1) ^ keyD` (covering all encoded elements of `F.Carrier (description
+n)`), the prover's winning probability in `schnorrNativeNIZKRealExtGameOn` at parameter `n` is
+bounded explicitly in terms of `savedCoinBudget c e keyC keyD n`, `width n`, `n`, and the
+discrete-logarithm winning probability of `schnorrNIZKSimExtractor`. -/
+theorem succProbability_schnorrNativeNIZKRealExtGameOn_bound {k : ℕ} {Control : Type}
+    (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
+    (description : ℕ → F.Desc) (width : ℕ → ℕ)
+    (prover : List Bool → FunctionOracleComp Bool (List Bool × List Bool))
+    (n : ℕ) (hm : 2 ^ width n ≤ F.order (description n))
+    (hkey : ∀ u : F.Carrier (description n),
+      (F.encode (description n) u).length ≤ keyC * (n + 1) ^ keyD)
+    (hsaved : ∀ pk, pk.length ≤ keyC * (n + 1) ^ keyD →
+      ∀ (Store : Type) (oracle : Bool × List Bool → StateT Store PMF (List Bool)) s,
+        ProbOracleComp.runWith oracle (encProd encBits encBits <$> prover pk) s =
+          (BitString.uniformList (savedCoinBudget c e keyC keyD n)).bind fun coins =>
+            ProbOracleComp.runWith oracle
+              (machine.runCoins (fun op word => ProbOracleComp.query (op, word))
+                (coins.take (c * ((encProd encUnary encBits (n, pk)).length + 1) ^ e))
+                (encProd encUnary encBits (n, pk))) s) :
+    (Game.succProbability
+      (F.schnorrNativeNIZKRealExtGameOn n (description n) (width n) prover) : ℝ) ≤
+      savedCoinBudget c e keyC keyD n *
+          (savedCoinBudget c e keyC keyD n + savedCoinBudget c e keyC keyD n) / 2 ^ width n +
+        savedCoinBudget c e keyC keyD n / 2 ^ n +
+        (savedCoinBudget c e keyC keyD n + 1) / 2 ^ width n +
+        √((savedCoinBudget c e keyC keyD n + 1) *
+          Game.succProbability (F.discreteLogGame (fun n => PMF.pure (description n))
+            (F.schnorrNIZKSimExtractor machine c e keyC keyD width) n)) +
+        (savedCoinBudget c e keyC keyD n + 1) / 2 ^ n := by
+  let d := description n; let m := width n; let B := savedCoinBudget c e keyC keyD n
+  let ext := fun u => fiatShamirNIZKSimExtractWith (F.schnorrOptSigma d hm)
+    (F.schnorrOptSampledSimCoinSource n d m) (F.schnorrOptExtract d hm)
+    (fun x y => decide (x • F.generator d = y)) (fun y => decide (y = u))
+    (F.schnorrNIZKSimProver machine c e keyC keyD n d m true u) B B
+  have hclose := closeTo_schnorrNativeNIZKRealExt machine c e keyC keyD n d hm true
+    prover hkey hsaved
+  simp only [↓reduceIte] at hclose
+  have havg := game_bind_schnorrKeyGen_le_add_sqrt (d := d)
+    (fun u => fiatShamirNIZKRealExtGameOn (fun y => decide (y = u)) (F.schnorrOptSigma d hm)
+      (fun x y => decide (x • F.generator d = y))
+      (F.schnorrNIZKSimProver machine c e keyC keyD n d m true u))
+    (fun u => fiatShamirNIZKSimExtractGame (fun α y => α • F.generator d = y)
+      (fun y => decide (y = u)) (ext u))
+    (B * (B + B) / F.order d + B / 2 ^ n + (B + 1) / 2 ^ m) (B + 1) (by positivity) fun u => by
+      simpa only [NNReal.coe_inv, NNReal.coe_div, NNReal.coe_one, NNReal.coe_pow,
+        NNReal.coe_natCast, NNReal.coe_ofNat, ← div_eq_mul_inv, mul_one_div,
+        Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat] using
+        succProbability_fiatShamirNIZKRealExtGameOn_le_of_closeTo
+          (fun _ _ hv => of_decide_eq_true hv) (F.schnorrOptSigma_specialSoundness d hm)
+          (F.schnorrOptSigma_specialHVZK d hm)
+          (F.schnorrOptSigma_unpredictableCommitments d hm)
+          (fun _ y _ => F.closeTo_simulateConversation_schnorrOptSampledSimulate n d hm y)
+          (F.schnorrOptSampledSimCoinSource n d m) (fun y => decide (y = u))
+          (F.callBounded_schnorrNIZKSimProver machine c e keyC keyD n d m true u)
+  have hmono := succProbability_simExtractGame_le_oneWay d (fun u y => decide (y = u)) ext
+    (fun u y _ _ hadm => of_decide_eq_true hadm)
+  rw [← discreteLogGame_schnorrNIZKSimExtractor machine c e keyC keyD width description n
+    hm] at hmono
+  exact realExt_bound_step hm hclose havg hmono
+
 /-- Asymptotic extraction step for adaptive Schnorr Fiat–Shamir NIZK simulation-extractability on
 the target statement (`schnorrNativeNIZKRealExtGameOn`, certified via `schnorrNIZKSimExtractor` and
 `fiatShamirNIZKSimExtractWith`; derived from [BonehShoup2023], Sections 20.3.4–20.3.5, and
@@ -1787,36 +1854,69 @@ theorem DiscreteLog.negligible_schnorrNativeNIZKRealExtGameOn {description : ℕ
     hprover.exists_savedCoins_of_length_le keyC keyD
   refine negligible_of_realExt_step c e keyC keyD hchallenge
     (hDL _ (F.isPPTOn_schnorrNIZKSimExtractor machine c e keyC keyD hwidth)) fun n => ?_
+  exact F.succProbability_schnorrNativeNIZKRealExtGameOn_bound machine c e keyC keyD description
+    width (prover n) n (hwq n) (hkey n) (hrun n)
+
+/-- Quantitative single-parameter concrete bound for `schnorrNativeNIZKRealExtGame`: for any
+saved-coin machine realization `(machine, c, e, keyC, keyD)` matching `prover` on `pk` words of
+length at most `keyC * (n + 1) ^ keyD` (covering all encoded elements of `F.Carrier (description
+n)`), the adaptive prover's winning probability in `schnorrNativeNIZKRealExtGame` at parameter `n`
+is bounded explicitly in terms of `savedCoinBudget c e keyC keyD n`, `width n`, `n`, and the
+discrete-logarithm winning probability of `schnorrNIZKSimPiExtractor`. -/
+theorem succProbability_schnorrNativeNIZKRealExtGame_bound {k : ℕ} {Control : Type}
+    (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
+    (description : ℕ → F.Desc) (width : ℕ → ℕ)
+    (prover : List Bool → FunctionOracleComp Bool (List Bool × List Bool))
+    (n : ℕ) (hm : 2 ^ width n ≤ F.order (description n))
+    (hkey : ∀ u : F.Carrier (description n),
+      (F.encode (description n) u).length ≤ keyC * (n + 1) ^ keyD)
+    (hsaved : ∀ pk, pk.length ≤ keyC * (n + 1) ^ keyD →
+      ∀ (Store : Type) (oracle : Bool × List Bool → StateT Store PMF (List Bool)) s,
+        ProbOracleComp.runWith oracle (encProd encBits encBits <$> prover pk) s =
+          (BitString.uniformList (savedCoinBudget c e keyC keyD n)).bind fun coins =>
+            ProbOracleComp.runWith oracle
+              (machine.runCoins (fun op word => ProbOracleComp.query (op, word))
+                (coins.take (c * ((encProd encUnary encBits (n, pk)).length + 1) ^ e))
+                (encProd encUnary encBits (n, pk))) s) :
+    (Game.succProbability
+      (F.schnorrNativeNIZKRealExtGame n (description n) (width n) prover) : ℝ) ≤
+      savedCoinBudget c e keyC keyD n *
+          (savedCoinBudget c e keyC keyD n + savedCoinBudget c e keyC keyD n) / 2 ^ width n +
+        savedCoinBudget c e keyC keyD n / 2 ^ n +
+        (savedCoinBudget c e keyC keyD n + 1) / 2 ^ width n +
+        √((savedCoinBudget c e keyC keyD n + 1) *
+          Game.succProbability (F.discreteLogGame (fun n => PMF.pure (description n))
+            (F.schnorrNIZKSimPiExtractor machine c e keyC keyD width) n)) +
+        (savedCoinBudget c e keyC keyD n + 1) / 2 ^ n := by
   let d := description n; let m := width n; let B := savedCoinBudget c e keyC keyD n
-  let ext := fun u => fiatShamirNIZKSimExtractWith (F.schnorrOptSigma d (hwq n))
-    (F.schnorrOptSampledSimCoinSource n d m) (F.schnorrOptExtract d (hwq n))
-    (fun x y => decide (x • F.generator d = y)) (fun y => decide (y = u))
-    (F.schnorrNIZKSimProver machine c e keyC keyD n d m true u) B B
-  have hclose := closeTo_schnorrNativeNIZKRealExt machine c e keyC keyD n d (hwq n) true
-    (prover n) (hkey n) (hrun n)
-  simp only [↓reduceIte] at hclose
+  let _ : Fintype (F.Carrier d) := Fintype.ofBijective _ (F.smul_generator_bijective d)
+  let prov := F.schnorrNIZKSimProver machine c e keyC keyD n d m false
+  let ext := fun u => fiatShamirNIZKSimExtract (F.schnorrOptSigma d hm)
+    (F.schnorrOptSampledSimulate n d) (F.schnorrOptExtract d hm)
+    (fun x y => decide (x • F.generator d = y)) (prov u) B B
+  have hclose := closeTo_schnorrNativeNIZKRealExt machine c e keyC keyD n d hm false
+    prover hkey hsaved
+  simp only [Bool.false_eq_true, ↓reduceIte] at hclose
   have havg := game_bind_schnorrKeyGen_le_add_sqrt (d := d)
-    (fun u => fiatShamirNIZKRealExtGameOn (fun y => decide (y = u)) (F.schnorrOptSigma d (hwq n))
-      (fun x y => decide (x • F.generator d = y))
-      (F.schnorrNIZKSimProver machine c e keyC keyD n d m true u))
-    (fun u => fiatShamirNIZKSimExtractGame (fun α y => α • F.generator d = y)
-      (fun y => decide (y = u)) (ext u))
+    (fun u => fiatShamirNIZKRealExtGame (F.schnorrOptSigma d hm)
+      (fun x y => decide (x • F.generator d = y)) (prov u))
+    (fun u => fiatShamirNIZKSimExtractGame (fun α y => α • F.generator d = y) (fun _ => true)
+      (ext u))
     (B * (B + B) / F.order d + B / 2 ^ n + (B + 1) / 2 ^ m) (B + 1) (by positivity) fun u => by
       simpa only [NNReal.coe_inv, NNReal.coe_div, NNReal.coe_one, NNReal.coe_pow,
         NNReal.coe_natCast, NNReal.coe_ofNat, ← div_eq_mul_inv, mul_one_div,
         Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat] using
-        succProbability_fiatShamirNIZKRealExtGameOn_le_of_closeTo
-          (fun _ _ hv => of_decide_eq_true hv) (F.schnorrOptSigma_specialSoundness d (hwq n))
-          (F.schnorrOptSigma_specialHVZK d (hwq n))
-          (F.schnorrOptSigma_unpredictableCommitments d (hwq n))
-          (fun _ y _ => F.closeTo_simulateConversation_schnorrOptSampledSimulate n d (hwq n) y)
-          (F.schnorrOptSampledSimCoinSource n d m) (fun y => decide (y = u))
-          (F.callBounded_schnorrNIZKSimProver machine c e keyC keyD n d m true u)
-  have hmono := succProbability_simExtractGame_le_oneWay d (fun u y => decide (y = u)) ext
-    (fun u y _ _ hadm => of_decide_eq_true hadm)
-  rw [← discreteLogGame_schnorrNIZKSimExtractor machine c e keyC keyD width description n
-    (hwq n)] at hmono
-  exact realExt_bound_step (hwq n) hclose havg hmono
+        succProbability_fiatShamirNIZKRealExtGame_le_of_closeTo
+          (fun _ _ hv => of_decide_eq_true hv) (F.schnorrOptSigma_specialSoundness d hm)
+          (F.schnorrOptSigma_specialHVZK d hm)
+          (F.schnorrOptSigma_unpredictableCommitments d hm)
+          (fun _ y _ => F.closeTo_simulateConversation_schnorrOptSampledSimulate n d hm y)
+          (F.callBounded_schnorrNIZKSimProver machine c e keyC keyD n d m false u)
+  have hmono := succProbability_simExtractGame_le_oneWay d (fun _ _ => true) ext
+    (fun u y w hr _ => msg_of_mem_support_simExtract machine c e keyC keyD n d hm u y w hr)
+  rw [← discreteLogGame_schnorrNIZKSimPiExtractor machine c e keyC keyD width description n
+    hm] at hmono
+  exact realExt_bound_step hm hclose havg hmono
 
 /-- Asymptotic extraction step for adaptive Schnorr Fiat–Shamir NIZK simulation-extractability via
 lazy two-pass `PMF.pi` simulation (`schnorrNativeNIZKRealExtGame`, certified via
@@ -1843,35 +1943,8 @@ theorem DiscreteLog.negligible_schnorrNativeNIZKRealExtGame {description : ℕ �
     hprover.exists_savedCoins_of_length_le keyC keyD
   refine negligible_of_realExt_step c e keyC keyD hchallenge
     (hDL _ (F.isPPTOn_schnorrNIZKSimPiExtractor machine c e keyC keyD hwidth)) fun n => ?_
-  let d := description n; let m := width n; let B := savedCoinBudget c e keyC keyD n
-  let _ : Fintype (F.Carrier d) := Fintype.ofBijective _ (F.smul_generator_bijective d)
-  let prov := F.schnorrNIZKSimProver machine c e keyC keyD n d m false
-  let ext := fun u => fiatShamirNIZKSimExtract (F.schnorrOptSigma d (hwq n))
-    (F.schnorrOptSampledSimulate n d) (F.schnorrOptExtract d (hwq n))
-    (fun x y => decide (x • F.generator d = y)) (prov u) B B
-  have hclose := closeTo_schnorrNativeNIZKRealExt machine c e keyC keyD n d (hwq n) false
-    (prover n) (hkey n) (hrun n)
-  simp only [Bool.false_eq_true, ↓reduceIte] at hclose
-  have havg := game_bind_schnorrKeyGen_le_add_sqrt (d := d)
-    (fun u => fiatShamirNIZKRealExtGame (F.schnorrOptSigma d (hwq n))
-      (fun x y => decide (x • F.generator d = y)) (prov u))
-    (fun u => fiatShamirNIZKSimExtractGame (fun α y => α • F.generator d = y) (fun _ => true)
-      (ext u))
-    (B * (B + B) / F.order d + B / 2 ^ n + (B + 1) / 2 ^ m) (B + 1) (by positivity) fun u => by
-      simpa only [NNReal.coe_inv, NNReal.coe_div, NNReal.coe_one, NNReal.coe_pow,
-        NNReal.coe_natCast, NNReal.coe_ofNat, ← div_eq_mul_inv, mul_one_div,
-        Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat] using
-        succProbability_fiatShamirNIZKRealExtGame_le_of_closeTo
-          (fun _ _ hv => of_decide_eq_true hv) (F.schnorrOptSigma_specialSoundness d (hwq n))
-          (F.schnorrOptSigma_specialHVZK d (hwq n))
-          (F.schnorrOptSigma_unpredictableCommitments d (hwq n))
-          (fun _ y _ => F.closeTo_simulateConversation_schnorrOptSampledSimulate n d (hwq n) y)
-          (F.callBounded_schnorrNIZKSimProver machine c e keyC keyD n d m false u)
-  have hmono := succProbability_simExtractGame_le_oneWay d (fun _ _ => true) ext
-    (fun u y w hr _ => msg_of_mem_support_simExtract machine c e keyC keyD n d (hwq n) u y w hr)
-  rw [← discreteLogGame_schnorrNIZKSimPiExtractor machine c e keyC keyD width description n
-    (hwq n)] at hmono
-  exact realExt_bound_step (hwq n) hclose havg hmono
+  exact F.succProbability_schnorrNativeNIZKRealExtGame_bound machine c e keyC keyD description
+    width (prover n) n (hwq n) (hkey n) (hrun n)
 
 end Laws
 
