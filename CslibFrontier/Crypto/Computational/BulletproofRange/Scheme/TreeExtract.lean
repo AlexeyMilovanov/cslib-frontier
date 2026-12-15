@@ -35,6 +35,10 @@ Word-level realization of the algebraic transcript-tree extractor
 * `Cslib.Crypto.PrimeOrderGroupFamily.rangeExtractIPAWord_relation_spec`: when
   `rangeExtractIPAWord` returns `.relation relWord` on an accepting range-proof tree, `relWord`
   satisfies `IsVectorRelation d gens relWord`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.rangeExtractIPAWord_eq_relation_of_clear`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.rangeExtractIPAWord_eq_opening_of_clear`: explicit
+  `.relation` vs `.opening` output characterization when every leaf extracts cleanly and every
+  clear-tree discrepancy vanishes.
 
 ## Implementation notes
 
@@ -846,6 +850,214 @@ theorem rangeExtractIPAWord_relation_spec (d : F.Desc) {k : ℕ}
     F.IsVectorRelation d gens relWord := by
   have hs := F.rangeExtractIPAWord_spec d gens V t ht
   rwa [hext] at hs
+
+private lemma rangeExtractIPAWord_eq_clearWord_of_all_inl (d : F.Desc) {k : ℕ}
+    (t : Tree (ZMod (F.order d)) (F.Carrier d) k
+      (IPALeaf (ZMod (F.order d)) (F.Carrier d) k))
+    (vec : Fin (2 ^ k) → Fin 3 → Fin 3 → IPAWitness (ZMod (F.order d)) (2 ^ k))
+    (hleaf : ∀ (j : Fin (2 ^ k)) (m s : Fin 3),
+      F.leafAtTriple d (2 ^ k) (t.toWord F d) (j.val, m.val, s.val) = .inl (vec j m s).toWord) :
+    F.rangeExtractIPAWord d (t.toWord F d) = F.rangeExtractClearWord d (2 ^ k) (t.toWord F d)
+      ((indexTriples (2 ^ k)).map fun p =>
+        if h : p.1 < 2 ^ k ∧ p.2.1 < 3 ∧ p.2.2 < 3 then
+          (vec ⟨p.1, h.1⟩ ⟨p.2.1, h.2.1⟩ ⟨p.2.2, h.2.2⟩).toWord
+        else ⟨[], []⟩) := by
+  have hlen : (t.toWord F d).ys.length = 2 ^ k := by simp [Tree.toWord]
+  dsimp only [rangeExtractIPAWord]
+  rw [hlen]
+  have hnone : (((indexTriples (2 ^ k)).map fun p =>
+      F.leafAtTriple d (2 ^ k) (t.toWord F d) p).find? fun r => r.getRight?.isSome) = none := by
+    rw [List.find?_eq_none]
+    rintro r hr
+    obtain ⟨p, hpMem, rfl⟩ := List.mem_map.mp hr
+    obtain ⟨hj, hm, hs⟩ := mem_indexTriples.mp hpMem
+    rw [hleaf ⟨p.1, hj⟩ ⟨p.2.1, hm⟩ ⟨p.2.2, hs⟩]
+    simp [Sum.getRight?]
+  rw [hnone]
+  simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, List.map_map]
+  congr 1
+  refine List.map_congr_left fun p hpMem => ?_
+  obtain ⟨hj, hm, hs⟩ := mem_indexTriples.mp hpMem
+  rw [dite_eq_left_of_eq_true (eq_true ⟨hj, hm, hs⟩)]
+  simp only [Function.comp_apply, hleaf ⟨p.1, hj⟩ ⟨p.2.1, hm⟩ ⟨p.2.2, hs⟩, Sum.getLeft?_inl,
+    Option.getD_some]
+
+private lemma rangeExtractIPAWord_eq_clearWord_with_opens (d : F.Desc) {k : ℕ}
+    (t : Tree (ZMod (F.order d)) (F.Carrier d) k
+      (IPALeaf (ZMod (F.order d)) (F.Carrier d) k))
+    (vec : Fin (2 ^ k) → Fin 3 → Fin 3 → IPAWitness (ZMod (F.order d)) (2 ^ k))
+    (hleaf : ∀ (j : Fin (2 ^ k)) (m s : Fin 3),
+      F.rangeExtractLeafWord d (2 ^ k) (t.y j).val.val
+        ⟨(t.leaf j m s).τx.val, (t.leaf j m s).μ.val, (t.leaf j m s).tHat.val,
+          ((t.leaf j m s).vec.w 0).val.val, ((t.leaf j m s).vec.w 1).val.val,
+          ((t.leaf j m s).vec.tree 0).toWord F d, ((t.leaf j m s).vec.tree 1).toWord F d⟩ =
+        .inl (vec j m s).toWord) :
+    let tC : Tree (ZMod (F.order d)) (F.Carrier d) k _ :=
+      { t with leaf := fun j m s => { t.leaf j m s with vec := vec j m s } }
+    let opens := (indexPairs (2 ^ k)).map fun p =>
+      if h : p.1 < 2 ^ k ∧ p.2 < 3 then
+        ((tC.vAt ⟨p.1, h.1⟩ ⟨p.2, h.2⟩).val, (tC.γAt ⟨p.1, h.1⟩ ⟨p.2, h.2⟩).val)
+      else (0, 0)
+    let open0 := ((tC.vAt ⟨0, Nat.two_pow_pos k⟩ 0).val, (tC.γAt ⟨0, Nat.two_pow_pos k⟩ 0).val)
+    let badDisc? := ((indexTriples (2 ^ k)).map fun p =>
+        if h : p.1 < 2 ^ k ∧ p.2.1 < 3 ∧ p.2.2 < 3 then
+          (tC.discAt ⟨p.1, h.1⟩ ⟨p.2.1, h.2.1⟩ ⟨p.2.2, h.2.2⟩).toWord
+        else ⟨[], [], 0⟩).find? (decompIsNonzeroWord (F.order d))
+    let badOpen? := opens.find? fun op => decide (op ≠ open0)
+    F.rangeExtractIPAWord d (t.toWord F d) =
+      if badDisc?.isSome then
+        let δ := badDisc?.getD ⟨[], [], 0⟩
+        .relation ⟨0, δ.a ++ δ.b ++ [δ.z % F.order d, 0]⟩
+      else if badOpen?.isSome then
+        let open1 := badOpen?.getD (0, 0)
+        .relation ⟨subModNat (F.order d) open1.1 open0.1,
+          List.replicate (2 * 2 ^ k) 0 ++ [subModNat (F.order d) open1.2 open0.2, 0]⟩
+      else
+        .opening (natOfBitsWord (F.order d) (asOpeningToWord tC.asOpening).aL) open0.2 := by
+  have hleaf' (j : Fin (2 ^ k)) (m s : Fin 3) :
+      F.leafAtTriple d (2 ^ k) (t.toWord F d) (j.val, m.val, s.val) = .inl (vec j m s).toWord := by
+    dsimp only [leafAtTriple]
+    rw [F.treeLeaf_toWord d t j m s, Tree.toWord, List.getD_ofFn]
+    exact hleaf j m s
+  rw [F.rangeExtractIPAWord_eq_clearWord_of_all_inl d t vec hleaf']
+  dsimp only [rangeExtractClearWord]
+  rw [F.asOpening_toWord d t vec rfl, F.discAt_map_toWord d t vec rfl,
+    F.opens_map_toWord d t vec, indexPairs_getD_0 (Nat.two_pow_pos k),
+    dite_eq_left_of_eq_true (eq_true (And.intro (Nat.two_pow_pos k) (by decide : 0 < 3)))]
+  rfl
+
+private lemma rangeExtractIPAWord_eq_opens_of_clear (d : F.Desc) {k : ℕ}
+    (t : Tree (ZMod (F.order d)) (F.Carrier d) k
+      (IPALeaf (ZMod (F.order d)) (F.Carrier d) k))
+    (vec : Fin (2 ^ k) → Fin 3 → Fin 3 → IPAWitness (ZMod (F.order d)) (2 ^ k))
+    (hleaf : ∀ (j : Fin (2 ^ k)) (m s : Fin 3),
+      F.rangeExtractLeafWord d (2 ^ k) (t.y j).val.val
+        ⟨(t.leaf j m s).τx.val, (t.leaf j m s).μ.val, (t.leaf j m s).tHat.val,
+          ((t.leaf j m s).vec.w 0).val.val, ((t.leaf j m s).vec.w 1).val.val,
+          ((t.leaf j m s).vec.tree 0).toWord F d, ((t.leaf j m s).vec.tree 1).toWord F d⟩ =
+        .inl (vec j m s).toWord)
+    (hdisc : ∀ j m s,
+      ({ t with leaf := fun j m s => { t.leaf j m s with vec := vec j m s } } :
+        Tree (ZMod (F.order d)) (F.Carrier d) k _).discAt j m s = ⟨0, 0, 0⟩) :
+    let tC : Tree (ZMod (F.order d)) (F.Carrier d) k _ :=
+      { t with leaf := fun j m s => { t.leaf j m s with vec := vec j m s } }
+    let opens := (indexPairs (2 ^ k)).map fun p =>
+      if h : p.1 < 2 ^ k ∧ p.2 < 3 then
+        ((tC.vAt ⟨p.1, h.1⟩ ⟨p.2, h.2⟩).val, (tC.γAt ⟨p.1, h.1⟩ ⟨p.2, h.2⟩).val)
+      else (0, 0)
+    let open0 := ((tC.vAt ⟨0, Nat.two_pow_pos k⟩ 0).val, (tC.γAt ⟨0, Nat.two_pow_pos k⟩ 0).val)
+    let badOpen? := opens.find? fun op => decide (op ≠ open0)
+    F.rangeExtractIPAWord d (t.toWord F d) =
+      if badOpen?.isSome then
+        let open1 := badOpen?.getD (0, 0)
+        .relation ⟨subModNat (F.order d) open1.1 open0.1,
+          List.replicate (2 * 2 ^ k) 0 ++ [subModNat (F.order d) open1.2 open0.2, 0]⟩
+      else
+        .opening (natOfBitsWord (F.order d) (asOpeningToWord tC.asOpening).aL) open0.2 := by
+  let tC : Tree (ZMod (F.order d)) (F.Carrier d) k _ :=
+    { t with leaf := fun j m s => { t.leaf j m s with vec := vec j m s } }
+  rw [F.rangeExtractIPAWord_eq_clearWord_with_opens d t vec hleaf]
+  have hbd : (((indexTriples (2 ^ k)).map fun p =>
+      if h : p.1 < 2 ^ k ∧ p.2.1 < 3 ∧ p.2.2 < 3 then
+        (tC.discAt ⟨p.1, h.1⟩ ⟨p.2.1, h.2.1⟩ ⟨p.2.2, h.2.2⟩).toWord else ⟨[], [], 0⟩).find?
+      (decompIsNonzeroWord (F.order d))) = none := by
+    rw [List.find?_eq_none]
+    rintro δ hδ
+    obtain ⟨p, hpMem, rfl⟩ := List.mem_map.mp hδ
+    have hp := mem_indexTriples.mp hpMem
+    simp only [dite_eq_left_of_eq_true (eq_true hp), decompIsNonzeroWord_toWord,
+      decide_eq_true_eq, not_or, not_not]
+    have hd := hdisc ⟨p.1, hp.1⟩ ⟨p.2.1, hp.2.1⟩ ⟨p.2.2, hp.2.2⟩
+    exact ⟨congrArg (·.a) hd, congrArg (·.b) hd, congrArg (·.z) hd⟩
+  rw [hbd]
+  rfl
+
+/-- When every leaf of `t.toWord F d` extracts cleanly to `vec` and two `(y, z)` branches disagree
+on `(vAt, γAt)`, `rangeExtractIPAWord` outputs a `.relation` result. -/
+theorem rangeExtractIPAWord_eq_relation_of_clear (d : F.Desc) {k : ℕ}
+    (t : Tree (ZMod (F.order d)) (F.Carrier d) k
+      (IPALeaf (ZMod (F.order d)) (F.Carrier d) k))
+    (vec : Fin (2 ^ k) → Fin 3 → Fin 3 → IPAWitness (ZMod (F.order d)) (2 ^ k))
+    (hleaf : ∀ (j : Fin (2 ^ k)) (m s : Fin 3),
+      F.rangeExtractLeafWord d (2 ^ k) (t.y j).val.val
+        ⟨(t.leaf j m s).τx.val, (t.leaf j m s).μ.val, (t.leaf j m s).tHat.val,
+          ((t.leaf j m s).vec.w 0).val.val, ((t.leaf j m s).vec.w 1).val.val,
+          ((t.leaf j m s).vec.tree 0).toWord F d, ((t.leaf j m s).vec.tree 1).toWord F d⟩ =
+        .inl (vec j m s).toWord)
+    {j₁ : Fin (2 ^ k)} {m₁ : Fin 3}
+    (hne : let tC : Tree (ZMod (F.order d)) (F.Carrier d) k _ :=
+        { t with leaf := fun j m s => { t.leaf j m s with vec := vec j m s } }
+      (tC.vAt j₁ m₁, tC.γAt j₁ m₁) ≠ (tC.vAt ⟨0, Nat.two_pow_pos k⟩ 0,
+        tC.γAt ⟨0, Nat.two_pow_pos k⟩ 0)) :
+    (F.rangeExtractIPAWord d (t.toWord F d)).relation?.isSome = true := by
+  let tC : Tree (ZMod (F.order d)) (F.Carrier d) k _ :=
+    { t with leaf := fun j m s => { t.leaf j m s with vec := vec j m s } }
+  rw [F.rangeExtractIPAWord_eq_clearWord_with_opens d t vec hleaf]
+  have hneVal : ((tC.vAt j₁ m₁).val, (tC.γAt j₁ m₁).val) ≠
+      ((tC.vAt ⟨0, Nat.two_pow_pos k⟩ 0).val, (tC.γAt ⟨0, Nat.two_pow_pos k⟩ 0).val) := fun h =>
+    hne (Prod.ext (ZMod.val_injective _ (Prod.mk.inj h).1)
+      (ZMod.val_injective _ (Prod.mk.inj h).2))
+  have hsome : ((((indexPairs (2 ^ k)).map fun p => if h : p.1 < 2 ^ k ∧ p.2 < 3 then
+      ((tC.vAt ⟨p.1, h.1⟩ ⟨p.2, h.2⟩).val, (tC.γAt ⟨p.1, h.1⟩ ⟨p.2, h.2⟩).val) else (0, 0)).find?
+      fun op => decide (op ≠ ((tC.vAt ⟨0, Nat.two_pow_pos k⟩ 0).val,
+        (tC.γAt ⟨0, Nat.two_pow_pos k⟩ 0).val))).isSome) = true := by
+    by_contra hfalse
+    have hnone : (((indexPairs (2 ^ k)).map fun p => if h : p.1 < 2 ^ k ∧ p.2 < 3 then
+        ((tC.vAt ⟨p.1, h.1⟩ ⟨p.2, h.2⟩).val, (tC.γAt ⟨p.1, h.1⟩ ⟨p.2, h.2⟩).val) else (0, 0)).find?
+        fun op => decide (op ≠ ((tC.vAt ⟨0, Nat.two_pow_pos k⟩ 0).val,
+          (tC.γAt ⟨0, Nat.two_pow_pos k⟩ 0).val))) = none := by
+      simpa using hfalse
+    have hmem := List.find?_eq_none.mp hnone ((tC.vAt j₁ m₁).val, (tC.γAt j₁ m₁).val)
+      (List.mem_map.mpr ⟨(j₁.val, m₁.val), mem_indexPairs.mpr (And.intro j₁.isLt m₁.isLt), by
+        simp [j₁.isLt, m₁.isLt]⟩)
+    exact hneVal (by simpa using hmem)
+  dsimp only
+  rw [hsome]
+  simp only [↓reduceIte]
+  split_ifs <;> simp [RangeExtractResultWord.relation?]
+
+/-- When every leaf of `t.toWord F d` extracts cleanly to `vec`, every clear-tree discrepancy
+vanishes, and every `(y, z)` branch has the same `(vAt, γAt)` as `(0, 0)`, `rangeExtractIPAWord`
+returns `.opening (natOfBits tC.asOpening.aL) (tC.γAt ⟨0, _⟩ 0).val`. -/
+theorem rangeExtractIPAWord_eq_opening_of_clear (d : F.Desc) {k : ℕ}
+    (t : Tree (ZMod (F.order d)) (F.Carrier d) k
+      (IPALeaf (ZMod (F.order d)) (F.Carrier d) k))
+    (vec : Fin (2 ^ k) → Fin 3 → Fin 3 → IPAWitness (ZMod (F.order d)) (2 ^ k))
+    (hleaf : ∀ (j : Fin (2 ^ k)) (m s : Fin 3),
+      F.rangeExtractLeafWord d (2 ^ k) (t.y j).val.val
+        ⟨(t.leaf j m s).τx.val, (t.leaf j m s).μ.val, (t.leaf j m s).tHat.val,
+          ((t.leaf j m s).vec.w 0).val.val, ((t.leaf j m s).vec.w 1).val.val,
+          ((t.leaf j m s).vec.tree 0).toWord F d, ((t.leaf j m s).vec.tree 1).toWord F d⟩ =
+        .inl (vec j m s).toWord)
+    (hdisc : ∀ j m s,
+      ({ t with leaf := fun j m s => { t.leaf j m s with vec := vec j m s } } :
+        Tree (ZMod (F.order d)) (F.Carrier d) k _).discAt j m s = ⟨0, 0, 0⟩)
+    (hconst : ∀ j m, let tC : Tree (ZMod (F.order d)) (F.Carrier d) k _ :=
+        { t with leaf := fun j m s => { t.leaf j m s with vec := vec j m s } }
+      (tC.vAt j m, tC.γAt j m) = (tC.vAt ⟨0, Nat.two_pow_pos k⟩ 0,
+        tC.γAt ⟨0, Nat.two_pow_pos k⟩ 0)) :
+    let tC : Tree (ZMod (F.order d)) (F.Carrier d) k _ :=
+      { t with leaf := fun j m s => { t.leaf j m s with vec := vec j m s } }
+    F.rangeExtractIPAWord d (t.toWord F d) =
+      .opening (natOfBits tC.asOpening.aL) (tC.γAt ⟨0, Nat.two_pow_pos k⟩ 0).val := by
+  let : Fact (F.order d).Prime := ⟨F.prime_order d⟩
+  let tC : Tree (ZMod (F.order d)) (F.Carrier d) k _ :=
+    { t with leaf := fun j m s => { t.leaf j m s with vec := vec j m s } }
+  rw [F.rangeExtractIPAWord_eq_opens_of_clear d t vec hleaf hdisc]
+  have hnone : (((indexPairs (2 ^ k)).map fun p => if h : p.1 < 2 ^ k ∧ p.2 < 3 then
+      ((tC.vAt ⟨p.1, h.1⟩ ⟨p.2, h.2⟩).val, (tC.γAt ⟨p.1, h.1⟩ ⟨p.2, h.2⟩).val) else (0, 0)).find?
+      fun op => decide (op ≠ ((tC.vAt ⟨0, Nat.two_pow_pos k⟩ 0).val,
+        (tC.γAt ⟨0, Nat.two_pow_pos k⟩ 0).val))) = none := by
+    rw [List.find?_eq_none]
+    rintro op hop
+    obtain ⟨p, hpMem, rfl⟩ := List.mem_map.mp hop
+    have hp := mem_indexPairs.mp hpMem
+    have hcm := hconst ⟨p.1, hp.1⟩ ⟨p.2, hp.2⟩
+    simp only [dite_eq_left_of_eq_true (eq_true hp), decide_eq_true_eq, ne_eq, not_not,
+      Prod.mk.injEq]
+    exact ⟨congrArg ZMod.val (congrArg Prod.fst hcm), congrArg ZMod.val (congrArg Prod.snd hcm)⟩
+  rw [hnone]
+  simp [asOpeningToWord, natOfBitsWord_toWord]
 
 /-! ### Inline non-vacuity witnesses -/
 

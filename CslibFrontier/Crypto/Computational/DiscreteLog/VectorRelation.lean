@@ -50,7 +50,9 @@ uniform. Any non-trivial relation `gCoeff • g + ∑ δ_j • gen_j = 0` must h
 * `Cslib.Crypto.PrimeOrderGroupFamily.vectorGensOfExps`, `.vectorIdealGensLaw`,
   `.vectorSampleGensWord`: ideal uniform and fair-coin strict-PPT vector-generator samplers.
 * `Cslib.Crypto.PrimeOrderGroupFamily.IsVectorRelation`, `.vectorRelationGame`,
-  `.vectorRelationToDLAdversary`: relation-finding game and explicit discrete-log reduction.
+  `.vectorRelationToDLAdversary`, `.encVectorChallengeInput`, `.WithinVectorRelControl`,
+  `.vectorRelControlSteps`, `.vectorRelControlProfile`: relation-finding game, explicit
+  discrete-log reduction, and finite-control admissibility predicate and profile map.
 
 ## Main results
 
@@ -60,9 +62,14 @@ uniform. Any non-trivial relation `gCoeff • g + ∑ δ_j • gen_j = 0` must h
 * `Cslib.Crypto.PrimeOrderGroupFamily.discreteLogGame_dlogZeroGuesser_eq`: exact probability
   `∑' d, setup n d * (F.order d)⁻¹` of `dlogZeroGuesser` winning `discreteLogGame`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.isPPTOn_vectorRelationToDLAdversary`,
-  `.succProbability_vectorRelationGame_le`, `.DiscreteLog.negligible_vectorRelationGame`: uniform
-  strict-PPT efficiency certificate, concrete bound `Adv_DL + 1 / m + 3 * len n / 2 ^ n`, and
-  asymptotic hardness under `PrimeOrderGroupFamily.DiscreteLog`.
+  `.polynomiallyBounded_vectorRelControlSteps`,
+  `.exists_withinControlProfile_vectorRelationToDLAdversary`,
+  `.succProbability_vectorRelationGame_le`,
+  `.succWithin_vectorRelationGame_of_discreteLog_controlWithin`,
+  `.DiscreteLog.negligible_vectorRelationGame`: uniform strict-PPT and finite-control efficiency
+  certificates, concrete `Game.SuccWithin` and per-adversary bounds
+  `Adv_DL + 1 / m + 3 * len n / 2 ^ n`, and asymptotic hardness under
+  `PrimeOrderGroupFamily.DiscreteLog`.
 
 ## References
 
@@ -159,6 +166,21 @@ theorem mem_support_vectorSampleGensWord (n : ℕ) (d : F.Desc) (len : ℕ) {gw 
   refine ⟨F.vectorGensOfExps d len (fun i => (v i : ZMod (F.order d))), ?_⟩
   rw [← F.vectorGensFromExps_ofFn d len v, hv]
 
+/-- `ProbComp.eval (vectorSampleGensWord n d len)` pushes forward `iid (sampleExp n d) len`
+to `List.ofFn fun j => F.encode d (exps j • F.generator d)`. -/
+theorem eval_vectorSampleGensWord (n : ℕ) (d : F.Desc) (len : ℕ) :
+    ProbComp.eval (F.vectorSampleGensWord n d len) =
+      (PMF.iid (ProbComp.eval (F.sampleExp n d)) len).map fun exps =>
+        List.ofFn fun j => F.encode d ((exps j : ZMod (F.order d)) • F.generator d) := by
+  have h1 : ProbComp.eval (F.vectorSampleGensWord n d len) =
+      (PMF.iid (ProbComp.eval (F.sampleExp n d)) len).map
+        (fun a => F.vectorGensFromExps d (List.ofFn a)) := by
+    simp [vectorSampleGensWord, ProbComp.eval_replicate_iid, PMF.map, Function.comp_def]
+  rw [h1]
+  congr 1
+  funext exps
+  exact F.vectorGensFromExps_ofFn d len exps
+
 open Classical in
 /-- Fair-coin `vectorSampleGensWord` is within statistical distance `len / 2 ^ n` of the exact
 uniform `vectorIdealGensLaw`. -/
@@ -169,9 +191,9 @@ theorem closeTo_vectorSampleGensWord (n : ℕ) (d : F.Desc) (len : ℕ) :
   refine Game.closeTo_of_advantage_decide_le fun E => ?_
   rw [Game.advantage_comm]
   have h1 : ProbComp.eval (F.vectorSampleGensWord n d len) =
-      (PMF.iid (ProbComp.eval (F.sampleExp n d)) len).map
-        (fun a => F.vectorGensFromExps d (List.ofFn a)) := by
-    simp [vectorSampleGensWord, ProbComp.eval_replicate_iid, PMF.map, Function.comp_def]
+      (PMF.iid (ProbComp.eval (F.sampleExp n d)) len).map (fun exps =>
+        List.ofFn fun j => F.encode d (F.vectorGensOfExps d len (fun i => (exps i : ZMod _)) j)) :=
+    F.eval_vectorSampleGensWord n d len
   have h2 : ((F.vectorIdealGensLaw d len).map fun gens =>
         List.ofFn fun j => F.encode d (gens j)) =
       (PMF.iid (PMF.uniformOfFintype (ZMod (F.order d))) len).map
@@ -179,7 +201,7 @@ theorem closeTo_vectorSampleGensWord (n : ℕ) (d : F.Desc) (len : ℕ) :
     simp only [vectorIdealGensLaw, PMF.map_comp, PMF.iid_uniformOfFintype]
     rfl
   rw [h1, h2, PMF.map, PMF.map]
-  simp only [← PMF.bind_pure_comp, Function.comp_def, F.vectorGensFromExps_ofFn]
+  simp only [← PMF.bind_pure_comp, Function.comp_def]
   simpa only [PMF.bind_bind, PMF.pure_bind] using F.advantage_bind_iid_sampleExp_le n d len
     (fun a => PMF.pure (decide ((List.ofFn fun j =>
       F.encode d (F.vectorGensOfExps d len a j)) ∈ E)))
@@ -406,6 +428,194 @@ theorem isPPTOn_vectorRelationToDLAdversary {len : ℕ → ℕ}
       (fun input => A input.1 input.2) := hA
   dsimp only [vectorRelationToDLAdversary, E3, E2, E0] at *
   realize_ppt
+
+section ControlProfileReduction
+
+open Probability.ControlTime
+
+/-- Word encoding for vector-generator challenge inputs `(n, d, gw)`. -/
+abbrev encVectorChallengeInput : (ℕ × F.Desc × List (List Bool)) ↪ List Bool :=
+  encProd encUnary (encProd F.encDesc (encList encBits))
+
+/-- Finite-control `ControlProfile` admissibility for a `VectorRelAdversary`. -/
+abbrev WithinVectorRelControl (n : ℕ) (B : ControlProfile)
+    (A : F.VectorRelAdversary) : Prop :=
+  WithinControlProfile F.encVectorChallengeInput encVectorRelWord n B
+    (fun input => A input.1 input.2)
+
+-- Checked input-reading non-vacuity witness for `WithinVectorRelControl`: reads `input.1`
+-- (`F.Desc`) and `input.2` (`List (List Bool)`) via `F.add`.
+private example :
+    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+      ∀ n : ℕ, F.WithinVectorRelControl n B fun _ input =>
+        let g := F.encode input.1 0
+        pure ⟨(F.add (input.1, input.2.headD g, g)).length, []⟩ := by
+  have h1 : ComputableInPolyTime (fun p : ℕ × F.Desc × List (List Bool) => p.2.1)
+      F.encVectorChallengeInput F.encDesc := by realize_ppt
+  have h2 : ComputableInPolyTime (fun p : ℕ × F.Desc × List (List Bool) =>
+      p.2.2.headD (F.encode p.2.1 0)) F.encVectorChallengeInput encBits := by realize_ppt
+  have h3 : ComputableInPolyTime (fun p : ℕ × F.Desc × List (List Bool) => F.encode p.2.1 0)
+      F.encVectorChallengeInput encBits := by realize_ppt
+  have _ := F.computableInPolyTime_add_comp h1 h2 h3
+  have hout : ComputableInPolyTime (fun p : ℕ × F.Desc × List (List Bool) =>
+      (⟨(F.add (p.2.1, p.2.2.headD (F.encode p.2.1 0), F.encode p.2.1 0)).length, []⟩ :
+        VectorRelWord)) F.encVectorChallengeInput encVectorRelWord := by realize_ppt
+  exact exists_withinControlProfile_of_isPPTOn hout.isPPTOn
+
+/-- Step schedule of the three-stage `vectorRelationToDLAdversary` reduction over a
+`WithinVectorRelControl` subroutine with step profile `t` and glue constants `(c, d)`. -/
+@[expose] def vectorRelControlSteps (c d : ℕ) (t : ℕ → ℕ) : ℕ → ℕ :=
+  seqTime (seqTime (fun m => 2 * gluePoly c d m) (fun m => gluePoly c d m + prepareSteps c d t m))
+    (gluePoly c d)
+
+/-- Finite-control profile lifted across `vectorRelationToDLAdversary` with reduction overheads
+`(kGlue, sGlue, c, d)`. -/
+@[expose] def vectorRelControlProfile (kGlue sGlue c d : ℕ) (B : ControlProfile) :
+    ControlProfile where
+  tapes := B.tapes + kGlue
+  states := B.states + sGlue
+  profile := vectorRelControlSteps c d B.profile
+
+/-- Polynomial closure of `vectorRelControlSteps`. -/
+theorem polynomiallyBounded_vectorRelControlSteps {c d : ℕ} {t : ℕ → ℕ}
+    (ht : PolynomiallyBounded t) :
+    PolynomiallyBounded (vectorRelControlSteps c d t) :=
+  polynomiallyBounded_seqTime
+    (polynomiallyBounded_seqTime
+      ((PolynomiallyBounded.const 2).mul (polynomiallyBounded_gluePoly c d))
+      ((polynomiallyBounded_gluePoly c d).add (polynomiallyBounded_prepareSteps ht)))
+    (polynomiallyBounded_gluePoly c d)
+
+private lemma prepareSteps_mono_le {c₁ c₂ d₁ d₂ : ℕ} (hc : c₁ ≤ c₂) (hd : d₁ ≤ d₂) (t : ℕ → ℕ)
+    (m : ℕ) : prepareSteps c₁ d₁ t m ≤ prepareSteps c₂ d₂ t m := by
+  have h₁ := gluePoly_mono hc hd (le_refl m)
+  have h₂ := stepEnvelope_mono t h₁
+  simp only [prepareSteps]
+  omega
+
+private noncomputable def vectorEmbedSampleStage (len : ℕ → ℕ)
+    (p : ℕ × F.Desc × List Bool) : ProbComp (List ℕ × List ℕ × List (List Bool)) := do
+  let q := F.order p.2.1
+  let cRaw ← OracleComp.replicate (len p.1) (F.sampleExp p.1 p.2.1)
+  let βRaw ← OracleComp.replicate (len p.1) (F.sampleExp p.1 p.2.1)
+  let cExps := cRaw.map (· % q)
+  let βExps := βRaw.map (· % q)
+  return (cExps, βExps, F.vectorEmbedGensFromExps p.2.1 p.2.2 cExps βExps)
+
+private theorem isPPTOn_vectorEmbedSampleStage {len : ℕ → ℕ}
+    (hlen : ComputableInPolyTime len encUnary encUnary) :
+    IsPPTOn F.encDiscreteLogInput
+      (encProd (encList encNat) (encProd (encList encNat) (encList encBits)))
+      (F.vectorEmbedSampleStage len) := by
+  have _ : ComputableInPolyTime (fun p : ((ℕ × F.Desc × List Bool) × List ℕ) × List ℕ =>
+      (p.1.2.map (· % F.order p.1.1.2.1), p.2.map (· % F.order p.1.1.2.1),
+        F.vectorEmbedGensFromExps p.1.1.2.1 p.1.1.2.2
+          (p.1.2.map (· % F.order p.1.1.2.1)) (p.2.map (· % F.order p.1.1.2.1))))
+      (encProd (encProd F.encDiscreteLogInput (encList encNat)) (encList encNat))
+      (encProd (encList encNat) (encProd (encList encNat) (encList encBits))) :=
+    (by realize_ppt : ComputableInPolyTime
+        (fun p : ((ℕ × F.Desc × List Bool) × List ℕ) × List ℕ =>
+          p.1.2.map (· % F.order p.1.1.2.1)) _ _).prod
+      ((by realize_ppt : ComputableInPolyTime
+          (fun p : ((ℕ × F.Desc × List Bool) × List ℕ) × List ℕ =>
+            p.2.map (· % F.order p.1.1.2.1)) _ _).prod
+        (F.computableInPolyTime_vectorEmbedGensFromExps (by realize_ppt) (by realize_ppt)
+          (by realize_ppt) (by realize_ppt)))
+  realize_ppt [vectorEmbedSampleStage]
+
+private noncomputable def vectorEmbedPostStage (F : PrimeOrderGroupFamily)
+    (A : F.VectorRelAdversary)
+    (z : (ℕ × F.Desc × List Bool) × (List ℕ × List ℕ × List (List Bool))) :
+    ProbComp ((F.Desc × List ℕ × List ℕ) × VectorRelWord) :=
+  (fun rel => ((z.1.2.1, z.2.1, z.2.2.1), rel)) <$> A z.1.1 (z.1.2.1, z.2.2.2)
+
+private theorem exists_withinControlProfile_vectorEmbedStage2 :
+    ∃ k₂ s₂ c₂ d₂ : ℕ, 1 ≤ c₂ ∧ 1 ≤ d₂ ∧
+      ∀ (n : ℕ) (B : ControlProfile) (A : F.VectorRelAdversary),
+        F.WithinVectorRelControl n B A →
+        WithinControlProfile
+          (encProd F.encDiscreteLogInput
+            (encProd (encList encNat) (encProd (encList encNat) (encList encBits))))
+          (encProd (encProd F.encDesc (encProd (encList encNat) (encList encNat)))
+            encVectorRelWord)
+          n ⟨B.tapes + k₂, B.states + s₂,
+            fun m => gluePoly c₂ d₂ m + prepareSteps c₂ d₂ B.profile m⟩
+          (F.vectorEmbedPostStage A) := by
+  let EM := encProd (encList encNat) (encProd (encList encNat) (encList encBits))
+  let EK := encProd F.encDesc (encProd (encList encNat) (encList encNat))
+  have hprep : ComputableInPolyTime
+      (fun z : (ℕ × F.Desc × List Bool) × (List ℕ × List ℕ × List (List Bool)) =>
+        (z.1.1, z.1.2.1, z.2.2.2))
+      (encProd F.encDiscreteLogInput EM) F.encVectorChallengeInput := by realize_ppt [EM]
+  have hkeep1 : ComputableInPolyTime
+      (fun z : (ℕ × F.Desc × List Bool) × (List ℕ × List ℕ × List (List Bool)) =>
+        (z.1.2.1, z.2.1, z.2.2.1))
+      (encProd F.encDiscreteLogInput EM) EK := by realize_ppt [EM, EK]
+  obtain ⟨tp, sp, cp, dp, hcp, hdp, hprepare⟩ := exists_prepare_controlTime hprep
+  obtain ⟨tk, sk, ck, dk, hck, hdk, hkeep⟩ := exists_keep_controlTime hkeep1
+  refine ⟨tk + tp + 2, sk + sp + compOverheadStates, cp + ck, dp + dk,
+    by omega, by omega, fun n B A hA => ?_⟩
+  refine (hkeep (hprepare hA)).mono (by dsimp only; omega) (by dsimp only; omega) fun z => ?_
+  dsimp only [EM, prepareSteps]
+  set len := (encProd F.encDiscreteLogInput
+    (encProd (encList encNat) (encProd (encList encNat) (encList encBits))) z).length
+  have hg₁ := gluePoly_mono (Nat.le_add_left ck cp) (Nat.le_add_left dk dp) (le_refl len)
+  have hg₂ := gluePoly_mono (Nat.le_add_right cp ck) (Nat.le_add_right dp dk) (le_refl len)
+  have hse := stepEnvelope_mono B.profile hg₂
+  omega
+
+/-- Explicit finite-control bound for `vectorRelationToDLAdversary len A`: fixed reduction
+overheads `(kGlue, sGlue, c, d)` independent of `n`, `B`, and `A` lift any `WithinVectorRelControl`
+adversary to `WithinDiscreteLogControl` at profile `vectorRelControlProfile kGlue sGlue c d B`. -/
+theorem exists_withinControlProfile_vectorRelationToDLAdversary {len : ℕ → ℕ}
+    (hlen : ComputableInPolyTime len encUnary encUnary) :
+    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+      ∀ (n : ℕ) (B : ControlProfile) (A : F.VectorRelAdversary),
+        F.WithinVectorRelControl n B A →
+        F.WithinDiscreteLogControl n (vectorRelControlProfile kGlue sGlue c d B)
+          (F.vectorRelationToDLAdversary len A) := by
+  let EK := encProd F.encDesc (encProd (encList encNat) (encList encNat))
+  obtain ⟨t₁, s₁, c₁, d₁, hc₁, hd₁, hfirst⟩ :=
+    exists_keep_ppt_controlTime (F.isPPTOn_vectorEmbedSampleStage hlen)
+  obtain ⟨k₂, s₂, c₂, d₂, hc₂, hd₂, hstage2⟩ := F.exists_withinControlProfile_vectorEmbedStage2
+  have hpost : ComputableInPolyTime
+      (fun w : (F.Desc × List ℕ × List ℕ) × VectorRelWord =>
+        F.vectorDLFromRelWord w.1.1 w.1.2.1 w.1.2.2 w.2)
+      (encProd EK encVectorRelWord) encBits :=
+    F.computableInPolyTime_vectorDLFromRelWord (by realize_ppt [EK]) (by realize_ppt [EK])
+      (by realize_ppt [EK]) (by realize_ppt)
+  obtain ⟨tpost, spost, cpost, dpost, hcp, hdp, hpure⟩ := exists_pure_controlTime hpost
+  let c := max c₁ (max c₂ cpost)
+  let d := max d₁ (max d₂ dpost)
+  refine ⟨tpost + k₂ + t₁ + 4, s₁ + s₂ + spost + compOverheadStates + compOverheadStates,
+    c, d, le_trans hc₁ (le_max_left _ _), le_trans hd₁ (le_max_left _ _), fun n B A hA => ?_⟩
+  have hc₂' : c₂ ≤ c := le_trans (le_max_left _ _) (le_max_right _ _)
+  have hd₂' : d₂ ≤ d := le_trans (le_max_left _ _) (le_max_right _ _)
+  have hcp' : cpost ≤ c := le_trans (le_max_right _ _) (le_max_right _ _)
+  have hdp' : dpost ≤ d := le_trans (le_max_right _ _) (le_max_right _ _)
+  have h1 := hfirst.mono le_rfl le_rfl
+    (t₂ := fun p => 2 * gluePoly c d (F.encDiscreteLogInput p).length)
+    fun p => Nat.mul_le_mul_left 2 (gluePoly_mono (le_max_left _ _) (le_max_left _ _) le_rfl)
+  let EM := encProd F.encDiscreteLogInput
+    (encProd (encList encNat) (encProd (encList encNat) (encList encBits)))
+  have h2 := (hstage2 n B A hA).mono le_rfl le_rfl
+    (t₂ := fun z => gluePoly c d (EM z).length + prepareSteps c d B.profile (EM z).length)
+    fun z => Nat.add_le_add (gluePoly_mono hc₂' hd₂' le_rfl)
+      (prepareSteps_mono_le hc₂' hd₂' B.profile (EM z).length)
+  have h3 := hpure.mono le_rfl le_rfl
+    (t₂ := fun w => gluePoly c d ((encProd EK encVectorRelWord) w).length)
+    fun w => gluePoly_mono hcp' hdp' le_rfl
+  have hcomb12 := ComputesInControlTimeOn.bind_seqTime
+    (t₁ := fun m => 2 * gluePoly c d m)
+    (t₂ := fun m => gluePoly c d m + prepareSteps c d B.profile m)
+    ((gluePoly_mono_right c d).add (prepareSteps_mono c d B.profile)) h1 h2
+  refine ((hcomb12.bind_seqTime (gluePoly_mono_right c d) h3).mono
+    (by dsimp only [vectorRelControlProfile]; omega)
+    (by dsimp only [vectorRelControlProfile]; omega) fun _ => le_rfl).congr fun p => ?_
+  simp [vectorEmbedSampleStage, vectorEmbedPostStage, vectorRelationToDLAdversary,
+    ProbComp.eval_bind, ProbComp.eval_map]
+
+end ControlProfileReduction
 
 /-! ### Exact zero-guesser law and game hops -/
 
@@ -657,6 +867,35 @@ theorem succProbability_vectorRelationGame_le (setup : ℕ → PMF F.Desc) (len 
     NNReal.coe_natCast] at h1 h3
   linarith [show ((len n : ℝ) / (2 : ℝ) ^ n) + (2 * (len n : ℝ) / (2 : ℝ) ^ n) =
     3 * (len n : ℝ) / 2 ^ n by ring]
+
+/-- **Finite-control Discrete-Log Relation bound**: lifts any `Game.SuccWithin` bound on
+`discreteLogGame setup` under `WithinDiscreteLogControl` to `vectorRelationGame setup len` under
+`WithinVectorRelControl` with explicit finite-control profile overhead `vectorRelControlProfile`.
+-/
+theorem succWithin_vectorRelationGame_of_discreteLog_controlWithin (setup : ℕ → PMF F.Desc)
+    {len : ℕ → ℕ} (hlen : ComputableInPolyTime len encUnary encUnary)
+    {ε_dl : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0}
+    (hdl : Game.SuccWithin (F.discreteLogGame setup) (WithinDiscreteLogControl F) ε_dl)
+    {m : ℕ → ℕ} (hm0 : ∀ n, 0 < m n) (hm : ∀ n, ∀ d ∈ (setup n).support, m n ≤ F.order d) :
+    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+      Game.SuccWithin (F.vectorRelationGame setup len) (F.WithinVectorRelControl)
+        (fun n B => ε_dl n (vectorRelControlProfile kGlue sGlue c d B) +
+          1 / (m n : ℝ≥0) + 3 * (len n : ℝ≥0) / 2 ^ n) := by
+  obtain ⟨kGlue, sGlue, c, d, hc, hd, hmap⟩ :=
+    F.exists_withinControlProfile_vectorRelationToDLAdversary hlen
+  refine ⟨kGlue, sGlue, c, d, hc, hd, fun n B A hA => ?_⟩
+  have h1 := F.succProbability_vectorRelationGame_le setup len A n (m n) (hm0 n) (hm n)
+  have h2 : (Game.succProbability (F.discreteLogGame setup
+      (F.vectorRelationToDLAdversary len A) n) : ℝ) ≤
+      ε_dl n (vectorRelControlProfile kGlue sGlue c d B) :=
+    NNReal.coe_le_coe.mpr (hdl n (vectorRelControlProfile kGlue sGlue c d B) _ (hmap n B A hA))
+  have h3 : (Game.succProbability (F.vectorRelationGame setup len A n) : ℝ) ≤
+      ((ε_dl n (vectorRelControlProfile kGlue sGlue c d B) + 1 / (m n : ℝ≥0) +
+        3 * (len n : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ) := by
+    simp only [NNReal.coe_add, NNReal.coe_div, NNReal.coe_one, NNReal.coe_natCast, NNReal.coe_mul,
+      NNReal.coe_ofNat, NNReal.coe_pow]
+    linarith
+  exact NNReal.coe_le_coe.mp h3
 
 /-- **Discrete-Log Relation hardness under `DiscreteLog`**
 ([BunzBootleBonehPoelstraWuilleMaxwell2018], Definition 1, p. 8): when `len` is computable in unary

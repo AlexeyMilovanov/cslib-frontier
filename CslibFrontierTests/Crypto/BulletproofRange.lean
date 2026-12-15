@@ -8,6 +8,8 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Crypto.Protocols.BulletproofRange
+import CslibFrontier.Crypto.Computational.BulletproofRange.Concrete
+import CslibFrontierTests.Crypto.PrimeFieldGroups
 import Mathlib.Tactic.NormNum.Prime
 
 /-!
@@ -121,5 +123,49 @@ theorem honestTree_accepts :
   intro j m s
   refine ⟨(verifies_prove pp (v := 11) (by norm_num) 42 coins (leafCh j m s)).1, rfl, ?_⟩
   exact (pVec_eq_of_openings pp _ _ _ _ _ _ _ _ _).symm
+
+/-! ### Concrete computational security tests -/
+
+section ConcreteSecurity
+
+open Cslib Cslib.Crypto Cslib.Probability.ControlTime
+  CslibFrontierTests.Crypto.PrimeFieldGroups NNReal
+
+private example (bit : Bool) (n : ℕ) :
+    let d7 : PrimeDesc := ⟨7, by norm_num⟩
+    let setup : ℕ → PMF PrimeDesc := fun _ => PMF.pure d7
+    Game.succProbability (primeFields.rangeTreeAcceptGame setup (fun _ => 0)
+        (primeFields.honestRangeTreeAdversary bit) n) = 1 ∧
+      Game.succProbability (primeFields.rangeTreeSoundGame setup (fun _ => 0)
+        (primeFields.honestRangeTreeAdversary bit) n) = 0 ∧
+      Game.succProbability (primeFields.rangeTreeExtractSuccGame setup (fun _ => 0)
+        (primeFields.honestRangeTreeAdversary bit) n) = 1 :=
+  primeFields.honestRangeTree_completeness (fun _ => PMF.pure ⟨7, by norm_num⟩) bit n
+    fun d hd => by
+      have hd' : d = ⟨7, by norm_num⟩ := by simpa using hd
+      subst hd'
+      decide
+
+private example :
+    ¬ Game.SuccWithin (primeFields.rangeTreeSoundGame (fun _ => PMF.pure ⟨7, by norm_num⟩)
+        (fun _ => 0)) primeFields.WithinRangeTreeControl (fun _ _ => 0) := by
+  intro hs
+  obtain ⟨B, _, hw⟩ :=
+    exists_withinControlProfile_of_isPPTOn primeFields.isPPT_rangeZeroHCollisionAdversary
+  have hlb := primeFields.le_succProbability_rangeTreeSoundGame_zeroHCollision
+    (fun _ => PMF.pure ⟨7, by norm_num⟩) (n := 4) (M := 7)
+    (fun d hd => by
+      have hd' : d = ⟨7, by norm_num⟩ := by simpa using hd
+      subst hd'
+      decide)
+    (fun d hd => by
+      have hd' : d = ⟨7, by norm_num⟩ := by simpa using hd
+      subst hd'
+      decide)
+  have hwin := hs 4 B primeFields.rangeZeroHCollisionAdversary (hw 4)
+  have h0 : (0 : ℝ≥0) < (7 : ℝ≥0)⁻¹ - (1 : ℝ≥0) / 2 ^ 4 := by norm_num
+  exact h0.not_ge (hlb.trans hwin)
+
+end ConcreteSecurity
 
 end CslibFrontierTests.Crypto.BulletproofRange

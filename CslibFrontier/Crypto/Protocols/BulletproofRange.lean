@@ -807,7 +807,8 @@ private theorem eq_of_disc_eq_zero {o : ASOpening F k} {y : Fˣ} {z x μ : F}
   ![x 1 * x 2 / ((x 0 - x 1) * (x 0 - x 2)), x 0 * x 2 / ((x 1 - x 0) * (x 1 - x 2)),
     x 0 * x 1 / ((x 2 - x 0) * (x 2 - x 1))]
 
-private theorem lagrange_sums {x : Fin 3 → F} (hx : Function.Injective x) :
+/-- Standard Lagrange interpolation identities at three distinct nodes. -/
+theorem lagrange_sums {x : Fin 3 → F} (hx : Function.Injective x) :
     lagrange x 0 + lagrange x 1 + lagrange x 2 = 1 ∧
       lagrange x 0 * x 0 + lagrange x 1 * x 1 + lagrange x 2 * x 2 = 0 ∧
       lagrange x 0 * x 0 ^ 2 + lagrange x 1 * x 1 ^ 2 + lagrange x 2 * x 2 ^ 2 = 0 := by

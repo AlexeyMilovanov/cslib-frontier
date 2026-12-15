@@ -148,6 +148,12 @@ def ipaExtractTreeWord (d : F.Desc) (tree : IPATreeWord) : IPAExtractResultWord 
     tree.leaves.map fun w => .witness ⟨[w.a.getD 0 0 % q], [w.b.getD 0 0 % q]⟩
   (tree.levels.reverse.foldl (F.ipaExtractLevelWord d) init).getD 0 (.witness ⟨[], []⟩)
 
+/-- Extracting a `0`-round singleton leaf IPA transcript returns its modular witness directly. -/
+theorem ipaExtractTreeWord_singleton (d : F.Desc) (a b : ℕ) :
+    F.ipaExtractTreeWord d ⟨[], [⟨[a], [b]⟩]⟩ =
+      .witness ⟨[a % F.order d], [b % F.order d]⟩ := by
+  simp [ipaExtractTreeWord]
+
 /-! ### Polynomial-time certification -/
 
 private theorem ipaExtractNodeWord_isBounded (d : F.Desc) {n : ℕ} (node : IPATreeNodeWord)

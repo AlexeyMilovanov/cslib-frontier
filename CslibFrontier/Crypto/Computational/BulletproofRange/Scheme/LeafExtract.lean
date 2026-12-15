@@ -230,6 +230,35 @@ theorem rangeExtractLeafWord_spec (d : F.Desc) {k : ℕ}
           exact IPABasisDecomp.ext hn.1 hn.2.1 hn.2.2
         exact ⟨v0, rfl, opensVec_of_splitDisc pp lf.w_ne hv0 h0⟩
 
+/-- On a `0`-round IPA leaf whose `tree0` and `tree1` both encode `(l, r)` with `tHat = l * r`,
+`rangeExtractLeafWord` outputs `.inl ⟨[l.val], [r.val]⟩`. -/
+theorem rangeExtractLeafWord_zero_round_eq_inl (d : F.Desc) (y w₀ w₁ : (ZMod (F.order d))ˣ)
+    {τx μ : ℕ} (l r : ZMod (F.order d)) :
+    let leafTree : IPATreeWord := ⟨[], [⟨[l.val], [r.val]⟩]⟩
+    let v : IPAWitness (ZMod (F.order d)) (2 ^ 0) := ⟨![l], ![r]⟩
+    F.rangeExtractLeafWord d (2 ^ 0) y.val.val
+        ⟨τx, μ, (l * r).val, w₀.val.val, w₁.val.val, leafTree, leafTree⟩ =
+      .inl v.toWord := by
+  let : Fact (F.order d).Prime := ⟨F.prime_order d⟩
+  intro leafTree v
+  have hex : F.ipaExtractTreeWord d leafTree = .witness v.toWord := by
+    rw [show leafTree = ⟨[], [⟨[l.val], [r.val]⟩]⟩ from rfl, F.ipaExtractTreeWord_singleton,
+      Nat.mod_eq_of_lt (ZMod.val_lt l), Nat.mod_eq_of_lt (ZMod.val_lt r)]
+    simp only [v, IPAWitness.toWord, List.ofFn_succ, List.ofFn_zero, Matrix.cons_val_zero,
+      Fin.isValue]
+  have hsd : splitDisc y w₀ w₁ (l * r) v v = ⟨0, 0, 0⟩ := by
+    refine IPABasisDecomp.ext (by simp only [splitDisc, sub_self])
+      (by simp only [splitDisc, sub_self]) ?_
+    have hsum : (∑ x : Fin (2 ^ 0), ![l] x * ![r] x) = l * r :=
+      (Fintype.sum_eq_single 0 fun j hj => (hj (Fin.ext (by omega))).elim).trans rfl
+    simp only [splitDisc, v, dotProduct, hsum, sub_self, mul_zero]
+  dsimp only [rangeExtractLeafWord]
+  rw [hex]
+  simp only [IPAExtractResultWord.relation?, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
+    IPAExtractResultWord.witness?, Option.getD_some,
+    F.splitDiscWord_toWord d y w₀ w₁ (l * r) v v, hsd, decompIsNonzeroWord_toWord]
+  simp only [ne_eq, not_true_eq_false, or_self, decide_false, Bool.false_eq_true, ↓reduceIte]
+
 /-! ### Inline non-vacuity witnesses -/
 
 /-- Non-vacuity of `rangeExtractLeafWord_spec` on a `k = 0` honest accepting `IPALeaf`, together
