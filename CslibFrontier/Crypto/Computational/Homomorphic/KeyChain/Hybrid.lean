@@ -41,6 +41,8 @@ establish computational indistinguishability on their own.
   `.eval_spliceEncryptedKeyLink_zero`: exact laws for the two challenge worlds.
 * `Cslib.Crypto.Homomorphic.Scheme.eval_publicKeyLinkHybrid_zero`,
   `.eval_publicKeyLinkHybrid_length`: bit-hybrid endpoints are the adjacent link hybrids.
+* `Cslib.Crypto.Homomorphic.Scheme.eval_publicKeyChainHybrid_of_secret_empty`: empty supported
+  secrets equate every hybrid cut to the zero-link hybrid.
 
 ## References
 
@@ -306,5 +308,35 @@ theorem eval_publicKeyLinkHybrid_length (n beforeCount afterCount width : ℕ)
   refine Probability.PMF.bind_congr_on_support _ _ _ fun pred hpred => ?_
   congr 1 with after : 1
   rw [← hlen, ← hwidth pred hpred, ← E.encryptKeyLinkHybrid_length]
+
+/-- If every supported secret key at `n` is empty, every `publicKeyChainHybrid n depth cut` has
+the exact same distribution as the zero-link hybrid `publicKeyChainHybrid n depth 0`. -/
+theorem eval_publicKeyChainHybrid_of_secret_empty (n depth cut : ℕ)
+    (hempty : ∀ keys ∈ (ProbComp.eval (E.keyGen n)).support, keys.2 = []) :
+    ProbComp.eval (E.publicKeyChainHybrid n depth cut) =
+      ProbComp.eval (E.publicKeyChainHybrid n depth 0) := by
+  have hwidth : ∀ keys ∈ (ProbComp.eval (E.keyGen n)).support, keys.2.length = 0 :=
+    fun keys hkeys => by simp [hempty keys hkeys]
+  suffices hle : ∀ k ≤ depth,
+      ProbComp.eval (E.publicKeyChainHybrid n depth k) =
+        ProbComp.eval (E.publicKeyChainHybrid n depth 0) by
+    by_cases hcut : cut ≤ depth
+    · exact hle cut hcut
+    · have heq : ProbComp.eval (E.publicKeyChainHybrid n depth cut) =
+          ProbComp.eval (E.publicKeyChainHybrid n depth depth) := by
+        simp only [publicKeyChainHybrid, ProbComp.eval_bind]
+        refine Probability.PMF.bind_congr_on_support _ _ _ fun keys hkeys => ?_
+        have hlen := ((E.mem_support_generateKeys_iff n depth keys).mp hkeys).1
+        rw [E.encryptKeyLinksHybrid_of_length_le_succ n cut keys (by omega),
+          E.encryptKeyLinksHybrid_of_length_le_succ n depth keys (by omega)]
+      exact heq.trans (hle depth le_rfl)
+  intro k hk
+  induction k with
+  | zero => rfl
+  | succ k ih =>
+    have hdepth_eq : k + (depth - k - 1) + 1 = depth := by omega
+    rw [← hdepth_eq, ← E.eval_publicKeyLinkHybrid_zero,
+      E.eval_publicKeyLinkHybrid_length _ _ _ 0 hwidth, hdepth_eq]
+    exact ih (Nat.le_of_succ_le hk)
 
 end Cslib.Crypto.Homomorphic.Scheme

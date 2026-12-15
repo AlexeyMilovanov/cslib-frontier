@@ -6232,6 +6232,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.EmptyCoalitionConcrete
 public import CslibFrontier.Computability.Complexity.Classes.BQP.Sampling.Resources
 public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.ZModTwoSubspace
 public import CslibFrontier.Algorithms.Lean.MaxCut.GoemansWilliamson
+public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Concrete
 public import CslibFrontier.Computability.MCSP.Magnification
 public import CslibFrontier.Computability.Circuit.Boolean.Inversion.Decrease
 public import CslibFrontier.Computability.Circuit.Fusion.Cyclic.Closure

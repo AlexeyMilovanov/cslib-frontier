@@ -165,23 +165,6 @@ noncomputable def exactKeyChainHybridGame (n depth width capacity : ℕ)
       else pure false
   else pure false
 
-/-- When all supported secrets have length zero, the real-link and zero-link hybrids coincide. -/
-private theorem eval_publicKeyChainHybrid_of_width_zero (n depth : ℕ)
-    (hwidth : ∀ keys ∈ (ProbComp.eval (E.keyGen n)).support, keys.2.length = 0)
-    (test : (List (List Bool) × List (List (List Bool))) → ProbComp Bool) :
-    ProbComp.eval (E.publicKeyChainHybrid n depth depth >>= test) =
-      ProbComp.eval (E.publicKeyChainHybrid n depth 0 >>= test) := by
-  suffices ∀ k ≤ depth, ProbComp.eval (E.publicKeyChainHybrid n depth k >>= test) =
-      ProbComp.eval (E.publicKeyChainHybrid n depth 0 >>= test) from this depth le_rfl
-  intro k hk
-  induction k with
-  | zero => rfl
-  | succ k ih =>
-    have hdepth_eq : k + (depth - k - 1) + 1 = depth := by omega
-    rw [ProbComp.eval_bind, ← hdepth_eq, ← E.eval_publicKeyLinkHybrid_zero,
-      E.eval_publicKeyLinkHybrid_length _ _ _ 0 hwidth, hdepth_eq, ← ProbComp.eval_bind]
-    exact ih (Nat.le_of_succ_le hk)
-
 /-- The real-to-zero public-key gap equals `(depth : ℝ) * capacity` times the signed gap of
 `exactKeyChainHybridGame`, with no dyadic rounding factor. -/
 theorem publicKeyChainHybrid_exact_gap (n depth width capacity : ℕ)
@@ -227,7 +210,10 @@ theorem publicKeyChainHybrid_exact_gap (n depth width capacity : ℕ)
     rcases Nat.eq_zero_or_pos depth with rfl | _
     · simp
     · obtain rfl : width = 0 := by omega
-      rw [E.eval_publicKeyChainHybrid_of_width_zero n depth hwidth test, sub_self]
+      have hempty : ∀ keys ∈ (ProbComp.eval (E.keyGen n)).support, keys.2 = [] :=
+        fun keys hkeys => List.length_eq_zero_iff.mp (hwidth keys hkeys)
+      rw [ProbComp.eval_bind, E.eval_publicKeyChainHybrid_of_secret_empty n depth depth hempty,
+        ← ProbComp.eval_bind, sub_self]
 
 /-- Two-stage base IND-CPA reduction that samples the reverse link coordinate uniformly from
 `Fin (depth n)` and the bit coordinate uniformly from `Fin (capacity n)` when both bounds are
