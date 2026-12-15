@@ -370,6 +370,18 @@ theorem toOuterMeasure_latch_choose_two_le (flag : StateLens S Bool)
 
 end Latch
 
+section FunUpdate
+
+/-- Focus on coordinate `i` of a function table `ι → α`. -/
+@[expose] def funUpdate {ι α : Type*} [DecidableEq ι] (i : ι) : StateLens (ι → α) α where
+  get f := f i
+  set f x := Function.update f i x
+  get_set _ _ := Function.update_self ..
+  set_get _ := Function.update_eq_self ..
+  set_set _ _ _ := Function.update_idem ..
+
+end FunUpdate
+
 end StateLens
 
 end Cslib

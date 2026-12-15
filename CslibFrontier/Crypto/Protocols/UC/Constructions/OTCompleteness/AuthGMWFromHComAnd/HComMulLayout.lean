@@ -157,7 +157,8 @@ theorem c_le_slotChoiceC (c κ mId j : ℕ) : c ≤ slotChoiceC c κ mId j := by
 theorem c_le_slotRecvV (c κ mId j t : ℕ) : c ≤ slotRecvV c κ mId j t := by
   unfold slotRecvV slotR; omega
 
-private theorem stride_block_lt {κ j off : ℕ} (hj : j < mulCheckReps κ)
+/-- Total offset `1 + (j * (2 * mulOTLen κ) + off)` inside a slot stays below `mulSlotStride κ`. -/
+theorem stride_block_lt {κ j off : ℕ} (hj : j < mulCheckReps κ)
     (hoff : off < 2 * mulOTLen κ) : 1 + (j * (2 * mulOTLen κ) + off) < mulSlotStride κ := by
   have h := Nat.mul_add_lt_mul_of_lt_of_lt hj hoff
   rw [Nat.mul_comm (2 * mulOTLen κ) j] at h

@@ -12,7 +12,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommi
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.BindFailure
+import CslibFrontier.Probability.StatisticalDistance.BindBad
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.UpdateSimp
 
@@ -130,13 +130,6 @@ private noncomputable def kernelCC {c κ : ℕ} (st : HComSimState c κ × HComS
   else PMF.pure (realStateCC st.1 0)
 
 /-! ### Reusable algebraic, probability, and step-lifting helpers -/
-
-private theorem closeTo_bind_of_bad {α β : Type*} (μ : PMF α) (bad : Set α)
-    {f g : α → PMF β} {δ : ℝ≥0∞} (h : ∀ a ∈ μ.support, a ∉ bad → CloseTo (f a) (g a) δ) :
-    CloseTo (μ.bind f) (μ.bind g) (μ.toOuterMeasure bad + δ) := fun E => by
-  have hle := Probability.PMF.toOuterMeasure_bind_le_add_of_le μ f g E E bad δ
-    fun a ha hnb => h a ha hnb E
-  simpa only [add_assoc, add_comm δ] using hle
 
 private theorem toOuterMeasure_uniform_subset_match_le {m : ℕ} {E : Set (BitString m)}
     {S : Finset (Fin m)} {target : BitString m}
@@ -531,7 +524,7 @@ private theorem stepCC_sendSetupChallenge_ready {cap : ℕ → ℕ} {κ : ℕ} {
         _ = ((κ + 1 : ℕ) : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ κ := by
             push_cast
             rw [add_mul, one_mul]
-    refine (closeTo_bind_of_bad _ bad fun esVec _ hnb => ?_).mono hsum
+    refine (CloseTo.bind_of_bad _ bad fun esVec _ hnb => ?_).mono hsum
     have hsep : SeparatedEs (cap κ) κ sS.sub (List.ofFn fun t => List.ofFn (esVec t)) := by
       refine ⟨a, b, hinjAB, fun r => ?_⟩
       have hex : ∃ t : Fin κ, (maskDiff (a r) t ^^ (esVec t ⬝ᵥ P (a r))) ≠
@@ -801,7 +794,7 @@ private theorem stepCC_verifySetup_active {cap : ℕ → ℕ} {κ : ℕ} {C : Fi
       have hss : sampleSet = Finset.univ := by simp [sampleSet, simSetupSampleSet, hext]
       have hdw : deltaNew w = w := funext fun j => by simp [deltaNew, hss]
       simp [pass, hdw]
-    refine (closeTo_bind_of_bad (PMF.uniformOfFintype (BitString (4 * κ)))
+    refine (CloseTo.bind_of_bad (PMF.uniformOfFintype (BitString (4 * κ)))
       { w | pass w = true } (δ := 0) fun w _ hw => ?_).mono ?_
     · have hwF : pass w = false := Bool.eq_false_iff.mpr hw
       dsimp only [pass, deltaNew, sampleSet] at hwF
@@ -1185,7 +1178,7 @@ private theorem stepCC_recvOpen_mismatch {cap : ℕ → ℕ} {κ : ℕ} {C : Fin
         hspT, hext, habF]
   rw [hLHS, hRHS, show budgetCC (sS, sF) = (2 : ℝ≥0∞)⁻¹ ^ (4 * κ - sS.deltaKnown.card) by
     simp [budgetCC, habF, hchal, hspT]]
-  refine (closeTo_bind_of_bad (PMF.uniformOfFintype (BitString (4 * κ)))
+  refine (CloseTo.bind_of_bad (PMF.uniformOfFintype (BitString (4 * κ)))
     { w | pass w = true } (δ := 0) fun w _ hw => ?_).mono ?_
   · have hwF : pass w = false := Bool.eq_false_iff.mpr hw
     simp only [hwF, Bool.false_eq_true, ↓reduceIte]
