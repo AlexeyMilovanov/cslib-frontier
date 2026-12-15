@@ -11188,6 +11188,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.TM0Equiv
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Configuration
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.BranchReplay
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.NoAcc
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.SignedBoundaryColumn
 public import CslibFrontier.Computability.Complexity.Classes.AverageCase.Compression
 public import CslibFrontier.Foundations.Analysis.MvPolynomial.RelativeFiberSeparation
 public import CslibFrontier.Foundations.Data.Nat.Bitwise.PackedCount
