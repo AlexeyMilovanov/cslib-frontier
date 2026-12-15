@@ -104,7 +104,7 @@ func TestIncrementalGCRaceAndConcurrentPublisher(t *testing.T) {
 	if w := incrementalRequest(s, testRevision, probeMediaType, partial); w.Code != 200 || !strings.Contains(w.Body.String(), `"missing":[]`) {
 		t.Fatal(w.Code, w.Body)
 	}
-	if _, err := s.collect(48*time.Hour, true); err != nil {
+	if _, err := s.collect(48*time.Hour, true, 0); err != nil {
 		t.Fatal(err)
 	}
 	if w := incrementalRequest(s, testRevision, deltaMediaType, partial); w.Code != 412 {

@@ -93,6 +93,7 @@ func run(args []string) error {
 	socket := f.String("socket", "", "new Unix socket path (serve)")
 	retain := f.Duration("retain", 48*time.Hour, "maximum age of superseded mappings; latest publication is kept (gc)")
 	apply := f.Bool("apply", false, "apply GC; otherwise report without deleting files")
+	lockWait := f.Duration("lock-wait", 2*time.Minute, "maximum wait for a busy store lock (gc; 0 disables retries)")
 	mapping := f.String("mapping", "", "Lake build -o mapping (pack)")
 	archives := f.String("archives", "", "Lake cache stage directory (pack)")
 	revision := f.String("revision", "", "producer Git commit (pack)")
@@ -118,7 +119,10 @@ func run(args []string) error {
 	}
 	defer s.root.Close()
 	if args[0] == "gc" {
-		report, err := s.collect(*retain, *apply)
+		if *lockWait < 0 {
+			return fmt.Errorf("--lock-wait must be nonnegative")
+		}
+		report, err := s.collect(*retain, *apply, *lockWait)
 		if err != nil {
 			return err
 		}

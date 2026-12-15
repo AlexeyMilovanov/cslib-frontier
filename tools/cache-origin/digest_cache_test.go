@@ -456,7 +456,7 @@ func TestDigestCacheEvictsOnGCAndPrunesExternallyDeleted(t *testing.T) {
 	}
 
 	// In-process GC evicts deleted entries from s.digests while keeping live ones.
-	report, err := s.collect(2*gcDay, true)
+	report, err := s.collect(2*gcDay, true, 0)
 	if err != nil || len(report.ExpiredMappings) != 1 || len(report.DeleteArtifacts) != 1 {
 		t.Fatalf("gc1: %+v %v", report, err)
 	}
@@ -485,7 +485,7 @@ func TestDigestCacheEvictsOnGCAndPrunesExternallyDeleted(t *testing.T) {
 	}
 	defer externalGC.root.Close()
 	externalGC.now = func() time.Time { return now }
-	if _, err := externalGC.collect(2*gcDay, true); err != nil {
+	if _, err := externalGC.collect(2*gcDay, true, 0); err != nil {
 		t.Fatal(err)
 	}
 	// Long-lived serve store still holds rev2 keys until its next receive().

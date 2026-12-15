@@ -124,7 +124,7 @@ func TestGCExpiresSupersededMappingsAndKeepsLatestAcrossIdlePeriods(t *testing.T
 	gcPut(t, s, dir, boundary, gcMappingBytes(2), now.Add(-2*gcDay))
 	gcPut(t, s, dir, recent, gcMappingBytes(3), now.Add(-2*gcDay+time.Hour))
 	gcPut(t, s, dir, finalOldToolchain, gcMappingBytes(4), now.Add(-300*gcDay))
-	report, err := s.collect(2*gcDay, true)
+	report, err := s.collect(2*gcDay, true, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +139,7 @@ func TestGCExpiresSupersededMappingsAndKeepsLatestAcrossIdlePeriods(t *testing.T
 	gcMustExist(t, s, gcArtifact(3), true)
 	// The latest publication stays useful even if the repository is quiet.
 	s.now = func() time.Time { return now.Add(365 * gcDay) }
-	if _, err := s.collect(2*gcDay, true); err != nil {
+	if _, err := s.collect(2*gcDay, true, 0); err != nil {
 		t.Fatal(err)
 	}
 	gcMustExist(t, s, recent, true)
@@ -153,7 +153,7 @@ func TestGCRetiringToolchainPreservesSharedArtifacts(t *testing.T) {
 	current := gcMapping("active-toolchain", 2)
 	gcPut(t, s, dir, old, gcMappingBytes(1), now.Add(-3*gcDay))
 	gcPut(t, s, dir, current, gcMappingBytes(1), now)
-	report, err := s.collect(2*gcDay, true)
+	report, err := s.collect(2*gcDay, true, 0)
 	if err != nil || !reflect.DeepEqual(report.ExpiredMappings, []string{old}) || len(report.DeleteArtifacts) != 0 {
 		t.Fatalf("retirement affected a live shared artifact: %+v %v", report, err)
 	}
@@ -170,7 +170,7 @@ func TestGCLatestTimestampTieIsDeterministicAcrossToolchains(t *testing.T) {
 	}
 	gcPut(t, s, dir, first, gcMappingBytes(1), old)
 	gcPut(t, s, dir, latest, gcMappingBytes(2), old)
-	report, err := s.collect(2*gcDay, true)
+	report, err := s.collect(2*gcDay, true, 0)
 	if err != nil || !reflect.DeepEqual(report.ExpiredMappings, []string{first}) {
 		t.Fatalf("unexpected latest selection: %+v %v", report, err)
 	}
@@ -183,7 +183,7 @@ func TestGCDeletesUnreferencedArtifactsImmediatelyRegardlessOfAge(t *testing.T) 
 	s, dir, now := gcStore(t)
 	gcPut(t, s, dir, gcArtifact(1), []byte("old orphan"), now.Add(-365*gcDay))
 	gcPut(t, s, dir, gcArtifact(2), []byte("new orphan"), now)
-	report, err := s.collect(2*gcDay, true)
+	report, err := s.collect(2*gcDay, true, 0)
 	if err != nil || !reflect.DeepEqual(report.DeleteArtifacts, []string{gcArtifact(1), gcArtifact(2)}) {
 		t.Fatalf("all orphans must disappear on the first pass: %+v %v", report, err)
 	}
@@ -193,7 +193,7 @@ func TestGCDeletesUnreferencedArtifactsImmediatelyRegardlessOfAge(t *testing.T) 
 	if _, err := s.root.Stat("state/gc.json"); !os.IsNotExist(err) {
 		t.Fatalf("unexpected GC state file: %v", err)
 	}
-	report, err = s.collect(2*gcDay, true)
+	report, err = s.collect(2*gcDay, true, 0)
 	if err != nil || len(report.DeleteArtifacts) != 0 || len(report.ExpiredMappings) != 0 {
 		t.Fatalf("empty collection should be repeatable: %+v %v", report, err)
 	}
@@ -207,14 +207,14 @@ func TestGCDryRunReportsSameDeletionsWithoutChangingFiles(t *testing.T) {
 	gcPut(t, s, dir, gcMapping("tc", 2), gcMappingBytes(2), now)
 	before := gcSnapshot(t, dir)
 
-	dry, err := s.collect(2*gcDay, false)
+	dry, err := s.collect(2*gcDay, false, 0)
 	if err != nil || len(dry.ExpiredMappings) != 1 || !reflect.DeepEqual(dry.DeleteArtifacts, []string{gcArtifact(1)}) || dry.Applied {
 		t.Fatalf("unexpected dry-run report: %+v, %v", dry, err)
 	}
 	if after := gcSnapshot(t, dir); !reflect.DeepEqual(before, after) {
 		t.Fatal("dry run modified files")
 	}
-	applied, err := s.collect(2*gcDay, true)
+	applied, err := s.collect(2*gcDay, true, 0)
 	if err != nil || !applied.Applied {
 		t.Fatalf("apply failed: %+v %v", applied, err)
 	}
@@ -245,7 +245,7 @@ func TestGCFailsClosedBeforeDeletingOnBadMappings(t *testing.T) {
 			gcPut(t, s, dir, gcMapping("tc", 1), bad, now.Add(-3*gcDay))
 			gcPut(t, s, dir, gcMapping("tc", 2), gcMappingBytes(1), now)
 			before := gcSnapshot(t, dir)
-			if _, err := s.collect(2*gcDay, true); err == nil {
+			if _, err := s.collect(2*gcDay, true, 0); err == nil {
 				t.Fatal("bad mapping did not stop collection")
 			}
 			if after := gcSnapshot(t, dir); !reflect.DeepEqual(before, after) {
@@ -259,7 +259,7 @@ func TestGCPublicationRestoresCollectedArtifactAndProtectsIt(t *testing.T) {
 	s, dir, now := gcStore(t)
 	artifact := gcArtifact(1)
 	gcPut(t, s, dir, artifact, []byte("artifact"), now.Add(-365*gcDay))
-	if _, err := s.collect(2*gcDay, true); err != nil {
+	if _, err := s.collect(2*gcDay, true, 0); err != nil {
 		t.Fatal(err)
 	}
 	gcMustExist(t, s, artifact, false)
@@ -281,7 +281,7 @@ func TestGCPublicationRestoresCollectedArtifactAndProtectsIt(t *testing.T) {
 	}
 	// Publication installs files using the filesystem's real clock.
 	s.now = time.Now
-	if _, err := s.collect(2*gcDay, true); err != nil {
+	if _, err := s.collect(2*gcDay, true, 0); err != nil {
 		t.Fatal(err)
 	}
 	gcMustExist(t, s, artifact, true)
@@ -289,7 +289,7 @@ func TestGCPublicationRestoresCollectedArtifactAndProtectsIt(t *testing.T) {
 	if err := s.root.Remove("public/" + gcMapping("tc", 1)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.collect(2*gcDay, true); err != nil {
+	if _, err := s.collect(2*gcDay, true, 0); err != nil {
 		t.Fatal(err)
 	}
 	gcMustExist(t, s, artifact, false)
@@ -302,8 +302,13 @@ func TestGCStoreLockExcludesPublicationAndOtherProcesses(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer s.root.Close()
-		if _, err := s.collect(2*gcDay, true); err == nil || !strings.Contains(err.Error(), "store busy") {
-			t.Fatalf("child GC should encounter held lock: %v", err)
+		wait := 30 * time.Millisecond
+		start := time.Now()
+		if _, err := s.collect(2*gcDay, true, wait); err == nil || !strings.Contains(err.Error(), "store busy") {
+			t.Fatalf("child GC should time out on held lock: %v", err)
+		}
+		if time.Since(start) < wait {
+			t.Fatal("child GC abandoned the lock before its wait elapsed")
 		}
 		if err := s.publish(strings.NewReader(""), strings.Repeat("1", 40)); err == nil || !strings.Contains(err.Error(), "store busy") {
 			t.Fatalf("child publication should encounter held lock before reading: %v", err)
@@ -323,6 +328,28 @@ func TestGCStoreLockExcludesPublicationAndOtherProcesses(t *testing.T) {
 	}
 }
 
+func TestGCRetriesUntilStoreLockIsReleased(t *testing.T) {
+	s, dir, now := gcStore(t)
+	artifact := gcArtifact(1)
+	gcPut(t, s, dir, artifact, []byte("orphan"), now)
+
+	unlock, err := s.lock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	released := make(chan struct{})
+	time.AfterFunc(50*time.Millisecond, func() {
+		unlock()
+		close(released)
+	})
+	report, err := s.collect(2*gcDay, true, 2*time.Second)
+	<-released
+	if err != nil || !reflect.DeepEqual(report.DeleteArtifacts, []string{artifact}) {
+		t.Fatalf("GC should finish after lock release: %+v %v", report, err)
+	}
+	gcMustExist(t, s, artifact, false)
+}
+
 func TestGCReportsOnlyAppliedPublicPayloadBytes(t *testing.T) {
 	s, dir, now := gcStore(t)
 	old, current := gcMapping("old", 1), gcMapping("new", 2)
@@ -331,15 +358,15 @@ func TestGCReportsOnlyAppliedPublicPayloadBytes(t *testing.T) {
 	gcPut(t, s, dir, gcArtifact(2), []byte("retained bytes"), now)
 	gcPut(t, s, dir, old, oldMapping, now.Add(-3*gcDay))
 	gcPut(t, s, dir, current, gcMappingBytes(2), now)
-	report, err := s.collect(2*gcDay, false)
+	report, err := s.collect(2*gcDay, false, 0)
 	if err != nil || report.DeletedBytes != 0 {
 		t.Fatalf("dry run reports no actual deleted bytes: %+v %v", report, err)
 	}
-	report, err = s.collect(2*gcDay, true)
+	report, err = s.collect(2*gcDay, true, 0)
 	if err != nil || report.DeletedBytes != int64(len(oldMapping)+len("collected bytes")) {
 		t.Fatalf("count removed mapping and artifact payload bytes only: %+v %v", report, err)
 	}
-	report, err = s.collect(2*gcDay, true)
+	report, err = s.collect(2*gcDay, true, 0)
 	if err != nil || report.DeletedBytes != 0 {
 		t.Fatalf("repeated collection reports zero new deleted bytes: %+v %v", report, err)
 	}
@@ -351,7 +378,7 @@ func TestGCRejectsFutureMappingBeforeDeleting(t *testing.T) {
 	gcPut(t, s, dir, gcArtifact(2), []byte("orphan"), now)
 	gcPut(t, s, dir, gcMapping("tc", 1), gcMappingBytes(1), now.Add(time.Hour))
 	before := gcSnapshot(t, dir)
-	if _, err := s.collect(2*gcDay, true); err == nil {
+	if _, err := s.collect(2*gcDay, true, 0); err == nil {
 		t.Fatal("future mapping timestamp was accepted")
 	}
 	if !reflect.DeepEqual(before, gcSnapshot(t, dir)) {

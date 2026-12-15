@@ -190,7 +190,7 @@ func TestStoreRejectsWritablePublicFiles(t *testing.T) {
 		reopened.root.Close()
 		t.Fatal("group-writable public file accepted")
 	}
-	if _, err := s.collect(time.Hour, true); err == nil {
+	if _, err := s.collect(time.Hour, true, 0); err == nil {
 		t.Fatal("GC accepted a group-writable public file")
 	}
 }
@@ -229,13 +229,13 @@ func TestGCPrunesEmptyNamespaceDirectories(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := s.collect(48*time.Hour, false); err != nil {
+	if _, err := s.collect(48*time.Hour, false, 0); err != nil {
 		t.Fatal(err)
 	}
 	if _, dirs, err := s.scanPublic(); err != nil || len(dirs) == 0 {
 		t.Fatal("dry run removed namespace directories", err)
 	}
-	if _, err := s.collect(48*time.Hour, true); err != nil {
+	if _, err := s.collect(48*time.Hour, true, 0); err != nil {
 		t.Fatal(err)
 	}
 	if _, dirs, err := s.scanPublic(); err != nil || len(dirs) != 0 {
@@ -259,7 +259,7 @@ func TestGCToolchainChurnDoesNotLeakDirectories(t *testing.T) {
 		if err := s.publish(strings.NewReader(string(body)), revision); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := s.collect(time.Nanosecond, true); err != nil {
+		if _, err := s.collect(time.Nanosecond, true, 0); err != nil {
 			t.Fatal(err)
 		}
 		objects, dirs, err := s.scanPublic()
@@ -279,7 +279,7 @@ func TestGCUnsafeNamespaceFailsBeforeDeletion(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := gcSnapshot(t, dir)
-	if _, err := s.collect(time.Hour, true); err == nil {
+	if _, err := s.collect(time.Hour, true, 0); err == nil {
 		t.Fatal("unexpected namespace directory accepted")
 	}
 	if after := gcSnapshot(t, dir); !reflect.DeepEqual(before, after) {
@@ -294,7 +294,7 @@ func TestGCRejectsUnsafeStagingDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := gcSnapshot(t, dir)
-	if _, err := s.collect(time.Hour, true); err == nil {
+	if _, err := s.collect(time.Hour, true, 0); err == nil {
 		t.Fatal("nonprivate staging directory accepted")
 	}
 	if after := gcSnapshot(t, dir); !reflect.DeepEqual(before, after) {

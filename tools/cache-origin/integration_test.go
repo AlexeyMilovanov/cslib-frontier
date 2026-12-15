@@ -101,7 +101,7 @@ func TestGCReclaimsAbandonedStaging(t *testing.T) {
 	if err := os.Chtimes(filepath.Join(s.root.Name(), name), old, old); err != nil {
 		t.Fatal(err)
 	}
-	report, err := s.collect(48*time.Hour, true)
+	report, err := s.collect(48*time.Hour, true, 0)
 	if err != nil || len(report.DeleteStaging) != 1 {
 		t.Fatalf("%+v %v", report, err)
 	}

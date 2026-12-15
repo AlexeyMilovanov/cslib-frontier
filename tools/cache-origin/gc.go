@@ -21,12 +21,12 @@ type gcReport struct {
 	Applied         bool     `json:"applied"`
 }
 
-func (s *store) collect(retain time.Duration, apply bool) (gcReport, error) {
+func (s *store) collect(retain time.Duration, apply bool, lockWait time.Duration) (gcReport, error) {
 	report := gcReport{Applied: apply}
 	if retain <= 0 {
 		return report, fmt.Errorf("retention must be positive")
 	}
-	unlock, err := s.lock()
+	unlock, err := s.lockWithWait(lockWait)
 	if err != nil {
 		return report, err
 	}

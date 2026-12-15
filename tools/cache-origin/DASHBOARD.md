@@ -48,19 +48,19 @@ nginx (`0755` for directories, `0644` for files):
 Only the three static assets are installed in the web directory. Test fixtures and the collector
 source are not served. The service creates `/var/lib/cache-dashboard/`, which contains only its
 bounded public aggregate JSON. It runs with a read-only view of the cache, restricted write
-access, a 128 MiB memory ceiling and a 90-second timeout. Monitoring never opens or acquires the
-publication/GC lock: uploads, publication and GC can continue throughout the scan. The publisher
-and GC still coordinate with their existing exclusive lock.
+access, a 128 MiB memory ceiling and a 150-second service timeout. Monitoring never opens or
+acquires the publication/GC lock: uploads, publication and GC can continue throughout the scan.
+The publisher and GC still coordinate with their existing exclusive lock.
 
 Storage statistics are an approximate observation rather than an atomic snapshot. The collector
 visits mappings before artifact metadata, so a build committed during the scan may appear on
 the next refresh. A file disappearing during a read, or a captured mapping changing, discards
-the sample and triggers one retry; both attempts share a 30-second scan budget. Object and
+the sample and triggers one retry; both attempts share a 60-second scan budget. Object and
 metadata bounds still apply: at most 100,000 filesystem entries, 8 MiB per mapping,
 100,000 rows per mapping and 4096 bytes per line. There is no aggregate mapping-byte ceiling:
 mapping contents are streamed one file at a time, with only that mapping's input/reference sets
-retained during parsing. The 30-second budget, one retry, 128 MiB service memory ceiling,
-90-second service timeout and 1 MiB JSON output bound remain in force.
+retained during parsing. The public JSON is limited to 1 MiB. The longer service timeout also
+covers traffic and GC summary collection. Scans run at lower CPU and I/O priority.
 If the inventory remains unavailable, traffic can refresh while previous build/storage details
 are retained. The page warns that those details are stale and shows their age. A wholly failed
 collector leaves the last good JSON in place. The dashboard adds no email notifications.

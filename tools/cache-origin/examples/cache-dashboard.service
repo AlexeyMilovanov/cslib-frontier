@@ -23,6 +23,6 @@ LockPersonality=true
 ReadOnlyPaths=/srv/cache-origin
 MemoryMax=128M
 TasksMax=8
-TimeoutStartSec=90s
+TimeoutStartSec=150s
 Nice=10
 IOSchedulingClass=idle

@@ -167,6 +167,10 @@ func (s *store) safeDirectory(name string, private bool) error {
 // A single nonblocking interprocess lock covers each whole publication or GC pass.
 // The lock file is permanent: never unlink it and create two independent locks.
 func (s *store) lock() (func(), error) {
+	return s.lockWithWait(0)
+}
+
+func (s *store) lockWithWait(wait time.Duration) (func(), error) {
 	if _, err := safeRootPath(s.root.Name()); err != nil {
 		return nil, err
 	}
@@ -194,11 +198,19 @@ func (s *store) lock() (func(), error) {
 		f.Close()
 		return nil, fmt.Errorf("unsafe store lock: %w", err)
 	}
-	if err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		f.Close()
-		return nil, fmt.Errorf("store busy: %w", err)
+	deadline := time.Now().Add(wait)
+	for {
+		err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+		if err == nil {
+			return func() { f.Close() }, nil
+		}
+		remaining := time.Until(deadline)
+		if !errors.Is(err, syscall.EWOULDBLOCK) || remaining <= 0 {
+			f.Close()
+			return nil, fmt.Errorf("store busy: %w", err)
+		}
+		time.Sleep(min(time.Second, remaining))
 	}
-	return func() { f.Close() }, nil
 }
 
 func stampFromInfo(info fs.FileInfo) (fileStamp, bool) {
