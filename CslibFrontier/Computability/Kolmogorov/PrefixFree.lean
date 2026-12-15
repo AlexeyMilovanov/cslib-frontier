@@ -11,14 +11,12 @@ public import CslibFrontier.Computability.Kolmogorov.Partrec
 public import CslibFrontier.Foundations.Computability.ComputablePred
 public import Mathlib.InformationTheory.Coding.PrefixFree
 import CslibFrontier.Computability.Kolmogorov.Incompleteness
-import CslibFrontier.Computability.Kolmogorov.Incompressibility
 import CslibFrontier.Computability.Kolmogorov.Uncomputability
 import CslibFrontier.Foundations.Data.BitString.List.PrefixFree
 import CslibFrontier.Foundations.Data.List.Append
 import CslibFrontier.Foundations.Data.List.Primrec
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Foundations.Data.List.UnaryCode
-import Mathlib.Computability.Primrec.List
 
 /-!
 # Prefix-free Kolmogorov complexity and the invariance theorem
@@ -940,8 +938,7 @@ theorem MinorizesPrefixPartrec.exists_forall_le_complexity_universalPrefix_add_o
   obtain ⟨k, hk⟩ := hU D hD hD_pf
   refine ⟨2 * k + 1, fun e T hT hsound t ht x n hxn => ?_⟩
   obtain ⟨r, hr, hrlen⟩ :=
-    exists_length_eq_ecomplexity (ecomplexity_universalPrefix_ne_top (encode e))
-  rw [← natCast_complexity_universalPrefix, Nat.cast_inj] at hrlen
+    exists_length_eq_complexity (ecomplexity_universalPrefix_ne_top (encode e))
   exact hrlen ▸ chaitin_berry_bound hk hT hsound ((hfU r (encode e)).mp hr) ht hxn
 
 /-- **Chaitin's incompleteness theorem for prefix-free complexity**, quantitative form

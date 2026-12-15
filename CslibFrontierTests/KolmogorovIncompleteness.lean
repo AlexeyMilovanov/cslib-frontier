@@ -29,4 +29,20 @@ example : ¬ IsImmune {B | REPred (· ∈ B)}
   Set.infinite_univ (h Set.univ (ComputablePred.to_re ⟨fun _ => isTrue trivial,
     (Computable.const true).of_eq fun _ => rfl⟩ |>.of_eq fun _ => by simp) (fun x _ => by simp))
 
+-- Boundary behavior of `complexity` vs `ecomplexity`: an empty method sends every object to `⊤`
+-- in `ℕ∞` and to `0` in `ℕ`, whereas under `literal` both equal the string length.
+example :
+    let emptyMethod : DescriptionMethod ℕ := ⟨fun _ => Computation.empty ℕ⟩
+    emptyMethod.ecomplexity 0 = ⊤ ∧ emptyMethod.complexity 0 = 0 ∧
+      literal.complexity [true, false] = 2 ∧
+      (1 : ℕ∞) ≤ literal.etimeBoundedComplexity 2 [true, false] := by
+  intro emptyMethod
+  have htop : emptyMethod.ecomplexity 0 = ⊤ :=
+    ecomplexity_eq_top_iff.mpr fun _ hp => Computation.notMem_empty 0 hp
+  refine ⟨htop, complexity_eq_zero_of_ecomplexity_eq_top htop, by simp, ?_⟩
+  exact le_etimeBoundedComplexity_iff.mpr fun p hp => by
+    have hpx := (mem_literal_runFor.mp hp).2
+    subst hpx
+    simp
+
 end CslibFrontierTests.KolmogorovIncompleteness

@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Kolmogorov.ChaitinOmega
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Foundations.Data.List.FoldMax
-import Mathlib.Computability.Primrec.List
 
 /-!
 # Algorithmic probability and Levin's coding theorem
@@ -205,10 +204,8 @@ method whenever `M.ecomplexity x ≠ ⊤`. -/
 theorem two_inv_pow_complexity_le_universalProb {α : Type*} {M : DescriptionMethod α}
     (hM : M.IsPrefixFree) {x : α} (hx : M.ecomplexity x ≠ ⊤) :
     (2 : ℝ)⁻¹ ^ M.complexity x ≤ M.universalProb x := by
-  obtain ⟨p, hp, hlen⟩ := exists_length_eq_ecomplexity hx
-  have hplen : p.length = M.complexity x :=
-    ENat.natCast_inj.mp (hlen.trans (natCast_complexity hx).symm)
-  exact hplen ▸ (hM.summable_universalProb_program x).le_tsum ⟨p, hp⟩ fun _ _ => by positivity
+  obtain ⟨p, hp, hlen⟩ := exists_length_eq_complexity hx
+  exact hlen ▸ (hM.summable_universalProb_program x).le_tsum ⟨p, hp⟩ fun _ _ => by positivity
 
 theorem two_inv_pow_complexity_universalPrefix_le (x : ℕ) :
     (2 : ℝ)⁻¹ ^ universalPrefix.complexity x ≤ universalPrefix.universalProb x :=
@@ -916,10 +913,8 @@ theorem MinorizesPrefixPartrec.exists_le_two_pow_mul_complexity_of_isLowerSemico
     intro htop
     rw [htop] at h1
     simp at h1
-  have hkle : U.complexity x ≤ k₀ + c := by
-    have h1 := hc x k₀ hk₀
-    rw [← natCast_complexity hfin] at h1
-    exact_mod_cast h1
+  have hkle : U.complexity x ≤ k₀ + c :=
+    complexity_le_of_ecomplexity_le (mod_cast hc x k₀ hk₀)
   refine ⟨hfin, ?_⟩
   have hpow_anti : ∀ {a b : ℕ}, a ≤ b → (2 : ℝ)⁻¹ ^ b ≤ (2 : ℝ)⁻¹ ^ a := fun hab =>
     pow_le_pow_of_le_one (by positivity) (by norm_num) hab
@@ -973,10 +968,11 @@ private theorem complexity_le_neg_logb_of_minorizes {α : Type*} [Primcodable α
     {μ : α → ℝ} (hnonneg : ∀ x, 0 ≤ μ x) (hsummable : Summable μ) (hle : ∑' x, μ x ≤ 1)
     (hμ : IsLowerSemicomputable μ) :
     ∃ c : ℕ, ∀ x : α, 0 < μ x → (U.complexity x : ℝ) ≤ -Real.logb 2 (μ x) + c := by
-  obtain ⟨c, hc⟩ := le_two_pow_mul_of_minorizes hU hnonneg hsummable hle hμ
+  obtain ⟨c, hc⟩ :=
+    hU.exists_le_two_pow_mul_complexity_of_isLowerSemicomputable hnonneg hsummable hle hμ
   refine ⟨c, fun x hx => ?_⟩
   have hlog : Real.logb 2 (μ x) ≤ Real.logb 2 ((2 : ℝ) ^ c * (2 : ℝ)⁻¹ ^ U.complexity x) :=
-    Real.logb_le_logb_of_le (by norm_num) hx (hc x)
+    Real.logb_le_logb_of_le (by norm_num) hx (hc x hx).2
   rw [logb_two_pow_mul_two_inv_pow] at hlog
   linarith
 

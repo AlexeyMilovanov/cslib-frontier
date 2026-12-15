@@ -12,16 +12,10 @@ public import CslibFrontier.Foundations.Computability.DistinctValues
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
 public import CslibFrontier.Probability.BitString.CoinFlips
 public import Mathlib.NumberTheory.Real.Irrational
-import CslibFrontier.Foundations.Analysis.ENNRealTsum
-import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Foundations.Data.BitString.List.PrefixFree
 import CslibFrontier.Foundations.Data.BitString.Primrec
 import CslibFrontier.Foundations.Data.List.Primrec
-import CslibFrontier.Foundations.Data.Nat.Bits
-import CslibFrontier.Foundations.Data.Nat.Primrec
-import Mathlib.Analysis.SpecificLimits.Basic
 import Mathlib.Computability.Halting
-import Mathlib.Computability.Primrec.List
 
 /-!
 # Chaitin's halting probability `Ω`, Martin-Löf randomness, and bit incompleteness
@@ -1003,8 +997,7 @@ theorem exists_le_complexity_realPrefix_chaitinOmega :
   refine ⟨c, fun n => ?_⟩
   let w := realPrefix (chaitinOmega universalPrefix) n
   obtain ⟨p, hp_prod, hp_len⟩ :=
-    exists_length_eq_ecomplexity (ecomplexity_universalPrefixBits_ne_top w)
-  rw [← natCast_complexity_universalPrefixBits, Nat.cast_inj] at hp_len
+    exists_length_eq_complexity (ecomplexity_universalPrefixBits_ne_top w)
   obtain ⟨m, hm_prod, hm_dec⟩ := map_produces_iff.mp hp_prod
   have hfUm : m ∈ fU p := (hfU_spec p m).mp hm_prod
   have hlt_omega := binaryValue_realPrefix_chaitinOmega_mul_lt n
@@ -1038,8 +1031,7 @@ theorem exists_le_complexity_realPrefix_chaitinOmega :
   have hz_lb : n + 1 ≤ universalPrefixBits.complexity z := by
     by_contra! hle_z
     obtain ⟨qz, hqz_prod, hqz_len⟩ :=
-      exists_length_eq_ecomplexity (ecomplexity_universalPrefixBits_ne_top z)
-    rw [← natCast_complexity_universalPrefixBits, Nat.cast_inj] at hqz_len
+      exists_length_eq_complexity (ecomplexity_universalPrefixBits_ne_top z)
     obtain ⟨mz, hmz_prod, hmz_dec⟩ := map_produces_iff.mp hqz_prod
     have hqz_halt : qz ∈ universalPrefix.haltingSet := ⟨mz, hmz_prod⟩
     have hqz_cap := universalPrefixTable_captures_length_le ht_lt hqz_halt (by omega)
@@ -1053,9 +1045,8 @@ theorem exists_le_complexity_realPrefix_chaitinOmega :
     have hz_in_prod : z ∈ produced t :=
       List.mem_map.mpr ⟨(q', y'), hmem_table, hmz_dec⟩
     exact firstFresh_notMem (produced t) hz_in_prod
-  have hz_ub_nat : universalPrefixBits.complexity z ≤ p.length + c := by
-    rw [← natCast_complexity_universalPrefixBits] at hz_ub
-    exact_mod_cast hz_ub
+  have hz_ub_nat : universalPrefixBits.complexity z ≤ p.length + c :=
+    complexity_le_of_ecomplexity_le (mod_cast hz_ub)
   dsimp only [w] at hp_len
   omega
 
@@ -1756,10 +1747,9 @@ theorem isMartinLofRandom_of_le_complexity {x : ℕ → Bool}
     dsimp only [mlReq]
     rw [encodek, Option.bind_some, Option.map_eq_some_iff]
     exact ⟨u, List.getElem?_eq_some_iff.mpr ⟨hidx_lt, hidx_eq⟩, rfl⟩
-  have hK_ub := hC (encode ((k, j), idx)) (u.length - k) u hreq_eq
-  rw [← DescriptionMethod.natCast_complexity_universalPrefixBits] at hK_ub
-  have hK_ub_nat : DescriptionMethod.universalPrefixBits.complexity u ≤ (u.length - k) + C := by
-    exact_mod_cast hK_ub
+  have hK_ub_nat : DescriptionMethod.universalPrefixBits.complexity u ≤ (u.length - k) + C :=
+    DescriptionMethod.complexity_le_of_ecomplexity_le
+      (mod_cast hC (encode ((k, j), idx)) (u.length - k) u hreq_eq)
   have hxu_fn := mem_prefixCylinderList.mp hxu
   have hu_eq : u = List.ofFn fun i : Fin u.length => x i := by
     refine List.ext_getElem (by simp) fun i hi1 hi2 => ?_
@@ -2082,11 +2072,9 @@ theorem finite_of_rePred_of_sound_realBit_chaitinOmega {S : Set (ℕ × Bool)}
       rw [Option.mem_def, Option.some.injEq] at hn'
       rw [← hn', hnq, ← hreconstruct_eq]
     subst hout_eq
-    have hK_ub := hc₁ q (realPrefix Ω M) hout
-    rw [← DescriptionMethod.natCast_complexity_universalPrefixBits] at hK_ub
     have hK_ub_nat : DescriptionMethod.universalPrefixBits.complexity (realPrefix Ω M) ≤
-        q.length + c₁ := by
-      exact_mod_cast hK_ub
+        q.length + c₁ :=
+      DescriptionMethod.complexity_le_of_ecomplexity_le (mod_cast hc₁ q (realPrefix Ω M) hout)
     have hK_lb_nat : M ≤
         DescriptionMethod.universalPrefixBits.complexity (realPrefix Ω M) + c₀ := hc₀ M
     have hk_size : k.size = m + 1 := by

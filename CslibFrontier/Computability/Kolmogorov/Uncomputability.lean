@@ -110,10 +110,7 @@ theorem exists_complexity_universal_le_length_add {g : List Bool → ℕ} (hg : 
     ∃ c : ℕ, ∀ p, universal.complexity (g p) ≤ p.length + c := by
   obtain ⟨c, hc⟩ := exists_ecomplexity_universal_le_of_partrec_eval (M := literal) Partrec.some
     (fun p x => by rw [literal_produces, Part.mem_some_iff, eq_comm]) hg
-  refine ⟨c, fun p => ?_⟩
-  have h := hc p
-  rw [ecomplexity_literal, ← natCast_complexity_universal] at h
-  exact_mod_cast h
+  exact ⟨c, fun p => complexity_le_of_ecomplexity_le (by simpa using hc p)⟩
 
 /-- `K(x) ≤ log₂ x + O(1)`: a number is described by its binary representation, of length
 `Nat.size x`. -/
@@ -130,10 +127,8 @@ theorem exists_complexity_universal_comp_le {f : ℕ → ℕ} (hf : Computable f
     ∃ c : ℕ, ∀ x, universal.complexity (f x) ≤ universal.complexity x + c := by
   obtain ⟨F, hF, hU⟩ := isPartrec_universal
   obtain ⟨c, hc⟩ := exists_ecomplexity_universal_le_of_partrec_eval hF hU hf
-  refine ⟨c, fun x => ?_⟩
-  have h := hc x
-  rw [← natCast_complexity_universal, ← natCast_complexity_universal] at h
-  exact_mod_cast h
+  exact ⟨c, fun x =>
+    complexity_le_of_ecomplexity_le (by simpa [← natCast_complexity_universal] using hc x)⟩
 
 /-! ### Uncomputability -/
 

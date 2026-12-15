@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Kolmogorov.ConditionalPartrec
 public import CslibFrontier.Computability.Kolmogorov.LevinCoding
 import CslibFrontier.Foundations.Data.List.Primrec
-import Mathlib.Computability.Primrec.List
 
 /-!
 # Conditional prefix-free complexity and exact symmetry of information
@@ -119,16 +118,6 @@ theorem condUniversalPrefix_produces_codeHeader_append {y : ℕ} {c : Code} {p :
     (condUniversalPrefix y).Produces (codeHeader c ++ p) x ↔
       (ofPrefixCode (c.curry y)).Produces p x := by
   rw [Produces, condUniversalPrefix_run_codeHeader_append, Produces]
-
-private theorem complexity_le_of_ecomplexity_le {α : Type*} {M : DescriptionMethod α} {x : α}
-    {n : ℕ} (h : M.ecomplexity x ≤ n) : M.complexity x ≤ n :=
-  ENat.natCast_le_natCast.mp
-    ((natCast_complexity (ne_top_of_le_ne_top (ENat.natCast_ne_top n) h)).trans_le h)
-
-private theorem exists_length_eq_complexity {α : Type*} {M : DescriptionMethod α} {x : α}
-    (h : M.ecomplexity x ≠ ⊤) : ∃ p, M.Produces p x ∧ p.length = M.complexity x := by
-  obtain ⟨p, hp, hlen⟩ := exists_length_eq_ecomplexity h
-  exact ⟨p, hp, ENat.natCast_inj.mp (hlen.trans (natCast_complexity h).symm)⟩
 
 private theorem complexity_le_complexity_add {α β : Type*} {M : DescriptionMethod α}
     {N : DescriptionMethod β} {w : α} {z : β} {c : ℕ} (hz : N.ecomplexity z ≠ ⊤)

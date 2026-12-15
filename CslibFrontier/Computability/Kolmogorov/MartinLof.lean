@@ -9,16 +9,12 @@ module
 
 public import CslibFrontier.Computability.Kolmogorov.ChaitinOmega
 public import Mathlib.Algebra.Order.BigOperators.Expect
-import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Foundations.Data.BitString.Primrec
-import CslibFrontier.Foundations.Data.BitString.Sign
 import CslibFrontier.Foundations.Data.List.FoldMax
 import CslibFrontier.Foundations.Data.List.Primrec
-import CslibFrontier.Probability.BitString.CoinFlips
 import CslibFrontier.Probability.BitString.Rademacher
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Computability.Primrec.List
 
 /-!
 # Martin-Löf randomness, the Levin–Schnorr theorem, and Solovay tests
@@ -771,9 +767,8 @@ theorem le_complexity_of_isMartinLofRandom {x : ℕ → Bool} (hx : IsMartinLofR
   refine ⟨m, fun n => ?_⟩
   by_contra! hlt
   let w : List Bool := List.ofFn fun i : Fin n => x i
-  obtain ⟨q, hq, hqlen⟩ := DescriptionMethod.exists_length_eq_ecomplexity
+  obtain ⟨q, hq, hqlen⟩ := DescriptionMethod.exists_length_eq_complexity
     (DescriptionMethod.ecomplexity_universalPrefixBits_ne_top w)
-  rw [← DescriptionMethod.natCast_complexity_universalPrefixBits, Nat.cast_inj] at hqlen
   dsimp only [w] at hqlen
   have hcomp : q.length + m ≤ w.length := by rw [List.length_ofFn, hqlen]; omega
   exact hm (Set.mem_iUnion₂.mpr

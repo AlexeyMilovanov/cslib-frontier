@@ -150,6 +150,15 @@ theorem twoState_mixingTime_quarter : twoState.mixingTime twoStateπ (1 / 4) = 1
     rw [twoState_distToStationary] at this
     norm_num at this
 
+/-- Lower bounds via `le_mixingTime_iff` and antitonicity in `ε` via `mixingTime_antitone`. -/
+example : twoState.mixingTime twoStateπ (1 / 2) ≤ twoState.mixingTime twoStateπ (1 / 4) ∧
+    (1 : ℕ∞) ≤ twoState.mixingTime twoStateπ (1 / 4) := by
+  refine ⟨twoState.mixingTime_antitone (by norm_num), le_mixingTime_iff.2 fun t ht => ?_⟩
+  rcases t with _ | t
+  · rw [twoState_distToStationary] at ht
+    norm_num at ht
+  · exact_mod_cast Nat.succ_pos t
+
 /-! ### A Metropolis chain with a non-uniform target -/
 
 /-- The Metropolis chain for the flip proposal and the target `π = (1/3, 2/3)` is stationary. -/

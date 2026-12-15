@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Kolmogorov.Partrec
 public import CslibFrontier.Foundations.Computability.ComputablePred
 import CslibFrontier.Computability.Kolmogorov.Incompressibility
 import CslibFrontier.Computability.Kolmogorov.Uncomputability
-import Mathlib.Data.Set.Finite.List
 
 /-!
 # Chaitin's incompleteness theorem for plain Kolmogorov complexity
@@ -237,9 +236,7 @@ theorem MinorizesPartrec.exists_forall_le_complexity_universal_add_of_read
   -- `x` found with a sentence `n ≤ C_U(x)` such that `n > |1^k 0 r| + k`.
   obtain ⟨k, hk⟩ := hU _ (partrec_chaitinBerryDecoder hread hf)
   refine ⟨2 * k + 1, fun e T hT hsound t ht x n hxn => ?_⟩
-  obtain ⟨r, hr, hrlen⟩ := exists_length_eq_ecomplexity (ecomplexity_universal_ne_top (encode e))
-  have hlen : r.length = universal.complexity (encode e) :=
-    Nat.cast_inj.mp (hrlen.trans (natCast_complexity_universal _).symm)
+  obtain ⟨r, hr, hlen⟩ := exists_length_eq_complexity (ecomplexity_universal_ne_top (encode e))
   exact hlen ▸ chaitin_berry_bound hk hT hsound ((hfU r _).mp hr) ht hxn
 
 /-- **Chaitin's incompleteness theorem**, quantitative form [Chaitin][Chaitin1974],
