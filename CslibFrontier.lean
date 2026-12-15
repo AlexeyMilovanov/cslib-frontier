@@ -12574,6 +12574,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Emit.WordT
 public import CslibFrontier.Computability.Probabilistic.Oracle.CachedSampler
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.FourRussiansProg.Basic
 public import CslibFrontier.Computability.Circuit.Linear.ToeplitzParameters
+public import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.IntVerification
 public import CslibFrontier.Crypto.Primitives.UHF.Computational
 public import CslibFrontier.Foundations.Data.List.SelectDistinct
 public import CslibFrontier.Crypto.Computational.LWE.Trapdoor.Regularity

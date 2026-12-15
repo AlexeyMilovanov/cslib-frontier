@@ -84,12 +84,16 @@ Formal `PIT` (`encRatArithCircuit 1`) and `IntPIT` (`encIntArithCircuit 1`) cove
 division-free rational and integer arithmetic circuits with binary constant encodings, and
 `HasPolyBitSizeIntCircuits` / `HasSubexpBitSizeIntCircuits` charge encoded constant bit lengths
 (`hasPolyBitSizeIntCircuits_iff_signType` bridges `HasPolyBitSizeIntCircuits` to `{0, 1, -1}`
-constants and polynomial input count). Permanent verification uses bit access to the 0/1 permanent
-(`bitGraph encBoolTable ZeroOnePermanent`) rather than an integer-matrix permanent oracle.
-Consequently, this module does not separate unrestricted `VP ℤ`, circuits with division
-(AlgP/poly in [AroraBarak07], Theorems 16.21/16.23 and Remark 16.22; rational circuits with
-division in [KabanetsImpagliazzo2004]), or an integer-matrix permanent oracle ([AroraBarak07],
-Lemma 16.25); those circuit-model and oracle bridges remain open.
+constants and polynomial input count). This module routes permanent verification through bit
+access to the 0/1 permanent (`bitGraph encBoolTable ZeroOnePermanent`); the companion module
+`CslibFrontier.Computability.Circuit.Arithmetic.Permanent.IntVerification` handles the
+length-delimited signed integer-matrix permanent bit graph
+(`bitGraph encIntTable (fun A => delimCode encIntBin (IntPermanent A))`, plus
+`EncTuringReducible`) by reduction to `ZeroOnePermanent`. Consequently, neither module separates
+unrestricted `VP ℤ` or circuits with division (AlgP/poly in [AroraBarak07], Theorems 16.21/16.23,
+Remark 16.22, and Lemma 16.25; rational circuits with division in [KabanetsImpagliazzo2004]), nor
+does `IntVerification` bridge a word-returning `PWithFunctionOracle` integer-matrix permanent
+oracle; those circuit-model and oracle bridges remain open.
 
 This module does not import any `Circuit/Arithmetic/Separation/*` module.
 
@@ -125,7 +129,7 @@ This module does not import any `Circuit/Arithmetic/Separation/*` module.
   lower bounds*][KabanetsImpagliazzo2004] (rational circuits with division; primary PDF not checked
   here)
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*, draft of
-  2007-01-08][AroraBarak07] (AlgP/poly with division and integer-matrix permanent oracle)
+  2007-01-08][AroraBarak07] (AlgP/poly with division and word-returning integer permanent oracle)
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak09] (2009 textbook
   edition; edition-specific locators not checked offline)
 -/
@@ -176,8 +180,9 @@ theorem exists_NEXP_notMem_PPoly_of_bitGraph_mem_NSUBEXP
 ([KabanetsImpagliazzo2004], [AroraBarak07]; kept distinct from unchecked [AroraBarak09]): if
 division-free integer polynomial identity testing lies in `NSUBEXP`, then either `NEXP` is not
 contained in `P/poly` or `(permFamily ℤ)` has no division-free integer arithmetic circuits of
-polynomial bit size (equivalently, polynomial-size circuits over `arithSignature SignType`;
-division-capable AlgP/poly and integer-matrix permanent oracle bridges remain open). -/
+polynomial bit size (equivalently, polynomial-size circuits over `arithSignature SignType`; this
+module's collapse uses `bitGraph ZeroOnePermanent` while division-capable AlgP/poly,
+unrestricted `VP ℤ`, and word-returning `PWithFunctionOracle` bridges remain open). -/
 theorem kabanets_impagliazzo_of_IntPIT_mem_NSUBEXP
     (hPIT : IntPIT ∈ NSUBEXP (encIntArithCircuit 1)) :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∨
@@ -424,8 +429,9 @@ theorem kabanets_impagliazzo_of_coRP_subset_NP (h : coRP encBits ⊆ NP encBits)
 ([KabanetsImpagliazzo2004], [AroraBarak07]; kept distinct from unchecked [AroraBarak09]): if
 `BPP = P` on raw bit strings, then either `NEXP` is not contained in `P/poly` or `(permFamily ℤ)`
 has no division-free integer arithmetic circuits of subexponential bit size (and in particular none
-of polynomial bit size). Division-capable AlgP/poly, unrestricted `VP ℤ`, and integer-matrix
-permanent oracle bridges remain open. -/
+of polynomial bit size). This module's collapse uses `bitGraph ZeroOnePermanent`;
+division-capable AlgP/poly, unrestricted `VP ℤ`, and word-returning `PWithFunctionOracle` bridges
+remain open. -/
 theorem kabanets_impagliazzo_of_BPP_eq_P (h : BPP encBits = P encBits) :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ∨
       ¬ (permFamily ℤ).HasSubexpBitSizeIntCircuits :=
