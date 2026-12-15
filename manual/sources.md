@@ -259,7 +259,7 @@ Rasoul Akhavan Mahdavi, Sarvar Patel, Joon Young Seo, and Kevin Yeo.
 "EpochPIR: Low Amortized Communication PIR at Near-Optimal Throughput."
 Cryptology ePrint Archive, Paper 2026/3025, 2026 (bibliography key `AkhavanMahdaviPatelSeoYeo2026EpochPIR`), https://eprint.iacr.org/2026/3025.
 Bibliographic metadata only; the primary PDF was not locally inspected for internal theorem, lemma, or section locators.
-Cited as a background reference by [EpochPIR/Hints.lean](../CslibFrontier/Crypto/Protocols/PIR/Computational/EpochPIR/Hints.lean) and [EpochPIR/Core.lean](../CslibFrontier/Crypto/Protocols/PIR/Computational/EpochPIR/Core.lean) without primary-source theorem registration.
+Cited as a background reference by [EpochPIR.lean](../CslibFrontier/Crypto/Protocols/PIR/Computational/EpochPIR.lean), [EpochPIR/Hints.lean](../CslibFrontier/Crypto/Protocols/PIR/Computational/EpochPIR/Hints.lean), [EpochPIR/Core.lean](../CslibFrontier/Crypto/Protocols/PIR/Computational/EpochPIR/Core.lean), and [EpochPIR/Security.lean](../CslibFrontier/Crypto/Protocols/PIR/Computational/EpochPIR/Security.lean) without primary-source theorem registration.
 
 <a id="akiangaubertvannucci2023"></a>
 ## akiangaubertvannucci2023
