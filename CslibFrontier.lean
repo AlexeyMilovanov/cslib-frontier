@@ -11576,6 +11576,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.PlaneWo
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.AlonPerturbedIdentityAndXorSplitting
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.ReInsPIRe.TwoDim
 public import CslibFrontier.Foundations.FieldTheory.OreStickelbergerRabin.TrinomialDiscriminant
+public import CslibFrontier.Computability.WordRAM.AddressSpace.StepSim
 public import CslibFrontier.Languages.Probabilistic.Traverse.FindM
 public import CslibFrontier.Computability.PCP.TwoProverGame.Naimark
 public import CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.Conservation
@@ -15601,6 +15602,7 @@ public import CslibFrontier.Computability.BranchingProgram.SemanticVsSyntacticRe
 public import CslibFrontier.Crypto.Computational.Lattice.GapSVPFromBDD
 public import CslibFrontier.DataStructure.AVLTree.Side
 public import CslibFrontier.Languages.Electrical.NetlistPrint
+public import CslibFrontier.Computability.WordRAM.AddressSpace.StepSimRand
 public import CslibFrontier.Crypto.Primitives.IdealCipher.CompressionVariants
 public import CslibFrontier.Computability.PolyTime.CSP.BoundaryRotation
 public import CslibFrontier.Computability.Circuit.Boolean.IntegerMultWireLB.RadixBenchmark

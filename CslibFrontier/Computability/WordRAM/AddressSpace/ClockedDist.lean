@@ -48,7 +48,10 @@ state across `pc + c.size`.
 ## Main results
 
 * `Cslib.WordRAM.AddressSpace.PeakFrontierLe.faultFree`,
-  `Cslib.WordRAM.AddressSpace.PeakFrontierLe.mono`: fault freedom and pointwise bound weakening.
+  `Cslib.WordRAM.AddressSpace.PeakFrontierLe.mono`,
+  `Cslib.WordRAM.AddressSpace.RandFaultFree.peakFrontierLe`: fault freedom, pointwise bound
+  weakening, and width-bounded peak frontier for fault-free runs (preserving the initial frontier on
+  non-growable address spaces).
 * `Cslib.WordRAM.AddressSpace.ExecProgramDist.faultFree`,
   `Cslib.WordRAM.AddressSpace.ExecProgramDist.mono`,
   `Cslib.WordRAM.AddressSpace.ExecProgramDist.mono_peak`,
@@ -315,6 +318,87 @@ theorem eval_stepRand_rand [DecidableEq ι] {w pc : ℕ} {p : Program σ B r}
   simp only [stepRand, hp, hfit, ↓reduceIte, ProbComp.eval_freeMBind, ProbComp.eval_pure]
   rfl
 
+private theorem op_eval_frontier_le [DecidableEq ι] {w : ℕ} {o : Op σ B r} {x y : Data ι r}
+    {pk : ι → ℕ} (hw : ∀ t, (σ t).canGrow = true → 2 ^ w - 1 ≤ pk t)
+    (h : o.eval w x = some y) (hfr : ∀ t, (x.addressSpaces t).frontier ≤ pk t) (t : ι) :
+    (y.addressSpaces t).frontier ≤ pk t := by
+  cases hcg : (σ t).canGrow with
+  | false => exact (Op.eval_frontier_le_of_not_canGrow h hcg).trans (hfr t)
+  | true =>
+    by_cases hg : ∃ d ht, o = .grow d t ht
+    · obtain ⟨d, ht, rfl⟩ := hg
+      obtain ⟨hfit, _, hp, rfl⟩ := Op.eval_grow_eq_some.mp h
+      obtain ⟨_, rfl⟩ := AddressSpace.push?_eq_some.mp hp
+      have hlt : (x.addressSpaces t).frontier + 1 < 2 ^ w := hfit
+      have hpk := hw t hcg
+      simp only [Data.set, Data.setAddressSpace, Function.update_self]
+      omega
+    · exact (Op.eval_frontier_le_of_ne_grow h fun d ht ho => hg ⟨d, ht, ho⟩).trans (hfr t)
+
+private theorem evalRand_frontier_le_max [DecidableEq ι] {w : ℕ} {p : Program σ B r}
+    {pk : ι → ℕ} (hw : ∀ t, (σ t).canGrow = true → 2 ^ w - 1 ≤ pk t) :
+    ∀ (n : ℕ) (s : State ι r), frontierOf s ≤ pk →
+      ∀ cfg ∈ (evalRand w p n s).support, cfg ≠ .fault → cfg.FrontierLe pk := by
+  intro n
+  induction n with
+  | zero =>
+    intro s hfr cfg hcfg _
+    rw [evalRand, runRand, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hcfg
+    exact hcfg ▸ hfr
+  | succ n ih =>
+    intro s hfr cfg hcfg hnf
+    rw [evalRand, runRand, ProbComp.eval_bind, PMF.mem_support_bind_iff] at hcfg
+    obtain ⟨mid, hmid, hrest⟩ := hcfg
+    rcases stepRand_next_cases w p s with hf | ⟨fin, hs, hsr⟩ | ⟨s', hs, hsr⟩ |
+        ⟨dst, src, hpc, hfit⟩
+    · simp only [hf, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hmid
+      subst hmid
+      simp only [runRand_faulted, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hrest
+      exact (hnf hrest).elim
+    · simp only [hsr, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hmid
+      subst hmid
+      simp only [runRand_halted, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hrest
+      obtain ⟨_, rfl⟩ := step_eq_halt_iff.mp hs
+      exact hrest ▸ hfr
+    · simp only [hsr, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hmid
+      subst hmid
+      refine ih s' (fun t => ?_) cfg hrest hnf
+      rcases hpc : p[s.pc]? with _ | (o | _ | _ | _ | _) <;> simp only [step, hpc] at hs
+      all_goals try contradiction
+      · cases hev : o.eval w s.data <;> simp only [hev] at hs
+        · cases hs
+        · exact Outcome.next.inj hs ▸ op_eval_frontier_le hw hev hfr t
+      · exact Outcome.next.inj hs ▸ hfr t
+      · exact Outcome.next.inj hs ▸ hfr t
+    · rw [show s = ⟨s.pc, s.data⟩ from rfl, eval_stepRand_rand hpc hfit,
+        PMF.mem_support_map_iff] at hmid
+      obtain ⟨j, _, rfl⟩ := hmid
+      exact ih ⟨s.pc + 1, s.data.set dst j.val⟩ hfr cfg hrest hnf
+
+/-- Every fault-free randomized execution at CPU width `w` keeps each growable address space's
+frontier at most `max (frontierOf s t) (2 ^ w - 1)` (because `Op.grow` checks
+`Fits w (frontier + 1)`), and each non-growable address space's frontier at most `frontierOf s t`.
+-/
+theorem RandFaultFree.peakFrontierLe [DecidableEq ι] {w : ℕ} {p : Program σ B r} {s : State ι r}
+    (hff : RandFaultFree w p s) :
+    PeakFrontierLe w p s (fun t =>
+      if (σ t).canGrow then max (frontierOf s t) (2 ^ w - 1) else frontierOf s t) :=
+  fun n cfg hcfg => evalRand_frontier_le_max
+    (fun t hcg => by simp only [hcg, ↓reduceIte, le_max_right]) n s
+    (fun t => by split_ifs <;> simp) cfg hcfg fun hf => hff n (hf ▸ hcfg)
+
+private example :
+    let σ : AddressSpaceSig Bool := fun b => if b then .readWrite .fixed else .readWrite .full
+    let st : AddressSpaceStore Bool := fun _ => AddressSpace.ofList 4 [1, 2]
+    PeakFrontierLe (σ := σ) (B := Basis.standard) (r := 1) 4 [.halt] (.init st)
+      (fun b => if b then 2 else 15) := by
+  intro σ st
+  have hff : RandFaultFree (σ := σ) (B := Basis.standard) (r := 1) 4 [.halt] (.init st) :=
+    fun t hf => by cases t <;> simp [evalRand, runRand, stepRand, step, State.init] at hf
+  exact hff.peakFrontierLe.mono fun b => by
+    cases b <;> simp [σ, AddressSpaceMode.canGrow, frontierOf, State.init, Data.init, st,
+      AddressSpace.ofList]
+
 /-- Propagate `SafeWithin` backward across any pure step to `.next`. -/
 theorem safeWithin_of_pure [DecidableEq ι] {w horizon : ℕ} {p : Program σ B r}
     {s s₁ : State ι r} {peakBound : ι → ℕ}
@@ -391,67 +475,6 @@ theorem haltedReach_le_of_rand [DecidableEq ι] {w pc : ℕ} {p : Program σ B r
 
 /-! ## Pure-trace collapse and assembly transfer for `CodeExecPeak` -/
 
-private def PureRun [DecidableEq ι] (w : ℕ) (p : Program σ B r) (k : ℕ)
-    (s₁ s₂ : State ι r) (peak : ι → ℕ) : Prop :=
-  runRand w p k (.next s₁) = pure (.next s₂) ∧
-    ∀ j ≤ k, ∃ s, runRand w p j (.next s₁) = pure (.next s) ∧
-      ∀ t, (s.data.addressSpaces t).frontier ≤ peak t
-
-private theorem pureRun_refl [DecidableEq ι] {w : ℕ} {p : Program σ B r}
-    {s : State ι r} {peak : ι → ℕ} (hfr : ∀ t, (s.data.addressSpaces t).frontier ≤ peak t) :
-    PureRun w p 0 s s peak :=
-  ⟨rfl, fun _ hj => ⟨s, Nat.le_zero.mp hj ▸ rfl, hfr⟩⟩
-
-private theorem pureRun_step [DecidableEq ι] {w k : ℕ} {p : Program σ B r}
-    {s₁ s₂ s₃ : State ι r} {peak : ι → ℕ}
-    (hstep : stepRand w p (.next s₁) = pure (.next s₂))
-    (hfr : ∀ t, (s₁.data.addressSpaces t).frontier ≤ peak t)
-    (hrest : PureRun w p k s₂ s₃ peak) :
-    PureRun w p (k + 1) s₁ s₃ peak := by
-  refine ⟨by rw [runRand, hstep, pure_bind, hrest.1], fun j hj => ?_⟩
-  cases j with
-  | zero => exact ⟨s₁, rfl, hfr⟩
-  | succ j =>
-    rw [runRand, hstep, pure_bind]
-    exact hrest.2 j (Nat.le_of_succ_le_succ hj)
-
-private theorem pureRun_step_same [DecidableEq ι] {w k : ℕ} {p : Program σ B r}
-    {s₁ s₂ s₃ : State ι r} {peak : ι → ℕ}
-    (hstep : stepRand w p (.next s₁) = pure (.next s₂)) (hdata : s₂.data = s₁.data)
-    (hrest : PureRun w p k s₂ s₃ peak) :
-    PureRun w p (k + 1) s₁ s₃ peak := by
-  obtain ⟨s, hs, hfr⟩ := hrest.2 0 (Nat.zero_le _)
-  cases (PFunctor.FreeM.pure_inj _ _).mp hs
-  exact pureRun_step hstep (hdata ▸ hfr) hrest
-
-private theorem pureRun_trans [DecidableEq ι] {w k₁ k₂ : ℕ} {p : Program σ B r}
-    {s₁ s₂ s₃ : State ι r} {p₁ p₂ : ι → ℕ}
-    (h₁ : PureRun w p k₁ s₁ s₂ p₁) (h₂ : PureRun w p k₂ s₂ s₃ p₂) :
-    PureRun w p (k₁ + k₂) s₁ s₃ (fun t => max (p₁ t) (p₂ t)) := by
-  refine ⟨by rw [runRand_add, h₁.1, pure_bind, h₂.1], fun j hj => ?_⟩
-  by_cases hjk : j ≤ k₁
-  · obtain ⟨s, hs, hfr⟩ := h₁.2 j hjk
-    exact ⟨s, hs, fun t => (hfr t).trans (Nat.le_max_left _ _)⟩
-  · obtain ⟨m, rfl⟩ : ∃ m, j = k₁ + m := ⟨j - k₁, by omega⟩
-    rw [runRand_add, h₁.1, pure_bind]
-    obtain ⟨s, hs, hfr⟩ := h₂.2 m (by omega)
-    exact ⟨s, hs, fun t => (hfr t).trans (Nat.le_max_right _ _)⟩
-
-private theorem pureRun_iter [DecidableEq ι] {w n₁ n₂ pc bodyPc bodySize loopSize : ℕ}
-    {p : Program σ B r} {x : Data ι r} {mid post : Data ι r → (ι → ℕ) → Prop}
-    (hstep : stepRand w p (.next ⟨pc, x⟩) = pure (.next ⟨bodyPc, x⟩))
-    (hback : p[bodyPc + bodySize]? = some (.jump pc))
-    (hb : ∃ k₁ y p₁, k₁ ≤ n₁ ∧ mid y p₁ ∧ PureRun w p k₁ ⟨bodyPc, x⟩
-      ⟨bodyPc + bodySize, y⟩ p₁)
-    (hl : ∀ y p₁, mid y p₁ → ∃ k₂ z p₂, k₂ ≤ n₂ ∧ post z (fun t => max (p₁ t) (p₂ t)) ∧
-      PureRun w p k₂ ⟨pc, y⟩ ⟨pc + loopSize, z⟩ p₂) :
-    ∃ k z pk, k ≤ n₁ + n₂ + 2 ∧ post z pk ∧
-      PureRun w p k ⟨pc, x⟩ ⟨pc + loopSize, z⟩ pk := by
-  obtain ⟨k₁, y, p₁, hk₁, hy, hr₁⟩ := hb
-  obtain ⟨k₂, z, p₂, hk₂, hz, hr₂⟩ := hl y p₁ hy
-  exact ⟨k₁ + (k₂ + 1) + 1, z, _, by omega, hz, pureRun_step_same hstep rfl
-    (pureRun_trans hr₁ (pureRun_step_same (stepRand_jump hback) rfl hr₂))⟩
-
 /-- An assembled `CodeExecPeak` subprogram executes purely in `k ≤ bound` steps to
 `.next ⟨pc + c.size, y⟩` for some `(y, peak)` satisfying `mid`, keeping every intermediate state at
 step `j ≤ k` a `.next` state with frontiers pointwise at most `peak`. -/
@@ -462,50 +485,8 @@ theorem CodeExecPeak.runRand_pure [DecidableEq ι] {w bound pc : ℕ} {c : Code 
       runRand w p k (.next ⟨pc, x⟩) = pure (.next ⟨pc + c.size, y⟩) ∧
       ∀ j ≤ k, ∃ s, runRand w p j (.next ⟨pc, x⟩) = pure (.next s) ∧
         ∀ t, (s.data.addressSpaces t).frontier ≤ peak t := by
-  change ∃ k y peak, k ≤ bound ∧ mid y peak ∧ PureRun w p k ⟨pc, x⟩ ⟨pc + c.size, y⟩ peak
-  induction h generalizing pc with
-  | skip hx => exact ⟨0, _, _, le_rfl, hx, pureRun_refl fun _ => le_rfl⟩
-  | op heval hx =>
-    exact ⟨1, _, _, le_rfl, hx, pureRun_step
-      (by simp [stepRand, step, Atom.toInstr, hp.head, heval])
-      (fun _ => Nat.le_max_left _ _) (pureRun_refl fun _ => Nat.le_max_right _ _)⟩
-  | seq _ _ ih₁ ih₂ =>
-    obtain ⟨k₁, y, p₁, hk₁, hy, hr₁⟩ := ih₁ hp.append_left
-    obtain ⟨k₂, z, p₂, hk₂, hz, hr₂⟩ := ih₂ y p₁ hy (contains_seq_right hp)
-    exact ⟨k₁ + k₂, z, _, Nat.add_le_add hk₁ hk₂, hz, by
-      simpa only [Cslib.Program.Code.size, Nat.add_assoc] using pureRun_trans hr₁ hr₂⟩
-  | @branch_pos _ pos neg _ _ _ hc _ ih =>
-    have hpc : pc + neg.size + 2 + pos.size = pc + (neg.size + pos.size + 2) := by omega
-    obtain ⟨k, y, pk, hk, hy, hr⟩ := ih (contains_branch_pos hp)
-    exact ⟨k + 1, y, pk, Nat.add_le_add_right hk 1, hy,
-      pureRun_step_same (stepRand_branch_pos hp.head hc) rfl
-        (by simpa only [Cslib.Program.Code.size, hpc] using hr)⟩
-  | branch_neg hc _ ih =>
-    obtain ⟨k, y, pk, hk, hy, hr⟩ := ih hp.cons_tail.append_left
-    obtain ⟨_, hs, hfy⟩ := hr.2 k le_rfl
-    cases (PFunctor.FreeM.pure_inj _ _).mp (hs.symm.trans hr.1)
-    have hr' := pureRun_trans hr (pureRun_step_same (stepRand_jump (contains_branch_jump hp)) rfl
-      (pureRun_refl fun _ => le_rfl))
-    have hpk : (fun t => max (pk t) (y.addressSpaces t).frontier) = pk :=
-      funext fun t => Nat.max_eq_left (hfy t)
-    exact ⟨k + 1 + 1, y, pk, by omega, hy, pureRun_step_same (stepRand_branch_neg hp.head hc) rfl
-      (by simpa only [Cslib.Program.Code.size, Nat.add_assoc, hpk] using hr')⟩
-  | loop_exit hc hx =>
-    exact ⟨2, _, _, le_rfl, hx, pureRun_step_same (stepRand_branch_neg hp.head hc) rfl
-      (pureRun_step_same (stepRand_jump hp.cons_tail.head) rfl (by
-        simpa only [Cslib.Program.Code.size, Nat.add_assoc] using pureRun_refl fun _ => le_rfl))⟩
-  | loopUntil_exit hc hx =>
-    exact ⟨1, _, _, le_rfl, hx, pureRun_step_same (stepRand_branch_pos hp.head hc) rfl (by
-      simpa only [Cslib.Program.Code.size, Nat.add_assoc] using pureRun_refl fun _ => le_rfl)⟩
-  | loop_iter hc _ _ ihb ihl =>
-    exact pureRun_iter (stepRand_branch_pos hp.head hc) (contains_loop_back hp)
-      (ihb (contains_loop_body hp)) (fun y p₁ hy => ihl y p₁ hy hp)
-  | loopUntil_iter hc _ _ ihb ihl =>
-    exact pureRun_iter (stepRand_branch_neg hp.head hc) (contains_loopUntil_back hp)
-      (ihb hp.cons_tail.append_left) (fun y p₁ hy => ihl y p₁ hy hp)
-  | mono _ hpost hb ih =>
-    obtain ⟨k, y, pk, hk, hy, hr⟩ := ih hp
-    exact ⟨k, y, pk, hk.trans hb, hpost y pk hy, hr⟩
+  obtain ⟨y, peak, k, hk, _, hmid, hdr⟩ := DetReach.of_codeExecPeak h hp
+  exact ⟨k, y, peak, hk, hmid, hdr.runRand_pure⟩
 
 /-- Finite-horizon Bellman inequality for an assembled `CodeExecPeak` subprogram. -/
 theorem CodeExecPeak.expectedStepsWithin_assemble [DecidableEq ι] {w bound pc N : ℕ}
