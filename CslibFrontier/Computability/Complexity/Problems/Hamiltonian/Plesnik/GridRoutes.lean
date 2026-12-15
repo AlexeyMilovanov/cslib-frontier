@@ -27,6 +27,7 @@ Each complement tile serves the basic slots of its two stations, while an empty 
 uses its original alternate slot on the rail.
 Clause and relay arms join column tile arcs at their matching numbered wall terminals.
 The fan jogs attach the final relays to the boundary arcs of the fan tiles.
+The relay arms and fan jogs identify the installed destinations of the entry slots.
 Inside each clause cap, the original arcs that remain after patching retain their routes.
 The host-cycle connectors trace numbered basic exit arcs between clauses, relay
 columns and variable stations, and back to the first station.
@@ -704,7 +705,8 @@ private theorem relayLane_position (F : Formula n) (j : Fin (columns F))
     (congrArg some (relayStationPoint_atLane F j lane exit))
 
 /-- A tile's horizontal arm draws an arc on the slot of the adjacent relay.
-The east wall uses the alternate slot, and the west wall uses the basic slot. -/
+The east wall uses the alternate slot, and the west wall uses the basic slot.
+On entry, the internal endpoint is the slot's installed destination. -/
 theorem relayArm_draws_arc (F : Formula n) (j k : Fin (columns F)) (east exit : Bool)
     (adjacent : j.val = k.val + (if east then 0 else 1))
     (i : Fin (column F j).length) (lane : Fin ((column F j)[i.val].before).length) :
@@ -727,7 +729,11 @@ theorem relayArm_draws_arc (F : Formula n) (j k : Fin (columns F)) (east exit : 
           internal = (Numbering.baseNumbering F.length (relayNames F).length n).size +
             ((before.map PlacedPatch.instruction).map Numbering.added).sum +
             (if exit then (tile.instruction.exitOffset port).val
-              else (tile.instruction.entryOffset port).val)) := by
+              else (tile.instruction.entryOffset port).val)) ∧
+        (exit = false →
+          let out := routedGraph F
+          ((numbering F).encode
+            (out.graph.dest (out.original (Base.vertex (.relay relay))) east)).val = internal) := by
   let tile := columnPatch F j i
   let row : Fin (orderAt F (k.val + 1)).length := ⟨columnLane F j i.val + lane.val, by
     rw [orderAt_length]
@@ -763,8 +769,7 @@ theorem relayArm_draws_arc (F : Formula n) (j k : Fin (columns F)) (east exit : 
         exact finish.trans pin.symm)
   dsimp only at drawn
   rw [tag] at drawn
-  obtain ⟨internal, edge, starts, ends, placement, _⟩ := drawn
-  exact ⟨internal, edge, starts, ends, placement⟩
+  exact drawn
 
 /-- The port of a fan tile on the final relay's basic slot. -/
 def fanRelayPort (F : Formula n) (lane : Fin (grouped F).length) :
@@ -788,7 +793,8 @@ def fanRelayLinkRoute (F : Formula n) (lane : Fin (grouped F).length) (exit : Bo
   if exit then stub ++ jog.reverse.tail else jog ++ stub.tail
 
 /-- The final relay's jog and its fan stub give a simple orthogonal route of
-the corresponding basic slot boundary arc. -/
+the corresponding basic slot boundary arc. On entry, the internal endpoint is
+the slot's installed destination. -/
 theorem fanRelayLinkRoute_draws_arc (F : Formula n) (lane : Fin (grouped F).length) (exit : Bool) :
     let tile := fanPatch F lane
     let port := fanRelayPort F lane
@@ -800,7 +806,12 @@ theorem fanRelayLinkRoute_draws_arc (F : Formula n) (lane : Fin (grouped F).leng
       support route = support (fanRoute F lane !exit) ∪ support stub ∧
       ∃ internal, (if exit then (internal, pin) else (pin, internal)) ∈ (directedGraph F).edges ∧
         (gridVertexPositions F)[if exit then internal else pin]? = route.head? ∧
-        (gridVertexPositions F)[if exit then pin else internal]? = route.getLast? := by
+        (gridVertexPositions F)[if exit then pin else internal]? = route.getLast? ∧
+        (exit = false →
+          let out := routedGraph F
+          ((numbering F).encode
+            (out.graph.dest (out.original (Base.vertex (.relay relay))) false)).val =
+              internal) := by
   let tile := fanPatch F lane
   let port := fanRelayPort F lane
   let jog := fanRoute F lane !exit
@@ -855,8 +866,8 @@ theorem fanRelayLinkRoute_draws_arc (F : Formula n) (lane : Fin (grouped F).leng
         exact finish.trans (starts.trans pin.symm))
   dsimp only at drawn
   rw [tag] at drawn
-  obtain ⟨internal, edge, start, finish, _⟩ := drawn
-  exact ⟨internal, edge, start, finish⟩
+  obtain ⟨internal, edge, start, finish, _, dest⟩ := drawn
+  exact ⟨internal, edge, start, finish, dest⟩
 
 /-- The joined route traces an arc of the numbered output when consecutive fan tiles
 use the same signed variable slot. Its endpoints are the corresponding global positions. -/
@@ -1376,9 +1387,11 @@ theorem clauseBridge_draws_arc (F : Formula n) (c : Fin F.length)
   ⟨mem_directedGraph_clauseExit F c, clauseTerminal_position F c true,
     clauseTerminal_position F ⟨c.val + 1, next⟩ false⟩
 
-private theorem mem_directedGraph_relayExit (F : Formula n) (station : Fin (relayNames F).length) :
+/-- The only arc leaving a relay exit goes to the next label in the numbered graph. -/
+theorem mem_directedGraph_relayExit_iff (F : Formula n)
+    (station : Fin (relayNames F).length) {y : ℕ} :
     let label := 24 * F.length + 2 * station.val + 1
-    (label, label + 1) ∈ (directedGraph F).edges := by
+    (label, y) ∈ (directedGraph F).edges ↔ y = label + 1 := by
   let num := Numbering.baseNumbering F.length (relayNames F).length n
   let label := 24 * F.length + 2 * station.val + 1
   let src : Fin num.size := ⟨label, by
@@ -1386,15 +1399,34 @@ private theorem mem_directedGraph_relayExit (F : Formula n) (station : Fin (rela
     rw [Numbering.base_size]
     dsimp only [label]
     omega⟩
-  have ⟨enabled, dest⟩ := Numbering.baseRelayBridge_basic
+  let u := num.decode src
+  have source : (num.encode u).val = label := congrArg Fin.val (num.right src)
+  have odd : label % 2 = 1 := by
+    dsimp only [label]
+    omega
+  obtain ⟨basic, next, disabled⟩ := Numbering.baseRelayBridge_basic
     (m := F.length) (n := n) station
-  exact mem_directedGraph_odd_base_slot F src (by dsimp only [src, label]; omega) enabled dest
+  constructor
+  · intro edge
+    obtain ⟨b, enabled, _, ⟨_, dest⟩ | ⟨before, op, after, i, plan, tag, _, _⟩⟩ :=
+      mem_directedGraph_base_source_cases F u (by
+        change ((num.encode u).val, y) ∈ _
+        rwa [source])
+    · cases b
+      · exact dest.trans next
+      · exact (Bool.false_ne_true (disabled.symm.trans enabled)).elim
+    · exfalso
+      apply routedProgram_avoid_odd_label F u b (source.symm ▸ odd) op (by simp [plan])
+      rw [Patch.ports_map]
+      exact List.mem_map.mpr ⟨op.port i, List.getElem_mem i.isLt, tag⟩
+  · rintro rfl
+    exact mem_directedGraph_odd_base_slot F src odd basic next
 
 private theorem relayExit_next (F : Formula n) (source target : Fin (relayNames F).length)
     (next : source.val + 1 = target.val) :
     (24 * F.length + 2 * source.val + 1, 24 * F.length + 2 * target.val) ∈
       (directedGraph F).edges := by
-  have edge := mem_directedGraph_relayExit F source
+  have edge := (mem_directedGraph_relayExit_iff F source).mpr rfl
   change (24 * F.length + 2 * source.val + 1, 24 * F.length + 2 * source.val + 1 + 1) ∈
     _ at edge
   rwa [show 24 * F.length + 2 * source.val + 1 + 1 = 24 * F.length + 2 * target.val
@@ -1541,7 +1573,7 @@ theorem relayToStations_draws_arc (F : Formula n) (nonempty : F ≠ []) :
   have dest : 24 * F.length + 2 * station.val + 1 + 1 = label := by
     dsimp only [label]
     omega
-  have edge := mem_directedGraph_relayExit F station
+  have edge := (mem_directedGraph_relayExit_iff F station).mpr rfl
   change (24 * F.length + 2 * station.val + 1, 24 * F.length + 2 * station.val + 1 + 1) ∈
     _ at edge
   rw [dest, source] at edge
@@ -1884,7 +1916,7 @@ private example (east exit : Bool) : firstGapRouted east exit := by
     rw [relayId_atLane]
     have first : k.val = 0 := rfl
     simp [first, rowVal, connectorFixture]
-  obtain ⟨port, _, _, _, _, internal, arc, start, finish, before, after, plan, number⟩ :=
+  obtain ⟨port, _, _, _, _, internal, arc, start, finish, ⟨before, after, plan, number⟩, _⟩ :=
     relayArm_draws_arc connectorFixture j k east exit adjacent i lane
   refine ⟨i, port, before, after, plan, ?_⟩
   have base : (Numbering.baseNumbering connectorFixture.length
@@ -1914,7 +1946,7 @@ private example (exit : Bool) :
     change (relayId connectorFixture (lastCol connectorFixture)
       (grouped connectorFixture)[lane.val]).val = _ at labels
     simpa [relay_count, columns_eq, connectorFixture] using labels
-  obtain ⟨_, _, _, internal, arc, start, finish⟩ :=
+  obtain ⟨_, _, _, internal, arc, start, finish, _⟩ :=
     fanRelayLinkRoute_draws_arc connectorFixture lane exit
   simp only [rank] at arc start finish
   cases exit

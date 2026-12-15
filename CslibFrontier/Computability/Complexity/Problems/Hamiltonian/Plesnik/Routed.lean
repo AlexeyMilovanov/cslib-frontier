@@ -53,7 +53,8 @@ theorem final_order (F : Formula n) : orderAt F (columns F) = grouped F := by
   rw [orderAt, columns, List.take_length]
   exact route_layers (grouped_perm F).symm
 
-private theorem order_all (F : Formula n) (k : Nat) (o : Occurrence F) : o ∈ orderAt F k :=
+/-- Every occurrence is present in each column's lane order. -/
+theorem mem_orderAt (F : Formula n) (k : Nat) (o : Occurrence F) : o ∈ orderAt F k :=
   (route_perm _ _).mem_iff.mpr (occurrences_all F o)
 
 /-- Every column order has one lane for each of the three literal occurrences per clause. -/
@@ -97,7 +98,7 @@ theorem mem_relayNames (F : Formula n) (j : Fin (columns F)) (o : Occurrence F) 
     (j, o) ∈ relayNames F := by
   have mem : o ∈ serpent F j := by
     unfold serpent
-    split <;> simp [order_all]
+    split <;> simp [mem_orderAt]
   exact List.mem_flatMap.mpr
     ⟨j, List.mem_finRange j, List.mem_map.mpr ⟨o, mem, rfl⟩⟩
 
@@ -123,6 +124,15 @@ theorem relay_lookup (F : Formula n) (j : Fin (columns F)) (o : Occurrence F) :
 theorem lastCol_val (F : Formula n) : (lastCol F).val = 6 * F.length := by
   simp only [lastCol, columns_eq, Nat.add_sub_cancel]
   omega
+
+/-- The outgoing layer of the last column is the final routing layer. -/
+theorem lastCol_succ (F : Formula n) : (lastCol F).val + 1 = columns F := by
+  rw [lastCol_val, columns_eq]
+  omega
+
+/-- The last column outputs the signed-variable lane order. -/
+theorem orderAt_lastCol (F : Formula n) : orderAt F ((lastCol F).val + 1) = grouped F := by
+  rw [lastCol_succ, final_order]
 
 /-- The XOR coupling joining an occurrence’s previous branch to its relay in this column. -/
 @[expose]
@@ -227,7 +237,7 @@ private theorem program_checks (F : Formula n) (p : Name F → Bool) :
     rw [slab_sem]; simp only [spanLink, opposite_slot]
   constructor
   · rintro ⟨⟨⟨slab, fan⟩, var⟩, dummy⟩
-    refine ⟨fun j o => (bridge j).mp (slab j (List.mem_finRange j)) o (order_all F _ _),
+    refine ⟨fun j o => (bridge j).mp (slab j (List.mem_finRange j)) o (mem_orderAt F _ _),
       fun o => (opposite_slot _ _ _).mp
         (fan o (List.mem_reverse.mpr ((grouped_perm F).mem_iff.mpr (occurrences_all F o)))),
       fun x => (variable_link_iff _ _).mp (var x (List.mem_finRange x)),

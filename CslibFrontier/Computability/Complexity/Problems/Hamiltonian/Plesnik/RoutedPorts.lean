@@ -279,9 +279,8 @@ private theorem routedProgram_relay_basic_port_count_le_one (F : Formula n) (k :
     · intro mem
       obtain ⟨j, _, use⟩ := List.mem_flatMap.mp mem
       refine slabPorts_avoid_relay_basic F k j o (fun eq => ?_) use
-      have h : j.val < 2 * (3 * F.length) + 1 := by simpa only [columns_eq] using j.isLt
-      rw [final, lastCol_val] at eq
-      omega
+      rw [final, lastCol_succ] at eq
+      exact j.isLt.ne eq
   · rw [show (fanPorts F).count tag = 0 from List.count_eq_zero.mpr ?_, Nat.add_zero]
     · exact column_port_count_le_one F tag (k.val + 1)
         (fun j different => slabPorts_avoid_relay_basic F k j o different)

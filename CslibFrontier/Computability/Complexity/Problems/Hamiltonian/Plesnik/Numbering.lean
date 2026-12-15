@@ -381,7 +381,7 @@ theorem baseVariableBridge_basic (i : Fin (n + 1)) (positive : Bool)
     omega
 
 /-- A relay's basic exit slot leads to the next numbered station.
-The last relay leads to the variable rail. -/
+The last relay leads to the variable rail. The alternate exit slot is disabled. -/
 theorem baseRelayBridge_basic (i : Fin r) :
     let num := baseNumbering m r n
     let label := 24 * m + 2 * i.val + 1
@@ -392,7 +392,8 @@ theorem baseRelayBridge_basic (i : Fin r) :
       omega⟩
     let g := Base.base m r n
     g.enabled (num.decode src) false = true ∧
-      (num.encode (g.dest (num.decode src) false)).val = label + 1 := by
+      (num.encode (g.dest (num.decode src) false)).val = label + 1 ∧
+      g.enabled (num.decode src) true = false := by
   let num := baseNumbering m r n
   let tail := Station.line Base.varPair Base.varPair n
   let u : Base.Middle r n := Station.atCell r i doubleStation.exit
@@ -413,26 +414,28 @@ theorem baseRelayBridge_basic (i : Fin r) :
     rw [← indexEq]
     exact num.left old
   change (Base.base m r n).enabled (num.decode ⟨label, _⟩) false = true ∧
-    (num.encode ((Base.base m r n).dest (num.decode ⟨label, _⟩) false)).val = label + 1
+    (num.encode ((Base.base m r n).dest (num.decode ⟨label, _⟩) false)).val = label + 1 ∧
+    (Base.base m r n).enabled (num.decode ⟨label, _⟩) true = false
   rw [decode]
-  constructor
-  · simp only [old, u, Base.base, Station.close, Station.enabled_atTail, Station.enabled_atCell]
-    rfl
-  · rw [destLabel]
-    unfold v
-    split
-    · rw [encode_line_cell]
-      change m * 24 + ((i.val + 1) * 2 + 0) = _
-      dsimp only [label]
-      omega
-    · rw [encode_line_tail]
-      have entry : ((variablePairNumbering.line variablePairNumbering n).encode tail.entry).val =
-          0 := by cases n <;> rfl
-      rw [entry]
-      change m * 24 + (r * 2 + 0) = _
-      have hi := i.isLt
-      dsimp only [label]
-      omega
+  have flags (s : Bool) : (Base.base m r n).enabled old s = !s := by
+    simp only [old, u, Base.base, Station.close, Station.enabled_atTail, Station.enabled_atCell]
+    cases s <;> rfl
+  refine ⟨flags false, ?_, flags true⟩
+  rw [destLabel]
+  unfold v
+  split
+  · rw [encode_line_cell]
+    change m * 24 + ((i.val + 1) * 2 + 0) = _
+    dsimp only [label]
+    omega
+  · rw [encode_line_tail]
+    have entry : ((variablePairNumbering.line variablePairNumbering n).encode tail.entry).val =
+        0 := by cases n <;> rfl
+    rw [entry]
+    change m * 24 + (r * 2 + 0) = _
+    have hi := i.isLt
+    dsimp only [label]
+    omega
 
 /-- The basic exit slot of a clause leads to the first label of the next station. -/
 theorem encode_baseClauseExit_dest (i : Fin m) :
