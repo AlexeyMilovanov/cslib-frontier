@@ -33,6 +33,10 @@ and compares `σ ^ e` with `H(m)`, whose range it describes as "embedded in `ℤ
 ## Main results
 
 * `Cslib.Crypto.rsaSignature_correct`: every signature verifies.
+* `Cslib.Crypto.rsaSignature_verify_unique`: valid signatures on a given message are unique under
+  `desc.publicKey`.
+* `Cslib.Crypto.sufCmaExperiment_rsaSignature_eq_eufCmaExperiment`: strong and existential forgery
+  coincide for `rsaSignature desc H`.
 
 ## References
 
@@ -77,5 +81,31 @@ theorem rsaSignature_correct (desc : RSADesc) (H : M → ℕ) : (rsaSignature de
   subst hkeys hσ
   rw [rsaSignature_verify_iff]
   exact ⟨Nat.mod_lt _ desc.modulus_pos, rsaEval_rsaInvert_mod desc (H m)⟩
+
+/-- Valid signatures for `rsaSignature desc H` on a given message `m` under `desc.publicKey` are
+unique, because `desc.publicKey.eval` is a bijection on `Fin desc.modulus`. -/
+theorem rsaSignature_verify_unique (desc : RSADesc) (H : M → ℕ) (m : M) {σ σ' : ℕ}
+    (hσ : (rsaSignature desc H).verify desc.publicKey m σ = true)
+    (hσ' : (rsaSignature desc H).verify desc.publicKey m σ' = true) :
+    σ = σ' := by
+  rw [rsaSignature_verify_iff] at hσ hσ'
+  have hinj := (rsaEval_bijective_fin desc).injective
+  have heval : desc.publicKey.eval ⟨σ, hσ.1⟩ = desc.publicKey.eval ⟨σ', hσ'.1⟩ := by
+    apply Fin.ext
+    simpa [RSAPublicKey.val_eval] using hσ.2.trans hσ'.2.symm
+  exact congrArg Fin.val (hinj heval)
+
+/-- On every RSA key `desc`, the SUF-CMA and EUF-CMA experiments of `rsaSignature desc H` have
+the exact same distribution. -/
+theorem sufCmaExperiment_rsaSignature_eq_eufCmaExperiment [DecidableEq M]
+    (desc : RSADesc) (H : M → ℕ) (A : Signature.Forger RSAPublicKey M ℕ) :
+    ProbComp.eval ((rsaSignature desc H).sufCmaExperiment A) =
+      ProbComp.eval ((rsaSignature desc H).eufCmaExperiment A) := by
+  refine Signature.Scheme.sufCmaExperiment_eq_eufCmaExperiment
+    (rsaSignature_correct desc H) ?_ A
+  intro keys hkeys m σ σ' hσ hσ'
+  simp only [rsaSignature, ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hkeys
+  subst hkeys
+  exact rsaSignature_verify_unique desc H m hσ hσ'
 
 end Cslib.Crypto

@@ -12494,6 +12494,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.ThrEval.Ma
 public import CslibFrontier.Computability.PCP.WrappedDeBruijnRouting
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeLocalBucketScalars
 public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.Specialization
+public import CslibFrontier.Crypto.Computational.RSASignature.Concrete
 public import CslibFrontier.Algorithms.LinearAlgebra.SparseDescriptorCertificate
 public import CslibFrontier.Crypto.Computational.KeyExchange.RandomOracle.OracleLog
 public import CslibFrontier.Computability.Circuit.Boolean.WordConstant.PolyTime
