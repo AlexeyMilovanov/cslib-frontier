@@ -5562,6 +5562,7 @@ public import CslibFrontier.Probability.LogisticMeasure
 public import CslibFrontier.DataStructure.SearchTree.Cost
 public import CslibFrontier.Computability.QueryComplexity.Quantum.SpectralAdversary.Definitions
 public import CslibFrontier.Logics.FirstOrder.Locality.Sharp
+public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.PackedCompression
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.GMW2PC.PassiveDefs
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
 public import CslibFrontier.Algorithms.ThreeSum.Defs

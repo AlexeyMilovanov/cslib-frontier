@@ -53,6 +53,49 @@ namespace PricedSpace
 
 variable [Field K] {d : ℕ} {X : Type*} [PseudoMetricSpace X] (P : PricedSpace K X)
 
+-- mono-type: PartyTensor and its leg alphabets have small indices.
+/-- Zero padding from smaller alphabets preserves weighted price, even if an alphabet is empty. -/
+theorem weightedPrice_restrictLetters_eq [Fintype I] [DecidableEq I] (x : I → X)
+    (t : PartyTensor K I) (wt : ∀ i, t.Index i → ℝ) (V : ∀ i, Finset (t.Index i)) :
+    P.weightedPrice x (t.restrictLetters V) wt =
+      P.weightedPrice x (t.restrictIndex V) (fun i v => wt i v.val) := by
+  classical
+  apply le_antisymm
+  · let L : LocalMap K (fun i => V i) t.Index :=
+      ⟨fun _ => Matrix.of fun a v => if a = v.val then 1 else 0⟩
+    apply P.weightedPrice_mono (s := t.restrictLetters V) (t := t.restrictIndex V) _ _ _ L
+    · funext y
+      change (∀ i, t.Index i) at y
+      change L.eval (t.restrictIndex V).entry y = _
+      unfold LocalMap.eval
+      by_cases h : ∀ i, y i ∈ V i
+      · rw [sum_eq_single_of_mem (fun i => ⟨y i, h i⟩) (mem_univ _)]
+        · simp [L, restrictLetters, restrictIndex, h]
+        · intro z _ hz
+          obtain ⟨i, hi⟩ := Function.ne_iff.mp hz
+          have hne : y i ≠ (z i).val := fun he => hi (Subtype.ext he.symm)
+          rw [prod_eq_zero (mem_univ i) (by simp [L, hne]), zero_mul]
+      · obtain ⟨i, hi⟩ := not_forall.mp h
+        rw [sum_eq_zero]
+        · simp [restrictLetters, h]
+        intro z _
+        have hne : y i ≠ (z i).val := fun he => hi (he.symm ▸ (z i).property)
+        rw [prod_eq_zero (mem_univ i) (by simp [L, hne]), zero_mul]
+    · intro i a v hv
+      have he : a = v.val := by_contra fun hn => hv (ite_eq_right hn)
+      rw [he]
+  · apply P.weightedPrice_mono (s := t.restrictIndex V) (t := t.restrictLetters V) _ _ _
+      (.select (fun _ _ => 1) (fun _ v => v.val))
+    · funext y
+      have h : ∀ i, (y i).val ∈ V i := fun i => (y i).property
+      refine (LocalMap.eval_select (fun _ _ => (1 : K)) (fun _ v => v.val)
+        (t.restrictLetters V).entry y).trans ?_
+      simp [restrictLetters, restrictIndex, h]
+    · intro i v a hv
+      simp only [LocalMap.select, Matrix.of_apply] at hv
+      have he : a = v.val := by_contra fun hn => hv (by simp [hn])
+      rw [he]
+
 /-- A tensor whose array is zero has no nonzero sector. -/
 private theorem weightedPrice_le_of_entry_eq_zero [Fintype I] [DecidableEq I] (z : I → X)
     (t : PartyTensor K I) (wt : ∀ p, t.Index p → ℝ) (ht : ∀ y, t.entry y = 0) (β : EReal) :
