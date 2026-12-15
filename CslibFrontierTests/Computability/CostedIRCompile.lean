@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Computability.CostedIR.Turing
 import CslibFrontier.Computability.CostedIR.WordRAM.Compile.Ops
+import CslibFrontier.Computability.CostedIR.WordRAM.PersistentMap.Realize
 import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 
 /-!
@@ -51,6 +52,11 @@ declarations). The examples exercise `WordRAM/Compile/{ListOps,Core,Ops,Loops}.l
 9. **Unclamped `take`, `appendL`, `mapB`, `findB` composite:**
    exercises unclamped list combinators end-to-end on arbitrary `List ℕ` inputs into
    `Turing.MultiTapeTM.ComputableInPolyTime`.
+10. **Persistent AVL map compilation (`UniformOrdFamily.nat` + `toMapOpsRealization`):**
+    compiles `.mSet` + `.mGet` over `.map 16 .nat .nat` through the public module interface of
+    `PersistentMap.Realize`, certifying `IsRandFree`, `¬ReadsWidth`,
+    `MapOpsRealization.CodeSizeBounded`, `ComputesInTime`, the width and arena-headroom guards
+    at fixed `w = 64` on `n = 42`, and evaluation `43`.
 -/
 
 set_option linter.privateModule false
@@ -873,3 +879,58 @@ example :
     split <;> omega
   exact ⟨rfl,
     compileListProgram_turingComputableInPolyTime R₀ M₀ hO₀ hord₀ hresp₀ hOpValid₀ eList huL hcostL⟩
+
+/-! ## 10. Persistent AVL Map Compilation (`UniformOrdFamily.nat`, Fixed `w = 64`) -/
+
+/-- End-to-end compilation check through the public interface of `PersistentMap.Realize`:
+inserting `(n, n + 1)` into a persistent AVL map of capacity `16` and looking `n` back up via
+`UniformOrdFamily.nat` and `UniformOrdFamily.toMapOpsRealization` satisfies
+`MapOpsRealization.CodeSizeBounded`, compiles via `compileNatProgram` to a `rand`-free,
+width-blind program certifying `ComputesInTime`, satisfies the width and arena-headroom guards at
+fixed `w = 64` on `n = 42`, and evaluates to `43`. -/
+example :
+    let F := UniformOrdFamily.nat OI₀ BRep₀
+    let M := F.toMapOpsRealization
+    let ord := MapKeyOrd.nat O₀
+    let e : Expr O₀ [.nat] .nat :=
+      .caseOpt (.mGet ord.eqE ord.ltE
+        (.mSet ord.eqE ord.ltE (.mEmpty (cap := 16)) .v0 (.add .v0 (.nat 1))) .v0)
+        (.nat 0) .v0
+    let hu : UsesKeyOrd (natKeyOrd O₀) e :=
+      ⟨⟨⟨ord, rfl, rfl, rfl⟩, rfl, rfl,
+        ⟨⟨ord, rfl, rfl, rfl⟩, rfl, rfl, ⟨rfl, rfl, rfl⟩, trivial, ⟨trivial, trivial⟩⟩,
+        trivial⟩, trivial, trivial⟩
+    M.timeFactor = 16 ∧
+      M.spaceFactor = 2 ∧
+      M.CodeSizeBounded (4 + 4 + 37) (4 + 4 + balanceCode.size + 129) ∧
+      (compileNatProgram R₀ M e hu).IsRandFree ∧
+      ¬(compileNatProgram R₀ M e hu).ReadsWidth ∧
+      (compileNatProgram R₀ M e hu).ComputesInTime
+        (fun _ n => [n])
+        (fun n _ => compileTimeFactor R₀ M * e.costAt OI₀ (.cons n .nil) + 5)
+        (fun n w => e.widthAt OI₀ (RAM.bitLength n) (.cons n .nil) ≤ w ∧
+          Fits w (2 + compileSpaceFactor R₀ M * e.costAt OI₀ (.cons n .nil)))
+        (fun n => e.eval OI₀ (.cons n .nil)) ∧
+      (e.widthAt OI₀ (RAM.bitLength 42) (.cons 42 .nil) ≤ 64 ∧
+        Fits 64 (2 + compileSpaceFactor R₀ M * e.costAt OI₀ (.cons 42 .nil))) ∧
+      e.eval OI₀ (.cons 42 .nil) = 43 := by
+  intro F M ord e hu
+  have hord : LawfulMapEqFamily OI₀ (natKeyOrd O₀) := fun k ko hko =>
+    (F.lawful k ko hko).toLawfulMapEq
+  refine ⟨by simp [M, F], by simp [M, F],
+    F.toMapOpsRealization_codeSizeBounded (UniformOrdFamily.nat_codeSizeBounded OI₀ BRep₀),
+    compileNatProgram_isRandFree R₀ M e hu,
+    compileNatProgram_not_readsWidth R₀ M e hu,
+    compileNatProgram_computesInTime R₀ M hO₀ hord
+      (OpsMapCompatible.of_mapFree OI₀ (natKeyOrd O₀) fun o => o.elim)
+      (OpsMapValid.of_mapFree OI₀ (natKeyOrd O₀) BRep₀ fun o => o.elim) e hu, ?_, ?_⟩
+  · constructor
+    · decide
+    · change 2 + compileSpaceFactor R₀ M * e.costAt OI₀ (.cons 42 .nil) < 2 ^ 64
+      have hc : e.costAt OI₀ (.cons 42 .nil) ≤ 600 := by decide
+      have hsf : compileSpaceFactor R₀ M ≤ 50 := by
+        simp only [compileSpaceFactor, R₀, M, F, UniformOpsRealization.empty,
+          UniformOrdFamily.toMapOpsRealization_spaceFactor, UniformOrdFamily.nat_ordSpaceFactor]
+        omega
+      nlinarith
+  · decide

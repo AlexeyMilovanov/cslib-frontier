@@ -187,6 +187,14 @@ theorem mGet_isRandFree {rOrd : ℕ} (C : OrdCode rOrd)
        Code.isRandFree_appendCode (C.callBank_isRandFree false _ _ _ _ _ (base := 11) hlt)
          (branchReadChild_isRandFree _ _ _)⟩⟩
 
+/-- Exact compiled instruction count of `mGetCode C` (linear in comparator sizes). -/
+theorem mGetCode_size {rOrd : ℕ} (C : OrdCode rOrd) :
+    (mGetCode C).size = C.eqCode.size + C.ltCode.size + 37 := by
+  simp only [mGetCode, mGetLoopBody, Cslib.Program.Code.size, Code.size_appendCode,
+    descendEqCheckCode_size, OrdCode.callBank_size, Bool.cond_false, branchReadChild_size,
+    readField, readAt, allocWords, storeRecord, storeCursor]
+  omega
+
 private theorem mGetLoop_step_eq {B : Type} {S : SortInterp B} {w rOrd : ℕ}
     {BRep : BaseRepr S w} {k v : Ty B}
     {k₀ : k.denote S} {v₀ : v.denote S} {h : ℕ} {l r : MapAVL (k.denote S) (v.denote S)}

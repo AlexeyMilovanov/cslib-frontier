@@ -41,14 +41,6 @@ and each embedded RAM fragment by its assembled size. -/
   | .branch _ yes no => yes.size + no.size + 1
   | .call prepare resume => prepare.size + resume.size + 1
 
-private theorem size_appendCode {B : Basis} (c d : Code B r) :
-    (appendCode c d).size = c.size + d.size := by
-  induction c with
-  | seq c₁ c₂ _ ih =>
-    simpa only [appendCode, Code.size, Program.Code.size, Nat.add_assoc] using
-      congrArg (c₁.size + ·) ih
-  | _ => rfl
-
 private theorem cursor_sizes (cursor one : Fin r) (k : ℕ) (f : Fin (k + 1) → Fin r) :
     (storeCursor cursor one f).size = 2 * k + 1 ∧
     (loadCursor cursor one f).size = 2 * k + 1 := by
@@ -64,7 +56,7 @@ private theorem push_size (saved : Fin k ↪ Fin r) (label : ℕ) :
   have h := (cursor_sizes cursorReg oneReg k (frameFields saved)).1
   change 1 + (1 + (1 + (appendCode (storeCursor cursorReg oneReg (frameFields saved))
     (.op (.bin .add topReg topReg oneReg))).size)) = _
-  rw [size_appendCode]
+  rw [Code.size_appendCode]
   change 1 + (1 + (1 + ((storeCursor cursorReg oneReg (frameFields saved)).size + 1))) = _
   lia
 

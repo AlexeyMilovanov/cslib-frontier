@@ -332,6 +332,17 @@ theorem mSet_isRandFree {rOrd : ℕ} (cap : ℕ) (C : OrdCode rOrd)
      trivial, trivial, trivial⟩,
     Code.isRandFree_rename _ balanceCode_isRandFree, trivial, trivial⟩⟩
 
+/-- Exact compiled instruction count of `mSetCode cap C` (linear in comparator sizes and
+independent of `cap`). -/
+theorem mSetCode_size {rOrd : ℕ} (cap : ℕ) (C : OrdCode rOrd) :
+    (mSetCode cap C).size = C.eqCode.size + C.ltCode.size + balanceCode.size + 129 := by
+  simp only [mSetCode, mSetPhase1Body, mSetPhase1NeCode, mSetPhase1PushCode, mSetPhase2Code,
+    mSetPhase3Body, mSetPhase3PopCode, mapTreeSize, Cslib.Program.Code.size, Code.size_rename,
+    descendEqCheckCode_size, OrdCode.callBank_size, Bool.cond_false, branchReadChild_size,
+    allocWords, storeRecord, storeCursor, loadRecord, loadCursor, readNullableField, readField,
+    readAt]
+  omega
+
 /-! ## 2. Private Path Stack Representation, Record Loading, and Zipper Helpers -/
 
 private inductive PathStackRep {α β : Type} (w : ℕ) :

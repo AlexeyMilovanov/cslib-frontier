@@ -8,13 +8,14 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.CostedIR.WordRAM.PersistentMap.Get
-import CslibFrontier.Computability.CostedIR.WordRAM.PersistentMap.Set
+import CslibFrontier.Computability.CostedIR.WordRAM.PersistentMap.Realize
 meta import CslibFrontier.Computability.CostedIR.WordRAM.PersistentMap.Get
 meta import CslibFrontier.Computability.CostedIR.WordRAM.PersistentMap.Set
+meta import CslibFrontier.Computability.CostedIR.WordRAM.PersistentMap.Realize
 import Mathlib.Tactic.FinCases
 
 /-!
-# Tests of `CostedIR.WordRAM.PersistentMap.{AVL, Get, Set}` through their public interface
+# Tests of `CostedIR.WordRAM.PersistentMap.{AVL, Get, Set, Realize}` through their public interface
 
 This file is a `module` client verifying `MapAVL`, `mGetCode`, and `mSetCode` via both concrete
 `#guard` `Code.eval` tests and proof-level `example` witnesses:
@@ -50,50 +51,6 @@ private abbrev emptyOI₀ : OpsInterp emptyS₀ emptyO₀ :=
 private abbrev emptyBRep {w : ℕ} : BaseRepr emptyS₀ w :=
   { Rep := fun b => b.elim, fits := fun {b} => b.elim, frame := fun {b} => b.elim,
     unique := fun {b} => b.elim }
-
-private def natOrdRealization {B : Type} {S : SortInterp B} {O : OpSig B}
-    (OI : OpsInterp S O) {w : ℕ} (BRep : BaseRepr S w) :
-    OrdRealization OI BRep (MapKeyOrd.nat O).eqE (MapKeyOrd.nat O).ltE 5 where
-  lhsReg := 0
-  rhsReg := 1
-  resReg := 2
-  hpReg := 3
-  oneReg := 4
-  inputs_nodup := by decide
-  eqTime := 3
-  ltTime := 3
-  eqSpace := 0
-  ltSpace := 0
-  eqCode := Code.branch (.eq 0 1) (.op (.copy 2 4)) (.op (.const 2 0))
-  ltCode := Code.branch (.lt 0 1) (.op (.copy 2 4)) (.op (.const 2 0))
-  eq_isRandFree := ⟨trivial, trivial⟩
-  lt_isRandFree := ⟨trivial, trivial⟩
-  eq_not_readsWidth := by simp [Code.ReadsWidth, Op.ReadsWidth]
-  lt_not_readsWidth := by simp [Code.ReadsWidth, Op.ReadsWidth]
-  eq_exec x a b _ _ hone _ _ _ haRep hbRep _ := by
-    have ha : x.regs 0 = a := haRep.1
-    have hb : x.regs 1 = b := hbRep.1
-    by_cases hab : a = b
-    · refine ⟨x.set 2 (x.regs 4), ?_, PrefixFrame.refl le_rfl, le_rfl, ?_⟩
-      · exact ((Exec.branch_pos (by simp [Cond.Holds, ha, hb, hab]) Exec.copy).within).mono
-          (by omega)
-      · simp [Data.set_regs, MapKeyOrd.nat, Expr.eval, Expr.v0, Expr.v1, Env.get, hab, hone]
-    · refine ⟨x.set 2 0, ?_, PrefixFrame.refl le_rfl, le_rfl, ?_⟩
-      · exact ((Exec.branch_neg (by simp [Cond.Holds, ha, hb, hab])
-          (Exec.const (fits_zero w))).within).mono (by omega)
-      · simp [Data.set_regs, MapKeyOrd.nat, Expr.eval, Expr.v0, Expr.v1, Env.get, hab]
-  lt_exec x a b _ _ hone _ _ _ haRep hbRep _ := by
-    have ha : x.regs 0 = a := haRep.1
-    have hb : x.regs 1 = b := hbRep.1
-    by_cases hab : a < b
-    · refine ⟨x.set 2 (x.regs 4), ?_, PrefixFrame.refl le_rfl, le_rfl, ?_⟩
-      · exact ((Exec.branch_pos (by simp [Cond.Holds, ha, hb, hab]) Exec.copy).within).mono
-          (by omega)
-      · simp [Data.set_regs, MapKeyOrd.nat, Expr.eval, Expr.v0, Expr.v1, Env.get, hab, hone]
-    · refine ⟨x.set 2 0, ?_, PrefixFrame.refl le_rfl, le_rfl, ?_⟩
-      · exact ((Exec.branch_neg (by simp [Cond.Holds, ha, hb, hab])
-          (Exec.const (fits_zero w))).within).mono (by omega)
-      · simp [Data.set_regs, MapKeyOrd.nat, Expr.eval, Expr.v0, Expr.v1, Env.get, hab]
 
 private abbrev boolS₀ : SortInterp Unit :=
   { den := fun _ => Bool, words := fun _ _ => 1 }
@@ -210,7 +167,7 @@ example :
 public `mGet_execWithin` certificate (`10 ↦ some 100`) together with `PrefixFrame`. -/
 example :
     let BRep : BaseRepr emptyS₀ 16 := emptyBRep
-    let R := natOrdRealization emptyOI₀ BRep
+    let R := OrdRealization.nat emptyOI₀ BRep
     let mem₀ : ℕ → ℕ := fun a => match a with
       | 22 => 10 | 23 => 100 | 26 => 1 | 27 => 1 | _ => 0
     ValRep BRep 28 mem₀ (.map 3 .nat .nat) [(10, 100)] 22 ∧
@@ -240,7 +197,7 @@ example :
     rcases hp with rfl; change RAM.bitLength _ ≤ 8; decide
   have hlog : RAM.bitLength 3 = 2 := by decide
   have hSp : Fits 16 (28 + mGetSpaceBudget 3 R.eqSpace R.ltSpace) := by
-    simp only [mGetSpaceBudget, R, natOrdRealization, hlog]; decide
+    simp only [mGetSpaceBudget, R, OrdRealization.nat, hlog]; decide
   obtain ⟨y, hy, hext, -, hOpt⟩ := mGet_execWithin (cap := 3) (W := 8) (v := .nat)
     R hord 10 ht₁V (by decide) ⟨![28, 0, 22, 10, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], mem₀⟩
     (by decide) rfl rfl (by decide) (by change RAM.bitLength 10 ≤ 8; decide) ht₁Keys hSp
@@ -252,7 +209,7 @@ example :
 /-! ## 3. Concrete `#guard` Evaluation of `mGetCode` -/
 
 private def natMGetCode : Code .standard 16 :=
-  mGetCode (natOrdRealization emptyOI₀ (emptyBRep (w := 16))).toOrdCode
+  mGetCode (OrdRealization.nat emptyOI₀ (emptyBRep (w := 16))).toOrdCode
 
 private def singleMem : ℕ → ℕ
   | 16 => 20 | 17 => 200 | 20 => 1 | 21 => 1 | _ => 0
@@ -339,7 +296,7 @@ example :
 /-! ## 5. Concrete `#guard` Persistence and Rebalancing Tests for `mSetCode` -/
 
 private def natMSetCode (cap : ℕ) : Code .standard 47 :=
-  mSetCode cap (natOrdRealization emptyOI₀ (emptyBRep (w := 16))).toOrdCode
+  mSetCode cap (OrdRealization.nat emptyOI₀ (emptyBRep (w := 16))).toOrdCode
 
 private abbrev mkSetData (mem : ℕ → ℕ) (hp root key val : ℕ) : Data 47 :=
   ⟨fun i => match i.val with
@@ -451,11 +408,11 @@ private def seqRoot8 : Option (ℕ × ℕ × (ℕ → ℕ)) :=
 /-! ## 6. Proof-Level Satisfiability Witness for `mSet_execWithin` -/
 
 /-- Concrete proof-level witness instantiating every hypothesis of `mSet_execWithin` with
-`natOrdRealization` (`20 ↦ 200` updated by inserting `30 ↦ 300` at capacity `3`), producing a
+`OrdRealization.nat` (`20 ↦ 200` updated by inserting `30 ↦ 300` at capacity `3`), producing a
 valid `t'` with both `ValRep (.map 3 .nat .nat)` and certified `mapLookup` values. -/
 example :
     let BRep : BaseRepr emptyS₀ 16 := emptyBRep
-    let R := natOrdRealization emptyOI₀ BRep
+    let R := OrdRealization.nat emptyOI₀ BRep
     let eqE := (MapKeyOrd.nat emptyO₀).eqE
     ∃ (y : Data 47) (t' : MapAVL (Ty.nat.denote emptyS₀) (Ty.nat.denote emptyS₀)),
       ExecWithin 16 (mSetCode 3 R.toOrdCode) (mkSetData singleMem 22 16 30 300) y
@@ -484,7 +441,7 @@ example :
     decide
   have hlog : RAM.bitLength 3 = 2 := by decide
   have hSp : Fits 16 (22 + mSetSpaceBudget 3 R.eqSpace R.ltSpace) := by
-    simp only [mSetSpaceBudget, R, natOrdRealization, hlog]
+    simp only [mSetSpaceBudget, R, OrdRealization.nat, hlog]
     decide
   obtain ⟨y, t', hy, hext, -, -, -, -, ht'Eq, -, hval⟩ :=
     mSet_execWithin (cap := 3) (W := 8) R hord 30 300 ht₁V (by decide)
@@ -505,7 +462,7 @@ cost-coupled comparator guard `64 + max eqE.cost ltE.cost ≤ 64` and the `MapOp
 guard is satisfied. -/
 example :
     let BRep : BaseRepr emptyS₀ 64 := emptyBRep
-    let R := natOrdRealization emptyOI₀ BRep
+    let R := OrdRealization.nat emptyOI₀ BRep
     let eqE := (MapKeyOrd.nat emptyO₀).eqE
     let ltE := (MapKeyOrd.nat emptyO₀).ltE
     let cap : ℕ := 2 ^ 40
@@ -543,7 +500,7 @@ example :
     decide
   have hfitCap : Fits 64 cap := (RAM.bitLength_le_iff (by decide)).mp (by omega)
   have hSp : Fits 64 (22 + mSetSpaceBudget cap R.eqSpace R.ltSpace) := by
-    simp only [mSetSpaceBudget, R, natOrdRealization, hlog]
+    simp only [mSetSpaceBudget, R, OrdRealization.nat, hlog]
     decide
   have hW : max (eqE.staticWidth 64) (ltE.staticWidth 64) ≤ 64 := by
     simp only [eqE, ltE, MapKeyOrd.nat, Expr.staticWidth, Expr.v0, Expr.v1, max_self, le_refl]

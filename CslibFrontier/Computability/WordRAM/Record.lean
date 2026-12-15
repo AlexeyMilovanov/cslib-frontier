@@ -234,6 +234,15 @@ theorem Code.isRandFree_appendCode {B : Basis} {r : ℕ} {c d : Code B r}
   | seq c₁ c₂ _ ih => exact ⟨hc.1, ih hc.2⟩
   | _ => exact ⟨hc, hd⟩
 
+/-- `appendCode` sums the assembled instruction counts of its two parts. -/
+theorem Code.size_appendCode {B : Basis} {r : ℕ} (c d : Code B r) :
+    (appendCode c d).size = c.size + d.size := by
+  induction c with
+  | seq c₁ c₂ _ ih =>
+    simpa only [appendCode, Code.size, Program.Code.size, Nat.add_assoc] using
+      congrArg (c₁.size + ·) ih
+  | _ => rfl
+
 /-- Continue symbolic `WP` execution from an exact-count routine contract. -/
 theorem WP.of_exec_spec {B : Basis} {r w T : ℕ} {c : Code B r} {x : Data r}
     {P : Data r → Prop} {Q : Data r → ℕ → Prop}

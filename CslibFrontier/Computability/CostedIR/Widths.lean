@@ -270,6 +270,24 @@ theorem mapLookup_congr (heq : LawfulMapEq OI eqE) {key key' : k.denote S}
       fun ha => heq.eq_trans _ _ _ ha ((heq.eq_symm _ _).trans h)⟩
   simp only [mapLookup, hp]
 
+/-- On a list whose keys are pairwise distinct modulo `eqE`, looking up any member's key returns
+its associated value. -/
+theorem mapLookup_eq_some_of_pairwise (heq : LawfulMapEq OI eqE)
+    {l : List (k.denote S × v.denote S)}
+    (hpw : l.Pairwise fun a b => eqE.eval OI (.cons a.1 (.cons b.1 .nil)) = false)
+    {p : k.denote S × v.denote S} (hp : p ∈ l) :
+    mapLookup OI eqE l p.1 = some p.2 := by
+  induction l with
+  | nil => cases hp
+  | cons hd tl ih =>
+    rw [List.pairwise_cons] at hpw
+    rw [mapLookup_cons]
+    rcases List.mem_cons.mp hp with rfl | htl
+    · rw [heq.eq_refl]
+      rfl
+    · rw [hpw.1 p htl]
+      exact ih hpw.2 htl
+
 /-- Strict order implies comparator non-equality under `LawfulMapOrd`. -/
 theorem LawfulMapOrd.lt_not_eq {ltE : Expr O [k, k] .bool} (hord : LawfulMapOrd OI eqE ltE)
     {x y : k.denote S} (hlt : ltE.eval OI (.cons x (.cons y .nil)) = true) :

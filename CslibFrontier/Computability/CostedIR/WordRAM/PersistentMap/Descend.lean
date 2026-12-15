@@ -70,6 +70,13 @@ theorem descendEqCheck_isRandFree {base rOrd : ℕ} (C : OrdCode rOrd)
     (descendEqCheckCode C hp one keyR curPtr tmpK cmp).IsRandFree :=
   ⟨trivial, C.callBank_isRandFree true hp one tmpK keyR cmp h⟩
 
+/-- Compiled instruction count of `descendEqCheckCode`. -/
+theorem descendEqCheckCode_size {base rOrd : ℕ} (C : OrdCode rOrd)
+    (hp one keyR curPtr tmpK cmp : Fin (base + rOrd)) :
+    (descendEqCheckCode C hp one keyR curPtr tmpK cmp).size = C.eqCode.size + 7 := by
+  simp only [descendEqCheckCode, Cslib.Program.Code.size, OrdCode.callBank_size, Bool.cond_true]
+  omega
+
 /-- Execute `descendEqCheckCode R.toOrdCode` within `R.eqTime + 7` instructions, loading `k₀` into
 `tmpK`, writing `eqE k₀ key` into `cmp`, preserving `curPtr` and all low registers `< base` outside
 `{hp, tmpK, cmp}`, and transporting both `ValRep k k₀` and `MapAVL.Rep`. -/
@@ -187,6 +194,11 @@ theorem branchReadChild_not_readsWidth {r : ℕ} (cond : Cond r) (curPtr cur : F
 theorem branchReadChild_isRandFree {r : ℕ} (cond : Cond r) (curPtr cur : Fin r) :
     (branchReadChild cond curPtr cur).IsRandFree :=
   ⟨readField_isRandFree .., readField_isRandFree ..⟩
+
+/-- Compiled instruction count of `branchReadChild`. -/
+theorem branchReadChild_size {r : ℕ} (cond : Cond r) (curPtr cur : Fin r) :
+    (branchReadChild cond curPtr cur).size = 8 := by
+  simp [branchReadChild, readField, readAt]
 
 /-- Execute `branchReadChild cond curPtr cur` in at most `5` instructions, loading the left child
 when `cond` holds (`b = true`) or the right child when `cond` does not hold (`b = false`), leaving

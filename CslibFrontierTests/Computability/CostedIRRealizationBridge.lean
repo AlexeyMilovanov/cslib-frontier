@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.CostedIR.WordRAM.Realize
+import CslibFrontier.Computability.CostedIR.WordRAM.PersistentMap.Realize
 import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 
@@ -136,9 +136,7 @@ example :
     let BRep : BaseRepr S₀ 8 :=
       { Rep := fun b => b.elim, fits := fun {b} => b.elim, frame := fun {b} => b.elim,
         unique := fun {b} => b.elim }
-    let keyOrd : (k : Ty Empty) → Option (MapKeyOrd O₀ k) := fun
-      | .nat => some (MapKeyOrd.nat O₀)
-      | _ => none
+    let keyOrd := natKeyOrd O₀
     let mem := writeWords (fun _ => 0) 1 ![7, 42, 0, 0, 1, 1]
     let mem' := Function.update mem 7 99
     ValMapValid OI₀ keyOrd BRep 1 (fun _ => 0) (.map 4 .nat .nat) [] 0 ∧
