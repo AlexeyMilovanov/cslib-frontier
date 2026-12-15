@@ -15136,6 +15136,7 @@ public import CslibFrontier.Computability.Catalytic.TransparentProgram.ZModBitwi
 public import CslibFrontier.Foundations.Algebra.Order.SemiringSpectrum.Extension
 public import CslibFrontier.Computability.Catalytic.NoncommPowering.RegProgTransport
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.MaskTable
+public import CslibFrontier.Crypto.Protocols.MPC.ICPAuthenticatedShamir.Concrete
 public import CslibFrontier.Algorithms.Quantum.PeriodFinding
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.GroupProgram.Time
 public import CslibFrontier.Privacy.DifferentialPrivacy.ExponentialMechanism
