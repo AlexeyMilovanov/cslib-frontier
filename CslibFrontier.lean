@@ -9359,6 +9359,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBase
 public import CslibFrontier.Crypto.Computational.ElGamal.Homomorphism
 public import CslibFrontier.Probability.MinEntropy.Flat
 public import CslibFrontier.Computability.Circuit.Boolean.Smolensky
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.MapReply
 public import CslibFrontier.Computability.Complexity.Classes.AlgorithmsToLowerBounds
 public import CslibFrontier.Languages.Electrical.Touchstone
 public import CslibFrontier.Computability.Complexity.Classes.MIPStar.Defs
@@ -12844,6 +12845,7 @@ public import CslibFrontier.DataStructure.Dictionary.CellProbe.InnerGame
 public import CslibFrontier.MachineLearning.UniformLearning.CIKK.SupportCompression
 public import CslibFrontier.Algorithms.Lean.KCenter.Gonzalez
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingLayout
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Normalize
 public import CslibFrontier.Computability.PCP.ParallelRepetition.Recursion
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.PrivateCoinCollapse.ProductBounds
 public import CslibFrontier.Foundations.Geometry.CAT0.MidpointExtension

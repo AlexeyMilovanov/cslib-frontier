@@ -7,7 +7,8 @@ Authors: Peter Rindal
 module
 -- upstream: local-only (test)
 
-import CslibFrontier.Crypto.Protocols.UC.Quantum.QueryCoupling
+import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Normalize
+import CslibFrontierTests.Crypto.UCPPT
 import CslibFrontier.Computability.QueryComplexity.Quantum.XorOracle
 
 /-!
@@ -17,6 +18,7 @@ These regressions exercise the public quantum-machine semantics on concrete prog
 check the probabilities of Hadamard readout and feed-forward correction, the different output
 bits of marked and reference queries, and a four-bit oracle whose refresh operation erases
 the hidden change. The interactive bound for the last pair is at most one half for every event.
+The last example checks the port-call cost of a client that branches on a truncated reply.
 -/
 
 set_option linter.privateModule false
@@ -385,3 +387,48 @@ example {Ref : Type} [Fintype Ref] [DecidableEq Ref]
     show (2 : ℝ) / 4 = 1 / 2 by norm_num] using h
 
 end CslibFrontierTests.Crypto.UCQuantumQueryCoupling
+
+/-! ### A reply cap can change how many calls a program makes
+
+A client issues a second request precisely when the first response is nonempty. With a
+zero-bit cap, the word implementation and the normalized client make only one call.
+The original typed client can make two, so the reply-fit hypothesis matters.
+-/
+
+namespace CslibFrontierTests.Crypto.UCQuantumReplyCap
+
+open Cslib Cslib.Quantum Cslib.Crypto.Protocols.UC Cslib.Crypto.Protocols.UC.Quantum
+open CslibFrontierTests.Crypto.UCPPT
+
+noncomputable section
+
+private abbrev port := WordInterface.net msgPort
+private abbrev L := fun _ : List Bool => Fin 0
+private abbrev ports := QPorts (Fin 0) L (netSpec (List Bool) (List Bool))
+
+private def ask : ProbOracleComp ports (List Bool) :=
+  ProbOracleComp.query (spec := ports) (.inr ⟨[], Function.Embedding.refl _⟩)
+
+private def client : ProbOracleComp ports (List Bool) := do
+  let r ← ask
+  if r.isEmpty then pure [] else ask
+
+private theorem one_word_call :
+    ProbOracleComp.IsQueryBounded (qLowerWith port (lendCard := fun _ => 0)
+      (fun _ => Equiv.refl _) Fin.valEmbedding 0 client) 1 := by
+  refine OracleComp.IsCostBounded.liftBind_iff.mpr ⟨Nat.le_refl 1, fun w => ?_⟩
+  exact OracleComp.IsCostBounded.pure _ _
+
+example : OracleComp.IsCostBounded (portCost (fun _ => 1)) (normalizeImports port 0 client) 1 :=
+  isCostBounded_normalizeImports port (card := fun _ => 0)
+    (fun _ => Equiv.refl _) Fin.valEmbedding 0 client one_word_call
+
+example : ¬OracleComp.IsCostBounded (portCost (fun _ => 1)) client 1 := by
+  intro h
+  have hnext := (OracleComp.IsCostBounded.liftBind_iff.mp h).2 [true]
+  have hcost : 1 ≤ 0 := (OracleComp.IsCostBounded.liftBind_iff.mp hnext).1
+  exact Nat.not_succ_le_zero 0 hcost
+
+end
+
+end CslibFrontierTests.Crypto.UCQuantumReplyCap
