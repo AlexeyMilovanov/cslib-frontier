@@ -424,11 +424,6 @@ section BlockRecursion
 
 variable {v r m : ℕ} {R : Type*} [CommSemiring R] [Algebra K R]
 
-/-- The bilinear map of the unit tensor is coordinatewise multiplication. -/
-private theorem bil_unit (u w : Fin r → R) (ν : Fin r) :
-    (unit r : Tensor R _ _ _).bil u w ν = u ν * w ν := by
-  simp [Tensor.bil, unit_apply, ite_and, ite_mul, Finset.sum_ite_eq']
-
 /-- A bilinear algorithm with `r` multiplications for `v × v` matrices, with encoders `α`, `β`
 and decoder `γ` over `K`, works over every commutative `K`-algebra `R`:
 `(A * B) i k = ∑ ν, γ (i, k) ν * (∑ x, α ν x * A x) * (∑ y, β ν y * B y)`. -/

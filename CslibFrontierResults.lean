@@ -6,6 +6,7 @@ import CslibFrontierResults.Entries.ODonnellLowDegreePart
 import CslibFrontierResults.Entries.CDCLSimulation
 import CslibFrontierResults.Entries.GabberGalil
 import CslibFrontierResults.Entries.McNaughton
+import CslibFrontierResults.Entries.MatrixMultiplicationSpectrum
 import CslibFrontierResults.Entries.ODonnellKhintchineKahane
 import CslibFrontierResults.Entries.DeltaSigma
 import CslibFrontierResults.Entries.BasisPartitions

@@ -60,6 +60,8 @@ from strict comparison: if `t` is nonzero, then
   spectral points.
 * `Cslib.PartyTensor.AdditiveSpectralPoint.forall_le_iff_pow_le`: the additive points
   characterize asymptotic restriction.
+* `Cslib.PartyTensor.AdditiveSpectralPoint.exists_le_apply_iff_pow_le_unit`: one point
+  witnesses a lower bound with base greater than one on the ranks of all tensor powers.
 
 ## References
 
@@ -143,6 +145,14 @@ theorem le_sum {κ : Type} [Fintype κ] {s : PartyTensor K I} {b : κ → PartyT
   le_sum _ _ h := by exact_mod_cast F.le_sum h
 
 @[simp] theorem toSpectralPoint_apply (t : PartyTensor K I) : F.toSpectralPoint t = F t := rfl
+
+/-- A shared bit has exponent one when every party receives a leg. -/
+theorem unitExponent_of_surjective {J : Type} [Fintype J] [DecidableEq J] {π : J → I}
+    (hπ : Function.Surjective π) : F.toSpectralPoint.unitExponent π = 1 := by
+  rw [SpectralPoint.unitExponent, F.toSpectralPoint.congr (antisymmRel_push_unit π hπ 2),
+    toSpectralPoint_apply, map_unit]
+  norm_cast
+  exact Real.logb_self_eq_one (by norm_num)
 
 /-- The spectral point of an additive point adds on block direct sums. -/
 theorem isAdditive : F.toSpectralPoint.IsAdditive := fun s t => by
@@ -232,6 +242,21 @@ theorem forall_le_iff_pow_le {K : Type*} [Field K] {s t : PartyTensor K I}
   rw [← SemiringSpectrum.forall_le_iff_pow_le_mul_pow zero_le_antisymmetrization
     (fun _ => one_le_antisymmetrization) exists_antisymmetrization_le_natCast hy]
   exact ⟨fun h f hf => h ⟨f, hf⟩, fun h F => h F.toRingHom F.monotone'⟩
+
+/-- A single additive point witnesses an exponential lower bound on the diagonal size
+needed to supply every tensor power. -/
+theorem exists_le_apply_iff_pow_le_unit {K : Type*} [Field K] {t : PartyTensor K I}
+    {a : ℝ≥0} (ha : 1 < a) :
+    (∃ F : AdditiveSpectralPoint K I, a ≤ F t) ↔
+      ∀ n m : ℕ, t ^ n ≤ unit K I m → a ^ n ≤ m := by
+  have key (n m : ℕ) : t ^ n ≤ unit K I m ↔ toAntisymmetrization (· ≤ ·) t ^ n ≤ m := by
+    rw [← toAntisymmetrization_le_toAntisymmetrization_iff, toAntisymmetrization_pow,
+      toAntisymmetrization_unit]
+  simp_rw [key]
+  rw [← SemiringSpectrum.exists_le_apply_iff_pow_le (x := toAntisymmetrization (· ≤ ·) t)
+    zero_le_antisymmetrization
+    (fun _ => one_le_antisymmetrization) exists_antisymmetrization_le_natCast ha]
+  exact ⟨fun ⟨F, hF⟩ => ⟨_, F.monotone', hF⟩, fun ⟨f, hf, hF⟩ => ⟨⟨f, hf⟩, hF⟩⟩
 
 end AdditiveSpectralPoint
 

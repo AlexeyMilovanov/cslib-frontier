@@ -364,6 +364,25 @@ Josh Alman, Arkadev Chattopadhyay and Ryan Williams.
 *16th Innovations in Theoretical Computer Science Conference (ITCS 2025)*, LIPIcs Vol. 325, Article No. 3, pp. 3:1–3:25, Schloss Dagstuhl, 2025 (bibliography key `AlmanChattopadhyayWilliams2025`). https://doi.org/10.4230/LIPIcs.ITCS.2025.3 . Checked firsthand on 2026-12-07 UTC against the open-access DROPS LIPIcs PDF (25 pages, printed pp. 3:1–3:25, SHA-256 `ddcd2d98fe8ff1293bf6ac6afecfe31f3aa2de6ccb3dabac37a9f22eb35a8a87`): Theorem 3 (p. 3:4; basis-independent `AND_m` sparsity–degree–error lower bound proved via Lemma 47 and p. 3:25), Theorem 4 (p. 3:4; `DISJ_n` sparsity–error lower bound over `{0, b}`), Theorem 5 (p. 3:4; `COMP_n` sparsity–error lower bound over `{0, b}`), Theorem 7 (p. 3:5; `{-1, 1}` vs `{0, 1}` basis sensitivity of `COMP_n`), and Theorem 16 (p. 3:9; `{0, 1}`-basis `AND_m` lower bound).
 The paper states Theorem 7 for commutative rings not of characteristic `2`; [SparsityLowerBounds.lean](../CslibFrontier/Computability/Circuit/Boolean/ProbabilisticPoly/SparsityLowerBounds.lean) formalizes the `{-1, 1}` upper bound under `IsUnit (2 : R)` and proves the sharp integer boundary `compBool_two_int_pmOne_error_ge_quarter` showing that over `ℤ` (where `2` is not a unit) every `{-1, 1}` probabilistic polynomial for `COMP_2` has worst-case error at least `1/4`.
 
+<a id="almanli2026"></a>
+## almanli2026
+
+Josh Alman and Baitian Li.
+[Asymptotic Rank Speedup Theorems, Revisited](https://doi.org/10.4230/LIPIcs.CCC.2026.36).
+CCC 2026, LIPIcs 383, pp. 36:1–36:42 (bibliography key `AlmanLi2026`).
+Checked the [published text](https://drops.dagstuhl.de/storage/00lipics/lipics-vol383-ccc2026/html/LIPIcs.CCC.2026.36/LIPIcs.CCC.2026.36.html).
+[Perimeter](../CslibFrontier/Computability/Circuit/Arithmetic/MatrixMultiplication/Perimeter.lean) proves the maximum clause of Proposition 9 with the coordinates of Definition 8 given by binary wire exponents.
+[DirectSum](../CslibFrontier/Computability/Circuit/Arithmetic/MatrixMultiplication/DirectSum.lean) uses the averaging argument of Appendix A, Theorem 43, with the three cyclic permutations.
+The Lean statement allows a polynomial degeneration over the same field to a tensor from which a power of the block sum is obtained by restriction.
+Taking power one and the identity restriction gives the direct-sum inequality.
+For positive dimensions with at least one volume greater than one (Theorem 2), the volume sum increases strictly, so the bound at the solution of the paper’s equation follows by taking that solution as the trial exponent.
+The paper uses rational local maps (§3.1).
+To convert them to polynomial maps, clear poles at zero by multiplying each map by a power of the parameter and truncate each resulting Taylor expansion through the sum of these powers.
+This preserves the leading output coefficient at that order.
+Conversely, divide one polynomial map by the parameter to that order.
+This convention comparison is mathematical commentary.
+Lean works directly with the coefficient condition.
+
 <a id="almanwilliams2017"></a>
 ## almanwilliams2017
 

@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Duality
-public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Prices.Law
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.WirePower
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Prices.Norm
 
 /-!
@@ -98,7 +98,7 @@ theorem exists_width_cover {K : Type} [Field K]
       ∃ w : W, F (binaryWireProduct K demandSrc demandTgt b) ≤ F (A w) := by
     obtain ⟨w, hprice, henergy⟩ := hc F
     refine ⟨⟨w, (hmem w).mpr henergy⟩, ?_⟩
-    simp only [A, binaryWireProduct, apply_wires_two_pow]
+    simp only [A, SpectralPoint.apply_wires_two_pow]
     exact Real.rpow_le_rpow_of_exponent_le one_le_two hprice
   obtain ⟨N, hN⟩ := exists_coveredBy_pow_of_forall_le (A := A)
     (binaryWireProduct_ne_zero K demandSrc demandTgt b)

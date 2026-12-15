@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ComputedWithin
 public import CslibFrontier.Computability.Circuit.Arithmetic.Gradient
+public import CslibFrontier.Computability.Circuit.Arithmetic.NonscalarCost
 public import CslibFrontier.Computability.Circuit.Arithmetic.VP
 public import CslibFrontier.Computability.Circuit.MapOp
 public import CslibFrontier.Foundations.Data.MvPolynomial.PowerSum
@@ -48,10 +49,9 @@ reverse-mode differentiation theorem of Baur and Strassen [BaurStrassen1983] fro
 
 ## Main definitions
 
-* `Cslib.Circuits.Program.IsNonscalarMulGate`: predicate picking out multiplication gates whose
-  two input wires compute non-constant formal polynomials.
-* `Cslib.Circuits.Program.nonscalarMulCost`, `Cslib.Circuits.Circuit.nonscalarMulCost`: the
-  number of nonscalar multiplication gates in an arithmetic program or circuit.
+The nonscalar gate predicate and cost are defined in
+`CslibFrontier.Computability.Circuit.Arithmetic.NonscalarCost`.
+
 * `Cslib.Circuits.Program.graphPiece`: the degree-`t` slice of Strassen's graded subalgebra
   inside `K[X][T]` generated in degree `1` by `1`, the inputs `X i`, and the nonscalar
   multiplication gate polynomials of a program.
@@ -116,139 +116,32 @@ private theorem wirePoly_gate_last (p : Program (arithSignature K) n g)
       arithInterpretationWith K MvPolynomial.C line.op fun a => wirePoly p (line.wires a) :=
   Program.trace_gate_last p line _ _
 
-private def mulWire (line : Line (arithSignature K) n g) (h : line.op = .mul) (idx : Fin 2) :
-    Wire n g :=
-  line.wires (Fin.cast (congrArg (arithSignature K).Arity h).symm idx)
-
-/-- Gate `k` of `p` is a *nonscalar multiplication* when its operation is `.mul` and neither input
-wire computes a constant polynomial `C a`. -/
-def Program.IsNonscalarMulGate (p : Program (arithSignature K) n g) (k : Fin g) : Prop :=
-  ∃ hop : (p.lines k).op = .mul,
-    wirePoly p (mulWire (p.lines k) hop 0) ∉
-      Set.range (MvPolynomial.C : K → MvPolynomial (Fin n) K) ∧
-    wirePoly p (mulWire (p.lines k) hop 1) ∉
-      Set.range (MvPolynomial.C : K → MvPolynomial (Fin n) K)
-
-/-- The number of nonscalar multiplication gates in an arithmetic program `p`. -/
-noncomputable def Program.nonscalarMulCost (p : Program (arithSignature K) n g) : ℕ :=
-  open Classical in
-  ∑ k : Fin g, if p.IsNonscalarMulGate k then 1 else 0
-
-/-- The number of nonscalar multiplication gates in an arithmetic circuit `c`. -/
-noncomputable def Circuit.nonscalarMulCost (c : Circuit (arithSignature K) n m) : ℕ :=
-  c.program.nonscalarMulCost
-
-/-- Definitional unfolding of `Circuit.nonscalarMulCost` in terms of `c.program`. -/
-theorem Circuit.nonscalarMulCost_eq (c : Circuit (arithSignature K) n m) :
-    c.nonscalarMulCost = c.program.nonscalarMulCost := by
-  rfl
-
-/-- Characterization of `Program.IsNonscalarMulGate` in terms of the program trace. -/
-theorem Program.isNonscalarMulGate_iff (p : Program (arithSignature K) n g) (k : Fin g) :
-    p.IsNonscalarMulGate k ↔
-      ∃ hop : (p.lines k).op = .mul,
-        p.trace (arithInterpretationWith K MvPolynomial.C) MvPolynomial.X
-            ((p.lines k).wires (Fin.cast (congrArg (arithSignature K).Arity hop).symm 0)) ∉
-          Set.range (MvPolynomial.C : K → MvPolynomial (Fin n) K) ∧
-        p.trace (arithInterpretationWith K MvPolynomial.C) MvPolynomial.X
-            ((p.lines k).wires (Fin.cast (congrArg (arithSignature K).Arity hop).symm 1)) ∉
-          Set.range (MvPolynomial.C : K → MvPolynomial (Fin n) K) := by
-  exact Iff.rfl
-
 omit [CommSemiring K] in
 private theorem mulWire_mapWires {n₁ n₂ g₁ g₂ : ℕ} (line : Line (arithSignature K) n₁ g₁)
     (wmap : Wire n₁ g₁ → Wire n₂ g₂) (h : line.op = .mul) (idx : Fin 2) :
-    mulWire (line.mapWires wmap) (by simpa using h) idx = wmap (mulWire line h idx) := by
-  dsimp only [mulWire, Line.mapWires]
+    Line.mulWire (line.mapWires wmap) (by simpa using h) idx = wmap (Line.mulWire line h idx) := by
+  dsimp only [Line.mulWire, Line.mapWires]
   exact congrArg (wmap ∘ line.wires) (Fin.ext rfl)
 
 omit [CommSemiring K] in
 private theorem mulWire_congr {l₁ l₂ : Line (arithSignature K) n g} (heq : l₁ = l₂)
     (h₁ : l₁.op = .mul) (h₂ : l₂.op = .mul) (idx : Fin 2) :
-    mulWire l₁ h₁ idx = mulWire l₂ h₂ idx := by
+    Line.mulWire l₁ h₁ idx = Line.mulWire l₂ h₂ idx := by
   subst heq
   rfl
-
-private theorem isNonscalarMulGate_gate_castSucc (p : Program (arithSignature K) n g)
-    (line : Line (arithSignature K) n g) (k : Fin g) :
-    (p.gate line).IsNonscalarMulGate k.castSucc ↔ p.IsNonscalarMulGate k := by
-  have hop : ((p.gate line).lines k.castSucc).op = (p.lines k).op := by simp
-  have hw (h : (p.lines k).op = .mul) (h' : ((p.gate line).lines k.castSucc).op = .mul)
-      (idx : Fin 2) :
-      wirePoly (p.gate line) (mulWire ((p.gate line).lines k.castSucc) h' idx) =
-        wirePoly p (mulWire (p.lines k) h idx) := by
-    have hw' : mulWire ((p.gate line).lines k.castSucc) h' idx =
-        Wire.castSucc (mulWire (p.lines k) h idx) :=
-      (mulWire_congr (Program.lines_gate_castSucc p line k) h' _ idx).trans
-        (mulWire_mapWires (p.lines k) Wire.castSucc h idx)
-    rw [hw', wirePoly_gate_castSucc]
-  exact ⟨fun ⟨h', h0, h1⟩ =>
-      ⟨hop.symm.trans h', fun hc => h0 (by rwa [hw _ h' 0]), fun hc => h1 (by rwa [hw _ h' 1])⟩,
-    fun ⟨h, h0, h1⟩ =>
-      ⟨hop.trans h, fun hc => h0 (by rwa [← hw h _ 0]), fun hc => h1 (by rwa [← hw h _ 1])⟩⟩
 
 private theorem isNonscalarMulGate_gate_last_iff (p : Program (arithSignature K) n g)
     (line : Line (arithSignature K) n g) :
     (p.gate line).IsNonscalarMulGate (Fin.last g) ↔
       ∃ hop : line.op = .mul,
-        wirePoly p (mulWire line hop 0) ∉
+        wirePoly p (Line.mulWire line hop 0) ∉
           Set.range (MvPolynomial.C : K → MvPolynomial (Fin n) K) ∧
-        wirePoly p (mulWire line hop 1) ∉
+        wirePoly p (Line.mulWire line hop 1) ∉
           Set.range (MvPolynomial.C : K → MvPolynomial (Fin n) K) := by
-  have hop : ((p.gate line).lines (Fin.last g)).op = line.op := by simp
-  have hw (h : line.op = .mul) (h' : ((p.gate line).lines (Fin.last g)).op = .mul)
-      (idx : Fin 2) :
-      wirePoly (p.gate line) (mulWire ((p.gate line).lines (Fin.last g)) h' idx) =
-        wirePoly p (mulWire line h idx) := by
-    have hw' : mulWire ((p.gate line).lines (Fin.last g)) h' idx =
-        Wire.castSucc (mulWire line h idx) :=
-      (mulWire_congr (Program.lines_gate_last p line) h' _ idx).trans
-        (mulWire_mapWires line Wire.castSucc h idx)
-    rw [hw', wirePoly_gate_castSucc]
-  exact ⟨fun ⟨h', h0, h1⟩ =>
-      ⟨hop.symm.trans h', fun hc => h0 (by rwa [hw _ h' 0]), fun hc => h1 (by rwa [hw _ h' 1])⟩,
-    fun ⟨h, h0, h1⟩ =>
-      ⟨hop.trans h, fun hc => h0 (by rwa [← hw h _ 0]), fun hc => h1 (by rwa [← hw h _ 1])⟩⟩
-
-@[simp] theorem Program.nonscalarMulCost_empty :
-    (Program.empty : Program (arithSignature K) n 0).nonscalarMulCost = 0 := by
-  simp [Program.nonscalarMulCost]
-
-theorem Program.nonscalarMulCost_gate (p : Program (arithSignature K) n g)
-    (line : Line (arithSignature K) n g) :
-    (p.gate line).nonscalarMulCost =
-      letI := Classical.propDecidable
-      p.nonscalarMulCost + if (p.gate line).IsNonscalarMulGate (Fin.last g) then 1 else 0 := by
-  classical
-  simp only [Program.nonscalarMulCost, Fin.sum_univ_castSucc]
-  congr 1
-  refine Finset.sum_congr rfl fun k _ => ?_
-  exact if_congr (isNonscalarMulGate_gate_castSucc p line k) rfl rfl
-
-theorem Program.nonscalarMulCost_le_mulCost (p : Program (arithSignature K) n g) :
-    p.nonscalarMulCost ≤ p.cost ArithOp.mulCost := by
-  classical
-  induction p with
-  | empty => simp
-  | gate p line ih =>
-    rw [Program.nonscalarMulCost_gate, Program.cost_gate]
-    refine Nat.add_le_add ih ?_
-    split_ifs with h
-    · rw [isNonscalarMulGate_gate_last_iff] at h
-      rcases h with ⟨hop, -⟩
-      simp [hop, ArithOp.mulCost]
-    · exact Nat.zero_le _
-
-/-- Nonscalar multiplication count is at most total multiplication count. -/
-theorem Circuit.nonscalarMulCost_le_mulCost (c : Circuit (arithSignature K) n m) :
-    c.nonscalarMulCost ≤ c.program.cost ArithOp.mulCost :=
-  c.program.nonscalarMulCost_le_mulCost
-
-/-- Nonscalar multiplication count is at most circuit size. -/
-theorem Circuit.nonscalarMulCost_le_size (c : Circuit (arithSignature K) n m) :
-    c.nonscalarMulCost ≤ c.size :=
-  c.nonscalarMulCost_le_mulCost.trans
-    (le_trans (Nat.le_add_left _ _) c.program.cost_addCost_add_cost_mulCost_le)
+  unfold Program.IsNonscalarMulGate
+  rw [Program.lines_gate_last]
+  simp only [Line.mapWires, Wire.Renaming.castSucc_apply, Function.comp_apply,
+    Program.trace_gate_castSucc, wirePoly, Line.mulWire]
 
 private theorem wirePoly_mapOp {L : Type*} [CommSemiring L] (φ : K →+* L)
     (p : Program (arithSignature K) n g) (w : Wire n g) :
@@ -289,15 +182,15 @@ theorem Program.nonscalarMulCost_mapOp_le {L : Type*} [CommSemiring L] (φ : K �
       refine ⟨hop0, ?_, ?_⟩
       · intro hc
         apply hw0
-        have heq : mulWire (line.mapOp (ArithOp.map φ)) hop 0 = mulWire line hop0 0 := by
-          dsimp only [mulWire, Line.mapOp]
+        have heq : Line.mulWire (line.mapOp (ArithOp.map φ)) hop 0 = Line.mulWire line hop0 0 := by
+          dsimp only [Line.mulWire, Line.mapOp]
           exact congrArg line.wires (Fin.ext rfl)
         rw [heq, wirePoly_mapOp]
         exact mem_range_C_map φ hc
       · intro hc
         apply hw1
-        have heq : mulWire (line.mapOp (ArithOp.map φ)) hop 1 = mulWire line hop0 1 := by
-          dsimp only [mulWire, Line.mapOp]
+        have heq : Line.mulWire (line.mapOp (ArithOp.map φ)) hop 1 = Line.mulWire line hop0 1 := by
+          dsimp only [Line.mulWire, Line.mapOp]
           exact congrArg line.wires (Fin.ext rfl)
         rw [heq, wirePoly_mapOp]
         exact mem_range_C_map φ hc
@@ -361,9 +254,9 @@ private theorem nonscalarMulCost_append_le {g₁ g₂ : ℕ}
       have hop0 : line.op = .mul := hop
       have hwire (idx : Fin 2)
           (hw : wirePoly (p.append feed q)
-            (mulWire (line.mapWires (Program.appendedWire feed)) hop idx) ∉
+            (Line.mulWire (line.mapWires (Program.appendedWire feed)) hop idx) ∉
             Set.range (MvPolynomial.C : K → MvPolynomial (Fin n) K)) :
-          wirePoly q (mulWire line hop0 idx) ∉
+          wirePoly q (Line.mulWire line hop0 idx) ∉
             Set.range (MvPolynomial.C : K → MvPolynomial (Fin m) K) := by
         rintro ⟨a, ha⟩
         apply hw
@@ -584,7 +477,7 @@ private theorem nonscalarMulCost_push_mul_const (p : Program (arithSignature K) 
     rw [isNonscalarMulGate_gate_last_iff]
     rintro ⟨hop, -, h1⟩
     have hw : wirePoly st.program (st.value w) = wirePoly p w := congrFun hrep.1 w
-    exact h1 (by simpa [mulWire, hw] using hc)
+    exact h1 (by simpa [Line.mulWire, hw] using hc)
   simp only [hfalse, ↓reduceIte, add_zero]
 
 private theorem nsStep_costs_const_branch (p : Program (arithSignature K) n g)
@@ -908,16 +801,16 @@ private theorem trace_gate_mem_graphPiece_one_aux (p : Program (arithSignature K
     simpa only [arithInterpretationWith_add] using Submodule.add_mem _ (ih_w 0) (ih_w 1)
   | mul =>
     classical
-    have hmw (i : Fin 2) : mulWire (p.lines k) hop_eq i = wires i :=
+    have hmw (i : Fin 2) : Line.mulWire (p.lines k) hop_eq i = wires i :=
       (mulWire_congr hline hop_eq rfl i).trans rfl
     change arithInterpretationWith K MvPolynomial.C .mul (fun x => wirePoly p (wires x)) ∈
       p.graphPiece 1
-    by_cases hc0 : wirePoly p (mulWire (p.lines k) hop_eq 0) ∈
+    by_cases hc0 : wirePoly p (Line.mulWire (p.lines k) hop_eq 0) ∈
         Set.range (MvPolynomial.C : K → MvPolynomial (Fin n) K)
     · rcases hc0 with ⟨a0, ha0⟩
       rw [arithInterpretationWith_mul, ← hmw 0, ← ha0, ← smul_eq_C_mul]
       exact Submodule.smul_mem _ a0 (ih_w 1)
-    · by_cases hc1 : wirePoly p (mulWire (p.lines k) hop_eq 1) ∈
+    · by_cases hc1 : wirePoly p (Line.mulWire (p.lines k) hop_eq 1) ∈
           Set.range (MvPolynomial.C : K → MvPolynomial (Fin n) K)
       · rcases hc1 with ⟨a1, ha1⟩
         rw [arithInterpretationWith_mul, mul_comm, ← hmw 1, ← ha1, ← smul_eq_C_mul]
@@ -1542,20 +1435,21 @@ private theorem graphPiece_finite_and_finrank_le (K : Type*) [Field K] :
         · refine k.lastCases (fun hk => Or.inl ⟨hk, rfl⟩) (fun k hk => ?_) hk
           have heq : wirePoly (p.gate line) (.gate k.castSucc) = wirePoly p (.gate k) :=
             wirePoly_gate_castSucc p line (.gate k)
-          exact Or.inr (Or.inr (Or.inr ⟨k, (isNonscalarMulGate_gate_castSucc p line k).mp hk, heq⟩))
+          exact Or.inr (Or.inr (Or.inr ⟨k,
+            (p.isNonscalarMulGate_gate_castSucc line k).mp hk, heq⟩))
       · rintro (⟨hns, rfl⟩ | rfl | ⟨i, rfl⟩ | ⟨k, hk, rfl⟩)
         · exact Or.inr (Or.inr ⟨Fin.last g, hns, rfl⟩)
         · exact Or.inl rfl
         · exact Or.inr (Or.inl ⟨i, rfl⟩)
         · have heq : wirePoly p (.gate k) = wirePoly (p.gate line) (.gate k.castSucc) :=
             (wirePoly_gate_castSucc p line (.gate k)).symm
-          exact Or.inr (Or.inr ⟨k.castSucc, (isNonscalarMulGate_gate_castSucc p line k).mpr hk,
-            heq⟩)
+          exact Or.inr (Or.inr ⟨k.castSucc,
+            (p.isNonscalarMulGate_gate_castSucc line k).mpr hk, heq⟩)
     by_cases hns : (p.gate line).IsNonscalarMulGate (Fin.last g)
     · have hex := (isNonscalarMulGate_gate_last_iff p line).mp hns
       rcases hex with ⟨hop, -, -⟩
       set v := wirePoly (p.gate line) (.gate (Fin.last g))
-      have hv_mul : v = wirePoly p (mulWire line hop 0) * wirePoly p (mulWire line hop 1) := by
+      have hv_mul : v = wirePoly p (line.mulWire hop 0) * wirePoly p (line.mulWire hop 1) := by
         dsimp only [v]
         rw [wirePoly_gate_last]
         rcases line with ⟨op, wires⟩
@@ -1854,17 +1748,17 @@ private theorem isNonscalarMulGate_mapOp {K L : Type*} [CommRing K] [CommRing L]
         rw [Line.mapOp_op, hop]
         rfl
       refine ⟨hop', ?_, ?_⟩
-      · have heq : mulWire (line.mapOp (ArithOp.map φ)) hop' 0 = mulWire line hop 0 := by
-          dsimp only [mulWire, Line.mapOp]
+      · have heq : Line.mulWire (line.mapOp (ArithOp.map φ)) hop' 0 = Line.mulWire line hop 0 := by
+          dsimp only [Line.mulWire, Line.mapOp]
           exact congrArg line.wires (Fin.ext rfl)
         rw [heq, wirePoly_mapOp]
         exact not_mem_range_C_map φ hφ hw0
-      · have heq : mulWire (line.mapOp (ArithOp.map φ)) hop' 1 = mulWire line hop 1 := by
-          dsimp only [mulWire, Line.mapOp]
+      · have heq : Line.mulWire (line.mapOp (ArithOp.map φ)) hop' 1 = Line.mulWire line hop 1 := by
+          dsimp only [Line.mulWire, Line.mapOp]
           exact congrArg line.wires (Fin.ext rfl)
         rw [heq, wirePoly_mapOp]
         exact not_mem_range_C_map φ hφ hw1
-    · rw [isNonscalarMulGate_gate_castSucc] at hk ⊢
+    · rw [Program.isNonscalarMulGate_gate_castSucc] at hk ⊢
       exact ih k hk
 
 private theorem graphPiece_mapOp_mem {K L : Type*} [CommRing K] [CommRing L] {n g : ℕ}

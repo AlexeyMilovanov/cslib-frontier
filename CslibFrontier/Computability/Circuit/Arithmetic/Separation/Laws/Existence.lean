@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Prices.Norm
 import CslibFrontier.Foundations.Algebra.BigOperators.Sym
 import CslibFrontier.Foundations.GroupTheory.SLTower.Gen
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Duality
+import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.WirePower
 
 /-!
 # The existence of laws
@@ -119,10 +120,10 @@ private theorem exists_bitId {K : Type} [Field K] {V E N B : Type} [Fintype V] [
   classical
   obtain ⟨β₀, -⟩ := h _ isPrice_zero
   obtain ⟨q₀, hq⟩ := exists_coveredBy_pow_of_forall_le
-    (A := fun β => wires K c d fun ν => 2 ^ ℬ β ν)
+    (A := fun β => binaryWireProduct K c d (ℬ β))
     (binaryWireProduct_ne_zero K a b σ) ⟨β₀, binaryWireProduct_ne_zero K c d (ℬ β₀)⟩
     (fun F => (h _ (isPrice_wireExponent F)).imp fun β hβ => by
-      rw [apply_wires_two_pow, apply_wires_two_pow]
+      rw [SpectralPoint.apply_wires_two_pow, SpectralPoint.apply_wires_two_pow]
       exact Real.rpow_le_rpow_of_exponent_le one_le_two hβ) one_pos
   refine ⟨q₀, fun q hq' => ?_⟩
   obtain ⟨m, v, hm, hv, hs⟩ := hq q hq'

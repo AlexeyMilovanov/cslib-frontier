@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SixPartyEnergy
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SixPartySelectors
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SixPartyWidths
-public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Prices.Law
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.WirePower
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.WireWidthCover
 
 /-!
@@ -30,7 +30,7 @@ public section
 
 namespace Cslib.Circuits.Frontier.SixPartyLayout
 
-open Finset WireWidthCover Cslib.Circuits.Arithmetic.Separation.Prices
+open Finset WireWidthCover PartyTensor
 
 /-- First endpoint of each of the two exterior wires. -/
 @[expose] def demandSrc : Demand → Party

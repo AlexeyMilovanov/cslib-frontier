@@ -34,7 +34,7 @@ public section
 
 namespace Cslib.Circuits.Frontier.SixPartyLayout
 
-open Finset PartyTensor Cslib.Circuits.Arithmetic.Separation.Prices
+open Finset PartyTensor
 
 variable {K : Type} [Field K]
 

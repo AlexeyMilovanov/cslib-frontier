@@ -24,8 +24,6 @@ public section
 
 namespace Cslib.PartyTensor
 
-open Circuits.Arithmetic.Separation.Prices (binaryWireProduct)
-
 private theorem exists_scalar_field {p : ℕ} [Fact p.Prime] {ι : Type*} [Finite ι]
     (a : ι → AlgebraicClosure (ZMod p)) :
     ∃ d : ℕ, 0 < d ∧ ∃ (φ : GaloisField p d →+* AlgebraicClosure (ZMod p))

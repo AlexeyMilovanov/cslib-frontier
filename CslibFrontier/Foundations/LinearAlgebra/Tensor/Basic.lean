@@ -289,6 +289,11 @@ variable [CommSemiring R]
 def bil [Fintype X] [Fintype Y] (T : Tensor R X Y Z) (A : X → R) (B : Y → R) : Z → R :=
   fun z => ∑ x, ∑ y, T x y z * A x * B y
 
+/-- The bilinear map of the unit tensor is coordinatewise multiplication. -/
+theorem bil_unit {r : ℕ} (u w : Fin r → R) (ν : Fin r) :
+    (unit r : Tensor R _ _ _).bil u w ν = u ν * w ν := by
+  simp [Tensor.bil, unit_apply, ite_and, ite_mul, Finset.sum_ite_eq']
+
 /-- **Restriction** of `S` along the encoders `α`, `β` and the decoder `γ`:
 `T x y z = ∑ α x' x * β y' y * γ z z' * S x' y' z'`. -/
 def restrict [Fintype X'] [Fintype Y'] [Fintype Z'] (α : Matrix X' X R) (β : Matrix Y' Y R)

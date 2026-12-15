@@ -7,7 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Prices.Law
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.WirePower
 public import CslibFrontier.Foundations.Data.BitString.Basic
 
 /-!
@@ -26,7 +26,6 @@ public section
 namespace Cslib.PartyTensor
 
 open Finset
-open Circuits.Arithmetic.Separation.Prices (binaryWireProduct)
 
 variable {I E : Type} {K : Type*} [DecidableEq I] [Fintype E] [DecidableEq E] [CommSemiring K]
 

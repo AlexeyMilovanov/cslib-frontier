@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SpectralPorts
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FiniteWireTables
-public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Prices.Law
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.WirePower
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.WireWidthCover
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.WireWidthRounding
 
@@ -32,7 +32,7 @@ public section
 
 namespace Cslib.Circuits.Frontier.PortRefresh
 
-open Finset PartyTensor WireWidthCover Circuits.Arithmetic.Separation.Prices
+open Finset PartyTensor WireWidthCover
 
 variable {K V D : Type} [Field K] [Fintype V] [Nonempty V] [Fintype D] [Nonempty D]
 

@@ -68,12 +68,9 @@ theorem asymptoticRank_mm (K : Type*) [CommRing K] [Nontrivial K] (n : ℕ) (hn 
       root_rpow_side_pow n j hj] using hh
   · apply ge_of_tendsto (tendsto_rank_tpow T)
     filter_upwards [eventually_ge_atTop 1] with j hj
-    have hn' : 2 ≤ n ^ j := hn.trans (by simpa using pow_le_pow_right₀ (by lia : 1 ≤ n) hj)
     have hlow : ((n ^ j : ℕ) : ℝ) ^ omega K ≤ (rank (tpow j T) : ℝ) := by
-      by_contra! hs
-      apply (lt_irrefl (omega K)) ((omega_lt_iff_exists_rank K).mpr ⟨n ^ j, _, hn', ?_, hs⟩)
       rw [hside]
-      exact rank_spec _
+      exact rpow_omega_le_of_rank_mm (rank_spec _)
     simpa only [root_rpow_side_pow n j hj] using Real.rpow_le_rpow
       (Real.rpow_nonneg (Nat.cast_nonneg _) _) hlow (by positivity : (0 : ℝ) ≤ (j : ℝ)⁻¹)
 

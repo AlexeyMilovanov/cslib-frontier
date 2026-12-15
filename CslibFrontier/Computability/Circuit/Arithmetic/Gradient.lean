@@ -55,8 +55,9 @@ For the power sum `∑ i, X i ^ (d + 1)` with `d + 1` invertible in `K`, the gra
 (`Cslib.Circuits.Circuit.exists_pow_of_psum`). Strassen's degree bound [Strassen1973] (see
 [Bürgisser, Clausen and Shokrollahi, Chapter 8][BurgisserClausenShokrollahi1997]) shows that the
 power map needs about `n log₂ d` nonscalar multiplications, so the single power sum needs a third
-of that. The degree bound is not formalized here; the reduction is stated as a lower-bound
-transfer (`Cslib.Circuits.Circuit.le_three_mul_mulCost_of_psum`).
+of that. This module gives the transfer (`Cslib.Circuits.Circuit.le_three_mul_mulCost_of_psum`).
+`CslibFrontier.Computability.Circuit.Arithmetic.BaurStrassenDegreeBound` proves the degree
+bound and the resulting nonscalar lower bound over integral domains.
 
 ## Main definitions
 
