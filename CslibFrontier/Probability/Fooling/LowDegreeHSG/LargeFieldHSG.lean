@@ -13,6 +13,7 @@ public import Mathlib.Algebra.MvPolynomial.Degrees
 public import Mathlib.Data.Nat.Log
 public import Mathlib.Probability.ProbabilityMassFunction.Basic
 import CslibFrontier.Foundations.Data.MvPolynomial.LinearSubstitution
+import CslibFrontier.Foundations.FieldTheory.Finite.Extension
 import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
 import CslibFrontier.Foundations.Data.MvPolynomial.Shift
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
@@ -28,7 +29,6 @@ import Mathlib.Algebra.Order.Ring.Pow
 import Mathlib.Algebra.Polynomial.Coeff
 import Mathlib.Algebra.Polynomial.Roots
 import Mathlib.Data.Fintype.BigOperators
-import Mathlib.FieldTheory.Finite.GaloisField
 import Mathlib.LinearAlgebra.Basis.VectorSpace
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -273,31 +273,6 @@ theorem exists_largeField_density_le {F : Type*} [Field F] [Fintype F] [Decidabl
   exact lt_irrefl _ hsum_gt
 
 /-! ### Section 3: Finite Field Extensions and Nonzero `F`-Linear Functionals -/
-
-private theorem exists_finField_extension (F : Type*) [Field F] [Fintype F] {e : ℕ} (he : 0 < e) :
-    ∃ (K : Type) (_ : Field K) (_ : Fintype K) (_ : Algebra F K),
-      Fintype.card K = Fintype.card F ^ e := by
-  obtain ⟨p, hp⟩ := CharP.exists F
-  have : CharP F p := hp
-  obtain ⟨m, hprime, hcardF⟩ := FiniteField.card F p
-  have : Fact p.Prime := ⟨hprime⟩
-  let : Algebra (ZMod p) F := ZMod.algebra F p
-  let K : Type := GaloisField p (m.val * e)
-  have : Fintype K := Fintype.ofFinite K
-  have hme_ne : m.val * e ≠ 0 := Nat.mul_ne_zero m.ne_zero he.ne'
-  have hrankF : Module.finrank (ZMod p) F = m.val := by
-    have hpow := FiniteField.pow_finrank_eq_card p F
-    rw [hcardF] at hpow
-    exact Nat.pow_right_injective hprime.one_lt hpow
-  have hrankK : Module.finrank (ZMod p) K = m.val * e :=
-    GaloisField.finrank p hme_ne
-  have hdvd : Module.finrank (ZMod p) F ∣ Module.finrank (ZMod p) K := by
-    rw [hrankF, hrankK]
-    exact dvd_mul_right _ _
-  obtain ⟨φ⟩ := FiniteField.nonempty_algHom_of_finrank_dvd (F := ZMod p) (K := F) (L := K) hdvd
-  let : Algebra F K := φ.toRingHom.toAlgebra
-  refine ⟨K, inferInstance, inferInstance, inferInstance, ?_⟩
-  rw [Fintype.card_eq_nat_card, GaloisField.card p (m.val * e) hme_ne, pow_mul, hcardF]
 
 private theorem exists_nonzero_linearForm (F K : Type*) [Field F] [Field K] [Algebra F K] :
     ∃ τ : K →ₗ[F] F, τ ≠ 0 := by
@@ -1251,7 +1226,7 @@ theorem exists_largeField_lowDegree_hsg (F : Type*) [Field F] [Fintype F] [Decid
   set e := largeFieldExtDeg q n
   set k := largeFieldNumDirs q d t
   have he_pos : 0 < e := lt_of_lt_of_le zero_lt_one (le_max_left 1 _)
-  obtain ⟨K, _, _, _, hK_card⟩ := exists_finField_extension F he_pos
+  obtain ⟨K, _, _, _, hK_card⟩ := Cslib.exists_finField_extension F he_pos
   obtain ⟨τ, hτ⟩ := exists_nonzero_linearForm F K
   have hK_ge : 2 * n ≤ Fintype.card K := by
     rw [hK_card]
