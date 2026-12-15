@@ -129,10 +129,9 @@ def edgeVerifier (width : ℕ) (decode : (Fin width → Bool) → α) (eval : C 
   queries
     | (g, random) =>
       (g.sampleEdge random).elim (List.replicate (2 * width) 0) (Edge.proofQueries width)
-  verdict
-    | ((g, random), answers) =>
-      (g.sampleEdge random).elim true
-        (fun edge => edge.proofVerdict width decode eval answers)
+  verdict x :=
+    (x.input.sampleEdge x.random).elim true
+      (fun edge => edge.proofVerdict width decode eval x.answers)
 
 /-- A local check uses the ceiling of the binary logarithm of the edge count. -/
 @[simp]

@@ -127,7 +127,7 @@ def kilianCheck (k : List Bool) (x : α) (root ρ : List Bool)
   answers.length == (V.queries (x, ρ)).length &&
     ((V.queries (x, ρ)).zip answers).all (fun (a, o) =>
       o.verify H k (fun b => [b]) (kilianDepth V x) root (kilianPosition V x a)) &&
-    V.verdict ((x, ρ), answers.map MerkleOpening.leaf)
+    V.verdict ⟨x, ρ, answers.map MerkleOpening.leaf⟩
 
 /-- The verifier's decision: one answer list per random string, each accepted by `kilianCheck`. -/
 def kilianVerify (k : List Bool) (x : α) (root : List Bool) (ρs : List (List Bool))

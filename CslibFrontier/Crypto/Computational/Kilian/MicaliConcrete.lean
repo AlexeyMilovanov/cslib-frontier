@@ -106,8 +106,7 @@ Merkle digests and `m n` Fiat–Shamir repetitions. -/
 unsalted two-channel ROM soundness bound for structured Micali proofs). -/
 theorem succWithin_micaliSoundnessGame {α : Type} [DecidableEq α] (V : PCPVerifier α)
     (L : Set α) (σ m : ℕ → ℕ)
-    (hsound : ∀ x ∉ L, ∀ π : List Bool,
-      2 * acceptCount (fun y => V.accepts y.1 π y.2) x (V.coins x) ≤ 2 ^ V.coins x) :
+    (hsound : ∀ x ∉ L, ∀ π : List Bool, 2 * V.acceptCount x π ≤ 2 ^ V.coins x) :
     Game.SuccWithin (fun P n => micaliSoundnessGame V L (P n) (σ n) (m n))
       (WithinMicali V) (micaliSoundnessErr σ m) := by
   intro n r P ⟨hMT, hFS, hV⟩
@@ -118,8 +117,7 @@ theorem succWithin_micaliSoundnessGame {α : Type} [DecidableEq α] (V : PCPVeri
 two-channel ROM soundness bound for bounded-prefix raw Micali proofs). -/
 theorem succWithin_micaliRawSoundnessGame {α : Type} [DecidableEq α] (V : PCPVerifier α)
     (L : Set α) (σ m : ℕ → ℕ) (d : ℕ)
-    (hsound : ∀ x ∉ L, ∀ π : List Bool,
-      2 * acceptCount (fun y => V.accepts y.1 π y.2) x (V.coins x) ≤ 2 ^ V.coins x)
+    (hsound : ∀ x ∉ L, ∀ π : List Bool, 2 * V.acceptCount x π ≤ 2 ^ V.coins x)
     (hq : ∀ x ρ, ρ.length = V.coins x → (V.queries (x, ρ)).length ≤ d) :
     Game.SuccWithin (fun P n => micaliRawSoundnessGame V L (P n) (σ n) (m n))
       (WithinMicaliRaw V m d) (micaliSoundnessErr σ m) := by
@@ -184,8 +182,7 @@ theorem micaliSoundnessErr_calibrated_le (κ : ℕ) (r : MicaliBudget) :
 `(micaliCalibratedDigest, micaliCalibratedReps)`. -/
 theorem succWithin_micaliSoundnessGame_calibrated {α : Type} [DecidableEq α]
     (V : PCPVerifier α) (L : Set α) (κ : ℕ → ℕ) (B : ℕ → MicaliBudget)
-    (hsound : ∀ x ∉ L, ∀ π : List Bool,
-      2 * acceptCount (fun y => V.accepts y.1 π y.2) x (V.coins x) ≤ 2 ^ V.coins x) :
+    (hsound : ∀ x ∉ L, ∀ π : List Bool, 2 * V.acceptCount x π ≤ 2 ^ V.coins x) :
     Game.SuccWithin
       (fun P n => micaliSoundnessGame V L (P n)
         (micaliCalibratedDigest (κ n) (B n).mtProver (B n).fsProver (B n).mtVerifier)
@@ -199,8 +196,7 @@ theorem succWithin_micaliSoundnessGame_calibrated {α : Type} [DecidableEq α]
 /-- Raw-prover calibrated `2⁻ᵏ` ROM soundness counterpart. -/
 theorem succWithin_micaliRawSoundnessGame_calibrated {α : Type} [DecidableEq α]
     (V : PCPVerifier α) (L : Set α) (κ : ℕ → ℕ) (B : ℕ → MicaliBudget) (d : ℕ)
-    (hsound : ∀ x ∉ L, ∀ π : List Bool,
-      2 * acceptCount (fun y => V.accepts y.1 π y.2) x (V.coins x) ≤ 2 ^ V.coins x)
+    (hsound : ∀ x ∉ L, ∀ π : List Bool, 2 * V.acceptCount x π ≤ 2 ^ V.coins x)
     (hq : ∀ x ρ, ρ.length = V.coins x → (V.queries (x, ρ)).length ≤ d) :
     Game.SuccWithin
       (fun P n => micaliRawSoundnessGame V L (P n)
@@ -224,18 +220,17 @@ while isolating Fiat–Shamir repetition and grinding behavior. -/
 @[expose] def grindVerifier : PCPVerifier Bool where
   coins _ := 1
   queries _ := []
-  verdict := fun ⟨⟨_, ρ⟩, _⟩ => decide (ρ = [true])
+  verdict := fun x => decide (x.random = [true])
 
 /-- `grindVerifier` has PCP soundness error `1 / 2` outside `{false}`. -/
 theorem grindVerifier_sound :
     ∀ x ∉ ({false} : Set Bool), ∀ π : List Bool,
-      2 * acceptCount (fun y => grindVerifier.accepts y.1 π y.2) x (grindVerifier.coins x) ≤
-        2 ^ grindVerifier.coins x := by
+      2 * grindVerifier.acceptCount x π ≤ 2 ^ grindVerifier.coins x := by
   intro x hx π
   have hx' : x = true := by cases x <;> simp_all
   subst hx'
-  have hcard : acceptCount (fun y => grindVerifier.accepts y.1 π y.2) true 1 ≤ 1 := by
-    unfold acceptCount grindVerifier PCPVerifier.accepts PCPVerifier.answers
+  have hcard : grindVerifier.acceptCount true π ≤ 1 := by
+    unfold PCPVerifier.acceptCount acceptCount grindVerifier PCPVerifier.accepts PCPVerifier.answers
     simp only [decide_eq_true_eq]
     refine Finset.card_le_one.mpr fun a ha b hb => ?_
     simp only [Finset.mem_filter, Finset.mem_univ, true_and] at ha hb

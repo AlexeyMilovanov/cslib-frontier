@@ -193,18 +193,17 @@ every fixed proof agrees with at most one of `[false], [true]`, giving soundness
 @[expose] def equivVerifier : PCPVerifier Bool where
   coins _ := 1
   queries _ := [0]
-  verdict := fun ⟨⟨_, ρ⟩, ans⟩ => decide (ans = ρ)
+  verdict := fun x => decide (x.answers = x.random)
 
 /-- `equivVerifier` has PCP soundness error `1 / 2` outside `{false}`. -/
 theorem equivVerifier_sound :
     ∀ x ∉ ({false} : Set Bool), ∀ π : List Bool,
-      2 * acceptCount (fun y => equivVerifier.accepts y.1 π y.2) x (equivVerifier.coins x) ≤
-        2 ^ equivVerifier.coins x := by
+      2 * equivVerifier.acceptCount x π ≤ 2 ^ equivVerifier.coins x := by
   intro x hx π
   have hx' : x = true := by cases x <;> simp_all
   subst hx'
-  have hcard : acceptCount (fun y => equivVerifier.accepts y.1 π y.2) true 1 ≤ 1 := by
-    unfold acceptCount equivVerifier PCPVerifier.accepts PCPVerifier.answers
+  have hcard : equivVerifier.acceptCount true π ≤ 1 := by
+    unfold PCPVerifier.acceptCount acceptCount equivVerifier PCPVerifier.accepts PCPVerifier.answers
     simp only [List.map_singleton, decide_eq_true_eq]
     refine Finset.card_le_one.mpr fun a ha b hb => ?_
     simp only [Finset.mem_filter, Finset.mem_univ, true_and] at ha hb

@@ -60,7 +60,7 @@ def reductionVerifier (graph : Input → Graph C) (width repeats : ℕ)
   let check := repeatedEdgeVerifier width repeats decode eval
   { coins := fun x => check.coins (graph x)
     queries := fun p => check.queries (graph p.1, p.2)
-    verdict := fun p => check.verdict (Prod.map graph id p.1, p.2) }
+    verdict := fun p => check.verdict ⟨graph p.input, p.random, p.answers⟩ }
 
 /-- Graph construction and each verifier component compose through their ordinary certificates. -/
 theorem polyTime_reductionVerifier {graph : Input → Graph C} (width repeats : ℕ)
@@ -74,7 +74,7 @@ theorem polyTime_reductionVerifier {graph : Input → Graph C} (width repeats : 
   have h := polyTime_repeatedEdgeVerifier width repeats decode heval
   { coins := h.coins.comp hgraph
     queries := h.queries.comp (by fun_prop)
-    verdict := h.verdict.comp (by dsimp only [Prod.map, id_eq]; fun_prop) }
+    verdict := h.verdict.comp (by fun_prop) }
 
 /-- An efficient graph reduction from a promise problem, well-formed on yes-instances and with a
 fixed positive gap on no-instances, gives a promise PCP using logarithmic randomness and
@@ -122,7 +122,9 @@ theorem mem_PromisePCP_of_gapReduction {graph : Input → Graph C} (width : ℕ)
         (hwellFormed x hx) labels hlabels random⟩
   case sound =>
     intro x hx proof
-    refine (acceptCount_le_half_iff _ _ _).mpr ?_
+    refine (acceptCount_le_half_iff
+      (fun p : Unit × List Bool =>
+        (reductionVerifier graph width repeats decode eval).accepts x proof p.2) () _).mpr ?_
     erw [acceptProb_repeatedEdgeVerifier]
     rw [ENNReal.toReal_pow]
     exact (pow_le_pow_left₀ ENNReal.toReal_nonneg

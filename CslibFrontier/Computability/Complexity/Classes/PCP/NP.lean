@@ -59,7 +59,9 @@ open Turing.MultiTapeTM
 
 namespace Cslib.Complexity.PCPVerifier
 
-variable {α : Type} (V : PCPVerifier α)
+section Semantics
+
+variable {α : Type*} (V : PCPVerifier α)
 
 /-- All proof addresses queried on all valid random words, retaining repeated occurrences. -/
 def queryTable (a : α) : List ℕ :=
@@ -69,10 +71,14 @@ def queryTable (a : α) : List ℕ :=
 def tableVerifier (input : α × List Bool) : Bool :=
   let addresses := V.queryTable input.1
   (BitString.enumList (V.coins input.1)).all fun word =>
-    V.verdict ((input.1, word), (V.queries (input.1, word)).map fun address =>
-      input.2.getD (addresses.idxOf address) false)
+    V.verdict ⟨input.1, word, (V.queries (input.1, word)).map fun address =>
+      input.2.getD (addresses.idxOf address) false⟩
 
-variable {V} {enc : α ↪ List Bool} {c : ℕ}
+end Semantics
+
+section PolyTime
+
+variable {α : Type} {V : PCPVerifier α} {enc : α ↪ List Bool} {c : ℕ}
 
 /-- Enumerating all `V.coins a`-bit random words is polynomial-time under a logarithmic coin
 bound. -/
@@ -107,8 +113,8 @@ theorem isPolyTime_tableWordVerdict (hV : V.PolyTime enc)
     (hcoins : ∀ a, V.coins a ≤ c * (Nat.log 2 (enc a).length + 1)) :
     ComputableInPolyTime
       (fun x : (α × List Bool) × List Bool =>
-        V.verdict ((x.1.1, x.2), (V.queries (x.1.1, x.2)).map fun address =>
-          x.1.2.getD ((V.queryTable x.1.1).idxOf address) false))
+        V.verdict ⟨x.1.1, x.2, (V.queries (x.1.1, x.2)).map fun address =>
+          x.1.2.getD ((V.queryTable x.1.1).idxOf address) false⟩)
       (encProd (encProd enc encBits) encBits) encBool := by
   have _ := isPolyTime_queryTable hV hcoins
   have _ := hV.verdict
@@ -123,6 +129,12 @@ theorem isPolyTime_tableVerifier (hV : V.PolyTime enc)
     ((isPolyTime_enumCoins hV hcoins).comp (ComputableInPolyTime.fst enc encBits))
     (isPolyTime_tableWordVerdict hV hcoins)
 
+end PolyTime
+
+section ProofTransfer
+
+variable {α : Type*} {V : PCPVerifier α}
+
 /-- Every address queried on a random word of the right length occurs in the address table. -/
 theorem mem_queryTable {a : α} {word : List Bool} {address : ℕ}
     (hword : word.length = V.coins a) (haddress : address ∈ V.queries (a, word)) :
@@ -133,8 +145,8 @@ theorem mem_queryTable {a : α} {word : List Bool} {address : ℕ}
 `answers proof (V.queryTable a) ++ padding` gives the same verdict as `V.accepts a proof word`. -/
 theorem verdict_answers_queryTable_append (a : α) (proof padding word : List Bool)
     (hword : word.length = V.coins a) :
-    V.verdict ((a, word), (V.queries (a, word)).map fun address =>
-      (answers proof (V.queryTable a) ++ padding).getD ((V.queryTable a).idxOf address) false) =
+    V.verdict ⟨a, word, (V.queries (a, word)).map fun address =>
+      (answers proof (V.queryTable a) ++ padding).getD ((V.queryTable a).idxOf address) false⟩ =
       V.accepts a proof word := by
   unfold accepts answers
   congr 2
@@ -162,8 +174,8 @@ as first-occurrence lookup in `table`. -/
 theorem accepts_proofOfTable (a : α) (table word : List Bool)
     (hword : word.length = V.coins a) :
     V.accepts a (V.proofOfTable a table) word =
-      V.verdict ((a, word), (V.queries (a, word)).map fun address =>
-        table.getD ((V.queryTable a).idxOf address) false) := by
+      V.verdict ⟨a, word, (V.queries (a, word)).map fun address =>
+        table.getD ((V.queryTable a).idxOf address) false⟩ := by
   unfold accepts answers
   congr 2
   exact List.map_congr_left fun address haddress => by
@@ -178,6 +190,12 @@ theorem tableVerifier_sound (a : α) (table : List Bool)
   ⟨V.proofOfTable a table, fun word hword => by
     rw [accepts_proofOfTable a table word hword]
     exact List.all_eq_true.mp h word (BitString.mem_enumList.mpr hword)⟩
+
+end ProofTransfer
+
+section NPTable
+
+variable {α : Type} {V : PCPVerifier α} {enc : α ↪ List Bool} {c : ℕ}
 
 /-- Any polynomial-time table predicate `check : α × List Bool → Bool` that accepts padded query
 tables `answers proof (V.queryTable a) ++ padding` on members of `A` and rejects all tables on
@@ -202,15 +220,16 @@ theorem mem_NP_of_tableCheck {A : Set α} {check : α × List Bool → Bool}
   simp only [List.length_append, List.length_replicate]
   lia
 
+end NPTable
+
 end Cslib.Complexity.PCPVerifier
 
 namespace Cslib.Complexity
 
-variable {α : Type} {enc : α ↪ List Bool}
-
 /-- For a PCP verifier of `A`, the instances some table makes the exhaustive table check accept
 are exactly the members of `A`. -/
-theorem IsPCPVerifier.mem_iff_exists_tableVerifier {r q : ℕ → ℕ} {V : PCPVerifier α} {A : Set α}
+theorem IsPCPVerifier.mem_iff_exists_tableVerifier {α : Type*} {enc : α ↪ List Bool}
+    {r q : ℕ → ℕ} {V : PCPVerifier α} {A : Set α}
     (h : IsPCPVerifier enc r q V A) (a : α) :
     a ∈ A ↔ ∃ table, V.tableVerifier (a, table) = true := by
   refine ⟨fun ha => ?_, fun ⟨table, htable⟩ => ?_⟩
@@ -219,15 +238,15 @@ theorem IsPCPVerifier.mem_iff_exists_tableVerifier {r q : ℕ → ℕ} {V : PCPV
   · by_contra ha
     obtain ⟨proof, hproof⟩ := PCPVerifier.tableVerifier_sound a table htable
     have hs := h.sound a ha proof
-    have hc : acceptCount (fun x => V.accepts x.1 proof x.2) a (V.coins a) = 2 ^ V.coins a := by
-      simp [acceptCount, hproof]
+    have hc : V.acceptCount a proof = 2 ^ V.coins a :=
+      (V.acceptCount_eq_two_pow_iff a proof).mpr hproof
     rw [hc] at hs
     have hp : 0 < 2 ^ V.coins a := Nat.two_pow_pos _
     lia
 
 /-- Logarithmically many random bits can be checked exhaustively in NP, regardless of the query
 bound. Binary proof addresses are represented by a polynomial-length table of queried bits. -/
-theorem PCP_log_subset_NP (q : ℕ → ℕ) :
+theorem PCP_log_subset_NP {α : Type} {enc : α ↪ List Bool} (q : ℕ → ℕ) :
     PCP (fun n => Nat.log 2 n + 1) q enc ⊆ NP enc := by
   rintro A ⟨V, c, d, hV, hpcp⟩
   exact PCPVerifier.mem_NP_of_tableCheck hV hpcp.coins_le

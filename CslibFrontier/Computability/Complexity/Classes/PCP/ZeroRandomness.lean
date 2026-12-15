@@ -76,17 +76,19 @@ theorem PCP_zero_zero : PCP (fun _ => 0) (fun _ => 0) enc = P enc := by
   · rintro ⟨V, c, d, ⟨-, -, hv⟩, hcoins, hqs, hcomp, hsound⟩
     simp only [mul_zero, nonpos_iff_eq_zero] at hcoins hqs
     -- with no random bits there are no queries, so the verdict ignores the proof
-    have key (a : α) (π : List Bool) : V.accepts a π [] = V.verdict ((a, []), []) := by
+    have key (a : α) (π : List Bool) : V.accepts a π [] = V.verdict ⟨a, [], []⟩ := by
       grind [PCPVerifier.accepts, PCPVerifier.answers]
-    refine ⟨fun a => V.verdict ((a, []), []),
-      hv.comp (g := fun a : α => ((a, ([] : List Bool)), ([] : List Bool))) (by fun_prop),
+    refine ⟨fun a => V.verdict ⟨a, [], []⟩, hv.comp (by fun_prop),
       fun a => ⟨fun ha => ?_, fun hv' => ?_⟩⟩
     · obtain ⟨π, hπ⟩ := hcomp a ha
       exact (key a π).symm.trans (hπ [] (by simp [hcoins a]))
     · by_contra ha
-      simpa [hcoins a, acceptCount_zero, key, hv'] using hsound a ha []
+      have h0 := hsound a ha []
+      dsimp only at hv'
+      rw [V.acceptCount_of_coins_eq_zero (hcoins a), hcoins a, key, hv'] at h0
+      simp at h0
   · rintro ⟨f, hf, hA⟩
-    exact ⟨⟨fun _ => 0, fun _ => [], fun x => f x.1.1⟩, 0, 0,
+    exact ⟨⟨fun _ => 0, fun _ => [], fun x => f x.input⟩, 0, 0,
       { coins := .const _
         queries := .const _
         verdict := hf.comp (by fun_prop) },
@@ -94,7 +96,7 @@ theorem PCP_zero_zero : PCP (fun _ => 0) (fun _ => 0) enc = P enc := by
         length_queries_le _ _ _ := by simp
         complete a ha := ⟨[], fun _ _ => by simpa [PCPVerifier.accepts] using (hA a).mp ha⟩
         sound a ha _ := by
-          rw [acceptCount_zero]
+          rw [PCPVerifier.acceptCount_of_coins_eq_zero rfl]
           simp [PCPVerifier.accepts, show f a = false by simpa [hA a] using ha] }⟩
 
 /-- **`P ⊆ PCP(r, q)`** for all `r` and `q`. -/
@@ -104,7 +106,9 @@ theorem P_subset_PCP (r q : ℕ → ℕ) : P enc ⊆ PCP r q enc :=
 
 namespace PCPVerifier
 
-variable (V : PCPVerifier α)
+section Semantics
+
+variable {α : Type*} (V : PCPVerifier α)
 
 /-- Exhaustively check whether any bit table of length `(V.queryTable a).length` makes
 `V.tableVerifier` accept. -/
@@ -118,9 +122,11 @@ theorem queryTable_of_coins_eq_zero {a : α} (hcoins : V.coins a = 0) :
     V.queryTable a = V.queries (a, []) := by
   simp [queryTable, hcoins]
 
+end Semantics
+
 /-- Exhaustive table search is polynomial-time whenever both `V.coins` and `(V.queryTable ·).length`
 are logarithmically bounded. -/
-theorem isPolyTime_exhaustiveTableDecider {c d : ℕ} (hV : V.PolyTime enc)
+theorem isPolyTime_exhaustiveTableDecider {V : PCPVerifier α} {c d : ℕ} (hV : V.PolyTime enc)
     (hcoins : ∀ a, V.coins a ≤ c * (Nat.log 2 (enc a).length + 1))
     (hqueries : ∀ a, (V.queryTable a).length ≤ d * (Nat.log 2 (enc a).length + 1)) :
     ComputableInPolyTime V.exhaustiveTableDecider enc encBool :=
@@ -134,7 +140,8 @@ end PCPVerifier
 
 /-- For any PCP verifier of `A`, an instance is in `A` if and only if `V.exhaustiveTableDecider`
 accepts it. -/
-theorem IsPCPVerifier.mem_iff_exhaustiveTableDecider {r q : ℕ → ℕ} {V : PCPVerifier α} {A : Set α}
+theorem IsPCPVerifier.mem_iff_exhaustiveTableDecider {α : Type*} {enc : α ↪ List Bool}
+    {r q : ℕ → ℕ} {V : PCPVerifier α} {A : Set α}
     (h : IsPCPVerifier enc r q V A) (a : α) :
     a ∈ A ↔ V.exhaustiveTableDecider a = true := by
   refine ⟨fun ha => ?_, fun hdec => ?_⟩
@@ -169,7 +176,7 @@ theorem exists_mem_PCP_zero_of_mem_NP {A : Set α} (hA : A ∈ NP enc) :
   obtain ⟨p, V, hV, hver⟩ := mem_NP.mp hA
   obtain ⟨c, k, hle⟩ := polynomiallyBounded_iff_le.mp (PolynomiallyBounded.polynomial_eval p)
   refine ⟨k, ⟨fun _ => 0, fun x => List.range (p.eval (enc x.1).length),
-    fun y => V (y.1.1, y.2)⟩, 0, c,
+    fun y => V (y.input, y.answers)⟩, 0, c,
     { coins := .const _
       queries := ((ComputableInPolyTime.map ComputableInPolyTime.unary_to_binary).comp
         (by polytime : ComputableInPolyTime
@@ -190,7 +197,7 @@ theorem exists_mem_PCP_zero_of_mem_NP {A : Set α} (hA : A ∈ NP enc) :
     intro a ha π
     have hrej : V (a, PCPVerifier.answers π (List.range (p.eval (enc a).length))) = false :=
       Bool.eq_false_iff.mpr fun h => ha ((hver a).mpr ⟨_, by simp [PCPVerifier.answers], h⟩)
-    rw [acceptCount_zero]
+    rw [PCPVerifier.acceptCount_of_coins_eq_zero rfl]
     simp [PCPVerifier.accepts, hrej]
 
 /-- **`NP = PCP(0, poly)`**: a problem is in `NP` exactly when it has a polynomial-time PCP

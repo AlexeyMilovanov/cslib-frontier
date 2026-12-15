@@ -64,7 +64,7 @@ private def assigned (a : α) (word : List Bool × List Bool) : List (ℕ × Boo
   (V.queries (a, word.1)).zip word.2
 
 private def keep (a : α) (word : List Bool × List Bool) : Bool :=
-  V.verdict ((a, word.1), word.2) &&
+  V.verdict ⟨a, word.1, word.2⟩ &&
     SAT.consistentLits (V.assigned a word) (V.assigned a word)
 
 -- The cap makes this stage polynomial in its explicit input. The caller chooses a budget

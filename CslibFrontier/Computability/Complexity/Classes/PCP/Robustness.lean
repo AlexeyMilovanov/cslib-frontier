@@ -18,7 +18,6 @@ import CslibFrontier.Computability.PCP.Completeness
 import CslibFrontier.Probability.BitString.List.All
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Algebra.Order.Archimedean.Basic
 
 /-!
 # Robustness of the PCP class definition (Arora–Barak Chapter 18, Problems §1–§2)
@@ -52,8 +51,8 @@ real completeness threshold `c` ("accept with probability `≥ c`") and soundnes
 
 ## Main definitions
 
-* `Cslib.Complexity.PCPVerifier.acceptCount`, `Cslib.Complexity.PCPVerifier.acceptProb`:
-  the number and fraction of random strings of length `V.coins a` on which `V` accepts `(a, π)`.
+* `Cslib.Complexity.PCPVerifier.acceptProb`: the fraction of random strings of length `V.coins a`
+  on which `V` accepts `(a, π)`.
 * `Cslib.Complexity.IsPCPVerifierWith`, `Cslib.Complexity.PCPWith`: PCP verifiers and complexity
   classes parameterized by completeness `c` and soundness `s`.
 * `Cslib.Complexity.PCPVerifier.repeatRowWidth`, `Cslib.Complexity.PCPVerifier.repeatQueries`,
@@ -84,6 +83,9 @@ real completeness threshold `c` ("accept with probability `≥ c`") and soundnes
   `PCPWith c (1 / 2) (fun n => Nat.log 2 n + 1) (fun _ => q) enc =
     PCP (fun n => Nat.log 2 n + 1) (fun _ => q) enc` for `1 / 2 < c ≤ 1` and `1 ≤ q`
   (**Arora–Barak Ch. 18 Problem 2, corrected**).
+* `Cslib.Complexity.PCP_mono_of_eventually_le`, `Cslib.Complexity.PCP_log_eq_PCP_log_add_one`,
+  `Cslib.Complexity.PCP_queries_log_eq_log_add_one`: finite-prefix invariance of `PCP` and
+  class-level equivalence of `Nat.log 2` and `fun n => Nat.log 2 n + 1`.
 
 ## References
 
@@ -101,27 +103,22 @@ variable {α : Type} {enc : α ↪ List Bool}
 
 namespace PCPVerifier
 
-variable (V : PCPVerifier α)
+section Prob
+
+variable {α : Type*} (V : PCPVerifier α)
 
 /-- Looking up the first occurrence of a queried address in `answers π addresses` recovers the bit
 of `π` at that address. -/
 theorem getD_answers_idxOf (π : List Bool) {addresses : List ℕ} {addr : ℕ}
     (haddr : addr ∈ addresses) :
     (answers π addresses).getD (addresses.idxOf addr) false = π.getD addr false := by
-  simp [answers, List.getD_eq_getElem?_getD, List.idxOf_lt_length_iff.mpr haddr]
-
-/-- The number of random strings of length `V.coins a` on which `V` accepts `(a, π)`. -/
-def acceptCount (a : α) (π : List Bool) : ℕ :=
-  Cslib.Complexity.acceptCount (fun x => V.accepts x.1 π x.2) a (V.coins a)
+  have hlt := List.idxOf_lt_length_iff.mpr haddr
+  rw [getD_answers π addresses hlt, List.getElem_idxOf hlt]
 
 /-- The acceptance probability of `V` on instance `a` and proof `π` over a uniform random string of
 length `V.coins a`. -/
 noncomputable def acceptProb (a : α) (π : List Bool) : ℝ :=
   (V.acceptCount a π : ℝ) / 2 ^ V.coins a
-
-theorem acceptCount_le_two_pow (a : α) (π : List Bool) :
-    V.acceptCount a π ≤ 2 ^ V.coins a :=
-  Cslib.Complexity.acceptCount_le_two_pow
 
 theorem acceptProb_nonneg (a : α) (π : List Bool) : 0 ≤ V.acceptProb a π := by
   unfold acceptProb
@@ -130,23 +127,6 @@ theorem acceptProb_nonneg (a : α) (π : List Bool) : 0 ≤ V.acceptProb a π :=
 theorem acceptProb_le_one (a : α) (π : List Bool) : V.acceptProb a π ≤ 1 := by
   rw [acceptProb, div_le_iff₀ (by positivity), one_mul]
   exact_mod_cast V.acceptCount_le_two_pow a π
-
-/-- `V.acceptProb a π` is the real probability that `V.accepts a π` returns `true` under
-`BitString.uniformList (V.coins a)`. -/
-theorem acceptProb_eq_uniformList_toReal (a : α) (π : List Bool) :
-    V.acceptProb a π =
-      (((BitString.uniformList (V.coins a)).map (fun ρ => V.accepts a π ρ)) true).toReal :=
-  (uniformList_acceptCount_toReal (fun x => V.accepts x.1 π x.2) a (V.coins a)).symm
-
-/-- Every random string of length `V.coins a` is accepted if and only if `V.acceptCount a π`
-equals `2 ^ V.coins a`. -/
-theorem acceptCount_eq_two_pow_iff (a : α) (π : List Bool) :
-    V.acceptCount a π = 2 ^ V.coins a ↔
-      ∀ ρ : List Bool, ρ.length = V.coins a → V.accepts a π ρ = true := by
-  unfold acceptCount Cslib.Complexity.acceptCount
-  rw [← BitString.countP_enumList (V.coins a) (fun ρ => V.accepts a π ρ),
-    ← BitString.length_enumList (V.coins a), List.countP_eq_length]
-  simp only [BitString.mem_enumList]
 
 /-- Acceptance probability at least `1` is equivalent to accepting every random string of length
 `V.coins a`. -/
@@ -160,11 +140,24 @@ theorem one_le_acceptProb_iff (a : α) (π : List Bool) :
 -/
 theorem acceptProb_le_half_iff (a : α) (π : List Bool) :
     V.acceptProb a π ≤ 1 / 2 ↔ 2 * V.acceptCount a π ≤ 2 ^ V.coins a := by
-  rw [V.acceptProb_eq_uniformList_toReal]
-  exact (Cslib.Complexity.acceptCount_le_half_iff
-    (fun x => V.accepts x.1 π x.2) a (V.coins a)).symm
+  rw [acceptProb, div_le_div_iff₀ (by positivity) (by positivity), one_mul, mul_comm]
+  exact_mod_cast Iff.rfl
+
+end Prob
+
+/-- `V.acceptProb a π` is the real probability that `V.accepts a π` returns `true` under
+`BitString.uniformList (V.coins a)`. -/
+theorem acceptProb_eq_uniformList_toReal (V : PCPVerifier α) (a : α) (π : List Bool) :
+    V.acceptProb a π =
+      (((BitString.uniformList (V.coins a)).map (fun ρ => V.accepts a π ρ)) true).toReal :=
+  (uniformList_acceptCount_toReal (fun p : Unit × List Bool => V.accepts a π p.2) ()
+    (V.coins a)).symm
 
 end PCPVerifier
+
+section WithSpec
+
+variable {α : Type*} {enc : α ↪ List Bool}
 
 /-- `V` is a verifier for `A` with completeness `c ∈ ℝ` and soundness `s ∈ ℝ`, using at most
 `r n` random bits and at most `q n` queries on instances whose encoding has length `n`:
@@ -183,20 +176,6 @@ structure IsPCPVerifierWith (enc : α ↪ List Bool) (c s : ℝ) (r q : ℕ → 
   /-- Soundness: on a non-member, every proof is accepted with probability at most `s`. -/
   sound : ∀ a ∉ A, ∀ π : List Bool, V.acceptProb a π ≤ s
 
-/-- The class `PCP_{c, s}(r, q)` with respect to the encoding `enc` of instances: the problems with
-a polynomial-time verifier with completeness `c` and soundness `s` using `O(r n)` random bits and
-`O(q n)` queries on instances whose encoding has length `n`
-[Arora and Barak, Chapter 18, Problems §1–§2][AroraBarak07]. -/
-def PCPWith (c s : ℝ) (r q : ℕ → ℕ) (enc : α ↪ List Bool) : Set (Set α) :=
-  {A | ∃ (V : PCPVerifier α) (c_r c_q : ℕ), V.PolyTime enc ∧
-    IsPCPVerifierWith enc c s (fun n => c_r * r n) (fun n => c_q * q n) V A}
-
-theorem mem_PCPWith {c s : ℝ} {r q : ℕ → ℕ} {A : Set α} :
-    A ∈ PCPWith c s r q enc ↔
-      ∃ (V : PCPVerifier α) (c_r c_q : ℕ), V.PolyTime enc ∧
-        IsPCPVerifierWith enc c s (fun n => c_r * r n) (fun n => c_q * q n) V A :=
-  Iff.rfl
-
 /-- At completeness `1` and soundness `1 / 2`, `IsPCPVerifierWith` is equivalent to
 `IsPCPVerifier`. -/
 theorem isPCPVerifierWith_one_half_iff {r q : ℕ → ℕ} {V : PCPVerifier α} {A : Set α} :
@@ -207,11 +186,6 @@ theorem isPCPVerifierWith_one_half_iff {r q : ℕ → ℕ} {V : PCPVerifier α} 
     fun ⟨hcoins, hq, hcomp, hsound⟩ => ⟨hcoins, hq,
       fun a ha => (hcomp a ha).imp fun π => (V.one_le_acceptProb_iff a π).mpr,
       fun a ha π => (V.acceptProb_le_half_iff a π).mpr (hsound a ha π)⟩⟩
-
-/-- `PCPWith 1 (1 / 2) r q enc` coincides with `PCP r q enc`. -/
-theorem PCPWith_one_half (r q : ℕ → ℕ) : PCPWith 1 (1 / 2) r q enc = PCP r q enc := by
-  ext A
-  simp only [mem_PCPWith, mem_PCP, isPCPVerifierWith_one_half_iff]
 
 theorem IsPCPVerifierWith.mono_randomness {c s : ℝ} {r r' q : ℕ → ℕ} {V : PCPVerifier α}
     {A : Set α} (hr : ∀ n, r n ≤ r' n) (h : IsPCPVerifierWith enc c s r q V A) :
@@ -229,6 +203,27 @@ theorem IsPCPVerifierWith.mono_thresholds {c c' s s' : ℝ} {r q : ℕ → ℕ} 
   { h with
     complete a ha := let ⟨π, hπ⟩ := h.complete a ha; ⟨π, hc.trans hπ⟩
     sound a ha π := (h.sound a ha π).trans hs }
+
+end WithSpec
+
+/-- The class `PCP_{c, s}(r, q)` with respect to the encoding `enc` of instances: the problems with
+a polynomial-time verifier with completeness `c` and soundness `s` using `O(r n)` random bits and
+`O(q n)` queries on instances whose encoding has length `n`
+[Arora and Barak, Chapter 18, Problems §1–§2][AroraBarak07]. -/
+def PCPWith (c s : ℝ) (r q : ℕ → ℕ) (enc : α ↪ List Bool) : Set (Set α) :=
+  {A | ∃ (V : PCPVerifier α) (c_r c_q : ℕ), V.PolyTime enc ∧
+    IsPCPVerifierWith enc c s (fun n => c_r * r n) (fun n => c_q * q n) V A}
+
+theorem mem_PCPWith {c s : ℝ} {r q : ℕ → ℕ} {A : Set α} :
+    A ∈ PCPWith c s r q enc ↔
+      ∃ (V : PCPVerifier α) (c_r c_q : ℕ), V.PolyTime enc ∧
+        IsPCPVerifierWith enc c s (fun n => c_r * r n) (fun n => c_q * q n) V A :=
+  Iff.rfl
+
+/-- `PCPWith 1 (1 / 2) r q enc` coincides with `PCP r q enc`. -/
+theorem PCPWith_one_half (r q : ℕ → ℕ) : PCPWith 1 (1 / 2) r q enc = PCP r q enc := by
+  ext A
+  simp only [mem_PCPWith, mem_PCP, isPCPVerifierWith_one_half_iff]
 
 /-- Lowering completeness or raising soundness gives a larger class. -/
 theorem PCPWith_mono_thresholds {c c' s s' : ℝ} {r q : ℕ → ℕ} (hc : c' ≤ c) (hs : s ≤ s') :
@@ -271,14 +266,13 @@ proof queries across or within trials are resolved consistently via first-occurr
 def repeatAll (k : ℕ) : PCPVerifier α where
   coins a := k * V.coins a
   queries := V.repeatQueries k
-  verdict
-  | ((a, ρ), ans) =>
-    let w := V.repeatRowWidth a ρ
-    let allQueries := V.repeatQueries k (a, ρ)
+  verdict x :=
+    let w := V.repeatRowWidth x.input x.random
+    let allQueries := V.repeatQueries k (x.input, x.random)
     (List.range k).all fun i =>
-      let ρ_i := BitString.listRow w i ρ
-      V.verdict ((a, ρ_i), (V.queries (a, ρ_i)).map fun addr =>
-        ans.getD (allQueries.idxOf addr) false)
+      let ρ_i := BitString.listRow w i x.random
+      V.verdict ⟨x.input, ρ_i, (V.queries (x.input, ρ_i)).map fun addr =>
+        x.answers.getD (allQueries.idxOf addr) false⟩
 
 @[simp]
 theorem coins_repeatAll (k : ℕ) (a : α) : (V.repeatAll k).coins a = k * V.coins a := rfl
@@ -320,7 +314,7 @@ theorem accepts_repeatAll_eq (k : ℕ) (a : α) (π ρ : List Bool) :
         V.accepts a π (BitString.listRow (V.repeatRowWidth a ρ) i ρ) := by
   apply Bool.eq_iff_iff.mpr
   simp only [PCPVerifier.accepts, repeatAll, List.all_eq_true]
-  exact forall₂_congr fun i hi => Iff.of_eq <| congrArg (fun q => V.verdict ((a, _), q) = true) <|
+  exact forall₂_congr fun i hi => Iff.of_eq <| congrArg (fun q => V.verdict ⟨a, _, q⟩ = true) <|
     List.map_congr_left fun addr haddr => getD_answers_idxOf π (V.mem_repeatQueries hi haddr)
 
 /-- On any random string of length `k * V.coins a`, `V.repeatAll k` accepts iff every coin block
@@ -411,8 +405,8 @@ queried address's first occurrence in `V.queryTable input.1`. -/
 def tableAcceptCount (input : α × List Bool) : ℕ :=
   let addresses := V.queryTable input.1
   (BitString.enumList (V.coins input.1)).countP fun word =>
-    V.verdict ((input.1, word), (V.queries (input.1, word)).map fun address =>
-      input.2.getD (addresses.idxOf address) false)
+    V.verdict ⟨input.1, word, (V.queries (input.1, word)).map fun address =>
+      input.2.getD (addresses.idxOf address) false⟩
 
 /-- A genuine proof supplies a table whose accepted-word count is `V.acceptCount a proof`;
 trailing padding is ignored. -/
@@ -508,5 +502,100 @@ theorem PCPWith_log_const {c : ℝ} {q : ℕ} (hc : 1 / 2 < c) (hc1 : c ≤ 1) (
       PCP (fun n => Nat.log 2 n + 1) (fun _ => q) enc :=
   Set.Subset.antisymm (PCP_log_const hq ▸ PCPWith_log_subset_NP hc _)
     (PCPWith_one_half _ _ ▸ PCPWith_mono_thresholds hc1 le_rfl)
+
+/-! ### Constant-factor scaling, finite-prefix invariance, and `Nat.log 2` equivalence -/
+
+/-- Scaling the randomness bound by a positive constant does not change `PCP`. -/
+theorem PCP_mul_left_randomness {c : ℕ} (hc : 0 < c) (r q : ℕ → ℕ) :
+    PCP (fun n => c * r n) q enc = PCP r q enc := by
+  refine Set.Subset.antisymm ?_
+    (PCP_mono_randomness fun n => Nat.le_mul_of_pos_left (r n) hc)
+  rintro A ⟨V, c', d, hV, h⟩
+  exact ⟨V, c' * c, d, hV, by simpa only [Nat.mul_assoc] using h⟩
+
+/-- Scaling the query bound by a positive constant does not change `PCP`. -/
+theorem PCP_mul_left_queries {d : ℕ} (hd : 0 < d) (r q : ℕ → ℕ) :
+    PCP r (fun n => d * q n) enc = PCP r q enc := by
+  refine Set.Subset.antisymm ?_
+    (PCP_mono_queries fun n => Nat.le_mul_of_pos_left (q n) hd)
+  rintro A ⟨V, c, d', hV, h⟩
+  exact ⟨V, c, d' * d, hV, by simpa only [Nat.mul_assoc] using h⟩
+
+/-- Randomness and query bounds only matter for sufficiently long encoded inputs: finitely many
+short instances (`(enc a).length < N`) can be decided directly with zero coins and zero queries. -/
+theorem PCP_mono_of_eventually_le {r r' q q' : ℕ → ℕ} (N : ℕ)
+    (hr : ∀ n, N ≤ n → r n ≤ r' n) (hq : ∀ n, N ≤ n → q n ≤ q' n) :
+    PCP r q enc ⊆ PCP r' q' enc := by
+  classical
+  rintro A ⟨V, c, d, hV, hpcp⟩
+  obtain ⟨shortWords, hshort_iff⟩ :
+      ∃ shortWords : List (List Bool),
+        ∀ a : α, (enc a).length < N → (decide (enc a ∈ shortWords) = true ↔ a ∈ A) := by
+    refine ⟨((List.range N).flatMap BitString.enumList).filter fun w => decide (∃ a ∈ A, enc a = w),
+      fun a hlen => ?_⟩
+    simp only [decide_eq_true_eq, List.mem_filter, List.mem_flatMap, List.mem_range,
+      BitString.mem_enumList]
+    exact ⟨fun ⟨_, a', ha', heq⟩ => (enc.injective heq) ▸ ha',
+      fun ha => ⟨⟨(enc a).length, hlen, rfl⟩, a, ha, rfl⟩⟩
+  let V' : PCPVerifier α :=
+    { coins a := if (enc a).length < N then 0 else V.coins a
+      queries p := if (enc p.1).length < N then [] else V.queries p
+      verdict x :=
+        if (enc x.input).length < N then decide (enc x.input ∈ shortWords) else V.verdict x }
+  have _ : ComputableInPolyTime (fun a : α => enc a) enc encBits :=
+    ComputableInPolyTime.of_eq fun _ => rfl
+  have _ := hV.coins
+  have _ := hV.queries
+  have _ := hV.verdict
+  refine ⟨V', c, d, ⟨by polytime [V'], by polytime [V'], by polytime [V']⟩, ?_, ?_, ?_, ?_⟩
+  · intro a
+    by_cases h : (enc a).length < N
+    · simp [V', h]
+    · simp only [V', h, ↓reduceIte]
+      exact (hpcp.coins_le a).trans (Nat.mul_le_mul_left c (hr _ (Nat.le_of_not_lt h)))
+  · intro a ρ hρ
+    by_cases h : (enc a).length < N
+    · simp [V', h]
+    · simp only [V', h, ↓reduceIte] at hρ ⊢
+      exact (hpcp.length_queries_le a ρ hρ).trans
+        (Nat.mul_le_mul_left d (hq _ (Nat.le_of_not_lt h)))
+  · intro a ha
+    by_cases h : (enc a).length < N
+    · exact ⟨[], fun _ _ => by simpa [PCPVerifier.accepts, V', h] using (hshort_iff a h).mpr ha⟩
+    · obtain ⟨π, hπ⟩ := hpcp.complete a ha
+      exact ⟨π, fun ρ hρ => by
+        simp only [PCPVerifier.accepts, V', h, ↓reduceIte] at hρ ⊢; exact hπ ρ hρ⟩
+  · intro a ha π
+    by_cases h : (enc a).length < N
+    · have hrej : V'.accepts a π [] = false := by
+        simp only [PCPVerifier.accepts, V', h, ↓reduceIte]
+        exact Bool.eq_false_iff.mpr fun ht => ha ((hshort_iff a h).mp ht)
+      rw [V'.acceptCount_of_coins_eq_zero (by simp [V', h]), hrej]
+      simp [V', h]
+    · rw [PCPVerifier.acceptCount_congr (W := V) (by simp [V', h]) fun _ _ => by
+          simp [PCPVerifier.accepts, V', h],
+        show V'.coins a = V.coins a by simp [V', h]]
+      exact hpcp.sound a ha π
+
+/-- Although `Nat.log 2 n = 0` at `n = 0, 1` forces individual verifiers with bound
+`c * Nat.log 2 n` to use zero coins on instances of length `≤ 1`, at the class level
+`PCP (Nat.log 2) q enc = PCP (fun n => Nat.log 2 n + 1) q enc` because finitely many short inputs
+can be decided directly with zero coins and zero queries. -/
+theorem PCP_log_eq_PCP_log_add_one (q : ℕ → ℕ) :
+    PCP (Nat.log 2) q enc = PCP (fun n => Nat.log 2 n + 1) q enc := by
+  refine Set.Subset.antisymm (PCP_mono_randomness fun _ => Nat.le_succ _) ?_
+  rw [← PCP_mul_left_randomness (c := 2) (by decide) (Nat.log 2) q]
+  refine PCP_mono_of_eventually_le 2 (fun n hn => ?_) (fun _ _ => le_rfl)
+  have h1 : 1 ≤ Nat.log 2 n := Nat.le_log_of_pow_le (by decide) (by simpa using hn)
+  omega
+
+/-- Class-level equivalence of `Nat.log 2` and `fun n => Nat.log 2 n + 1` in the query bound. -/
+theorem PCP_queries_log_eq_log_add_one (r : ℕ → ℕ) :
+    PCP r (Nat.log 2) enc = PCP r (fun n => Nat.log 2 n + 1) enc := by
+  refine Set.Subset.antisymm (PCP_mono_queries fun _ => Nat.le_succ _) ?_
+  rw [← PCP_mul_left_queries (d := 2) (by decide) r (Nat.log 2)]
+  refine PCP_mono_of_eventually_le 2 (fun _ _ => le_rfl) (fun n hn => ?_)
+  have h1 : 1 ≤ Nat.log 2 n := Nat.le_log_of_pow_le (by decide) (by simpa using hn)
+  omega
 
 end Cslib.Complexity

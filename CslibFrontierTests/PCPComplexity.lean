@@ -8,7 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Complexity.Classes.MIP.SumcheckVerifier.Tableau
-import CslibFrontier.Computability.Complexity.Classes.PCP.NP
+import CslibFrontier.Computability.Complexity.Classes.PCP.Adaptive
 import CslibFrontier.Computability.Complexity.Classes.PCP.Robustness
 import CslibFrontier.Computability.Complexity.Classes.PCP.ZeroRandomness
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Probability
@@ -38,7 +38,7 @@ open scoped ENNReal
 private def requireBit : PCPVerifier (Bool × ℕ) where
   coins := fun _ => 1
   queries := fun p => [p.1.2, p.1.2]
-  verdict := fun p => p.1.1.1 && p.2.getD 0 false && p.2.getD 1 false
+  verdict := fun p => p.input.1 && p.answers.getD 0 false && p.answers.getD 1 false
 
 private theorem requireBit_polyTime : requireBit.PolyTime (encProd encBool encNat) := by
   constructor <;> unfold requireBit <;> fun_prop
@@ -110,7 +110,7 @@ example : {a : Bool × ℕ | a.1 = true} ∈ NP (encProd encBool encNat) := by
 private def conflictingCoins : PCPVerifier ℕ where
   coins := fun _ => 1
   queries := fun p => [p.1]
-  verdict := fun p => p.2.getD 0 false == p.1.2.getD 0 false
+  verdict := fun p => p.answers.getD 0 false == p.random.getD 0 false
 
 -- Across different random words a shared address cannot receive two answers.
 example : conflictingCoins.tableVerifier (2 ^ 100, [false, true]) = false ∧
@@ -179,10 +179,10 @@ private def halfSoundVerifier : PCPVerifier Bool where
   coins _ := 1
   queries p := if p.2.getD 0 false then [0, 1] else [0]
   verdict p :=
-    if p.1.2.getD 0 false then
-      p.2.getD 0 false && p.2.getD 1 false
+    if p.random.getD 0 false then
+      p.answers.getD 0 false && p.answers.getD 1 false
     else
-      p.1.1 && p.2.getD 0 false
+      p.input && p.answers.getD 0 false
 
 -- Variable-length per-round query lists are resolved consistently via first-occurrence lookup.
 example : halfSoundVerifier.repeatQueries 2 (false, [false, true]) = [0, 0, 1] ∧
@@ -208,10 +208,10 @@ private def threeQuarterVerifier : PCPVerifier Bool where
   coins _ := 2
   queries _ := [0]
   verdict p :=
-    if p.1.1 then
-      !(p.1.2.getD 0 false && p.1.2.getD 1 false) && p.2.getD 0 false
+    if p.input then
+      !(p.random.getD 0 false && p.random.getD 1 false) && p.answers.getD 0 false
     else
-      !p.1.2.getD 0 false
+      !p.random.getD 0 false
 
 private theorem threeQuarterVerifier_polyTime : threeQuarterVerifier.PolyTime encBool := by
   constructor <;> unfold threeQuarterVerifier <;> fun_prop
@@ -250,7 +250,7 @@ example : {a : Bool | a = true} ∈ NP encBool :=
 private def contradictoryZeroVerifier : PCPVerifier Bool where
   coins _ := 0
   queries _ := [0, 0]
-  verdict p := !p.2.getD 0 false && p.2.getD 1 false
+  verdict p := !p.answers.getD 0 false && p.answers.getD 1 false
 
 example : contradictoryZeroVerifier.exhaustiveTableDecider true = false := by decide
 
@@ -350,5 +350,65 @@ example {V D : Type} {T q : ℕ} (vertex : V ↪ List Bool) (label : D ↪ List 
     encProd vertex (encKilledLabel label signal) (v, lbl) =
       encProd vertex (encProd (encPi label) (encPi signal)) (v, lbl.labels, lbl.signals) :=
   rfl
+
+/-! ### Verdict inputs, universe polymorphism, and adaptive PCP public API -/
+
+-- Encoded words unchanged: `encPCPVerdictInput` reproduces the former left-nested tuple layout.
+example {α : Type} (enc : α ↪ List Bool) (x : PCPVerdictInput α) :
+    encPCPVerdictInput enc x =
+      encProd (encProd enc encBits) encBits ((x.input, x.random), x.answers) :=
+  rfl
+
+-- `PCPVerdictInput`, `PCPVerifier`, `IsPCPVerifier`, `AdaptivePCPVerifier`, and
+-- `IsAdaptivePCPVerifier` are universe polymorphic in `α : Type*`.
+example : ∃ (V : PCPVerifier (ULift.{1} Bool)),
+    IsPCPVerifier (Function.Embedding.trans ⟨ULift.down, ULift.down_injective⟩ encBool)
+      (fun _ => 0) (fun _ => 0) V {x | x.down = true} ∧
+    IsAdaptivePCPVerifier (Function.Embedding.trans ⟨ULift.down, ULift.down_injective⟩ encBool)
+      (fun _ => 0) (fun _ => 0) V.toAdaptive {x | x.down = true} := by
+  refine ⟨⟨fun _ => 0, fun _ => [], fun x => x.input.down⟩, ?_⟩
+  have h : IsPCPVerifier (Function.Embedding.trans ⟨ULift.down, ULift.down_injective⟩ encBool)
+      (fun _ => 0) (fun _ => 0) ⟨fun _ => 0, fun _ => [], fun x => x.input.down⟩
+      {x | x.down = true} := by
+    refine ⟨fun _ => le_rfl, fun _ _ _ => le_rfl, fun a ha => ⟨[], fun _ _ => ha⟩, ?_⟩
+    intro a ha π
+    have hf : a.down = false := Bool.eq_false_iff.mpr ha
+    rw [PCPVerifier.acceptCount_of_coins_eq_zero rfl]
+    simp [PCPVerifier.accepts, hf]
+  exact ⟨h, h.toAdaptive⟩
+
+-- Downstream client exercising the opaque `AdaptivePCPVerifier` public API (`PolyTime`,
+-- `acceptCount_eq`, `toNonAdaptive`, `toOracleComp`) on an input-reading verifier.
+private def adaptiveInputVerifier : AdaptivePCPVerifier Bool where
+  coins _ := 0
+  queryLimit _ := 2
+  nextQuery x :=
+    if x.answers.length = 0 then some 0
+    else if x.answers.length = 1 && x.answers.getD 0 false then some 1
+    else none
+  verdict x := x.input && x.answers.getD 0 false && x.answers.getD 1 false
+
+example :
+    IsOraclePPTOn encBool encBool adaptiveInputVerifier.toOracleComp ∧
+    ((adaptiveInputVerifier.toNonAdaptive 2).queries (true, [])).length = 3 ∧
+    (adaptiveInputVerifier.toNonAdaptive 2).accepts true [true, true] [] =
+      adaptiveInputVerifier.accepts true [true, true] [] ∧
+    adaptiveInputVerifier.acceptCount true [true, true] = 1 ∧
+    acceptProb (adaptiveInputVerifier.toOracleComp true)
+      (Prover.ofProof fun w => decide (w = encNat 0 ∨ w = encNat 1)) =
+        (adaptiveInputVerifier.acceptCount true [true, true] : ℝ≥0∞) / 2 ^ 0 := by
+  have hPT : adaptiveInputVerifier.PolyTime encBool := by
+    constructor <;> unfold adaptiveInputVerifier <;> polytime
+  refine ⟨hPT.isOraclePPTOn_toOracleComp, by simp, ?_, ?_, ?_⟩
+  · refine adaptiveInputVerifier.accepts_toNonAdaptive_of_length_le 2 true [true, true] [] ?_
+    rw [AdaptivePCPVerifier.answers_eq]
+    exact adaptiveInputVerifier.length_runAnswers_le true [true, true] [] 2
+  · rw [AdaptivePCPVerifier.acceptCount_eq]
+    rw [show adaptiveInputVerifier.coins true = 0 from rfl, Cslib.Complexity.acceptCount_zero]
+    simp [AdaptivePCPVerifier.accepts_eq, AdaptivePCPVerifier.answers_eq,
+      AdaptivePCPVerifier.runAnswers_succ, adaptiveInputVerifier]
+  · refine adaptiveInputVerifier.acceptProb_toOracleComp true [true, true] _ fun pos => ?_
+    simp only [encNat.injective.eq_iff]
+    rcases pos with _ | _ | pos <;> simp
 
 end CslibFrontierTests.PCPComplexity

@@ -398,17 +398,17 @@ private theorem map_fst_kilianRun (P : KilianProver α) (n : ℕ)
 
 variable (V) in
 /-- One PCP repetition accepts a fixed candidate proof `π` of a statement `x` with soundness
-bound `2 * acceptCount ... ≤ 2 ^ V.coins x` with probability at most `1 / 2` in `ℝ≥0∞`. -/
+bound `2 * V.acceptCount x π ≤ 2 ^ V.coins x` with probability at most `1 / 2` in `ℝ≥0∞`. -/
 theorem toOuterMeasure_sampleList_accepts_le {x : α} {π : List Bool}
-    (hsound : 2 * acceptCount (fun y => V.accepts y.1 π y.2) x (V.coins x) ≤ 2 ^ V.coins x) :
+    (hsound : 2 * V.acceptCount x π ≤ 2 ^ V.coins x) :
     (ProbComp.eval (BitString.sampleList (V.coins x))).toOuterMeasure
       {ρ | V.accepts x π ρ = true} ≤ 1 / 2 := by
   rw [BitString.eval_sampleList,
     ← Cslib.Probability.PMF.map_apply_eq_toOuterMeasure _ (fun ρ => V.accepts x π ρ) true,
-    uniformList_acceptCount (V := fun y => V.accepts y.1 π y.2),
+    uniformList_acceptCount (V := fun p : Unit × List Bool => V.accepts x π p.2) () (V.coins x),
     ENNReal.div_le_iff_le_mul (Or.inl (by positivity)) (Or.inl (by finiteness))]
-  calc (acceptCount (fun y => V.accepts y.1 π y.2) x (V.coins x) : ENNReal)
-      = 1 / 2 * (2 * (acceptCount (fun y => V.accepts y.1 π y.2) x (V.coins x) : ENNReal)) := by
+  calc (V.acceptCount x π : ENNReal)
+      = 1 / 2 * (2 * (V.acceptCount x π : ENNReal)) := by
         rw [← mul_assoc, ENNReal.div_mul_cancel (by norm_num) (by norm_num), one_mul]
     _ ≤ 1 / 2 * (2 : ENNReal) ^ V.coins x := by
         gcongr
@@ -419,7 +419,7 @@ variable (V) in
 `π` for `x` with per-repetition soundness error `≤ 1 / 2` is accepted on all `m` repetitions with
 probability at most `(1 / 2) ^ m`. -/
 theorem toOuterMeasure_kilianChallenges_accepts_le (m : ℕ) {x : α} {π : List Bool}
-    (hsound : 2 * acceptCount (fun y => V.accepts y.1 π y.2) x (V.coins x) ≤ 2 ^ V.coins x) :
+    (hsound : 2 * V.acceptCount x π ≤ 2 ^ V.coins x) :
     (ProbComp.eval (kilianChallenges V m x)).toOuterMeasure
       {ρs | ∀ ρ ∈ ρs, V.accepts x π ρ = true} ≤ (1 / 2) ^ m := by
   rw [kilianChallenges, ProbComp.toOuterMeasure_replicate_forall]
@@ -431,8 +431,7 @@ statements at parameter `n` have compact tables of at most `M` entries,
 `Pr[x ∉ L ∧ accept] ≤ 2⁻ⁿ + M · √Adv^bind(kilianBindingAdversary P, n)`. The proof is
 original packaging (see the module documentation); it makes no efficiency assumption. -/
 theorem succProbability_kilianSoundnessGame_le (L : Set α) (P : KilianProver α) (n M : ℕ)
-    (hsound : ∀ x ∉ L, ∀ π : List Bool,
-      2 * acceptCount (fun y => V.accepts y.1 π y.2) x (V.coins x) ≤ 2 ^ V.coins x)
+    (hsound : ∀ x ∉ L, ∀ π : List Bool, 2 * V.acceptCount x π ≤ 2 ^ V.coins x)
     (hM : ∀ k : List Bool, k.length = n → ∀ c ∈ (ProbComp.eval (P.commit n k)).support,
       (V.queryTable c.stmt).length ≤ M) :
     Game.succProbability (ProbComp.eval (kilianSoundnessGame H V L P n)) ≤
@@ -534,8 +533,7 @@ end Efficiency
 `Pr[x ∉ L ∧ accept] ≤ 2⁻ⁿ + M · √Adv^CR(merkleCollisionFinder H (kilianBindingAdversary P), n)`. -/
 theorem succProbability_kilianSoundnessGame_le_collision (hlen : ∀ k y, (H k y).length = k.length)
     (L : Set α) (P : KilianProver α) (n M : ℕ)
-    (hsound : ∀ x ∉ L, ∀ π : List Bool,
-      2 * acceptCount (fun y => V.accepts y.1 π y.2) x (V.coins x) ≤ 2 ^ V.coins x)
+    (hsound : ∀ x ∉ L, ∀ π : List Bool, 2 * V.acceptCount x π ≤ 2 ^ V.coins x)
     (hM : ∀ k : List Bool, k.length = n → ∀ c ∈ (ProbComp.eval (P.commit n k)).support,
       (V.queryTable c.stmt).length ≤ M) :
     Game.succProbability (ProbComp.eval (kilianSoundnessGame H V L P n)) ≤

@@ -42,7 +42,9 @@ addressed here. The resource bounds apply on every instance, including those out
 
 namespace Cslib.Complexity
 
-variable {α : Type} {enc : α ↪ List Bool}
+section Spec
+
+variable {α : Type*} {enc : α ↪ List Bool}
 
 /-- `V` is a verifier for the promise problem `Q` using at most `r n` random bits and at most `q n`
 queries on instances whose encoding has length `n`. Every yes-instance has a proof that is
@@ -60,8 +62,19 @@ structure IsPromisePCPVerifier (enc : α ↪ List Bool) (r q : ℕ → ℕ) (V :
     ∀ a ∈ Q.yes, ∃ π : List Bool, ∀ ρ : List Bool, ρ.length = V.coins a → V.accepts a π ρ = true
   /-- Soundness: on a no-instance, every proof is accepted for at most half of the random
   strings. -/
-  sound : ∀ a ∈ Q.no, ∀ π : List Bool,
-    2 * acceptCount (fun x => V.accepts x.1 π x.2) a (V.coins a) ≤ 2 ^ V.coins a
+  sound : ∀ a ∈ Q.no, ∀ π : List Bool, 2 * V.acceptCount a π ≤ 2 ^ V.coins a
+
+/-- On a decision problem, a promise verifier is a PCP verifier. -/
+theorem isPromisePCPVerifier_ofSet_iff {r q : ℕ → ℕ} {V : PCPVerifier α} {A : Set α} :
+    IsPromisePCPVerifier enc r q V (.ofSet A) ↔ IsPCPVerifier enc r q V A :=
+  ⟨fun h => ⟨h.coins_le, h.length_queries_le, h.complete, h.sound⟩,
+    fun h => ⟨h.coins_le, h.length_queries_le, h.complete, h.sound⟩⟩
+
+end Spec
+
+section Class
+
+variable {α : Type} {enc : α ↪ List Bool}
 
 /-- The class `PCP(r, q)` of promise problems with respect to the encoding `enc` of instances:
 the promise problems with a polynomial-time verifier using `O(r n)` random bits and `O(q n)`
@@ -70,16 +83,12 @@ def PromisePCP (r q : ℕ → ℕ) (enc : α ↪ List Bool) : Set (PromiseProble
   {Q | ∃ (V : PCPVerifier α) (c d : ℕ), V.PolyTime enc ∧
     IsPromisePCPVerifier enc (fun n => c * r n) (fun n => d * q n) V Q}
 
-/-- On a decision problem, a promise verifier is a PCP verifier. -/
-theorem isPromisePCPVerifier_ofSet_iff {r q : ℕ → ℕ} {V : PCPVerifier α} {A : Set α} :
-    IsPromisePCPVerifier enc r q V (.ofSet A) ↔ IsPCPVerifier enc r q V A :=
-  ⟨fun h => ⟨h.coins_le, h.length_queries_le, h.complete, h.sound⟩,
-    fun h => ⟨h.coins_le, h.length_queries_le, h.complete, h.sound⟩⟩
-
 /-- A decision problem is in the promise class `PCP(r, q)` exactly when it is in `PCP(r, q)`. -/
 @[simp]
 theorem ofSet_mem_PromisePCP {r q : ℕ → ℕ} {A : Set α} :
     PromiseProblem.ofSet A ∈ PromisePCP r q enc ↔ A ∈ PCP r q enc := by
   simp only [PromisePCP, PCP, Set.mem_ofPred_eq, isPromisePCPVerifier_ofSet_iff]
+
+end Class
 
 end Cslib.Complexity

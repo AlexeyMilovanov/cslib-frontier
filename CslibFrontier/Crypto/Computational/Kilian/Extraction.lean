@@ -315,9 +315,7 @@ noncomputable def kilianExtractionFracGame (H : List Bool → List Bool → List
   let ext ← kilianTableExtractor H V P T n k
   return decide
     (num * 2 ^ V.coins ext.stmt <
-      den * acceptCount
-        (fun y => V.accepts y.1 (V.proofOfTable ext.stmt ext.table) y.2)
-        ext.stmt (V.coins ext.stmt))
+      den * V.acceptCount ext.stmt (V.proofOfTable ext.stmt ext.table))
 
 section Efficiency
 
@@ -602,12 +600,9 @@ private theorem eval_kilianExtractionFracGame (H : List Bool → List Bool → L
       (ProbComp.eval (kilianCommitStage P n)).bind fun s =>
         (ProbComp.eval (kilianCollectRuns V P T n s.2)).map fun runs =>
           decide (num * 2 ^ V.coins s.2.stmt <
-            den * acceptCount
-              (fun y => V.accepts y.1
-                (V.proofOfTable s.2.stmt
-                  (kilianExtractTableFromRuns H V s.1 s.2.stmt s.2.root runs))
-                y.2)
-              s.2.stmt (V.coins s.2.stmt)) := by
+            den * V.acceptCount s.2.stmt
+              (V.proofOfTable s.2.stmt
+                (kilianExtractTableFromRuns H V s.1 s.2.stmt s.2.root runs))) := by
   simp [kilianExtractionFracGame, kilianTableExtractor, kilianCommitStage,
     ProbComp.eval_bind, ProbComp.eval_map, PMF.bind_bind, Function.comp_def]
 
@@ -964,8 +959,7 @@ theorem succProbability_kilianAcceptGame_le_extracted
     merkleBreaksBinding H (fun _ leaf => leaf.length == 1) n s.1
       (kilianRunsBindingOutput H V s.1 s.2.stmt s.2.root runs)
   let extPred (s : List Bool × KilianCommitment α) (runs : List KilianChallengeRun) : Bool :=
-    decide (num * 2 ^ V.coins s.2.stmt <
-      den * acceptCount (fun y => V.accepts y.1 (extProof s runs) y.2) s.2.stmt (V.coins s.2.stmt))
+    decide (num * 2 ^ V.coins s.2.stmt < den * V.acceptCount s.2.stmt (extProof s runs))
   let bKernel s := (ProbComp.eval (kilianCollectRuns V P T n s.2)).map (brkPred s)
   let eKernel s := (ProbComp.eval (kilianCollectRuns V P T n s.2)).map (extPred s)
   have hpoint : ∀ s ∈ first.support,
@@ -998,12 +992,12 @@ theorem succProbability_kilianAcceptGame_le_extracted
               (H := H) (V := V) (n := n) (k := s.1) (x := s.2.stmt) (root := s.2.root)
               (runs := runs) with hbrk | hcons
           · exact Or.inr (Or.inl hbrk)
-          · have hcount : good.length ≤ acceptCount
-                (fun y => V.accepts y.1 (extProof s runs) y.2) s.2.stmt r := by
+          · have hcount : good.length ≤ V.acceptCount s.2.stmt (extProof s runs) := by
               dsimp only [good, kilianGoodCoins, r]
               rw [← List.countP_eq_length_filter]
               refine (List.countP_mono_left fun ρ₀ hρ₀enum hpred => ?_).trans_eq
-                (BitString.countP_enumList r fun ρ₀ => V.accepts s.2.stmt (extProof s runs) ρ₀)
+                (BitString.countP_enumList (V.coins s.2.stmt)
+                  fun ρ₀ => V.accepts s.2.stmt (extProof s runs) ρ₀)
               obtain ⟨run, hrun, hrunAcc, hρ₀in⟩ :=
                 hcov ρ₀ (List.mem_filter.mpr ⟨hρ₀enum, hpred⟩)
               exact hcons run hrun hrunAcc ρ₀ hρ₀in (BitString.mem_enumList.mp hρ₀enum)
@@ -1162,9 +1156,7 @@ committed statement belongs to `L`. -/
 theorem kilianExtract_mem_of_isPCP {enc : α ↪ List Bool} {r q : ℕ → ℕ} {V : PCPVerifier α}
     {L : Set α} (hpcp : IsPCPVerifier enc r q V L) (ext : KilianExtractedTable α)
     (hfrac : 1 * 2 ^ V.coins ext.stmt <
-      2 * acceptCount
-        (fun y => V.accepts y.1 (V.proofOfTable ext.stmt ext.table) y.2)
-        ext.stmt (V.coins ext.stmt)) :
+      2 * V.acceptCount ext.stmt (V.proofOfTable ext.stmt ext.table)) :
     ext.stmt ∈ L := by
   by_contra hx
   have hsound := hpcp.sound ext.stmt hx (V.proofOfTable ext.stmt ext.table)
@@ -1188,9 +1180,7 @@ theorem HashFamily.kilianTableExtraction_npRelation {H : List Bool → List Bool
       (∀ x w, R.IsWitness x w → V.tableVerifier (x, compile (x, w)) = true) ∧
       (∀ ext : KilianExtractedTable α,
         1 * 2 ^ V.coins ext.stmt <
-          2 * acceptCount
-            (fun y => V.accepts y.1 (V.proofOfTable ext.stmt ext.table) y.2)
-            ext.stmt (V.coins ext.stmt) →
+          2 * V.acceptCount ext.stmt (V.proofOfTable ext.stmt ext.table) →
         ∃ w, R.IsWitness ext.stmt w) ∧
       ∀ (P : KilianProver α), P.IsPPT enc →
         ∀ p : ℕ → ℕ, ComputableInPolyTime p encUnary encUnary →

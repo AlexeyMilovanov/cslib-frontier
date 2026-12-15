@@ -135,7 +135,7 @@ def kilianCheckProg (V : PCPVerifier α) (x : α) (root : List Bool) (ρ : List 
     merkleVerifyProg depth root (kilianPosition V x a) [o.leaf] o.path
   return answers.length == queries.length &&
     checks.all id &&
-    V.verdict ((x, ρ), answers.map MerkleOpening.leaf)
+    V.verdict ⟨x, ρ, answers.map MerkleOpening.leaf⟩
 
 /-- Oracle-program verification of all Kilian repetitions against `root` and challenges `ρs`. -/
 def kilianVerifyProg (V : PCPVerifier α) (x : α) (root : List Bool) (ρs : List (List Bool))

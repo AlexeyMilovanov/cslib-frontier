@@ -71,7 +71,7 @@ namespace Complexity
 
 open Cslib.Probability
 
-variable {α : Type} {enc : α ↪ List Bool} {r q : ℕ → ℕ} {V : PCPVerifier α} {A : Set α}
+variable {α : Type*} {enc : α ↪ List Bool} {r q : ℕ → ℕ} {V : PCPVerifier α} {A : Set α}
 
 /-- **The effective length of adaptive PCP proofs**
 [Goldreich, Exercise 9.15][Goldreich2007DraftR5]: an adaptive proof-oracle verifier

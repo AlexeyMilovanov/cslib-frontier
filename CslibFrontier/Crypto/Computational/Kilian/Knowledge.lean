@@ -106,8 +106,8 @@ def kilianTablePassesFrac (V : PCPVerifier α) (num den : ℕ)
     (ext : KilianExtractedTable α) : Bool :=
   let coins := BitString.enumList (V.coins ext.stmt)
   let passed := coins.countP fun ρ =>
-    V.verdict ((ext.stmt, ρ),
-      (V.queries (ext.stmt, ρ)).map fun a => ext.table.getD (kilianPosition V ext.stmt a) false)
+    V.verdict ⟨ext.stmt, ρ,
+      (V.queries (ext.stmt, ρ)).map fun a => ext.table.getD (kilianPosition V ext.stmt a) false⟩
   decide (num * coins.length < den * passed)
 
 /-- `kilianTablePassesFrac` holds iff `V.proofOfTable ext.stmt ext.table` passes strictly more than
@@ -116,16 +116,14 @@ theorem kilianTablePassesFrac_eq_true_iff (V : PCPVerifier α) (num den : ℕ)
     (ext : KilianExtractedTable α) :
     kilianTablePassesFrac V num den ext = true ↔
       num * 2 ^ V.coins ext.stmt <
-        den * acceptCount (fun y => V.accepts y.1 (V.proofOfTable ext.stmt ext.table) y.2)
-          ext.stmt (V.coins ext.stmt) := by
+        den * V.acceptCount ext.stmt (V.proofOfTable ext.stmt ext.table) := by
   have hcount :
       (BitString.enumList (V.coins ext.stmt)).countP (fun ρ =>
-        V.verdict ((ext.stmt, ρ),
+        V.verdict ⟨ext.stmt, ρ,
           (V.queries (ext.stmt, ρ)).map fun a =>
-            ext.table.getD (kilianPosition V ext.stmt a) false)) =
-        acceptCount (fun y => V.accepts y.1 (V.proofOfTable ext.stmt ext.table) y.2)
-          ext.stmt (V.coins ext.stmt) := by
-    rw [BitString.countP_enumList, acceptCount]
+            ext.table.getD (kilianPosition V ext.stmt a) false⟩) =
+        V.acceptCount ext.stmt (V.proofOfTable ext.stmt ext.table) := by
+    rw [BitString.countP_enumList, PCPVerifier.acceptCount, acceptCount]
     congr 1
     ext word
     simp only [Finset.mem_filter, Finset.mem_univ, true_and]
@@ -256,8 +254,7 @@ theorem failProbability_kilianAmplifiedExtractionGame
           {ext | !(kilianTablePassesFrac V num den ext) = true} := by
     have hcongr : (fun ext : KilianExtractedTable α => PMF.pure (decide
         (num * 2 ^ V.coins ext.stmt <
-          den * acceptCount (fun y => V.accepts y.1 (V.proofOfTable ext.stmt ext.table) y.2)
-            ext.stmt (V.coins ext.stmt)))) =
+          den * V.acceptCount ext.stmt (V.proofOfTable ext.stmt ext.table)))) =
         fun ext => PMF.pure (kilianTablePassesFrac V num den ext) := by
       funext ext
       congr 1

@@ -52,7 +52,8 @@ def repeatedEdgeVerifier (width repeats : ℕ) (decode : (Fin width → Bool) �
     queries := fun p => (List.range repeats).flatMap fun i =>
       single.queries (roundCoins i p)
     verdict := fun p => (List.range repeats).all fun i =>
-      single.verdict (roundCoins i p.1, BitString.listRow (2 * width) i p.2) }
+      single.verdict ⟨p.input, BitString.listRow (single.coins p.input) i p.random,
+        BitString.listRow (2 * width) i p.answers⟩ }
 
 /-- Independent checks use one separate coin block per repetition. -/
 @[simp]
@@ -89,7 +90,7 @@ theorem repeatedEdgeVerifier_accepts (width repeats : ℕ) (decode : (Fin width 
   refine forall₂_congr fun i hi => Iff.of_eq ?_
   simpa only [PCPVerifier.answers, List.map_flatMap, coins_edgeVerifier] using congrArg
     (fun answers => (edgeVerifier width decode eval).verdict
-      ((g, BitString.listRow (Nat.clog 2 g.edges.length) i random), answers) = true)
+      ⟨g, BitString.listRow (Nat.clog 2 g.edges.length) i random, answers⟩ = true)
     (listRow_flatMap_range (2 * width) _ (by simp) ⟨i, List.mem_range.mp hi⟩)
 
 /-- A satisfying labelling is accepted by every repeated check, including on malformed coins. -/

@@ -314,8 +314,7 @@ private theorem fsTraceSound_cons_iff {V : PCPVerifier α} {L : Set α}
 probability at most `(1 / 2) ^ m`. -/
 private theorem toOuterMeasure_memoize_not_fsTraceSound_step [BEq α] (V : PCPVerifier α)
     (L : Set α) (m : ℕ) (tr : List (List Bool × List Bool))
-    (hsound : ∀ x ∉ L, ∀ π : List Bool,
-      2 * acceptCount (fun y => V.accepts y.1 π y.2) x (V.coins x) ≤ 2 ^ V.coins x)
+    (hsound : ∀ x ∉ L, ∀ π : List Bool, 2 * V.acceptCount x π ≤ 2 ^ V.coins x)
     (q : α × List Bool) {tr_FS : List ((α × List Bool) × List (List Bool))}
     (htr : FSTraceSound V L tr tr_FS) :
     (memoize (fun q : α × List Bool => ProbComp.eval (kilianChallenges V m q.1))
@@ -340,8 +339,7 @@ Fiat–Shamir oracle starting from the empty trace violates `FSTraceSound V L tr
 most `Q_FS * (1 / 2) ^ m`. -/
 theorem toOuterMeasure_run_memoize_not_fsTraceSound_le [BEq α] {β : Type}
     (V : PCPVerifier α) (L : Set α) (m : ℕ) (tr : List (List Bool × List Bool))
-    (hsound : ∀ x ∉ L, ∀ π : List Bool,
-      2 * acceptCount (fun y => V.accepts y.1 π y.2) x (V.coins x) ≤ 2 ^ V.coins x)
+    (hsound : ∀ x ∉ L, ∀ π : List Bool, 2 * V.acceptCount x π ≤ 2 ^ V.coins x)
     {prog : OracleComp (MicaliFSSpec α) β} {Q_FS : ℕ} (hQ : IsQueryBounded prog Q_FS) :
     ((OracleComp.interpret
       (memoize (fun q : α × List Bool => ProbComp.eval (kilianChallenges V m q.1)))
@@ -385,8 +383,7 @@ a second stage `fsProg st` makes at most `t_FS + 1` queries to the Fiat–Shamir
 `FSTraceSound V L tr`) is at most `(t_FS + 1) * (1 / 2) ^ m + Q_MT * (Q_MT * (1 / 2 ^ σ))`. -/
 theorem toOuterMeasure_twoStageMicali_le [BEq α] {γ β : Type}
     (V : PCPVerifier α) (L : Set α) (σ m : ℕ)
-    (hsound : ∀ x ∉ L, ∀ π : List Bool,
-      2 * acceptCount (fun y => V.accepts y.1 π y.2) x (V.coins x) ≤ 2 ^ V.coins x)
+    (hsound : ∀ x ∉ L, ∀ π : List Bool, 2 * V.acceptCount x π ≤ 2 ^ V.coins x)
     {mtProg : OracleComp MerkleHashSpec γ} {fsProg : γ → OracleComp (MicaliFSSpec α) β}
     {Q_MT t_FS : ℕ} (hMT : IsQueryBounded mtProg Q_MT)
     (hFS : ∀ st, IsQueryBounded (fsProg st) (t_FS + 1)) :
@@ -549,8 +546,7 @@ private theorem mem_micaliForbiddenDigests_of_not_micaliGoodState_cons
 micaliFSCost q * (1 / 2) ^ m`. -/
 private theorem toOuterMeasure_micaliMemoize_not_goodState_step [BEq α]
     (V : PCPVerifier α) (L : Set α) (σ m : ℕ)
-    (hsound : ∀ x ∉ L, ∀ π : List Bool,
-      2 * acceptCount (fun y => V.accepts y.1 π y.2) x (V.coins x) ≤ 2 ^ V.coins x)
+    (hsound : ∀ x ∉ L, ∀ π : List Bool, 2 * V.acceptCount x π ≤ 2 ^ V.coins x)
     (q : List Bool ⊕ (α × List Bool)) :
     ∀ {st : MicaliTraceState α}, MicaliGoodState V L st →
       (micaliMemoize V σ m q st).toOuterMeasure {out | ¬ MicaliGoodState V L out.2} ≤
@@ -589,8 +585,7 @@ with probability at most
 `Q_FS * (1 / 2) ^ m + Q_MT * ((3 * Q_MT + Q_FS) * (1 / 2 ^ σ))`. -/
 private theorem toOuterMeasure_run_micaliMemoize_not_goodState_le [BEq α] {β : Type}
     (V : PCPVerifier α) (L : Set α) (σ m : ℕ)
-    (hsound : ∀ x ∉ L, ∀ π : List Bool,
-      2 * acceptCount (fun y => V.accepts y.1 π y.2) x (V.coins x) ≤ 2 ^ V.coins x)
+    (hsound : ∀ x ∉ L, ∀ π : List Bool, 2 * V.acceptCount x π ≤ 2 ^ V.coins x)
     {prog : OracleComp (MicaliSpec α) β} {Q_MT Q_FS : ℕ}
     (hMT : IsCostBounded micaliMTCost prog Q_MT)
     (hFS : IsCostBounded micaliFSCost prog Q_FS) :
@@ -743,8 +738,7 @@ combined execution `micaliSoundnessProg V L P` makes at most `Q_MT` Merkle hash 
 probability that `P` outputs `(x, proof)` with `x ∉ L` accepted by `micaliVerify` is at most
 `(t_FS + 1) * (1 / 2) ^ m + Q_MT * ((3 * Q_MT + (t_FS + 1)) * (1 / 2 ^ σ))`. -/
 theorem micaliSoundness_bound [DecidableEq α] (V : PCPVerifier α) (L : Set α) (σ m : ℕ)
-    (hsound : ∀ x ∉ L, ∀ π : List Bool,
-      2 * acceptCount (fun y => V.accepts y.1 π y.2) x (V.coins x) ≤ 2 ^ V.coins x)
+    (hsound : ∀ x ∉ L, ∀ π : List Bool, 2 * V.acceptCount x π ≤ 2 ^ V.coins x)
     {P : OracleComp (MicaliSpec α) (α × MicaliProof)} {t_FS Q_MT : ℕ}
     (hFS : IsCostBounded micaliFSCost P t_FS)
     (hMT : IsCostBounded micaliMTCost (micaliSoundnessProg V L P) Q_MT) :
@@ -766,8 +760,7 @@ accepts a false statement with probability at most
 `(t_FS + 1) * (1 / 2) ^ m + (t_MT + q_V) * ((3 * (t_MT + q_V) + (t_FS + 1)) * (1 / 2 ^ σ))`. -/
 theorem micaliSoundness_bound_of_prover_verifier [DecidableEq α] (V : PCPVerifier α) (L : Set α)
     (σ m : ℕ)
-    (hsound : ∀ x ∉ L, ∀ π : List Bool,
-      2 * acceptCount (fun y => V.accepts y.1 π y.2) x (V.coins x) ≤ 2 ^ V.coins x)
+    (hsound : ∀ x ∉ L, ∀ π : List Bool, 2 * V.acceptCount x π ≤ 2 ^ V.coins x)
     {P : OracleComp (MicaliSpec α) (α × MicaliProof)} {t_MT t_FS q_V : ℕ}
     (hMT : IsCostBounded micaliMTCost P t_MT)
     (hFS : IsCostBounded micaliFSCost P t_FS)

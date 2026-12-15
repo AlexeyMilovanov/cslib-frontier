@@ -41,7 +41,7 @@ private def fixedFS : List Bool × List Bool → List (List Bool) := fun _ => [[
 private def toyVerifier : PCPVerifier (List Bool) where
   coins _ := 1
   queries := fun (_, ρ) => [if ρ.headD false then 5 else 1000]
-  verdict := fun (_, answers) => answers == [true]
+  verdict := fun x => x.answers == [true]
 
 private abbrev toyOracle := micaliOracle pHash fixedFS
 private abbrev honestProof : MicaliProof := micaliProvePure pHash fixedFS toyVerifier x [true, true]
@@ -86,7 +86,7 @@ example :
 private def soundVerifier : PCPVerifier (List Bool) where
   coins _ := 1
   queries := fun (_, ρ) => [if ρ.headD false then 1 else 0]
-  verdict := fun (_, answers) => answers == [true]
+  verdict := fun x => x.answers == [true]
 
 private abbrev honestSoundProof : MicaliProof :=
   micaliProvePure pHash fixedFS soundVerifier x [true, true]
