@@ -139,6 +139,9 @@ def initializedCode : Code .exact 16 :=
 def initializedData (L : Layout) (m : ℕ → ℕ) : Data 16 :=
   ⟨Fin.append (Initialize.initial L.tableBase L.wireCount m).regs (initial L m).regs, m⟩
 
+/-- Loading the sweep registers leaves the supplied memory unchanged. -/
+theorem initializedData_mem (L : Layout) (m : ℕ → ℕ) : (initializedData L m).mem = m := by rfl
+
 private theorem initializedData_init (L : Layout) (m : ℕ → ℕ) :
     (initializedData L m).comap initBank = Initialize.initial L.tableBase L.wireCount m := by
   ext i : 2

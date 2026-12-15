@@ -7435,6 +7435,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Addition
 public import CslibFrontier.GameTheory.Mechanism.BudgetedAuction.DiscreteClinching
 public import CslibFrontier.Computability.Complexity.Problems.UDistance
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.OracleBatchLowerBound.FiniteBound
+public import CslibFrontier.Computability.WordRAM.Trace.PackedPairPipeline
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.CliqueRecovery
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Complement
 public import CslibFrontier.Foundations.Data.Matrix.Binary
