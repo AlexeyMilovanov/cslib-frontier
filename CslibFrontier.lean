@@ -3046,6 +3046,7 @@ public import CslibFrontier.Algorithms.CommunityDetection.Cleanup
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.IntrusiveDListPool
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedCode
 public import CslibFrontier.Crypto.Computational.CramerShoup.ProjectiveHash.Games
+public import CslibFrontier.Foundations.RingTheory.LaurentSeries.TestPoleBound
 public import CslibFrontier.Foundations.Probability.Gaussian.CarberyWright.SurfaceAreaFilter
 public import CslibFrontier.Foundations.Combinatorics.Expander.LooplessPorts
 public import CslibFrontier.Algorithms.WordRAM.AhoCorasick.Phase4Step

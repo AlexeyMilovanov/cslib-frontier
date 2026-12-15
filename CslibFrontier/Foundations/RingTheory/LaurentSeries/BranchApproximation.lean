@@ -7,7 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.RingTheory.LaurentSeries.BranchEvaluation
+public import CslibFrontier.Foundations.RingTheory.LaurentSeries.PolynomialBranch
 public import CslibFrontier.Foundations.RingTheory.LaurentSeries.Cartier
 import Mathlib.FieldTheory.Finite.Basic
 
@@ -22,6 +22,8 @@ differential into account.
 
 ## Main results
 
+* `BranchEvaluation.exists_polynomial_fraction` writes a branch function as a quotient of
+  polynomials with natural exponents.
 * `BranchEvaluation.exists_polynomial_tracedResidue_one` constructs an ordinary polynomial
   witness from a uniformizer and residue lifts when the parameter has nonzero order.
 -/
@@ -164,28 +166,45 @@ private theorem BranchEvaluation.exists_fraction_approximation [Finite κ]
     Subfield κ⸨X⸩ :=
   Subfield.closure {x | ∃ P, Ordinary P ∧ e.evaluate P = x}
 
-private theorem BranchEvaluation.exists_fraction_of_mem
-    (e : BranchEvaluation k κ⸨X⸩ ι) {Z : κ⸨X⸩} (hZ : Z ∈ e.functionField) (hz : Z ≠ 0) :
-    ∃ F D, Ordinary F ∧ Ordinary D ∧ e.evaluate D ≠ 0 ∧ e.evaluate F = e.evaluate D * Z := by
-  let R : Subring κ⸨X⸩ :=
-    { carrier := {x | ∃ P, Ordinary P ∧ e.evaluate P = x}
-      zero_mem' := ⟨0, by simp [Ordinary], map_zero _⟩
-      one_mem' := ⟨1, ordinary_one, e.evaluate_one⟩
-      add_mem' := by
-        rintro _ _ ⟨P, hp, rfl⟩ ⟨Q, hq, rfl⟩
-        exact ⟨P + Q, ordinary_add hp hq, map_add ..⟩
-      neg_mem' := by
-        rintro _ ⟨P, hp, rfl⟩
-        exact ⟨-P, by simpa only [Ordinary, AddMonoidAlgebra.coeff_neg, Finsupp.support_neg]
-          using hp, map_neg ..⟩
-      mul_mem' := by
-        rintro _ _ ⟨P, hp, rfl⟩ ⟨Q, hq, rfl⟩
-        exact ⟨P * Q, hp.mul hq, e.evaluate_mul _ _ hp hq⟩ }
-  change Z ∈ Subfield.closure (R : Set κ⸨X⸩) at hZ
-  rw [Subfield.mem_closure_iff, Subring.closure_eq] at hZ
-  obtain ⟨_, ⟨F, hf, rfl⟩, _, ⟨D, hd, rfl⟩, he⟩ := hZ
-  have hD : e.evaluate D ≠ 0 := fun h => hz (by simpa [h] using he.symm)
-  exact ⟨F, D, hf, hd, hD, (div_eq_iff hD).mp he |>.trans (mul_comm ..)⟩
+namespace BranchEvaluation
+
+open MvPolynomial
+
+variable (e : BranchEvaluation k κ⸨X⸩ ι)
+
+/-- Every function of the branch is a quotient of ordinary polynomials in
+its coordinates. Inverting the time variable introduces no further generators. -/
+theorem exists_polynomial_fraction {z : κ⸨X⸩} (hz : z ∈ e.functionField) :
+    ∃ P Q : MvPolynomial (Option ι) k,
+      eval₂Hom e.constants e.values Q ≠ 0 ∧
+        eval₂Hom e.constants e.values P / eval₂Hom e.constants e.values Q = z := by
+  classical
+  by_cases hnz : z = 0
+  · exact ⟨0, 1, by simp, by simp [hnz]⟩
+  let ev := eval₂Hom e.constants e.values
+  let L := Subfield.closure (ev.range : Set κ⸨X⸩)
+  have hmem (P : MvPolynomial (Option ι) k) : ev P ∈ L := Subfield.subset_closure ⟨P, rfl⟩
+  have hC (b : k) : e.constants b ∈ L := by simpa [ev] using hmem (C b)
+  have ht : (e.parameter : κ⸨X⸩) ∈ L := by simpa [ev, values] using hmem (X none)
+  have hx (i : ι) : e.coordinates i ∈ L := by simpa [ev, values] using hmem (X (some i))
+  have hle : e.functionField ≤ L := by
+    apply Subfield.closure_le.mpr
+    rintro _ ⟨F, _, rfl⟩
+    rw [← AddMonoidAlgebra.sum_coeff_single F, Finsupp.sum, map_sum]
+    apply L.sum_mem
+    intro m _
+    rw [evaluate_single, monomial, Units.val_zpow_eq_zpow_val]
+    exact L.mul_mem (hC _) (L.mul_mem (L.zpow_mem ht _) (L.prod_mem fun i _ => L.pow_mem (hx i) _))
+  have h := Subfield.mem_closure_iff.mp (hle hz)
+  rw [Subring.closure_eq] at h
+  obtain ⟨_, ⟨P, rfl⟩, _, ⟨Q, rfl⟩, he⟩ := h
+  refine ⟨P, Q, ?_, he⟩
+  change ev Q ≠ 0
+  intro hQ
+  change ev P / ev Q = z at he
+  exact hnz (by simpa [hQ] using he.symm)
+
+end BranchEvaluation
 
 /-- Nonvanishing step of [OpenAI2026HamiltonianPermanent, Section 18]. If the coordinate
 field contains a uniformizer and lifts of the nonzero residue classes, every nonzero
@@ -221,9 +240,12 @@ theorem BranchEvaluation.exists_polynomial_tracedResidue_one {p : ℕ} [Fact p.P
       rw [order_mul hw0 (mul_ne_zero hT hη), hw, horder, zero_add]
     rw [mul_assoc, LaurentSeries.tracedResidue_apply, ← ho, ← leadingCoeff_eq,
       HahnSeries.leadingCoeff_mul, hwa, div_mul_cancel₀ _ hlead, ha]
-  obtain ⟨F, D, hf, hd, hD, hFD⟩ :=
-    e.exists_fraction_of_mem (e.functionField.mul_mem hwL hTL) (mul_ne_zero hw0 hT)
-  obtain ⟨P, hp, hb⟩ := e.exists_fraction_approximation ht F D hf hd hD _ η hFD 0
+  obtain ⟨F, D, hD, hFD⟩ := e.exists_polynomial_fraction (e.functionField.mul_mem hwL hTL)
+  rw [← e.evaluate_polynomialAmbient, ← e.evaluate_polynomialAmbient] at hFD
+  rw [← e.evaluate_polynomialAmbient] at hD
+  obtain ⟨P, hp, hb⟩ := e.exists_fraction_approximation ht _ _
+    (ordinary_polynomialAmbient F) (ordinary_polynomialAmbient D) hD _ η
+    (((div_eq_iff hD).mp hFD).trans (mul_comm ..)) 0
   rw [sub_mul] at hb
   exact ⟨P, hp, (LaurentSeries.tracedResidue_eq_of_orderTop_sub_nonneg p hb).symm.trans hres⟩
 
