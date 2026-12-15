@@ -10130,6 +10130,7 @@ public import CslibFrontier.Computability.WordRAM.AddressSpace.Spec
 public import CslibFrontier.Crypto.Protocols.MPC.GMW.FixedDDH
 public import CslibFrontier.Crypto.Primitives.FrameproofCode.Concrete
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.RepeatedExtraction
+public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.PackedEvaluation
 public import CslibFrontier.Probability.MoserTardos.Symmetric
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.VertexPlacement
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.Means
