@@ -13,6 +13,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Classical
 import CslibFrontier.Crypto.Protocols.UC.Quantum.ComputationalClassical
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Link
+import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.DependentAbsorb
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.DependentLiftCert
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Wrappers
@@ -603,6 +604,69 @@ example :
     obtain rfl := (PMF.mem_support_pure_iff _ _).mp hy
     exact Nat.le_refl 1
   · exact PMF.pure_map _ _
+
+/-! ### Absorbing the echo adversary alongside a growing port
+
+The caller sends all its auxiliary input to the echo adversary on the right, so its
+reachable cap grows with that input. The port on the left still lends `κ` wires.
+-/
+
+section Absorption
+
+open DepWordInterface
+open scoped Cslib.OracleSpec
+
+private noncomputable abbrev auxCaller :
+    DepQEnvironmentOn (fun κ => Sum.elim (fun _ : Bool => Fin κ) (fun _ => Fin 1))
+      (fun _ => netSpec Bool (List Bool) ⊕ₒ netSpec (List Bool) (List Bool)) where
+  Reg _ := Fin 1
+  init _ _ := basis fun _ => false
+  prog κ w := (fun r : List Bool => r.headD false) <$>
+    ProbOracleComp.query (spec := QPorts (Fin 1)
+      (Sum.elim (fun _ : Bool => Fin κ) (fun _ => Fin 1))
+      (netSpec Bool (List Bool) ⊕ₒ netSpec (List Bool) (List Bool)))
+      (.inr ⟨.inr w, Function.Embedding.refl _⟩)
+
+example :
+    (auxCaller.link (DepLift.machine echo.machine (fun _ => netSpec Bool (List Bool))
+      (fun κ _ => Fin κ)) ∅).IsQPT (pass.sum (DepWordInterface.const WordInterface.empty))
+      (lendSum passLend (cardR := fun _ _ => 0) (fun _ q => q.elim)) := by
+  have hZ : auxCaller.IsQPT (pass.sum (DepWordInterface.const (WordInterface.net msgPort)))
+      (lendSum passLend (cardR := fun _ _ => 1) (fun _ _ => Equiv.refl _)) := by
+    refine ⟨fun _ => Fin.valEmbedding, ?_, ?_, fun _ _ => rfl⟩
+    · have hreq : ComputableInPolyTime
+          (fun e : EnvParam => encProd encBits (encList encUnary) (e.aux, [0]))
+          encEnvParam encBits := by polytime
+      have hq := IsOraclePPTOn.query_take (.inr (.inr ()) : DeviceOperation ⊕ (Unit ⊕ Unit))
+        hreq (limit := EnvParam.replyBound) (by polytime)
+      have hhead : ComputableInPolyTime (fun w => w.headD false) encBits encBool := by polytime
+      exact hq.map hhead
+    · intro κ z
+      exact OracleComp.QueriesSatisfy.liftBind_iff.mpr
+        ⟨trivial, fun _ => OracleComp.QueriesSatisfy.pure _⟩
+  refine hZ.absorbAdversary_of_reachable (.const (WordInterface.net coinInputPort))
+    (by unfold HasLendCard; polytime) echo_isQPT ∅ ?_
+  refine ⟨fun e => e.aux.length, by polytime, ?_⟩
+  intro e pos σ oracle world s _
+  refine .query ?_ fun x _ => .pure _ _ _
+  intro x hx
+  change x ∈ (PMF.pure ((e.aux, s), world)).support at hx
+  obtain rfl := (PMF.mem_support_pure_iff _ _).mp hx
+  exact Nat.le_refl _
+
+/-! The echo handler itself has no bound depending only on the activation parameters. -/
+
+example :
+    ¬ QMachine.IsReplyBounded echo.machine WordInterface.empty (.net msgPort)
+      (cardI := fun _ _ => 0) (fun _ i => i.elim) := by
+  rintro ⟨bound, _, hb⟩
+  let p : PPTParam 1 := ⟨0, 0, ∅⟩
+  let w := List.replicate (bound p + 1) true
+  have h := hb p w (WirePos.frame Fin.valEmbedding 1 (Equiv.refl _)) PUnit.unit (w, PUnit.unit)
+  have hlen : w.length ≤ bound p := h rfl
+  simp [w] at hlen
+
+end Absorption
 
 /-! ### A strict-QPT link under a caller-specific cap
 
