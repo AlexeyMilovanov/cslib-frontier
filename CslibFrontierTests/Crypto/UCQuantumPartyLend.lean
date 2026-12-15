@@ -21,6 +21,7 @@ import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Wrappers
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.HybridWrap
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Finite
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Execution
+import CslibFrontier.Crypto.Protocols.UC.Quantum.Parallel
 import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.Circuit
 import CslibFrontierTests.Crypto.UCPPT
 
@@ -217,6 +218,52 @@ example : ¬ ImportedBound forward 0 := by
 example : ImportedBound (forward.comp forward) 1 := oneCall.comp oneCall
 
 end ImportedCalls
+
+/-! ### A shared wire and two private registers
+
+Each machine samples a private index and measures both its private register and the
+wire on loan. Its reply determines the next request. Both calls borrow the same wire.
+-/
+
+namespace Paired
+
+private abbrev lend (_ : Bool) := Fin 1
+private abbrev reply (_ : Bool) := Bool
+
+private abbrev probe : QMachine.Parallel.Closed (Fin 2) lend reply where
+  State := Fin 2
+  init := ProbComp.unifFin 1
+  handle b i := do
+    let m ← ProbOracleComp.query
+      (spec := QPorts (Fin 2 ⊕ Fin 1) (fun _ : Empty => Empty) OracleSpec.empty)
+      (.inl ⟨3, (finSumFinEquiv : Fin 2 ⊕ Fin 1 ≃ Fin 3).symm.toEmbedding, .measure⟩)
+    pure (m i.castSucc ^^ m 2 ^^ b, if m 2 then 1 else 0)
+
+private abbrev ports := QPorts (Fin 1) (Sum.elim lend lend) (reply ⊕ₒ reply)
+
+private abbrev client : ProbOracleComp ports Bool := do
+  let b ← ProbOracleComp.query (spec := ports) (.inr ⟨.inl true, Function.Embedding.refl _⟩)
+  ProbOracleComp.query (spec := ports) (.inr ⟨.inr b, Function.Embedding.refl _⟩)
+
+example {R : Type} [Fintype R] [DecidableEq R] (ρ : DeviceState (Wires.card (Fin 1)) R Unit) :
+    let moved := probe.place (Equiv.swap 0 1)
+    (QMachine.Parallel.pair moved moved).run client ρ =
+      (QMachine.Parallel.pair probe probe).run client ρ :=
+  QMachine.Parallel.congr (probe.place_run _) (probe.place_run _) client ρ
+
+private theorem probe_bound : probe.IsBounded 1 := by
+  refine ⟨OracleComp.IsCostBounded.query _, fun _ _ => ?_⟩
+  exact OracleComp.IsCostBounded.liftBind_iff.mpr ⟨le_rfl, fun _ => .pure _ _⟩
+
+example : (QMachine.Parallel.pair probe probe).IsBounded 2 :=
+  QMachine.Parallel.isBounded probe_bound probe_bound
+
+example : ¬ (QMachine.Parallel.pair probe probe).IsBounded 1 := by
+  intro h
+  have first := OracleComp.IsCostBounded.liftBind_iff.mp h.1
+  exact Nat.not_succ_le_zero 0 (OracleComp.IsCostBounded.liftBind_iff.mp (first.2 0)).1
+
+end Paired
 
 end CslibFrontierTests.Crypto.UCQuantumPartyLend
 
