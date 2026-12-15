@@ -3904,6 +3904,7 @@ public import CslibFrontier.MachineLearning.PACLearning.NatarajanUpperBound
 public import CslibFrontier.Foundations.FieldTheory.LefschetzEmbedding
 public import CslibFrontier.MachineLearning.PACLearning.VCUniformConvergence
 public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.FastAnalysis
+public import CslibFrontier.Computability.WordRAM.LayoutExpressionPhase
 public import CslibFrontier.Algorithms.WordRAM.AhoCorasick.Code
 public import CslibFrontier.Languages.SQL.Equiv
 public import CslibFrontier.Crypto.Computational.PseudorandomGenerator.Concrete
