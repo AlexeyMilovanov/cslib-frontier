@@ -13956,6 +13956,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilisti
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Loop
 public import CslibFrontier.DataStructure.FusionTree.WordRAM.Query
 public import CslibFrontier.Crypto.Protocols.UC.MultiSessionConcrete
+public import CslibFrontier.Computability.WordRAM.OfTuring.OutputFrame
 public import CslibFrontier.Computability.WordRAM.Footprint
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BinaryBitwise
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Reduction
