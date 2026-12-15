@@ -10,6 +10,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.BalancedSchedules
 public import Mathlib.Algebra.Order.BigOperators.Expect
 public import Mathlib.Logic.Equiv.Prod
+import Mathlib.Algebra.Order.Field.Basic
 import Mathlib.Data.Fintype.Pi
 import Mathlib.Data.Fintype.Prod
 import Mathlib.Data.Fintype.Sigma

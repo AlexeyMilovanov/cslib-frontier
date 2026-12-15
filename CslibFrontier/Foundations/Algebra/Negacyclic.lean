@@ -14,6 +14,7 @@ public import Mathlib.Algebra.Order.BigOperators.Group.Finset
 public import Mathlib.Data.Fintype.OfMap
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Matrix.Mul
+import Mathlib.Algebra.Order.Ring.Abs
 import Mathlib.Tactic.Abel
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring

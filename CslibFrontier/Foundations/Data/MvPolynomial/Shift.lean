@@ -147,9 +147,7 @@ theorem degreeOf_shift_le (a : σ → A) (f : MvPolynomial σ R) (i : σ) :
       (degreeOf_add_le _ _ _).trans (by rw [degreeOf_C, max_eq_left (Nat.zero_le _)])
     split_ifs with h
     · have hX : degreeOf i (X j : MvPolynomial σ A) ≤ 1 := degreeOf_le_iff.2 fun d hd => by
-        rw [Finset.mem_singleton.1 (support_monomial_subset hd), Finsupp.single_apply]
-        split_ifs
-        exact le_rfl
+        rw [Finset.mem_singleton.1 (support_monomial_subset hd), h, Finsupp.single_eq_same]
       exact (Nat.mul_le_mul_left _ (h1.trans hX)).trans_eq (mul_one _)
     · rw [Nat.le_zero.1 (h1.trans_eq (degreeOf_X_of_ne (Ne.symm h))), mul_zero]
   refine (Finset.sum_le_sum hle).trans ?_

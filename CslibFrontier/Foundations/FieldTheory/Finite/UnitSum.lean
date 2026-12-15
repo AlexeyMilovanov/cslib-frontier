@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.MvPolynomial.Polynomial
 public import Mathlib.FieldTheory.Finite.Basic
+import Mathlib.Algebra.GroupWithZero.Units.Equiv
 import CslibFrontier.Tactic.NatDegree
 
 /-!
