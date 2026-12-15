@@ -61,6 +61,7 @@ public import CslibFrontier.Probability.MatrixConcentration.KhintchineKikuchi
 public import CslibFrontier.GameTheory.LoadBalancing.BallsIntoBins
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpPermHealProg.Internal
 public import CslibFrontier.Foundations.Computability.RecursiveInJoin
+public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.Counting
 public import CslibFrontier.Computability.Circuit.Boolean.TCSubsetNC
 public import CslibFrontier.DataStructure.DynamicGraph.WordRAM.DecrementalSSSPAndMatching.EvenShiloach.Notify
 public import CslibFrontier.Computability.Distributed.RingElection.ChangRoberts.Safety
@@ -1417,6 +1418,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.EncodingSize
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Basic
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.NDivision
 public import CslibFrontier.GameTheory.Graphical.ExchangeEconomy
+public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.DirectSum
 public import CslibFrontier.Computability.Machines.Turing.SingleTape.BoundedCrossings
 public import CslibFrontier.Probability.KWiseIndependent
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkVertexPlacement
@@ -7132,6 +7134,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Oracle.IndirectStorage
 public import CslibFrontier.Computability.QueryComplexity.Quantum.NayakWuConsequences.KthSmallest
 public import CslibFrontier.Computability.Complexity.Classes.BPP.PHCollapse
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.ExtractMin
+public import CslibFrontier.Computability.Circuit.Boolean.XorPower
 public import CslibFrontier.Foundations.Data.Code.AsymptoticallyGood
 public import CslibFrontier.Foundations.Combinatorics.Digraph.Layered.Subdivision
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafMinimapReplace
