@@ -24,6 +24,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Poly
 import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
 import CslibFrontier.Foundations.Data.BitString.WeightedEnumeration
 import CslibFrontier.Foundations.Data.List.FoldMax
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
@@ -956,12 +957,6 @@ private def coreReply {I : Type} (C : I → LayeredCircuit) (wiring : WiringQuer
       let w := (s.challenges.drop kIn).take kIn
       encodeResidues inst.modulus (linePolyCoeffs inst.modulus kIn W y w)
 
-private noncomputable def coreProver {I : Type} (C : I → LayeredCircuit)
-    (wiring : WiringQuery I → Bool) (inst : Instance I) : Complexity.Prover Unit where
-  State := CoreState
-  init := coreInit
-  respond q s := PMF.pure (coreReply C wiring inst s, coreStep C inst s q.2)
-
 private def coreStateOfHistory {I : Type} (C : I → LayeredCircuit) (inst : Instance I)
     (h : Interaction.History) : CoreState :=
   h.foldl (fun s pair => coreStep C inst s pair.1) coreInit
@@ -1059,52 +1054,66 @@ theorem support_run_verifierWithLineCheck_coreHistoryProver_bounds {I : Type}
 
 /-! ### Perfect completeness of `coreHistoryProver` -/
 
-private theorem run_ofHistoryFun_eq_stateful {S α : Type} (init : S)
+private theorem run_ofHistoryFun_filtered_eq_stateful {S α : Type} (init : S)
     (step : S → List Bool → S) (reply : S → List Bool)
+    (isCore : List Bool → Bool) (delReply : List Bool → List Bool)
     (comp : FunctionOracleComp Unit α) (h : Interaction.History) :
-    let P_hist :=
-      Prover.ofHistoryFun fun hist _ => reply (hist.foldl (fun s p => step s p.1) init)
+    let P_hist := Prover.ofHistoryFun fun hist msg =>
+      if isCore msg then
+        reply ((hist.filter fun e => isCore e.1).foldl (fun s p => step s p.1) init)
+      else delReply msg
     let P_st : Complexity.Prover Unit :=
-      { State := S, init := init, respond := fun q s => PMF.pure (reply s, step s q.2) }
+      { State := S, init := init, respond := fun q s =>
+          if isCore q.2 then PMF.pure (reply s, step s q.2) else PMF.pure (delReply q.2, s) }
     (P_hist.run comp h).map Prod.fst =
-      (P_st.run comp (h.foldl (fun s p => step s p.1) init)).map Prod.fst := by
-  induction comp generalizing h with
-  | pure a => simp [Prover.run_pure]
-  | liftBind q next ih =>
-    rcases q with n | ⟨⟨⟩, m⟩
-    · simp only [Prover.run_eq_runWith, ProbOracleComp.runWith, OracleComp.runWith,
-        PFunctor.FreeM.foldFreeM, OracleComp.sumHandler, PMF.map_bind, PMF.bind_map,
-        Function.comp_def]
-      exact congrArg (PMF.bind _) (funext fun x => ih x h)
-    · simp only [Prover.run_eq_runWith, ProbOracleComp.runWith, OracleComp.runWith,
-        PFunctor.FreeM.foldFreeM, OracleComp.sumHandler, Prover.ofHistoryFun, PMF.pure_bind]
-      simpa only [Prover.run_eq_runWith, ProbOracleComp.runWith, OracleComp.runWith,
-        OracleComp.sumHandler, Prover.ofHistoryFun, List.foldl_append, List.foldl_cons,
-        List.foldl_nil] using
-        ih (reply (h.foldl (fun s p => step s p.1) init))
-          (h ++ [(m, reply (h.foldl (fun s p => step s p.1) init))])
+      (P_st.run comp ((h.filter fun e => isCore e.1).foldl (fun s p => step s p.1) init)).map
+        Prod.fst := by
+  intro P_hist P_st
+  let repr (hist : Interaction.History) : S :=
+    (hist.filter fun e => isCore e.1).foldl (fun s p => step s p.1) init
+  have heq := ProbOracleComp.runWith_map_state P_hist.respond P_st.respond repr
+    (fun q hist => by
+      cases hm : isCore q.2 <;>
+        simp [P_hist, P_st, Complexity.Prover.ofHistoryFun, repr, hm]) comp h
+  simpa only [Prover.run_eq_runWith, PMF.map_comp, Function.comp_def] using
+    congrArg (PMF.map Prod.fst) heq
 
-private theorem acceptProb_verifierWithLineCheck_coreProver {I : Type} (C : I → LayeredCircuit)
-    (wiring : WiringQuery I → Bool) (check : LineEquation I → Bool)
-    (hcheck : ∀ q : LineEquation I, q.Correct C → check q = true)
+private theorem acceptProb_verifierWithLineCheck_coreProver_withCheck {I : Type}
+    (C : I → LayeredCircuit) (wiring : WiringQuery I → Bool)
+    (check : LineEquation I → FunctionOracleComp Unit Bool)
+    (isCore : List Bool → Bool) (delReply : List Bool → List Bool)
     (inst : Instance I) (hp : Nat.Prime inst.modulus)
     (hmin : minModulus (C inst.index) ≤ inst.modulus)
     (hcorr : inst.CorrectOutputFor C)
     (hw : ∀ g r, r < (C inst.index).depth →
       ∀ (a : Fin ((C inst.index).width (r + 1)) → Bool) (b c : Fin ((C inst.index).width r) → Bool),
         wiring ⟨inst.index, g, r, List.ofFn a, List.ofFn b, List.ofFn c⟩ =
-          (C inst.index).isWiring g r a b c) :
-    acceptProb (verifierWithLineCheck C (fun q => pure (check q)) inst)
-      (coreProver C wiring inst) = 1 := by
+          (C inst.index).isWiring g r a b c)
+    (hcore : ∀ w, ((∃ n, w = encNat n) ∨ (∃ ns, w = encNatList ns) ∨ w = []) →
+      isCore w = true)
+    (hcheck : ∀ q : LineEquation I, q.index = inst.index → q.modulus = inst.modulus →
+      q.Correct C →
+      ∀ (State : Type) (r : Unit × List Bool → StateT State PMF (List Bool)),
+        (∀ w s, isCore w = false → r ((), w) s = PMF.pure (delReply w, s)) →
+        ∀ s, ProbOracleComp.runWith r (check q) s = PMF.pure (true, s)) :
+    let P : Complexity.Prover Unit :=
+      { State := CoreState, init := coreInit, respond := fun q s =>
+          if isCore q.2 then PMF.pure (coreReply C wiring inst s, coreStep C inst s q.2)
+          else PMF.pure (delReply q.2, s) }
+    acceptProb (verifierWithLineCheck C check inst) P = 1 := by
+  intro P
   have : Fact inst.modulus.Prime := ⟨hp⟩
   have hm : max inst.modulus 1 = inst.modulus := max_eq_left hp.pos
-  refine acceptProb_verifierWithLineCheck_of_honestProver C check hcheck inst hmin hcorr
-    (coreProver C wiring inst) (fun rem pt ch wait => ⟨true, rem, pt, ch, wait⟩)
-    ?_ ?_ ?_ ?_ ?_
+  refine acceptProb_verifierWithLineCheck_of_honestProver_withCheck C check inst hmin hcorr
+    P (fun q hidx hmod hq s => hcheck q hidx hmod hq CoreState P.respond
+      (fun w s' hw0 => by simp [P, hw0]) s)
+    (fun rem pt ch wait => ⟨true, rem, pt, ch, wait⟩) ?_ ?_ ?_ ?_ ?_
   · intro r _ _
-    exact ⟨[], by simp [coreProver, coreInit, coreReply, coreStep,
+    have hc : isCore (encNatList r) = true := hcore _ (Or.inr (Or.inl ⟨r, rfl⟩))
+    exact ⟨[], by simp [P, hc, coreInit, coreReply, coreStep,
       (Decoder.list Decoder.nat).decode_enc]⟩
   · intro i hi z _ ch hch
+    have hc : isCore [] = true := hcore _ (Or.inr (Or.inr rfl))
     let W := evalLayerTable C wiring inst.index inst.modulus inst.input i
     refine ⟨sumcheckRoundCoeffs C wiring inst.index i inst.modulus W z ch,
       by simp [length_sumcheckRoundCoeffs],
@@ -1113,13 +1122,15 @@ private theorem acceptProb_verifierWithLineCheck_coreProver {I : Type} (C : I �
     · rw [ofNatCoeffList_sumcheckRoundCoeffs C wiring inst.index i inst.modulus W z ch
         (by omega) (fun g => hw g i hi),
         tableFn_evalLayerTable C wiring inst.index inst.modulus inst.input hw i (by omega)]
-    · simp [coreProver, coreReply, coreStep, hch, W]
+    · simp [P, hc, coreReply, coreStep, hch, W]
   · intro i hi z _ ch hch r _
+    have hc : isCore (encNat r) = true := hcore _ (Or.inl ⟨r, rfl⟩)
     refine ⟨[], ?_⟩
-    simp only [coreProver, coreReply, coreStep, Bool.not_true, Bool.false_or, Bool.false_eq_true,
-      Nat.add_eq_zero_iff, one_ne_zero, and_false, Bool.or_true, ↓reduceIte, Nat.add_sub_cancel,
-      hch, Decoder.nat.decode_enc]
+    simp only [P, hc, ↓reduceIte, coreReply, coreStep, Bool.not_true, Bool.false_or,
+      Bool.false_eq_true, Nat.add_eq_zero_iff, one_ne_zero, and_false, Bool.or_true,
+      Nat.add_sub_cancel, hch, Decoder.nat.decode_enc]
   · intro i hi z _ ch hch
+    have hc : isCore [] = true := hcore _ (Or.inr (Or.inr rfl))
     let W := evalLayerTable C wiring inst.index inst.modulus inst.input i
     set kIn := (C inst.index).width i
     let y := ch.take kIn
@@ -1130,12 +1141,47 @@ private theorem acceptProb_verifierWithLineCheck_coreProver {I : Type} (C : I �
       ?_, ?_⟩
     · rw [ofNatCoeffList_linePolyCoeffs,
         tableFn_evalLayerTable C wiring inst.index inst.modulus inst.input hw i (by omega)]
-    · simp [coreProver, coreReply, coreStep, hch, W, kIn, y, w]
+    · simp [P, hc, coreReply, coreStep, hch, W, kIn, y, w]
   · intro i hi z _ ch hch t _
+    have hc : isCore (encNat t) = true := hcore _ (Or.inl ⟨t, rfl⟩)
     refine ⟨[], ?_⟩
-    simp only [coreProver, coreReply, coreStep, Bool.not_true, Bool.false_or, Bool.false_eq_true,
-      Nat.add_eq_zero_iff, one_ne_zero, and_false, Bool.or_true, ↓reduceIte, Nat.add_sub_cancel,
-      hch, lt_self_iff_false, Decoder.nat.decode_enc]
+    simp only [P, hc, ↓reduceIte, coreReply, coreStep, Bool.not_true, Bool.false_or,
+      Bool.false_eq_true, Nat.add_eq_zero_iff, one_ne_zero, and_false, Bool.or_true,
+      Nat.add_sub_cancel, hch, lt_self_iff_false, Decoder.nat.decode_enc]
+
+/-- **Perfect completeness of a multiplexed `coreHistoryReply` prover**: any history-based prover
+that answers core messages (`isCore msg = true`) with `coreHistoryReply` on the filtered core
+history and delegated messages (`isCore msg = false`) with a stateless responder `delReply`
+achieves acceptance probability `1` against `verifierWithLineCheck C check inst` whenever `check`
+accepts every correct same-index, same-modulus line equation using `delReply`. -/
+theorem acceptProb_verifierWithLineCheck_coreHistoryProver_withCheck {I : Type}
+    (C : I → LayeredCircuit) (wiring : WiringQuery I → Bool)
+    (check : LineEquation I → FunctionOracleComp Unit Bool)
+    (isCore : List Bool → Bool) (delReply : List Bool → List Bool)
+    (inst : Instance I) (hp : Nat.Prime inst.modulus)
+    (hmin : minModulus (C inst.index) ≤ inst.modulus)
+    (hcorr : inst.CorrectOutputFor C)
+    (hw : ∀ g r, r < (C inst.index).depth →
+      ∀ (a : Fin ((C inst.index).width (r + 1)) → Bool) (b c : Fin ((C inst.index).width r) → Bool),
+        wiring ⟨inst.index, g, r, List.ofFn a, List.ofFn b, List.ofFn c⟩ =
+          (C inst.index).isWiring g r a b c)
+    (hcore : ∀ w, ((∃ n, w = encNat n) ∨ (∃ ns, w = encNatList ns) ∨ w = []) →
+      isCore w = true)
+    (hcheck : ∀ q : LineEquation I, q.index = inst.index → q.modulus = inst.modulus →
+      q.Correct C →
+      ∀ (State : Type) (r : Unit × List Bool → StateT State PMF (List Bool)),
+        (∀ w s, isCore w = false → r ((), w) s = PMF.pure (delReply w, s)) →
+        ∀ s, ProbOracleComp.runWith r (check q) s = PMF.pure (true, s)) :
+    acceptProb (verifierWithLineCheck C check inst)
+      (Prover.ofHistoryFun fun h msg =>
+        if isCore msg then
+          coreHistoryReply C wiring inst (h.filter fun e => isCore e.1) msg
+        else delReply msg) = 1 := by
+  have heq := congrArg (fun μ : PMF Bool => μ true)
+    (run_ofHistoryFun_filtered_eq_stateful coreInit (coreStep C inst)
+      (coreReply C wiring inst) isCore delReply (verifierWithLineCheck C check inst) [])
+  exact heq.trans (acceptProb_verifierWithLineCheck_coreProver_withCheck C wiring check isCore
+    delReply inst hp hmin hcorr hw hcore hcheck)
 
 /-- **Perfect completeness of `coreHistoryProver`**: against `verifierWithLineCheck` with any
 line-equation checker accepting all correct equations, `coreHistoryProver C wiring inst` is
@@ -1153,11 +1199,10 @@ theorem acceptProb_verifierWithLineCheck_coreHistoryProver {I : Type} (C : I →
           (C inst.index).isWiring g r a b c) :
     acceptProb (verifierWithLineCheck C (fun q => pure (check q)) inst)
       (coreHistoryProver C wiring inst) = 1 := by
-  have heq := congrArg (fun μ : PMF Bool => μ true)
-    (run_ofHistoryFun_eq_stateful coreInit (coreStep C inst)
-      (coreReply C wiring inst) (verifierWithLineCheck C (fun q => pure (check q)) inst) [])
-  exact heq.trans (acceptProb_verifierWithLineCheck_coreProver C wiring check hcheck inst hp hmin
-    hcorr hw)
+  simpa only [coreHistoryProver, ↓reduceIte, List.filter_true] using
+    acceptProb_verifierWithLineCheck_coreHistoryProver_withCheck C wiring
+      (fun q => pure (check q)) (fun _ => true) (fun _ => []) inst hp hmin hcorr hw
+      (fun _ _ => rfl) fun q _ _ hq _ _ _ s => by simp [ProbOracleComp.runWith_pure, hcheck q hq]
 
 /-! ### Native multi-tape runtime certificates via unary size padding -/
 

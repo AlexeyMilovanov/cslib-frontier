@@ -82,6 +82,12 @@ theorem requestWord_injective : Function.Injective
   simpa only [requestWord, List.append_cancel_right_eq, List.append_cancel_left_eq,
     EmbeddingLike.apply_eq_iff_eq, Prod.mk.eta] using h
 
+theorem length_encLineEquation_le_requestWord (q : LineEquation I) (msg : Option (List Bool)) :
+    (encLineEquation I encI q).length ≤ (requestWord encI q msg).length := by
+  simp only [requestWord, encRequestPayload, List.length_append, length_encProd,
+    List.length_singleton]
+  omega
+
 private theorem last_bits_ne_false (n : ℕ) : n.bits.getLast? ≠ some false := by
   have h := List.rdropWhile_eq_self_iff.mp
     ((bits_ofBits n.bits).symm.trans (congrArg Nat.bits (Nat.foldr_bit_bits n)))
@@ -275,6 +281,42 @@ theorem combinedProver_ordinary (C : I → LayeredCircuit)
   · exact requestWord_ne_encNat encI _ _ _ ha
   · exact requestWord_ne_encNatList encI _ _ _ ha
 
+/-- A delegated line check run against any prover oracle that endorses `q` and answers framed
+subprotocol requests with `answer q` returns `true` with certainty, preserving the outer state. -/
+theorem runWith_withMessages_of_respond
+    (V : LineEquation I → FunctionOracleComp Unit Bool)
+    (answer : LineEquation I → List Bool → List Bool)
+    (limit : LineEquation I → ℕ)
+    {State : Type} (respond : Unit × List Bool → StateT State PMF (List Bool))
+    (q : LineEquation I) (s : State) (hb : ∀ m, (answer q m).length ≤ limit q)
+    (hc : acceptProb (V q) (Prover.stateless fun r => answer q r.2) = 1)
+    (hnone : respond ((), requestWord encI q none) s = PMF.pure ([true], s))
+    (hsome : ∀ m s, respond ((), requestWord encI q (some m)) s = PMF.pure (answer q m, s)) :
+    ProbOracleComp.runWith respond (withMessages encI V limit q) s = PMF.pure (true, s) := by
+  rw [withMessages, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
+    ProbOracleComp.runWith_query, hnone]
+  simp only [PMF.pure_map, Prod.map, id_eq, PMF.pure_bind, List.take_succ_cons, List.take_zero,
+    ↓reduceIte, ProbOracleComp.runWith_simulate]
+  have hresp : (fun r => ProbOracleComp.runWith respond (queryMsg encI q (limit q) r)) =
+      fun (r : Unit × List Bool) (s' : State) => PMF.pure (answer q r.2, s') := by
+    funext r s'
+    simp only [queryMsg, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, hsome,
+      PMF.pure_map, Prod.map, id_eq, List.take_of_length_le (hb r.2)]
+  rw [hresp, ProbOracleComp.runWith_pure_state]
+  let μ := OracleComp.evalWith (OracleComp.sumHandler ProbComp.unifOracle
+    (fun r : Unit × List Bool => PMF.pure (answer q r.2))) (V q)
+  have hwin : μ true = 1 := by
+    have hh := hc
+    simp only [acceptProb, Prover.stateless, Prover.run_eq_runWith,
+      ProbOracleComp.runWith_pure_state, PMF.map_comp, Function.comp_def] at hh
+    change (μ.map id) true = 1 at hh
+    simpa only [PMF.map_id] using hh
+  have hsupp := (PMF.apply_eq_one_iff μ true).1 hwin
+  apply Probability.PMF.map_eq_pure_iff.mpr
+  intro b hmem
+  have : b = true := (show b ∈ ({true} : Set Bool) from hsupp ▸ hmem)
+  simp [this]
+
 open Classical in
 /-- A line check run against the combined prover returns the truth value of the equation with
 certainty, while leaving the outer state untouched. -/
@@ -286,36 +328,14 @@ theorem combinedProver_withMessages (C : I → LayeredCircuit)
     (P : Complexity.Prover Unit) (q : LineEquation I) (s : P.State) :
     (combinedProver encI C answer P).run (withMessages encI V limit q) s =
       PMF.pure (decide (q.Correct C), s) := by
-  let P' := combinedProver encI C answer P
-  change P'.run _ s = _
-  rw [withMessages, Prover.run_bind, Prover.run_map, Prover.run_query]
-  simp only [StateT.run, P', combinedProver_request, Option.elim_none, PMF.pure_map, Prod.map,
-    id_eq, PMF.pure_bind, List.take_succ_cons, List.take_zero]
   by_cases h : q.Correct C
-  · simp only [h, decide_true, ↓reduceIte, Prover.run_eq_runWith, ProbOracleComp.runWith_simulate]
-    have hresp : (fun r => ProbOracleComp.runWith P'.respond (queryMsg encI q (limit q) r)) =
-        fun (r : Unit × List Bool) (s' : P.State) => PMF.pure (answer q r.2, s') := by
-      funext r s'
-      simp only [P', queryMsg, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
-        combinedProver_request, Option.elim_some, PMF.pure_map, Prod.map, id_eq,
-        List.take_of_length_le (hb q r.2)]
-    change ProbOracleComp.runWith
-      (fun r => ProbOracleComp.runWith P'.respond (queryMsg encI q (limit q) r)) (V q) s = _
-    rw [hresp, ProbOracleComp.runWith_pure_state]
-    let μ := OracleComp.evalWith (OracleComp.sumHandler ProbComp.unifOracle
-      (fun r : Unit × List Bool => PMF.pure (answer q r.2))) (V q)
-    have hwin : μ true = 1 := by
-      have hh := hc q h
-      simp only [acceptProb, Prover.stateless, Prover.run_eq_runWith,
-        ProbOracleComp.runWith_pure_state, PMF.map_comp, Function.comp_def] at hh
-      change (μ.map id) true = 1 at hh
-      simpa only [PMF.map_id] using hh
-    have hsupp := (PMF.apply_eq_one_iff μ true).1 hwin
-    apply Probability.PMF.map_eq_pure_iff.mpr
-    intro b hmem
-    have : b = true := (show b ∈ ({true} : Set Bool) from hsupp ▸ hmem)
-    simp [this]
-  · simp [h]
+  · simp only [h, decide_true, Prover.run_eq_runWith]
+    exact runWith_withMessages_of_respond (encI := encI) V answer limit
+      (combinedProver encI C answer P).respond q s (hb q) (hc q h)
+      (by simp [combinedProver, combinedProver_request, h])
+      (fun m s' => by simp [combinedProver, combinedProver_request])
+  · simp [withMessages, combinedProver, Prover.run_eq_runWith, ProbOracleComp.runWith_bind,
+      ProbOracleComp.runWith_query, combinedProver_request, h]
 
 open Classical in
 /-- Dispatching via `decodeRequestWord D` and any decider `check` for `LineEquation.Correct C`

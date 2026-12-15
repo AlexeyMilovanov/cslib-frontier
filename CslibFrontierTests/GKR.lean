@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Interactive.GKR.CoreProver
+import CslibFrontier.Computability.Interactive.GKR.DoublyEfficient
 import CslibFrontier.Computability.Interactive.GKR.MatrixPowerProver
 import CslibFrontier.Computability.Interactive.GKR.WiringSpace
 meta import CslibFrontier.Computability.Interactive.GKR.ConfigEval
@@ -20,6 +21,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
 import CslibFrontier.Tactic.LogSpace
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.NumberTheory.Bertrand
 import Mathlib.Tactic.NormNum.Prime
 
@@ -44,6 +46,8 @@ Consolidated `module`-client executable and boundary witnesses for `Cslib.Intera
   `MatrixPower.acceptProb_wordVerifier_honestReply`, and
   `MatrixPower.exists_doublyEfficient_wordVerifier`.
 * Executable and runtime-certified core GKR honest prover witnesses (`CoreProver`).
+* Self-contained doubly-efficient GKR with internal AKS-verified prime selection and optional
+  `p`-dependent input prefixes (`DoublyEfficient`).
 -/
 
 set_option linter.privateModule false
@@ -1053,5 +1057,248 @@ example :
       (by decide) mixedGoodInst_correct⟩
 
 end CoreProverWitnesses
+
+/-! ### 6. Doubly-efficient GKR with internal AKS-verified prime selection -/
+
+section DoublyEfficientWitnesses
+
+private def deCircuit (n : ℕ) : LayeredCircuit where
+  depth := n + 1
+  width i := if i = 0 then 1 else 0
+  gate _ _ := .mul
+  left _ _ _ := false
+  right _ _ _ := false
+
+private theorem deWiring_correct (n : ℕ) (g : Gate) (i : ℕ) (_ : i < (deCircuit n).depth)
+    (a : Fin ((deCircuit n).width (i + 1)) → Bool)
+    (b c : Fin ((deCircuit n).width i) → Bool) :
+    depthWiring ⟨n, g, i, List.ofFn a, List.ofFn b, List.ofFn c⟩ =
+      (deCircuit n).isWiring g i a b c := by
+  have bits {k : ℕ} (f : Fin k → Bool) :
+      (List.ofFn f).all (!·) = decide ((fun _ => false) = f) := by
+    apply Bool.eq_iff_iff.mpr
+    rw [List.all_eq_true, decide_eq_true_eq]
+    refine ⟨fun h => funext fun j => ?_, fun h v hv => ?_⟩
+    · have ha := h (f j) (List.mem_ofFn.mpr ⟨j, rfl⟩)
+      cases hb : f j <;> simp_all
+    · subst h
+      obtain ⟨_, rfl⟩ := List.mem_ofFn.mp hv
+      rfl
+  apply Bool.eq_iff_iff.mpr
+  simp only [depthWiring, LayeredCircuit.isWiring, Bool.and_eq_true, decide_eq_true_eq]
+  rw [bits b, bits c]
+  simp only [decide_eq_true_eq]
+  rfl
+
+private def decideDeLine (q : LineEquation ℕ) : Bool :=
+  decide (q.layer < q.index + 1) && decide (0 < q.modulus) &&
+    decide (q.claim % q.modulus =
+      ((if q.layer = 0 then
+          ((1 + q.modulus - q.left.headD 0 % q.modulus) *
+            (1 + q.modulus - q.right.headD 0 % q.modulus)) % q.modulus
+        else 1) * (q.atZero * q.atOne)) % q.modulus)
+
+private theorem decideDeLine_eq_true_iff (q : LineEquation ℕ) :
+    decideDeLine q = true ↔ q.Correct deCircuit := by
+  simp only [decideDeLine, LineEquation.Correct, Bool.and_eq_true, decide_eq_true_eq, and_assoc,
+    LayeredCircuit.combine]
+  by_cases hp : 0 < q.modulus
+  · refine and_congr Iff.rfl (and_congr Iff.rfl ?_)
+    have hadd : MvPolynomial.eval (Sum.elim (vecOfList q.modulus ((deCircuit q.index).width
+        (q.layer + 1)) q.point) (Sum.elim (vecOfList q.modulus ((deCircuit q.index).width q.layer)
+        q.left) (vecOfList q.modulus ((deCircuit q.index).width q.layer) q.right)))
+        (multilinearExtension ((deCircuit q.index).addPred (R := ZMod q.modulus) q.layer)) = 0 := by
+      rw [LayeredCircuit.addPred, (deCircuit q.index).eval_multilinearExtension_wiringPred]
+      simp [deCircuit]
+    have hmul : MvPolynomial.eval (Sum.elim (vecOfList q.modulus ((deCircuit q.index).width
+        (q.layer + 1)) q.point) (Sum.elim (vecOfList q.modulus ((deCircuit q.index).width q.layer)
+        q.left) (vecOfList q.modulus ((deCircuit q.index).width q.layer) q.right)))
+        (multilinearExtension ((deCircuit q.index).multPred (R := ZMod q.modulus) q.layer)) =
+        if q.layer = 0 then
+          (1 - (q.left.headD 0 : ZMod q.modulus)) * (1 - (q.right.headD 0 : ZMod q.modulus))
+        else 1 := by
+      rw [LayeredCircuit.multPred, (deCircuit q.index).eval_multilinearExtension_wiringPred]
+      simp_rw [eval_indicatorPoly_apply]
+      rw [Fintype.sum_eq_single
+        ((fun _ => false) : Fin ((deCircuit q.index).width (q.layer + 1)) → Bool) fun f hf =>
+        absurd (funext fun j => Fin.elim0 j) hf]
+      rcases q with ⟨idx, lay, mod, pt, l, r, cl, z, o⟩
+      cases lay with
+      | zero =>
+        simp only [deCircuit, vecOfList, ite_true, ite_false, Bool.false_eq_true, Fin.val_eq_zero]
+        change ((∏ _ : Fin 0, _) * ∏ _ : Fin 1, (1 - (l.getD 0 0 : ZMod mod))) *
+          ∏ _ : Fin 1, (1 - (r.getD 0 0 : ZMod mod)) = _
+        cases l <;> cases r <;> simp
+      | succ k =>
+        simp only [deCircuit, vecOfList, ite_true, ite_false, Bool.false_eq_true,
+          Nat.add_eq_zero_iff, one_ne_zero, and_false]
+        change ((∏ _ : Fin 0, _) * ∏ _ : Fin 0, _) * ∏ _ : Fin 0, _ = 1
+        simp
+    have hsub (x : ℕ) : ((1 + q.modulus - x % q.modulus : ℕ) : ZMod q.modulus) =
+        1 - (x : ZMod q.modulus) := by
+      have hle : x % q.modulus ≤ 1 + q.modulus := (Nat.mod_lt x hp).le.trans (Nat.le_add_left _ _)
+      rw [Nat.cast_sub hle, Nat.cast_add, Nat.cast_one, ZMod.natCast_self, add_zero,
+        ZMod.natCast_mod]
+    rw [hadd, hmul, zero_mul, zero_add, ← ZMod.natCast_eq_natCast_iff']
+    split_ifs with h0
+    · simp only [Nat.cast_mul, ZMod.natCast_mod, hsub]
+    · simp only [Nat.cast_mul, Nat.cast_one]
+  · simp [hp]
+
+private theorem decideDeLine_polyTime :
+    ComputableInPolyTime decideDeLine (encLineEquation ℕ encNat) encBool := by
+  open ComputableInPolyTime in
+  have hidx := encLineEquation_index_polyTime ℕ encNat id'
+  have hlay := encLineEquation_layer_polyTime ℕ encNat id'
+  have hmod := encLineEquation_modulus_polyTime ℕ encNat id'
+  have hL := (headD (encA := encNat) (encL := encNatList) 0).comp
+    (encLineEquation_left_polyTime ℕ encNat id')
+  have hR := (headD (encA := encNat) (encL := encNatList) 0).comp
+    (encLineEquation_right_polyTime ℕ encNat id')
+  have hcl := encLineEquation_claim_polyTime ℕ encNat id'
+  have hz := encLineEquation_atZero_polyTime ℕ encNat id'
+  have ho := encLineEquation_atOne_polyTime ℕ encNat id'
+  have h1p := binary_add' (const 1) hmod
+  have hfL := binary_sub' h1p (binary_mod' hL hmod)
+  have hfR := binary_sub' h1p (binary_mod' hR hmod)
+  have hfac := ite_decide (decide_eq' hlay (const 0)) (binary_mod' (binary_mul' hfL hfR) hmod)
+    (const 1)
+  have hrhs := binary_mod' (binary_mul' hfac (binary_mul' hz ho)) hmod
+  have h1 := binary_lt' hlay (binary_add' hidx (const 1))
+  have h2 := binary_lt' (const 0) hmod
+  have h3 := decide_eq' (binary_mod' hcl hmod) hrhs
+  exact bool_and.comp ((bool_and.comp (h1.prod h2)).prod h3)
+
+private noncomputable def deLineProver : DelegatedLineProver deCircuit (fun n => n + 2) where
+  verifier q := pure (decideDeLine q)
+  limit _ := 0
+  answer _ _ := []
+  verifier_ppt := by
+    have _ := decideDeLine_polyTime
+    realize_ppt
+  limit_polyTime := ComputableInPolyTime.const 0
+  answer_length_le _ _ := le_rfl
+  complete q hq := by
+    simp [acceptProb, Complexity.Prover.run_pure, (decideDeLine_eq_true_iff q).mpr hq]
+  sound q hq P := by
+    have hf : decideDeLine q = false :=
+      Bool.eq_false_iff.mpr fun h => hq ((decideDeLine_eq_true_iff q).mp h)
+    simp [acceptProb, Complexity.Prover.run_pure, hf]
+  answer_time := by
+    refine ⟨id, PolynomiallyBounded.id, fun _ _ h => h,
+      (ComputableInO.const []).mono_le (fun _ => ?_) (fun _ => ?_)⟩ <;>
+      exact Nat.le_add_left _ _
+
+private theorem deCircuit_correct_iff (p : ℕ) (xs : List ℕ) (n : ℕ) :
+    (⟨n, p, xs, [1]⟩ : Instance ℕ).CorrectOutputFor deCircuit ↔
+      ((xs.headD 0 : ZMod p) ^ (2 ^ (n + 1)) = 1) := by
+  let x := tableFn p ((deCircuit n).width 0) xs
+  have hval (k : ℕ) : (deCircuit n).value x k (fun _ => false) =
+      (xs.headD 0 : ZMod p) ^ (2 ^ k) := by
+    induction k with
+    | zero =>
+      cases xs <;> simp [x, LayeredCircuit.value, tableFn, List.ofFn_const,
+        BitString.binaryValue_replicate_false]
+    | succ k ih =>
+      change (deCircuit n).value x k (fun _ => false) *
+        (deCircuit n).value x k (fun _ => false) = _
+      rw [ih, ← pow_add, ← two_mul, pow_succ']
+  rw [Instance.CorrectOutputFor, funext_iff]
+  constructor
+  · intro h
+    have h0 := h (fun _ => false)
+    rw [LayeredCircuit.output] at h0
+    change tableFn p 0 [1] (fun _ => false) = (deCircuit n).value x (n + 1) (fun _ => false) at h0
+    rw [hval] at h0
+    simpa [tableFn, List.ofFn_const, binaryValue] using h0.symm
+  · intro h a
+    have ha : a = fun _ => false := funext fun j => Fin.elim0 j
+    rw [ha, LayeredCircuit.output]
+    change tableFn p 0 [1] (fun _ => false) = (deCircuit n).value x (n + 1) (fun _ => false)
+    rw [hval]
+    simpa [tableFn, List.ofFn_const, binaryValue] using h.symm
+
+-- Self-contained doubly-efficient GKR on Boolean words (empty prefix): completeness on
+-- `true :: suffix`, soundness `≤ 1 / 3` on `false :: suffix`, verifier time
+-- `(n + depth + 1) * polylog S`, and deterministic prover per-round and total time `poly(S)`.
+example :
+    ∃ (V : List Bool → FunctionOracleComp Unit Bool)
+      (reply : List Bool → Interaction.History → List Bool → List Bool)
+      (vTime : List Bool → ℕ) (Q : ℕ → ℕ)
+      (pTime : List Bool × (Interaction.History × List Bool) → ℕ) (P_tot : ℕ → ℕ),
+      ComputesOracleInTimeOn encBits encBool vTime V ∧
+      PolynomiallyBounded Q ∧ PolynomiallyBounded P_tot ∧
+      (∀ w, vTime w ≤ (w.length + (deCircuit w.length).depth + 1) * Q (w.length + 2).log2) ∧
+      ComputableInO (fun ⟨w, h, msg⟩ => reply w h msg)
+        (Interaction.encReplyInput encBits) encBits pTime pTime ∧
+      (∀ (w : List Bool) (out : Bool × Interaction.History),
+        out ∈ ((Complexity.Prover.ofHistoryFun (reply w)).run (V w) []).support →
+        out.2.length ≤ vTime w ∧
+        (∑ k : Fin out.2.length, pTime (w, out.2.take k.val, (out.2[k.val]).1)) ≤
+          P_tot (w.length + 2)) ∧
+      (∀ suffix : List Bool,
+        acceptProb (V (true :: suffix))
+          (Complexity.Prover.ofHistoryFun (reply (true :: suffix))) = 1) ∧
+      (∀ (suffix : List Bool) (P : Complexity.Prover Unit),
+        acceptProb (V (false :: suffix)) P ≤ 1 / 3) := by
+  open ComputableInPolyTime in
+  have hd : ComputableInPolyTime (fun n => (deCircuit n).depth) encNat encNat :=
+    binary_add' id' (const 1)
+  have hw : ComputableInPolyTime (fun q : ℕ × ℕ => (deCircuit q.1).width q.2)
+      (encProd encNat encNat) encUnary :=
+    ite_decide (decide_eq' (snd _ _) (const 0)) (const 1) (const 0)
+  obtain ⟨vTime, Q, pTime, _, P_tot, hV, hQ, hvTime, _, _, hPtot, hPcomp, _, htot, hcomp, hsound⟩ :=
+    exists_doublyEfficientGKR_of_paddedWiring deCircuit hd hw (by intros; simp [deCircuit])
+      depthWiring_space.computableInPolyTime deWiring_correct (const ([] : List ℕ)) (fun n => n + 2)
+      (fun n => by omega) (fun n => by simp [deCircuit])
+      (fun n i _ => by dsimp only [deCircuit]; split_ifs <;> omega) deLineProver
+  refine ⟨primeGKRVerifier deCircuit
+      (LineEquation.withMessages encNat deLineProver.verifier deLineProver.limit) (fun _ => []),
+    primeHistoryReply deCircuit depthWiring deLineProver (fun _ => []),
+    vTime, Q, pTime, P_tot, hV, hQ, hPtot, hvTime, hPcomp, htot,
+    fun suffix => ?_, fun suffix P => ?_⟩
+  · refine hcomp (true :: suffix) ((deCircuit_correct_iff _ _ _).mpr ?_)
+    simp
+  · refine hsound (false :: suffix) (fun p hp _ _ => ?_) P
+    rw [deCircuit_correct_iff]
+    have : Fact p.Prime := ⟨hp⟩
+    simp [zero_pow (Nat.two_pow_pos _).ne']
+
+-- Non-trivial `p`-dependent input prefixes (`[1, p - 1]` complete, `[0, 1, p - 1]` sound).
+example :
+    (∃ (V : List Bool → FunctionOracleComp Unit Bool)
+      (reply : List Bool → Interaction.History → List Bool → List Bool),
+      ∀ w : List Bool, acceptProb (V w) (Complexity.Prover.ofHistoryFun (reply w)) = 1) ∧
+    (∃ (V : List Bool → FunctionOracleComp Unit Bool),
+      ∀ (w : List Bool) (P : Complexity.Prover Unit), acceptProb (V w) P ≤ 1 / 3) := by
+  open ComputableInPolyTime in
+  have hd : ComputableInPolyTime (fun n => (deCircuit n).depth) encNat encNat :=
+    binary_add' id' (const 1)
+  have hw : ComputableInPolyTime (fun q : ℕ × ℕ => (deCircuit q.1).width q.2)
+      (encProd encNat encNat) encUnary :=
+    ite_decide (decide_eq' (snd _ _) (const 0)) (const 1) (const 0)
+  have hpref1 : ComputableInPolyTime (fun p : ℕ => [1, p - 1]) encNat encNatList := by
+    have hsub := binary_sub' id' (const 1)
+    have h1 := (cons encNat).comp (hsub.prod (const []))
+    exact (cons encNat).comp ((const 1).prod h1)
+  have hpref0 : ComputableInPolyTime (fun p : ℕ => [0, 1, p - 1]) encNat encNatList :=
+    (cons encNat).comp ((const 0).prod hpref1)
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, hcomp, _⟩ :=
+    exists_doublyEfficientGKR_of_paddedWiring deCircuit hd hw (by intros; simp [deCircuit])
+      depthWiring_space.computableInPolyTime deWiring_correct hpref1 (fun n => n + 2)
+      (fun n => by omega) (fun n => by simp [deCircuit])
+      (fun n i _ => by dsimp only [deCircuit]; split_ifs <;> omega) deLineProver
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hsound⟩ :=
+    exists_doublyEfficientGKR_of_paddedWiring deCircuit hd hw (by intros; simp [deCircuit])
+      depthWiring_space.computableInPolyTime deWiring_correct hpref0 (fun n => n + 2)
+      (fun n => by omega) (fun n => by simp [deCircuit])
+      (fun n i _ => by dsimp only [deCircuit]; split_ifs <;> omega) deLineProver
+  refine ⟨⟨_, _, fun w => hcomp w ((deCircuit_correct_iff _ _ _).mpr (by simp))⟩,
+    ⟨_, fun w P => hsound w (fun p hp _ _ => ?_) P⟩⟩
+  rw [deCircuit_correct_iff]
+  have : Fact p.Prime := ⟨hp⟩
+  simp [zero_pow (Nat.two_pow_pos _).ne']
+
+end DoublyEfficientWitnesses
 
 end CslibFrontierTests.GKR

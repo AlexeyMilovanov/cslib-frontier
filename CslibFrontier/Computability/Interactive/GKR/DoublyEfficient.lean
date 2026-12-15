@@ -1,0 +1,1051 @@
+/-
+Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Phillipp Schoppmann
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Computability.Complexity.Classes.IP.OptimalProver
+public import CslibFrontier.Computability.Interactive.GKR.DelegatedMessages
+public import CslibFrontier.Computability.Interactive.GKR.Verifier
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Prime
+import CslibFrontier.Computability.Complexity.Problems.Primes
+import CslibFrontier.Computability.Interactive.GKR.CoreProver
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamFoldFinal
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
+
+/-!
+# Doubly-efficient delegated GKR with internal AKS-verified prime selection
+
+Assembles a self-contained doubly-efficient interactive proof for padded uniform `LayeredCircuit`
+families with no external prime-modulus parameter, parameterized over an abstract
+`poly(S n, p)`-time delegated line-equation checker (`DelegatedLineProver`):
+
+1. **Internal prime selection**: in one opening query, the honest prover sends
+   `honestPrime C n = Cslib.bertrandPrime (4 * layerCost (C n))` (computed in `poly(S n)` time via
+   `unary_bertrandPrime`). The verifier checks `4 * layerCost (C n) ≤ p ≤ 8 * layerCost (C n)` and
+   `p.Prime` via `Cslib.Complexity.primes_mem_P` (AKS) in `poly(log S n)` time, rejecting otherwise,
+   and then runs `verifierWithLineCheck` on `prefixInput p ++ w.map Bool.toNat`.
+2. **Computable multiplexed honest prover**: `primeHistoryProver` (`Prover.ofHistoryFun` over
+   `primeHistoryReply`) dispatches delegated `LineEquation` requests via
+   `LineEquation.decodeRequestWord Decoder.nat` (answering endorsement requests in `O(1)` and
+   same-index, same-modulus subprotocol queries with `dl.answer`), while filtering delegated
+   entries from the history for `coreHistoryReply`.
+3. **Headline doubly-efficient theorem**: `exists_doublyEfficientGKR_of_paddedWiring` delivers
+   verifier time `(w.length + (C w.length).depth + 1) * Q ((S w.length).log2)`, deterministic
+   honest prover per-round `ComputableInO` time `P_prov (S w.length + |encReplyInput|)` and total
+   transcript time `∑ k, pTime (w, out.2.take k, (out.2[k]).1) ≤ P_tot (S w.length)` on every
+   supported execution, perfect completeness (`acceptProb = 1`), and soundness `≤ 1 / 3` against
+   every unbounded randomized stateful `Complexity.Prover Unit`.
+
+## Main definitions
+
+* `Cslib.Interactive.GKR.DelegatedLineProver`: abstract amplified stateless delegated line-equation
+  verifier paired with a `poly(S q.index, q.modulus, |request|)`-time deterministic honest
+  responder.
+* `Cslib.Interactive.GKR.honestPrime`: canonical Bertrand prime in `[4 * layerCost, 8 * layerCost]`.
+* `Cslib.Interactive.GKR.primeGKRVerifier`: self-contained GKR verifier with internal prime
+  selection and optional `p`-dependent input prefix.
+* `Cslib.Interactive.GKR.primeHistoryReply`, `Cslib.Interactive.GKR.primeHistoryProver`:
+  computable deterministic history-based honest prover.
+
+## Main results
+
+* `Cslib.Interactive.GKR.honestPrime_spec`: primality, `[4 * layerCost, 8 * layerCost]` bounds, and
+  `minModulus` lower bound for `honestPrime`.
+* `Cslib.Interactive.GKR.acceptProb_primeGKRVerifier_sound`: soundness error `≤ 1 / 3` against all
+  unbounded stateful randomized `Complexity.Prover Unit`.
+* `Cslib.Interactive.GKR.exists_time_primeGKRVerifier`: verifier oracle-machine runtime bound
+  `(w.length + (C w.length).depth + 1) * Q ((S w.length).log2)`.
+* `Cslib.Interactive.GKR.acceptProb_primeGKRVerifier_primeHistoryProver`: perfect completeness
+  (`= 1`) of `primeHistoryProver`.
+* `Cslib.Interactive.GKR.length_primeHistoryReply_le`: history-independent polynomial reply-length
+  bound for `primeHistoryReply`.
+* `Cslib.Interactive.GKR.exists_computableInO_primeHistoryReply`: native `ComputableInO` per-round
+  time and space certificate for `primeHistoryReply`.
+* `Cslib.Interactive.GKR.exists_doublyEfficientGKR_of_paddedWiring`: end-to-end doubly-efficient
+  GKR theorem combining verifier time, per-round and total deterministic prover time, perfect
+  completeness, and soundness.
+-/
+
+public section
+
+namespace Cslib.Interactive.GKR
+
+open Cslib.Complexity Cslib.Probability Turing.MultiTapeTM
+open scoped ENNReal
+
+/-! ### Abstract polynomial-time delegated line-equation checker -/
+
+/-- An amplified stateless delegated line-equation verifier together with a deterministic honest
+responder running in time and space polynomial in `S q.index`, the modulus `q.modulus`, and the
+encoded request length. -/
+structure DelegatedLineProver (C : ℕ → LayeredCircuit) (S : ℕ → ℕ) where
+  /-- Amplified stateless oracle-PPT verifier checking a single `LineEquation ℕ`. -/
+  verifier : LineEquation ℕ → FunctionOracleComp Unit Bool
+  /-- Deterministic honest responder answering each subprotocol query for a `LineEquation ℕ`. -/
+  answer : LineEquation ℕ → List Bool → List Bool
+  /-- Unary-encoded reply-length cap for the delegated line subprotocol. -/
+  limit : LineEquation ℕ → ℕ
+  verifier_ppt : IsOraclePPTOn (encLineEquation ℕ encNat) encBool verifier
+  limit_polyTime : ComputableInPolyTime limit (encLineEquation ℕ encNat) encUnary
+  answer_length_le : ∀ q msg, (answer q msg).length ≤ limit q
+  complete : ∀ q, q.Correct C →
+    acceptProb (verifier q) (Complexity.Prover.stateless fun r => answer q r.2) = 1
+  sound : ∀ q, ¬ q.Correct C → ∀ P : Complexity.Prover Unit,
+    acceptProb (verifier q) P ≤ (100 * max 1 ((C q.index).depth) : ℝ≥0∞)⁻¹
+  answer_time : ∃ P : ℕ → ℕ, Cslib.PolynomiallyBounded P ∧ Monotone P ∧
+    ComputableInO (fun ⟨q, msg⟩ => answer q msg)
+      (encProd (encLineEquation ℕ encNat) encBits) encBits
+      (fun x => P (S x.1.index + x.1.modulus +
+        (encProd (encLineEquation ℕ encNat) encBits x).length))
+      (fun x => P (S x.1.index + x.1.modulus +
+        (encProd (encLineEquation ℕ encNat) encBits x).length))
+
+/-! ### Canonical Bertrand prime selection and AKS-verified opening phase -/
+
+/-- Canonical prime modulus selected by the honest prover for circuit index `n`. -/
+@[expose] def honestPrime (C : ℕ → LayeredCircuit) (n : ℕ) : ℕ :=
+  Cslib.bertrandPrime (4 * layerCost (C n))
+
+private theorem layerCost_pos (C : LayeredCircuit) : 0 < layerCost C := by
+  unfold layerCost
+  omega
+
+/-- `honestPrime C n` is prime, lies in `(4 * layerCost (C n), 8 * layerCost (C n)]`, and
+satisfies `minModulus (C n) ≤ honestPrime C n`. -/
+theorem honestPrime_spec (C : ℕ → LayeredCircuit) (n : ℕ) :
+    (honestPrime C n).Prime ∧ 4 * layerCost (C n) < honestPrime C n ∧
+      honestPrime C n ≤ 8 * layerCost (C n) ∧ minModulus (C n) ≤ honestPrime C n := by
+  have hpos : 4 * layerCost (C n) ≠ 0 := by
+    have := layerCost_pos (C n)
+    omega
+  obtain ⟨hp, hgt, hle⟩ := Cslib.bertrandPrime_spec hpos
+  exact ⟨hp, hgt, by change Cslib.bertrandPrime _ ≤ _; omega,
+    by unfold honestPrime minModulus; omega⟩
+
+private theorem layerCost_le_of_sizeBound (C : LayeredCircuit) {S : ℕ}
+    (hd : C.depth ≤ S) (hw : ∀ i ≤ C.depth, 2 ^ C.width i ≤ S) :
+    layerCost C ≤ 5 * (S + 1) ^ 2 := by
+  unfold layerCost
+  have hwd : C.width C.depth ≤ S := Nat.lt_two_pow_self.le.trans (hw C.depth le_rfl)
+  have hsum : ((List.range C.depth).map fun i => 5 * C.width i).sum ≤ C.depth * (5 * S) := by
+    simpa using List.sum_le_length_nsmul ((List.range C.depth).map fun i => 5 * C.width i) (5 * S)
+      fun x hx => by
+        obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hx
+        have hwi : C.width i ≤ S := Nat.lt_two_pow_self.le.trans (hw i (List.mem_range.mp hi).le)
+        omega
+  nlinarith
+
+private theorem honestPrime_le_of_sizeBound (C : ℕ → LayeredCircuit) {n S : ℕ}
+    (hd : (C n).depth ≤ S) (hw : ∀ i ≤ (C n).depth, 2 ^ (C n).width i ≤ S) :
+    honestPrime C n ≤ 40 * (S + 1) ^ 2 := by
+  have := (honestPrime_spec C n).2.2.1
+  have := layerCost_le_of_sizeBound (C n) hd hw
+  omega
+
+/-- Opening phase of the prime-selecting GKR verifier: reads a candidate binary prime `p` of
+bit-length at most `(8 * layerCost (C n)).size` from the prover, verifies `p.Prime` and
+`4 * layerCost (C n) ≤ p ≤ 8 * layerCost (C n)`, and returns an empty-input instance with
+modulus `p` if valid or `0` (causing immediate rejection) otherwise. -/
+private noncomputable def primeOpenInst (C : ℕ → LayeredCircuit) (n : ℕ) :
+    FunctionOracleComp Unit (Instance ℕ) := do
+  let B := 4 * layerCost (C n)
+  let raw ← List.take (2 * B).size <$> ProbOracleComp.query ((), encNat n)
+  let p := Decoder.nat.decode raw
+  if decide p.Prime && decide (B ≤ p) && decide (p ≤ 2 * B) then
+    pure ⟨n, p, [], [1]⟩
+  else
+    pure ⟨n, 0, [], [1]⟩
+
+/-- Self-contained GKR verifier with internal AKS-verified prime selection and optional
+`p`-dependent input prefix `prefixInput p ++ w.map Bool.toNat`. -/
+noncomputable def primeGKRVerifier (C : ℕ → LayeredCircuit)
+    (check : LineEquation ℕ → FunctionOracleComp Unit Bool)
+    (prefixInput : ℕ → List ℕ) (w : List Bool) : FunctionOracleComp Unit Bool := do
+  let inst ← primeOpenInst C w.length
+  verifierWithLineCheck C check
+    { inst with input := prefixInput inst.modulus ++ w.map Bool.toNat }
+
+private theorem computableInPolyTime_decide_prime_binary :
+    ComputableInPolyTime (fun p : ℕ => decide p.Prime) encNat encBool := by
+  obtain ⟨f, hf, hiff⟩ := Cslib.Complexity.primes_mem_P
+  have hEq : f = fun p : ℕ => decide p.Prime := funext fun p => by
+    rw [Bool.eq_iff_iff, decide_eq_true_iff]
+    exact (hiff p).symm
+  exact hEq ▸ hf
+
+private theorem isOraclePPTOn_primeOpenInst (C : ℕ → LayeredCircuit)
+    (hd : ComputableInPolyTime (fun n => (C n).depth) encNat encNat)
+    (hw : ComputableInPolyTime (fun q : ℕ × ℕ => (C q.1).width q.2)
+      (encProd encNat encNat) encUnary)
+    (hpad : ∀ n j, j + 1 < (C n).depth → (C n).width (j + 1) = (C n).width 1) :
+    IsOraclePPTOn encNat (encInstance ℕ encNat) (primeOpenInst C) := by
+  have hlc : ComputableInPolyTime (fun n => layerCost (C n)) encNat encNat :=
+    layerCost_pt_of_padded hd hw hpad
+  have hB : ComputableInPolyTime (fun n => 4 * layerCost (C n)) encNat encNat :=
+    ComputableInPolyTime.binary_mul' (.const 4) hlc
+  have h2B : ComputableInPolyTime (fun n => 2 * (4 * layerCost (C n))) encNat encNat :=
+    ComputableInPolyTime.binary_mul' (.const 2) hB
+  have hsz : ComputableInPolyTime (fun n => (2 * (4 * layerCost (C n))).size) encNat encUnary :=
+    ComputableInPolyTime.binary_size.comp h2B
+  have hprime := computableInPolyTime_decide_prime_binary
+  obtain ⟨_, _, hdecDeg⟩ := Decoder.nat.computable
+  have hdec : ComputableInPolyTime Decoder.nat.decode encBits encNat := hdecDeg.computableInPolyTime
+  realize_ppt [primeOpenInst]
+
+private theorem primeOpenInst_support (C : ℕ → LayeredCircuit) (n : ℕ)
+    {State : Type} (oracle : Unit × List Bool → StateT State PMF (List Bool))
+    (s : State) (z : Instance ℕ × State)
+    (hz : z ∈ (ProbOracleComp.runWith oracle (primeOpenInst C n) s).support) :
+    z.1.index = n ∧ z.1.input = [] ∧ z.1.claimedOutput = [1] ∧
+      z.1.modulus ≤ 8 * layerCost (C n) ∧
+      (z.1.modulus = 0 ∨
+        (z.1.modulus.Prime ∧ 4 * layerCost (C n) ≤ z.1.modulus ∧
+          z.1.modulus ≤ 8 * layerCost (C n))) := by
+  simp only [primeOpenInst, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
+    ProbOracleComp.runWith_query] at hz
+  supp_cases hz with ⟨⟨raw, s'⟩, ⟨⟨w, _⟩, _, hraw⟩, hz⟩
+  split_ifs at hz with hcond
+  · simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hz
+    subst hz
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
+    refine ⟨rfl, rfl, rfl, by dsimp only; omega,
+      Or.inr ⟨hcond.1.1, hcond.1.2, by dsimp only; omega⟩⟩
+  · simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hz
+    subst hz
+    exact ⟨rfl, rfl, rfl, Nat.zero_le _, Or.inl rfl⟩
+
+/-- **Soundness of `primeGKRVerifier`**: if no prime `p ∈ [4 * layerCost, 8 * layerCost]` makes the
+prefixed input evaluate to `[1]`, and `check` has soundness error `≤ (100 * max 1 depth)⁻¹` on
+incorrect line equations, then every unbounded stateful randomized `Complexity.Prover Unit` is
+accepted with probability at most `1 / 3`. -/
+theorem acceptProb_primeGKRVerifier_sound (C : ℕ → LayeredCircuit)
+    (check : LineEquation ℕ → FunctionOracleComp Unit Bool)
+    (hcheck : ∀ q : LineEquation ℕ, ¬ q.Correct C → ∀ P : Complexity.Prover Unit,
+      acceptProb (check q) P ≤ (100 * max 1 ((C q.index).depth) : ℝ≥0∞)⁻¹)
+    (prefixInput : ℕ → List ℕ) (w : List Bool)
+    (hfalse : ∀ p : ℕ, p.Prime → 4 * layerCost (C w.length) ≤ p → p ≤ 8 * layerCost (C w.length) →
+      ¬ (⟨w.length, p, prefixInput p ++ w.map Bool.toNat, [1]⟩ : Instance ℕ).CorrectOutputFor C)
+    (P : Complexity.Prover Unit) :
+    acceptProb (primeGKRVerifier C check prefixInput w) P ≤ 1 / 3 := by
+  rw [acceptProb, primeGKRVerifier, Complexity.Prover.run_bind, PMF.map_bind, PMF.bind_apply]
+  refine Probability.PMF.tsum_mul_le_of_support _ fun ⟨inst, s'⟩ hsupp => ?_
+  obtain ⟨hidx, _, hclaim, _, hmod⟩ :=
+    primeOpenInst_support C w.length P.respond P.init (inst, s') hsupp
+  dsimp only at hidx hclaim hmod
+  rcases hmod with hzero | ⟨hp, hlo, hhi⟩
+  · have hlt : inst.modulus < minModulus (C inst.index) := by
+      have := layerCost_pos (C inst.index)
+      unfold minModulus
+      omega
+    have hrej : verifierWithLineCheck C check
+        { inst with input := prefixInput inst.modulus ++ w.map Bool.toNat } = pure false :=
+      verifierWithLineCheck_of_lt_minModulus C check hlt
+    simp [hrej]
+  · let inst' : Instance ℕ :=
+      { inst with input := prefixInput inst.modulus ++ w.map Bool.toNat }
+    have hnot : ¬ inst'.CorrectOutputFor C := by
+      have heq : inst' = ⟨w.length, inst.modulus, prefixInput inst.modulus ++ w.map Bool.toNat,
+          [1]⟩ := by
+        cases inst
+        dsimp only at hidx hclaim
+        subst hidx hclaim
+        rfl
+      rw [heq]
+      exact hfalse inst.modulus hp hlo hhi
+    let P' : Complexity.Prover Unit := { P with init := s' }
+    have hsound : (PMF.map Prod.fst (ProbOracleComp.runWith P.respond
+        (verifierWithLineCheck C check inst') s')) true ≤
+        (layerCost (C inst'.index) : ℝ≥0∞) / inst'.modulus + 1 / 100 := by
+      simpa only [acceptProb, P', Complexity.Prover.run_eq_runWith] using
+        acceptProb_verifierWithLineCheck_sound C check hcheck inst' hp hnot P'
+    have h14 : (layerCost (C inst'.index) : ℝ≥0∞) / inst'.modulus ≤ 1 / 4 := by
+      have hm0 : (inst'.modulus : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr (by
+        have := layerCost_pos (C w.length)
+        change inst.modulus ≠ 0
+        omega)
+      rw [ENNReal.div_le_iff_le_mul (Or.inl hm0) (Or.inl (ENNReal.natCast_ne_top _))]
+      have hmul : (4 : ℝ≥0∞) * layerCost (C inst'.index) ≤ inst'.modulus := by
+        exact_mod_cast (show 4 * layerCost (C inst'.index) ≤ inst'.modulus by
+          change 4 * layerCost (C inst.index) ≤ inst.modulus
+          rw [hidx]
+          exact hlo)
+      calc (layerCost (C inst'.index) : ℝ≥0∞)
+          = (1 / 4 : ℝ≥0∞) * (4 * layerCost (C inst'.index)) := by
+            rw [← mul_assoc, one_div, ENNReal.inv_mul_cancel (by norm_num) (by norm_num), one_mul]
+        _ ≤ (1 / 4 : ℝ≥0∞) * inst'.modulus := by gcongr
+    have hsum : (1 : ℝ≥0∞) / 4 + 1 / 100 ≤ 1 / 3 := by
+      have h' := ENNReal.ofReal_le_ofReal (by norm_num : (1 : ℝ) / 4 + 1 / 100 ≤ 1 / 3)
+      rw [ENNReal.ofReal_add (by norm_num) (by norm_num),
+        ENNReal.ofReal_div_of_pos (by norm_num), ENNReal.ofReal_div_of_pos (by norm_num),
+        ENNReal.ofReal_div_of_pos (by norm_num)] at h'
+      simpa using h'
+    exact hsound.trans ((add_le_add h14 le_rfl).trans hsum)
+
+/-- **Verifier time bound for `primeGKRVerifier`**: runs on a single halting probabilistic oracle
+machine in `(w.length + (C w.length).depth + 1) * Q ((S w.length).log2)` steps. -/
+theorem exists_time_primeGKRVerifier (C : ℕ → LayeredCircuit)
+    (hd : ComputableInPolyTime (fun n => (C n).depth) encNat encNat)
+    (hw : ComputableInPolyTime (fun q : ℕ × ℕ => (C q.1).width q.2)
+      (encProd encNat encNat) encUnary)
+    (hpad : ∀ n j, j + 1 < (C n).depth → (C n).width (j + 1) = (C n).width 1)
+    {check : LineEquation ℕ → FunctionOracleComp Unit Bool}
+    (hc : IsOraclePPTOn (encLineEquation ℕ encNat) encBool check)
+    {prefixInput : ℕ → List ℕ}
+    (hpref : ComputableInPolyTime prefixInput encNat encNatList)
+    (S : ℕ → ℕ) (hn : ∀ n, n ≤ S n) :
+    ∃ (time : List Bool → ℕ) (Q : ℕ → ℕ),
+      ComputesOracleInTimeOn encBits encBool time (primeGKRVerifier C check prefixInput) ∧
+      Cslib.PolynomiallyBounded Q ∧
+      ∀ w : List Bool,
+        time w ≤ (w.length + (C w.length).depth + 1) * Q (S w.length).log2 :=
+  exists_time_prefixedVerifier_of_padded C hd hw hpad hc hpref
+    (isOraclePPTOn_primeOpenInst C hd hw hpad)
+    (fun n _ oracle s z hz => (primeOpenInst_support C n oracle s z hz).1)
+    S hn
+
+/-! ### Computable multiplexed honest prover and perfect completeness -/
+
+/-- Filter delegated `LineEquation` entries out of an interaction history, leaving only the core
+GKR messages consumed by `coreHistoryReply`. -/
+private def filterCoreHistory (h : Interaction.History) : Interaction.History :=
+  h.filter fun e => (LineEquation.decodeRequestWord Decoder.nat e.1).isNone
+
+/-- History-based deterministic reply for `verifierWithLineCheck` with delegated line checks. -/
+private def multiplexedHistoryReply (C : ℕ → LayeredCircuit) (wiring : WiringQuery ℕ → Bool)
+    {S : ℕ → ℕ} (dl : DelegatedLineProver C S) (inst : Instance ℕ)
+    (h : Interaction.History) (msg : List Bool) : List Bool :=
+  match LineEquation.decodeRequestWord Decoder.nat msg with
+  | some (_, none) => [true]
+  | some (q, some subMsg) =>
+    if q.index = inst.index ∧ q.modulus = inst.modulus then dl.answer q subMsg else []
+  | none => coreHistoryReply C wiring inst (filterCoreHistory h) msg
+
+/-- History-based deterministic reply for `primeGKRVerifier`: sends `encNat (honestPrime C |w|)` on
+the empty history and delegates subsequent messages on `h.tail` across `LineEquation` requests and
+`coreHistoryReply`. -/
+def primeHistoryReply (C : ℕ → LayeredCircuit) (wiring : WiringQuery ℕ → Bool)
+    {S : ℕ → ℕ} (dl : DelegatedLineProver C S) (prefixInput : ℕ → List ℕ)
+    (w : List Bool) (h : Interaction.History) (msg : List Bool) : List Bool :=
+  match h with
+  | [] => encNat (honestPrime C w.length)
+  | _ :: rest =>
+    let p := honestPrime C w.length
+    multiplexedHistoryReply C wiring dl
+      ⟨w.length, p, prefixInput p ++ w.map Bool.toNat, [1]⟩ rest msg
+
+/-- Explicit deterministic `Complexity.Prover.ofHistoryFun` honest prover for
+`primeGKRVerifier`. -/
+noncomputable abbrev primeHistoryProver (C : ℕ → LayeredCircuit) (wiring : WiringQuery ℕ → Bool)
+    {S : ℕ → ℕ} (dl : DelegatedLineProver C S) (prefixInput : ℕ → List ℕ)
+    (w : List Bool) : Complexity.Prover Unit :=
+  Complexity.Prover.ofHistoryFun (primeHistoryReply C wiring dl prefixInput w)
+
+private theorem acceptProb_verifierWithLineCheck_multiplexedHistoryProver
+    (C : ℕ → LayeredCircuit) (wiring : WiringQuery ℕ → Bool) {S : ℕ → ℕ}
+    (dl : DelegatedLineProver C S) (inst : Instance ℕ) (hp : Nat.Prime inst.modulus)
+    (hmin : minModulus (C inst.index) ≤ inst.modulus) (hcorr : inst.CorrectOutputFor C)
+    (hw : ∀ g r, r < (C inst.index).depth →
+      ∀ (a : Fin ((C inst.index).width (r + 1)) → Bool) (b c : Fin ((C inst.index).width r) → Bool),
+        wiring ⟨inst.index, g, r, List.ofFn a, List.ofFn b, List.ofFn c⟩ =
+          (C inst.index).isWiring g r a b c) :
+    acceptProb
+      (verifierWithLineCheck C (LineEquation.withMessages encNat dl.verifier dl.limit) inst)
+      (Complexity.Prover.ofHistoryFun (multiplexedHistoryReply C wiring dl inst)) = 1 := by
+  let isCore (msg : List Bool) : Bool := (LineEquation.decodeRequestWord Decoder.nat msg).isNone
+  let delReply (msg : List Bool) : List Bool :=
+    match LineEquation.decodeRequestWord Decoder.nat msg with
+    | some (_, none) => [true]
+    | some (q, some subMsg) =>
+      if q.index = inst.index ∧ q.modulus = inst.modulus then dl.answer q subMsg else []
+    | none => []
+  have hreply : multiplexedHistoryReply C wiring dl inst = fun h msg =>
+      if isCore msg then coreHistoryReply C wiring inst (h.filter fun e => isCore e.1) msg
+      else delReply msg := by
+    funext h msg
+    dsimp only [multiplexedHistoryReply, filterCoreHistory, isCore, delReply]
+    split <;> simp_all
+  rw [hreply]
+  refine acceptProb_verifierWithLineCheck_coreHistoryProver_withCheck C wiring
+    (LineEquation.withMessages encNat dl.verifier dl.limit) isCore delReply inst hp hmin hcorr hw
+    (fun w hord => by
+      have hnone : LineEquation.decodeRequestWord Decoder.nat w = none := by
+        rcases hord with ⟨n, rfl⟩ | ⟨ns, rfl⟩ | rfl
+        · exact LineEquation.decodeRequestWord_encNat Decoder.nat n
+        · exact LineEquation.decodeRequestWord_encNatList Decoder.nat ns
+        · exact LineEquation.decodeRequestWord_encNatList Decoder.nat []
+      simp [isCore, hnone])
+    fun q hidx hmod hq State r hr s =>
+      LineEquation.runWith_withMessages_of_respond encNat dl.verifier dl.answer dl.limit r q s
+        (dl.answer_length_le q) (dl.complete q hq)
+        (by
+          have h1 := hr (LineEquation.requestWord encNat q none) s
+            (by simp [isCore, LineEquation.decodeRequestWord_requestWord])
+          simpa [delReply, LineEquation.decodeRequestWord_requestWord] using h1)
+        (fun m s' => by
+          have h1 := hr (LineEquation.requestWord encNat q (some m)) s'
+            (by simp [isCore, LineEquation.decodeRequestWord_requestWord])
+          simpa [delReply, LineEquation.decodeRequestWord_requestWord, hidx, hmod] using h1)
+
+/-- **Perfect completeness of `primeHistoryProver`**: on every Boolean input `w` whose circuit
+instance with modulus `honestPrime C w.length` evaluates to `[1]`, `primeHistoryProver` is accepted
+with probability `1`. -/
+theorem acceptProb_primeGKRVerifier_primeHistoryProver
+    (C : ℕ → LayeredCircuit) (wiring : WiringQuery ℕ → Bool) {S : ℕ → ℕ}
+    (dl : DelegatedLineProver C S) (prefixInput : ℕ → List ℕ) (w : List Bool)
+    (hcorr : (⟨w.length, honestPrime C w.length,
+        prefixInput (honestPrime C w.length) ++ w.map Bool.toNat,
+        [1]⟩ : Instance ℕ).CorrectOutputFor C)
+    (hw : ∀ g r, r < (C w.length).depth →
+      ∀ (a : Fin ((C w.length).width (r + 1)) → Bool) (b c : Fin ((C w.length).width r) → Bool),
+        wiring ⟨w.length, g, r, List.ofFn a, List.ofFn b, List.ofFn c⟩ =
+          (C w.length).isWiring g r a b c) :
+    acceptProb
+      (primeGKRVerifier C (LineEquation.withMessages encNat dl.verifier dl.limit) prefixInput w)
+      (primeHistoryProver C wiring dl prefixInput w) = 1 := by
+  set p := honestPrime C w.length
+  obtain ⟨hp, hlo, hhi, hmin⟩ := honestPrime_spec C w.length
+  have hlen : (encNat p).length ≤ (2 * (4 * layerCost (C w.length))).size := by
+    simpa only [encNat_apply, Nat.size_eq_bits_len] using Nat.size_le_size (by omega)
+  have hopen : ProbOracleComp.runWith (primeHistoryProver C wiring dl prefixInput w).respond
+      (primeOpenInst C w.length) [] =
+      PMF.pure (⟨w.length, p, [], [1]⟩, [(encNat w.length, encNat p)]) := by
+    have hdec : Decoder.nat.decode
+        (List.take (2 * (4 * layerCost (C w.length))).size (encNat p)) = p := by
+      rw [List.take_of_length_le hlen, Decoder.nat.decode_enc]
+    simp only [primeOpenInst, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
+      ProbOracleComp.runWith_query, primeHistoryProver, Complexity.Prover.ofHistoryFun,
+      primeHistoryReply, PMF.pure_map, Prod.map, id_eq, PMF.pure_bind, List.nil_append]
+    dsimp only [p, encNat_apply] at hdec ⊢
+    split_ifs with hcond
+    · simp only [ProbOracleComp.runWith_pure, hdec]
+    · simp only [Bool.and_eq_true, decide_eq_true_eq, hdec] at hcond
+      exact absurd ⟨⟨hp, hlo.le⟩, by omega⟩ hcond
+  let inst : Instance ℕ := ⟨w.length, p, prefixInput p ++ w.map Bool.toNat, [1]⟩
+  have hbisim : (ProbOracleComp.runWith (primeHistoryProver C wiring dl prefixInput w).respond
+      (verifierWithLineCheck C (LineEquation.withMessages encNat dl.verifier dl.limit) inst)
+      [(encNat w.length, encNat p)]).map Prod.fst true =
+      (ProbOracleComp.runWith
+        (Complexity.Prover.ofHistoryFun (multiplexedHistoryReply C wiring dl inst)).respond
+        (verifierWithLineCheck C (LineEquation.withMessages encNat dl.verifier dl.limit) inst)
+        []).map Prod.fst true := by
+    have hmap := ProbOracleComp.runWith_map_state
+      (Complexity.Prover.ofHistoryFun (multiplexedHistoryReply C wiring dl inst)).respond
+      (primeHistoryProver C wiring dl prefixInput w).respond
+      (fun h => (encNat w.length, encNat p) :: h)
+      (fun q h => by
+        simp [primeHistoryProver, Complexity.Prover.ofHistoryFun, primeHistoryReply, inst, p])
+      (verifierWithLineCheck C (LineEquation.withMessages encNat dl.verifier dl.limit) inst) []
+    simpa only [PMF.map_comp, Function.comp_def] using
+      (congrArg (fun μ : PMF (Bool × Interaction.History) => (μ.map Prod.fst) true) hmap).symm
+  rw [acceptProb, primeGKRVerifier, Complexity.Prover.run_bind, Complexity.Prover.run_eq_runWith]
+  change ((ProbOracleComp.runWith (primeHistoryProver C wiring dl prefixInput w).respond
+    (primeOpenInst C w.length) []).bind _).map Prod.fst true = 1
+  rw [hopen, PMF.pure_bind]
+  exact hbisim.trans (acceptProb_verifierWithLineCheck_multiplexedHistoryProver C wiring dl inst
+    hp hmin hcorr hw)
+
+/-! ### Native `ComputableInO` runtime certificates (per-round and total execution) -/
+
+private theorem computableInPolyTime_filterCoreHistory :
+    ComputableInPolyTime filterCoreHistory
+      (encList (encProd encBits encBits)) (encList (encProd encBits encBits)) :=
+  ComputableInPolyTime.filter <| ComputableInPolyTime.optionIsNone <|
+    (LineEquation.computableInPolyTime_decodeRequestWord Decoder.nat).comp
+      (ComputableInPolyTime.fst encBits encBits)
+
+private theorem replyInput_decodeMsg_polyTime :
+    ComputableInPolyTime
+      (fun x : List Bool × (Interaction.History × List Bool) =>
+        LineEquation.decodeRequestWord Decoder.nat x.2.2)
+      (Interaction.encReplyInput encBits) (LineEquation.encDecodedRequest ℕ encNat) :=
+  (LineEquation.computableInPolyTime_decodeRequestWord Decoder.nat).comp
+    ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.snd _ _))
+
+private theorem replyInput_len_polyTime :
+    ComputableInPolyTime
+      (fun x : List Bool × (Interaction.History × List Bool) => x.1.length)
+      (Interaction.encReplyInput encBits) encNat :=
+  (ComputableInO.lengthNat.computableInPolyTime .self .self).comp (ComputableInPolyTime.fst _ _)
+
+private theorem length_encProd_honestPrime_le {C : ℕ → LayeredCircuit} {S : ℕ → ℕ}
+    (hdepth : ∀ n, (C n).depth ≤ S n)
+    (hwidth : ∀ n i, i ≤ (C n).depth → 2 ^ (C n).width i ≤ S n)
+    (x : List Bool × (Interaction.History × List Bool)) :
+    (encProd (Interaction.encReplyInput encBits) encNat (x, honestPrime C x.1.length)).length + 1 ≤
+      42 * (S x.1.length + (Interaction.encReplyInput encBits x).length + 1) ^ 2 := by
+  have hp := (length_encNat_le_self (honestPrime C x.1.length)).trans
+    (honestPrime_le_of_sizeBound C (hdepth x.1.length) (hwidth x.1.length))
+  have hpair :
+      (encProd (Interaction.encReplyInput encBits) encNat (x, honestPrime C x.1.length)).length =
+        2 * (Interaction.encReplyInput encBits x).length + 1 +
+          (encNat (honestPrime C x.1.length)).length := by enc_len
+  set s := S x.1.length
+  set l := (Interaction.encReplyInput encBits x).length
+  have hsq : (s + 1) ^ 2 ≤ (s + l + 1) ^ 2 := Nat.pow_le_pow_left (by omega) 2
+  have hl : s + l + 1 ≤ (s + l + 1) ^ 2 := Nat.le_self_pow (by omega) _
+  omega
+
+private theorem exists_computableInO_honestPrime_replyInput (C : ℕ → LayeredCircuit)
+    (hd : ComputableInPolyTime (fun n => (C n).depth) encNat encNat)
+    (hw : ComputableInPolyTime (fun q : ℕ × ℕ => (C q.1).width q.2)
+      (encProd encNat encNat) encUnary)
+    (hpad : ∀ n j, j + 1 < (C n).depth → (C n).width (j + 1) = (C n).width 1)
+    (S : ℕ → ℕ) (hdepth : ∀ n, (C n).depth ≤ S n)
+    (hwidth : ∀ n i, i ≤ (C n).depth → 2 ^ (C n).width i ≤ S n) :
+    let encIn := Interaction.encReplyInput encBits
+    ∃ P : ℕ → ℕ, Cslib.PolynomiallyBounded P ∧ Monotone P ∧
+      ComputableInO
+        (fun x : List Bool × (Interaction.History × List Bool) => honestPrime C x.1.length)
+        encIn encNat
+        (fun x => P (S x.1.length + (encIn x).length))
+        (fun x => P (S x.1.length + (encIn x).length)) := by
+  intro encIn
+  have hB_pt := ComputableInPolyTime.binary_mul' (.const 4) (layerCost_pt_of_padded hd hw hpad)
+  have hber_pt : ComputableInPolyTime Cslib.bertrandPrime encUnary encNat := by polytime
+  obtain ⟨dB, _, hBDeg⟩ := hB_pt.exists_degree
+  obtain ⟨dP, _, hPDeg⟩ := hber_pt.exists_degree
+  have hcomp := (hPDeg.inO.comp (ComputableInO.natToUnary.comp hBDeg.inO)).comp
+    (ComputableInO.lengthNat.comp_linear
+      (ComputableInO.fst encBits (encProd (encList (encProd encBits encBits)) encBits)))
+  let P (m : ℕ) := m + (m + 1) ^ dB + 20 * (m + 1) ^ 2 + (20 * (m + 1) ^ 2 + 1) ^ dP
+  refine ⟨P, by dsimp only [P]; fun_prop, fun _ _ h => by dsimp only [P]; gcongr,
+    hcomp.mono_le (fun x => ?_) (fun x => ?_)⟩
+  all_goals
+    set m := S x.1.length + (encIn x).length
+    have hxl : x.1.length ≤ (encIn x).length := by
+      dsimp only [encIn, Interaction.encReplyInput]
+      enc_len
+    have hwx : (encNat x.1.length).length ≤ m := (length_encNat_le_self _).trans (by omega)
+    have h4lc : 4 * layerCost (C x.1.length) ≤ 20 * (m + 1) ^ 2 := by
+      have h1 := layerCost_le_of_sizeBound (C x.1.length) (hdepth x.1.length) (hwidth x.1.length)
+      have h2 : (S x.1.length + 1) ^ 2 ≤ (m + 1) ^ 2 := Nat.pow_le_pow_left (by omega) 2
+      omega
+    have hdB := Nat.pow_le_pow_left (Nat.add_le_add_right hwx 1) dB
+    have hdP := Nat.pow_le_pow_left (Nat.add_le_add_right h4lc 1) dP
+    dsimp only [Function.comp_apply, encIn, Interaction.encReplyInput, P, m] at h4lc hdB hdP ⊢
+    simp only [encUnary_apply, List.length_replicate]
+    omega
+
+private def delegatedNormReq (x : List Bool × (Interaction.History × List Bool)) :
+    LineEquation ℕ × List Bool :=
+  (LineEquation.decodeRequestWord Decoder.nat x.2.2).elim
+    (⟨x.1.length, 0, 0, [], [], [], 0, 0, 0⟩, [])
+    fun p => p.2.elim (⟨x.1.length, 0, 0, [], [], [], 0, 0, 0⟩, [])
+      fun subMsg => ({ p.1 with index := x.1.length }, subMsg)
+
+private theorem delegatedNormReq_polyTime :
+    ComputableInPolyTime delegatedNormReq (Interaction.encReplyInput encBits)
+      (encProd (encLineEquation ℕ encNat) encBits) := by
+  let encIn := Interaction.encReplyInput encBits
+  let encReq := encProd (encLineEquation ℕ encNat) encBits
+  let encP := encProd encIn (LineEquation.encRequestPayload ℕ encNat)
+  have hlen := replyInput_len_polyTime
+  have hdef : ComputableInPolyTime (fun x : List Bool × (Interaction.History × List Bool) =>
+      (⟨x.1.length, 0, 0, [], [], [], 0, 0, 0⟩, ([] : List Bool))) encIn encReq := by polytime
+  have hp1 := ComputableInPolyTime.fst encIn (LineEquation.encRequestPayload ℕ encNat)
+  have hp2 := ComputableInPolyTime.snd encIn (LineEquation.encRequestPayload ℕ encNat)
+  have hq' : ComputableInPolyTime (fun p : (List Bool × (Interaction.History × List Bool)) ×
+        (LineEquation ℕ × Option (List Bool)) => { p.2.1 with index := p.1.1.length })
+      encP (encLineEquation ℕ encNat) := by
+    have _ := (ComputableInPolyTime.fst (encLineEquation ℕ encNat)
+      (encSilentOption encBits)).comp hp2
+    have _ := hlen.comp hp1
+    polytime
+  exact ComputableInPolyTime.optionElimWithInput replyInput_decodeMsg_polyTime hdef <|
+    ComputableInPolyTime.optionElimWithInput
+      ((ComputableInPolyTime.snd (encLineEquation ℕ encNat) (encSilentOption encBits)).comp hp2)
+      (hdef.comp hp1)
+      ((hq'.comp (ComputableInPolyTime.fst encP encBits)).prod
+        (ComputableInPolyTime.snd encP encBits))
+
+private theorem delegatedFlags_polyTime :
+    let encIn := Interaction.encReplyInput encBits
+    ComputableInPolyTime (fun x : List Bool × (Interaction.History × List Bool) =>
+        (LineEquation.decodeRequestWord Decoder.nat x.2.2).elim false
+          fun p => p.2.isNone) encIn encBool ∧
+    ComputableInPolyTime (fun x : List Bool × (Interaction.History × List Bool) =>
+        (LineEquation.decodeRequestWord Decoder.nat x.2.2).elim false
+          fun p => p.2.elim false fun _ => decide (p.1.index = x.1.length)) encIn encBool := by
+  intro encIn
+  let encP := encProd encIn (LineEquation.encRequestPayload ℕ encNat)
+  have hp2 := ComputableInPolyTime.snd encIn (LineEquation.encRequestPayload ℕ encNat)
+  have ho := (ComputableInPolyTime.snd (encLineEquation ℕ encNat)
+    (encSilentOption encBits)).comp hp2
+  have heq : ComputableInPolyTime (fun p : (List Bool × (Interaction.History × List Bool)) ×
+        (LineEquation ℕ × Option (List Bool)) => decide (p.2.1.index = p.1.1.length))
+      encP encBool := by
+    have _ := (ComputableInPolyTime.fst (encLineEquation ℕ encNat)
+      (encSilentOption encBits)).comp hp2
+    have _ := replyInput_len_polyTime.comp
+      (ComputableInPolyTime.fst encIn (LineEquation.encRequestPayload ℕ encNat))
+    polytime
+  exact ⟨.optionElimWithInput replyInput_decodeMsg_polyTime (.const false) (.optionIsNone ho),
+    .optionElimWithInput replyInput_decodeMsg_polyTime (.const false)
+      (.optionElimWithInput ho (.const false) (heq.comp (.fst encP encBits)))⟩
+
+private theorem exists_computableInO_delegatedBranch (C : ℕ → LayeredCircuit)
+    (hd : ComputableInPolyTime (fun n => (C n).depth) encNat encNat)
+    (hw : ComputableInPolyTime (fun q : ℕ × ℕ => (C q.1).width q.2)
+      (encProd encNat encNat) encUnary)
+    (hpad : ∀ n j, j + 1 < (C n).depth → (C n).width (j + 1) = (C n).width 1)
+    {S : ℕ → ℕ} (hdepth : ∀ n, (C n).depth ≤ S n)
+    (hwidth : ∀ n i, i ≤ (C n).depth → 2 ^ (C n).width i ≤ S n)
+    (dl : DelegatedLineProver C S) :
+    let encIn := Interaction.encReplyInput encBits
+    ∃ P : ℕ → ℕ, Cslib.PolynomiallyBounded P ∧ Monotone P ∧
+      ComputableInO
+        (fun x : List Bool × (Interaction.History × List Bool) =>
+          match LineEquation.decodeRequestWord Decoder.nat x.2.2 with
+          | some (_, none) => [true]
+          | some (q, some subMsg) =>
+            if q.index = x.1.length ∧ q.modulus = honestPrime C x.1.length then
+              dl.answer q subMsg
+            else []
+          | none => [])
+        encIn encBits
+        (fun x => P (S x.1.length + (encIn x).length))
+        (fun x => P (S x.1.length + (encIn x).length)) := by
+  intro encIn
+  obtain ⟨Ph, hPh, hmPh, hprimeX⟩ :=
+    exists_computableInO_honestPrime_replyInput C hd hw hpad S hdepth hwidth
+  obtain ⟨Pd, hPd, hmPd, hans⟩ := dl.answer_time
+  obtain ⟨dn, _, hndeg⟩ := delegatedNormReq_polyTime.exists_degree
+  obtain ⟨cn, dnl, hnl⟩ := delegatedNormReq_polyTime.polyBounded_length.exists_le
+  obtain ⟨de, _, hedeg⟩ := delegatedFlags_polyTime.1.exists_degree
+  obtain ⟨ds, _, hsdeg⟩ := delegatedFlags_polyTime.2.exists_degree
+  have hmodPt : ComputableInPolyTime (fun u : (List Bool × (Interaction.History × List Bool)) × ℕ =>
+      decide ((delegatedNormReq u.1).1.modulus = u.2)) (encProd encIn encNat) encBool := by
+    have _ := delegatedNormReq_polyTime
+    polytime
+  obtain ⟨dm, _, hmdeg⟩ := hmodPt.exists_degree
+  have hmodChk := hmdeg.inO.comp ((ComputableInO.id' (encMid := encIn)).prod hprimeX)
+  have hbr := hedeg.inO.ite (.const [true])
+    (hsdeg.inO.ite (hmodChk.ite (hans.comp hndeg.inO) (.const [])) (.const []))
+  let P (m : ℕ) := (m + 1) ^ de + (m + 1) ^ ds + Ph m + (42 * (m + 1) ^ 2) ^ dm +
+    (m + 1) ^ dn + 2 * m + Pd (m + 40 * (m + 1) ^ 2 + cn * (m + 1) ^ dnl) + 4
+  have hPmono : Monotone P := fun _ _ h => by
+    dsimp only [P]
+    have := hmPh h
+    gcongr
+    exact hmPd (by gcongr)
+  refine ⟨P, by dsimp only [P]; fun_prop, hPmono,
+    (hbr.of_enc_eq fun x => congrArg encBits ?_).mono_le (fun x => ?_) (fun x => ?_)⟩
+  · dsimp only [Function.comp_apply]
+    rcases h : LineEquation.decodeRequestWord Decoder.nat x.2.2 with
+      _ | ⟨⟨idx, lay, mod, z, y, w, cl, a0, a1⟩, _ | subMsg⟩
+    · simp
+    · simp
+    · by_cases hi : idx = x.1.length <;> simp [delegatedNormReq, h, hi]
+  all_goals
+    set m := S x.1.length + (encIn x).length
+    have hL : (encIn x).length + 1 ≤ m + 1 := by omega
+    have hde := Nat.pow_le_pow_left hL de
+    have hds := Nat.pow_le_pow_left hL ds
+    have hdn := Nat.pow_le_pow_left hL dn
+    have hdm := Nat.pow_le_pow_left (length_encProd_honestPrime_le hdepth hwidth x) dm
+    dsimp only [Function.comp_apply, encIn, P, m] at hde hds hdn hdm ⊢
+    split_ifs with _ _ hmod
+    · omega
+    · have hidx : (delegatedNormReq x).1.index = x.1.length := by
+        rcases h : LineEquation.decodeRequestWord Decoder.nat x.2.2 with _ | ⟨_, _ | _⟩ <;>
+          simp [delegatedNormReq, h]
+      have hp_le : honestPrime C x.1.length ≤ 40 * (m + 1) ^ 2 :=
+        (honestPrime_le_of_sizeBound C (hdepth x.1.length) (hwidth x.1.length)).trans
+          (Nat.mul_le_mul_left 40 (Nat.pow_le_pow_left (by omega) 2))
+      have hnl' := (hnl x).trans (Nat.mul_le_mul_left cn (Nat.pow_le_pow_left hL dnl))
+      have h2 := hmPd (show S (delegatedNormReq x).1.index + (delegatedNormReq x).1.modulus +
+          (encProd (encLineEquation ℕ encNat) encBits (delegatedNormReq x)).length ≤
+          m + 40 * (m + 1) ^ 2 + cn * (m + 1) ^ dnl by
+        rw [hidx, decide_eq_true_eq.mp hmod]
+        omega)
+      dsimp only [m, encIn] at h2
+      omega
+    · omega
+    · omega
+
+private theorem coreBranchArg_polyTime {prefixInput : ℕ → List ℕ}
+    (hpref : ComputableInPolyTime prefixInput encNat encNatList) :
+    ComputableInPolyTime
+      (fun u : (List Bool × (Interaction.History × List Bool)) × ℕ =>
+        (⟨u.1.1.length, u.2, prefixInput u.2 ++ u.1.1.map Bool.toNat, [1]⟩,
+          (filterCoreHistory u.1.2.1.tail, u.1.2.2)))
+      (encProd (Interaction.encReplyInput encBits) encNat)
+      (Interaction.encReplyInput (encInstance ℕ encNat)) := by
+  let encIn := Interaction.encReplyInput encBits
+  have hu1 := ComputableInPolyTime.fst encIn encNat
+  have hp := ComputableInPolyTime.snd encIn encNat
+  have hidx := replyInput_len_polyTime.comp hu1
+  have hmap := (ComputableInO.bitsToNats.computableInPolyTime .self .self).comp
+    ((ComputableInPolyTime.fst _ _).comp hu1)
+  have hpf := hpref.comp hp
+  have hinst : ComputableInPolyTime
+      (fun u : (List Bool × (Interaction.History × List Bool)) × ℕ =>
+        (⟨u.1.1.length, u.2, prefixInput u.2 ++ u.1.1.map Bool.toNat, [1]⟩ : Instance ℕ))
+      (encProd encIn encNat) (encInstance ℕ encNat) := by polytime
+  have hflt := computableInPolyTime_filterCoreHistory.comp
+    ((ComputableInPolyTime.tail (encA := encProd encBits encBits)).comp
+      ((ComputableInPolyTime.fst _ _).comp ((ComputableInPolyTime.snd _ _).comp hu1)))
+  exact hinst.prod (hflt.prod
+    ((ComputableInPolyTime.snd _ _).comp ((ComputableInPolyTime.snd _ _).comp hu1)))
+
+private theorem exists_computableInO_coreBranch (C : ℕ → LayeredCircuit)
+    (hd : ComputableInPolyTime (fun n => (C n).depth) encNat encNat)
+    (hw : ComputableInPolyTime (fun q : ℕ × ℕ => (C q.1).width q.2)
+      (encProd encNat encNat) encUnary)
+    (hpad : ∀ n j, j + 1 < (C n).depth → (C n).width (j + 1) = (C n).width 1)
+    {wiring : WiringQuery ℕ → Bool}
+    (hlookup : ComputableInPolyTime wiring (encWiringQuery ℕ encUnary encNat) encBool)
+    {prefixInput : ℕ → List ℕ}
+    (hpref : ComputableInPolyTime prefixInput encNat encNatList)
+    (S : ℕ → ℕ) (hdepth : ∀ n, (C n).depth ≤ S n)
+    (hwidth : ∀ n i, i ≤ (C n).depth → 2 ^ (C n).width i ≤ S n) :
+    let encIn := Interaction.encReplyInput encBits
+    ∃ P : ℕ → ℕ, Cslib.PolynomiallyBounded P ∧ Monotone P ∧
+      ComputableInO
+        (fun x : List Bool × (Interaction.History × List Bool) =>
+          let p := honestPrime C x.1.length
+          coreHistoryReply C wiring ⟨x.1.length, p, prefixInput p ++ x.1.map Bool.toNat, [1]⟩
+            (filterCoreHistory x.2.1.tail) x.2.2)
+        encIn encBits
+        (fun x => P (S x.1.length + (encIn x).length))
+        (fun x => P (S x.1.length + (encIn x).length)) := by
+  intro encIn
+  obtain ⟨Pc, hPc, hmPc, hcore⟩ :=
+    exists_computableInO_coreHistoryReply_of_paddedWiring C hd hw hlookup
+  obtain ⟨Ph, hPh, hmPh, hprimeX⟩ :=
+    exists_computableInO_honestPrime_replyInput C hd hw hpad S hdepth hwidth
+  obtain ⟨db, _, hbdeg⟩ := (coreBranchArg_polyTime hpref).exists_degree
+  obtain ⟨cb, dbl, hbl⟩ := (coreBranchArg_polyTime hpref).polyBounded_length.exists_le
+  have hcomp := hcore.comp (hbdeg.inO.comp ((ComputableInO.id' (encMid := encIn)).prod hprimeX))
+  let P (m : ℕ) := m + Ph m + (42 * (m + 1) ^ 2) ^ db +
+    Pc (2 * m + cb * (42 * (m + 1) ^ 2) ^ dbl) + 4
+  have hPmono : Monotone P := fun _ _ h => by
+    dsimp only [P]
+    have := hmPh h
+    gcongr
+    exact hmPc (by gcongr)
+  refine ⟨P, by dsimp only [P]; fun_prop, hPmono, hcomp.mono_le (fun x => ?_) (fun x => ?_)⟩
+  all_goals
+    set m := S x.1.length + (encIn x).length
+    have hpair := length_encProd_honestPrime_le hdepth hwidth x
+    have hdb := Nat.pow_le_pow_left hpair db
+    have hblx := (hbl (x, honestPrime C x.1.length)).trans
+      (Nat.mul_le_mul_left cb (Nat.pow_le_pow_left hpair dbl))
+    have hsb := LayeredCircuit.sizeBound_le (C x.1.length) (hdepth x.1.length) (hwidth x.1.length)
+    have hxn : x.1.length ≤ (Interaction.encReplyInput encBits x).length := by
+      dsimp only [Interaction.encReplyInput]
+      enc_len
+    have hc := hmPc (show x.1.length + (C x.1.length).sizeBound +
+        (Interaction.encReplyInput (encInstance ℕ encNat)
+          (⟨x.1.length, honestPrime C x.1.length,
+            prefixInput (honestPrime C x.1.length) ++ x.1.map Bool.toNat, [1]⟩,
+            (filterCoreHistory x.2.1.tail, x.2.2))).length ≤
+        2 * m + cb * (42 * (m + 1) ^ 2) ^ dbl by
+      dsimp only [m, encIn] at hblx ⊢
+      omega)
+    dsimp only [Function.comp_apply, encIn, P, m] at hdb hc ⊢
+    omega
+
+/-- **Native per-round `ComputableInO` runtime certificate for `primeHistoryReply`**: computes every
+message of the self-contained doubly-efficient GKR honest prover in time and space polynomial in
+`S w.length + (Interaction.encReplyInput encBits x).length`. -/
+theorem exists_computableInO_primeHistoryReply (C : ℕ → LayeredCircuit)
+    (hd : ComputableInPolyTime (fun n => (C n).depth) encNat encNat)
+    (hw : ComputableInPolyTime (fun q : ℕ × ℕ => (C q.1).width q.2)
+      (encProd encNat encNat) encUnary)
+    (hpad : ∀ n j, j + 1 < (C n).depth → (C n).width (j + 1) = (C n).width 1)
+    {wiring : WiringQuery ℕ → Bool}
+    (hlookup : ComputableInPolyTime wiring (encWiringQuery ℕ encUnary encNat) encBool)
+    {prefixInput : ℕ → List ℕ}
+    (hpref : ComputableInPolyTime prefixInput encNat encNatList)
+    (S : ℕ → ℕ) (hdepth : ∀ n, (C n).depth ≤ S n)
+    (hwidth : ∀ n i, i ≤ (C n).depth → 2 ^ (C n).width i ≤ S n)
+    (dl : DelegatedLineProver C S) :
+    let encIn := Interaction.encReplyInput encBits
+    ∃ (pTime : List Bool × (Interaction.History × List Bool) → ℕ) (P : ℕ → ℕ),
+      Cslib.PolynomiallyBounded P ∧ Monotone P ∧
+      ComputableInO
+        (fun ⟨w, h, msg⟩ => primeHistoryReply C wiring dl prefixInput w h msg)
+        encIn encBits pTime pTime ∧
+      ∀ x, pTime x ≤ P (S x.1.length + (encIn x).length) := by
+  intro encIn
+  obtain ⟨Ph, hPh, hmPh, hprimeX⟩ :=
+    exists_computableInO_honestPrime_replyInput C hd hw hpad S hdepth hwidth
+  obtain ⟨Pd, hPd, hmPd, hdel⟩ :=
+    exists_computableInO_delegatedBranch C hd hw hpad hdepth hwidth dl
+  obtain ⟨Pc, hPc, hmPc, hcore⟩ :=
+    exists_computableInO_coreBranch C hd hw hpad hlookup hpref S hdepth hwidth
+  have hopen := hprimeX.of_enc_eq (g := fun x : List Bool × (Interaction.History × List Bool) =>
+    encNat (honestPrime C x.1.length)) (encC := encBits) fun _ => rfl
+  have hnilPt : ComputableInPolyTime
+      (fun x : List Bool × (Interaction.History × List Bool) => decide (x.2.1 = []))
+      encIn encBool := by polytime
+  have hsomePt : ComputableInPolyTime
+      (fun x : List Bool × (Interaction.History × List Bool) =>
+        (LineEquation.decodeRequestWord Decoder.nat x.2.2).isSome) encIn encBool :=
+    ComputableInPolyTime.optionIsSome replyInput_decodeMsg_polyTime
+  obtain ⟨dn, _, hndeg⟩ := hnilPt.exists_degree
+  obtain ⟨dd, _, hddeg⟩ := hsomePt.exists_degree
+  have hfin := (hndeg.inO.ite hopen (hddeg.inO.ite hdel hcore)).of_enc_eq (encC := encBits)
+    (g := fun ⟨w, h, msg⟩ => primeHistoryReply C wiring dl prefixInput w h msg) fun x =>
+    congrArg encBits (by
+      rcases x with ⟨w, _ | ⟨e, rest⟩, m⟩
+      · simp [primeHistoryReply]
+      · cases hdec' : LineEquation.decodeRequestWord Decoder.nat m with
+        | none => simp [primeHistoryReply, multiplexedHistoryReply, hdec']
+        | some p =>
+          rcases p with ⟨q, _ | _⟩ <;> simp [primeHistoryReply, multiplexedHistoryReply, hdec'])
+  let P (m : ℕ) := (m + 1) ^ dn + (m + 1) ^ dd + Ph m + Pd m + Pc m
+  have hPmono : Monotone P := fun _ _ h => by
+    dsimp only [P]
+    have := hmPh h
+    have := hmPd h
+    have := hmPc h
+    gcongr
+  refine ⟨_, P, by dsimp only [P]; fun_prop, hPmono, hfin, fun x => ?_⟩
+  have hle : (encIn x).length + 1 ≤ S x.1.length + (encIn x).length + 1 := by omega
+  have hdn := Nat.pow_le_pow_left hle dn
+  have hdd := Nat.pow_le_pow_left hle dd
+  dsimp only [encIn, P] at hdn hdd ⊢
+  split_ifs <;> omega
+
+/-- History-independent polynomial bit-length bound on every reply of `primeHistoryReply`. -/
+theorem length_primeHistoryReply_le (C : ℕ → LayeredCircuit)
+    (wiring : WiringQuery ℕ → Bool) {S : ℕ → ℕ} (dl : DelegatedLineProver C S)
+    (prefixInput : ℕ → List ℕ) (hdepth : ∀ n, (C n).depth ≤ S n)
+    (hwidth : ∀ n i, i ≤ (C n).depth → 2 ^ (C n).width i ≤ S n) :
+    ∃ R : ℕ → ℕ, Cslib.PolynomiallyBounded R ∧ Monotone R ∧
+      ∀ w h msg, (primeHistoryReply C wiring dl prefixInput w h msg).length ≤
+        R (S w.length + msg.length) := by
+  obtain ⟨cL, dL, hL⟩ := dl.limit_polyTime.polyBounded_length.exists_le
+  let R (m : ℕ) : ℕ := (m + 4) * (40 * (m + 1) ^ 2 + 1) + cL * (m + 1) ^ dL + 1
+  refine ⟨R, by dsimp only [R]; fun_prop, fun _ _ h => by dsimp only [R]; gcongr,
+    fun w h msg => ?_⟩
+  set m := S w.length + msg.length
+  have hp_le := honestPrime_le_of_sizeBound C (hdepth w.length) (hwidth w.length)
+  have hsb := LayeredCircuit.sizeBound_le (C w.length) (hdepth w.length) (hwidth w.length)
+  have hpq : honestPrime C w.length + 1 ≤ 40 * (m + 1) ^ 2 + 1 :=
+    Nat.add_le_add_right (hp_le.trans
+      (Nat.mul_le_mul_left 40 (Nat.pow_le_pow_left (by omega) 2))) 1
+  cases h with
+  | nil =>
+    have h1 := length_encNat_le_self (honestPrime C w.length)
+    have h2 := Nat.le_mul_of_pos_left (40 * (m + 1) ^ 2 + 1) (show 0 < m + 4 by omega)
+    dsimp only [primeHistoryReply, R, m] at h2 hpq ⊢
+    omega
+  | cons _ rest =>
+    dsimp only [primeHistoryReply, multiplexedHistoryReply]
+    match hdec : LineEquation.decodeRequestWord Decoder.nat msg with
+    | none =>
+      have hcore := length_coreHistoryReply_le C wiring
+        ⟨w.length, honestPrime C w.length,
+          prefixInput (honestPrime C w.length) ++ w.map Bool.toNat, [1]⟩
+        (filterCoreHistory rest) msg
+      have hew : elemWidth (honestPrime C w.length) ≤ honestPrime C w.length + 1 := by
+        have := Nat.log_le_self 2 (honestPrime C w.length)
+        unfold elemWidth
+        omega
+      have hprod := Nat.mul_le_mul
+        (show (C w.length).sizeBound + 3 ≤ m + 4 by omega) (hew.trans hpq)
+      dsimp only [R, m] at hcore hprod ⊢
+      omega
+    | some (_, none) =>
+      simp only [List.length_singleton, R]
+      omega
+    | some (qEq, some subMsg) =>
+      dsimp only
+      split_ifs
+      · have hqlen : (encLineEquation ℕ encNat qEq).length ≤ msg.length :=
+          ((LineEquation.decodeRequestWord_eq_some_iff Decoder.nat msg (qEq, some subMsg)).mp hdec)
+            ▸ LineEquation.length_encLineEquation_le_requestWord encNat qEq (some subMsg)
+        have hlim : (dl.answer qEq subMsg).length ≤ cL * (m + 1) ^ dL :=
+          (dl.answer_length_le qEq subMsg).trans
+            ((show dl.limit qEq ≤ cL * ((encLineEquation ℕ encNat qEq).length + 1) ^ dL by
+              simpa only [encUnary_apply, List.length_replicate] using hL qEq).trans
+              (Nat.mul_le_mul_left cL (Nat.pow_le_pow_left (by omega) dL)))
+        dsimp only [R, m] at hlim ⊢
+        omega
+      · simp
+
+private theorem support_runWith_ofHistoryFun_bounds {α : Type}
+    (reply : Interaction.History → List Bool → List Bool) {B B' : ℕ}
+    (hrep : ∀ h m, m.length ≤ B → (reply h m).length ≤ B')
+    (comp : FunctionOracleComp Unit α) :
+    ∀ {n : ℕ}, comp.IsQueryBounded n →
+      (comp.QueriesSatisfy fun req => req.2.length ≤ B) →
+      ∀ (h : Interaction.History), (∀ e ∈ h, e.1.length ≤ B ∧ e.2.length ≤ B') →
+        ∀ {out : α × Interaction.History},
+          out ∈ (ProbOracleComp.runWith (Complexity.Prover.ofHistoryFun reply).respond
+            comp h).support →
+          out.2.length ≤ h.length + n ∧ ∀ e ∈ out.2, e.1.length ≤ B ∧ e.2.length ≤ B' := by
+  induction comp with
+  | pure a =>
+    intro n _ _ h hh out hout
+    simp only [ProbOracleComp.runWith, OracleComp.runWith, PFunctor.FreeM.foldFreeM,
+      PMF.mem_support_pure_iff] at hout
+    subst hout
+    exact ⟨Nat.le_add_right _ _, hh⟩
+  | liftBind q next ih =>
+    intro n hcnt hmsg h hh out hout
+    rcases q with m | ⟨⟨⟩, m⟩
+    · simp only [ProbOracleComp.runWith, OracleComp.runWith, PFunctor.FreeM.foldFreeM,
+        OracleComp.sumHandler, PMF.bind_map, Function.comp_def] at hout
+      supp_cases hout with ⟨x, _, hout⟩
+      exact ih x ((OracleComp.IsCostBounded.liftBind_iff.mp hcnt).2 x)
+        ((OracleComp.QueriesSatisfy.liftBind_iff.mp hmsg).2 x) h hh hout
+    · obtain ⟨hn1, hcnt'⟩ := OracleComp.IsCostBounded.liftBind_iff.mp hcnt
+      obtain ⟨hmB, hmsg'⟩ := OracleComp.QueriesSatisfy.liftBind_iff.mp hmsg
+      dsimp only [Sum.elim] at hn1 hmB hcnt'
+      simp only [ProbOracleComp.runWith, OracleComp.runWith, PFunctor.FreeM.foldFreeM,
+        OracleComp.sumHandler, Complexity.Prover.ofHistoryFun, PMF.pure_bind] at hout
+      obtain ⟨hlen, hall⟩ := ih (reply h m) (hcnt' _) (hmsg' _) (h ++ [(m, reply h m)])
+        (fun e he => by
+          rcases List.mem_append.mp he with he | he
+          · exact hh e he
+          · obtain rfl := List.mem_singleton.mp he
+            exact ⟨hmB, hrep h m hmB⟩) hout
+      exact ⟨by simp only [List.length_append, List.length_singleton] at hlen; omega, hall⟩
+
+private theorem totalTime_primeHistoryProver_le {C : ℕ → LayeredCircuit} {S : ℕ → ℕ}
+    {vTime : List Bool → ℕ} {Q : ℕ → ℕ}
+    {pTime : List Bool × (Interaction.History × List Bool) → ℕ} {P_prov R : ℕ → ℕ}
+    {reply : List Bool → Interaction.History → List Bool → List Bool}
+    {V : List Bool → FunctionOracleComp Unit Bool}
+    (hV : ComputesOracleInTimeOn encBits encBool vTime V)
+    (hQ : Cslib.PolynomiallyBounded Q)
+    (hvTime : ∀ w, vTime w ≤ (w.length + (C w.length).depth + 1) * Q (S w.length).log2)
+    (hPprov : Cslib.PolynomiallyBounded P_prov) (hmPprov : Monotone P_prov)
+    (hpTime : ∀ x, pTime x ≤ P_prov (S x.1.length + (Interaction.encReplyInput encBits x).length))
+    (hR : Cslib.PolynomiallyBounded R) (hmR : Monotone R)
+    (hRle : ∀ w h msg, (reply w h msg).length ≤ R (S w.length + msg.length))
+    (hn : ∀ n, n ≤ S n) (hdepth : ∀ n, (C n).depth ≤ S n) :
+    ∃ P_tot : ℕ → ℕ, Cslib.PolynomiallyBounded P_tot ∧
+      ∀ (w : List Bool) (out : Bool × Interaction.History),
+        out ∈ ((Complexity.Prover.ofHistoryFun (reply w)).run (V w) []).support →
+        out.2.length ≤ vTime w ∧
+        (∑ k : Fin out.2.length, pTime (w, out.2.take k.val, (out.2[k.val]).1)) ≤
+          P_tot (S w.length) := by
+  obtain ⟨cQ, dQ, hQle⟩ := (PolyBounded.of_polynomiallyBounded id hQ).exists_le
+  let Vt (s : ℕ) : ℕ := (2 * s + 1) * (cQ * (s + 1) ^ dQ)
+  let EntryMax (s : ℕ) : ℕ := 2 * Vt s + 1 + R (s + Vt s)
+  let EncMax (s : ℕ) : ℕ := 2 * s + 1 + (2 * (Vt s * (2 * EntryMax s + 1)) + 1 + Vt s)
+  let P_tot (s : ℕ) : ℕ := Vt s * P_prov (s + EncMax s)
+  refine ⟨P_tot, by dsimp only [P_tot, EncMax, EntryMax, Vt]; fun_prop, fun w out hout => ?_⟩
+  set s := S w.length
+  have hwn := hn w.length
+  have hdn := hdepth w.length
+  have hv_le : vTime w ≤ Vt s := (hvTime w).trans <| Nat.mul_le_mul (by omega) <|
+    (hQle s.log2).trans (Nat.mul_le_mul_left cQ
+      (Nat.pow_le_pow_left (Nat.add_le_add_right (Nat.log2_le_self s) 1) dQ))
+  obtain ⟨hcnt, hmsg⟩ := hV.query_bounds w
+  obtain ⟨hlen, hall⟩ := support_runWith_ofHistoryFun_bounds (reply w)
+    (fun h m hm => (hRle w h m).trans (hmR (Nat.add_le_add_left (hm.trans hv_le) s)))
+    (V w) hcnt hmsg [] (by simp) hout
+  rw [List.length_nil, zero_add] at hlen
+  refine ⟨hlen, ?_⟩
+  calc ∑ k : Fin out.2.length, pTime (w, out.2.take k.val, (out.2[k.val]).1)
+      ≤ ∑ _k : Fin out.2.length, P_prov (s + EncMax s) := Finset.sum_le_sum fun k _ => by
+        have hhenc : (encList (encProd encBits encBits) (out.2.take k.val)).length ≤
+            Vt s * (2 * EntryMax s + 1) :=
+          length_encList_le_mul (encProd encBits encBits)
+            (by rw [List.length_take]; omega) fun e he => by
+              have ⟨he1, he2⟩ := hall e (List.mem_of_mem_take he)
+              dsimp only [EntryMax]
+              enc_len
+        have hmsgk := (hall _ (List.getElem_mem k.isLt)).1
+        have henc : (Interaction.encReplyInput encBits
+            (w, out.2.take k.val, (out.2[k.val]).1)).length ≤ EncMax s := by
+          dsimp only [Interaction.encReplyInput, EncMax]
+          enc_len
+        exact (hpTime _).trans (hmPprov (Nat.add_le_add_left henc s))
+    _ = out.2.length * P_prov (s + EncMax s) := by simp
+    _ ≤ Vt s * P_prov (s + EncMax s) := Nat.mul_le_mul_right _ (hlen.trans hv_le)
+
+/-! ### Headline doubly-efficient GKR theorem -/
+
+/-- **Doubly-efficient delegated GKR with internal AKS-verified prime selection**:
+for any padded uniform `LayeredCircuit` family `C` with binary-layer / unary-index polynomial-time
+wiring, polynomial-time `p`-dependent input prefix `prefixInput`, size bound `S`, and
+`poly(S n, p)`-time delegated line-equation checker `dl`, `primeGKRVerifier` paired with
+`primeHistoryProver` achieves:
+1. verifier oracle-machine time `(w.length + (C w.length).depth + 1) * Q ((S w.length).log2)`,
+2. deterministic honest prover per-round `ComputableInO` time
+   `pTime x ≤ P_prov (S |w| + |enc x|)`,
+3. total deterministic prover time across all rounds of every execution transcript bounded by
+   `P_tot (S |w|)` (with at most `vTime w` rounds),
+4. perfect completeness (`acceptProb = 1`), and
+5. soundness error `≤ 1 / 3` against every unbounded randomized stateful
+   `Complexity.Prover Unit`. -/
+theorem exists_doublyEfficientGKR_of_paddedWiring (C : ℕ → LayeredCircuit)
+    (hd : ComputableInPolyTime (fun n => (C n).depth) encNat encNat)
+    (hw : ComputableInPolyTime (fun q : ℕ × ℕ => (C q.1).width q.2)
+      (encProd encNat encNat) encUnary)
+    (hpad : ∀ n j, j + 1 < (C n).depth → (C n).width (j + 1) = (C n).width 1)
+    {wiring : WiringQuery ℕ → Bool}
+    (hlookup : ComputableInPolyTime wiring (encWiringQuery ℕ encUnary encNat) encBool)
+    (hcorrect : ∀ n g i, i < (C n).depth →
+      ∀ (a : Fin ((C n).width (i + 1)) → Bool) (b c : Fin ((C n).width i) → Bool),
+        wiring ⟨n, g, i, List.ofFn a, List.ofFn b, List.ofFn c⟩ = (C n).isWiring g i a b c)
+    {prefixInput : ℕ → List ℕ}
+    (hpref : ComputableInPolyTime prefixInput encNat encNatList)
+    (S : ℕ → ℕ) (hn : ∀ n, n ≤ S n) (hdepth : ∀ n, (C n).depth ≤ S n)
+    (hwidth : ∀ n i, i ≤ (C n).depth → 2 ^ (C n).width i ≤ S n)
+    (dl : DelegatedLineProver C S) :
+    let V := primeGKRVerifier C (LineEquation.withMessages encNat dl.verifier dl.limit) prefixInput
+    let reply := primeHistoryReply C wiring dl prefixInput
+    ∃ (vTime : List Bool → ℕ) (Q : ℕ → ℕ)
+      (pTime : List Bool × (Interaction.History × List Bool) → ℕ)
+      (P_prov P_tot : ℕ → ℕ),
+      ComputesOracleInTimeOn encBits encBool vTime V ∧
+      Cslib.PolynomiallyBounded Q ∧
+      (∀ w, vTime w ≤ (w.length + (C w.length).depth + 1) * Q (S w.length).log2) ∧
+      Cslib.PolynomiallyBounded P_prov ∧ Monotone P_prov ∧
+      Cslib.PolynomiallyBounded P_tot ∧
+      ComputableInO (fun ⟨w, h, msg⟩ => reply w h msg)
+        (Interaction.encReplyInput encBits) encBits pTime pTime ∧
+      (∀ x, pTime x ≤ P_prov (S x.1.length + (Interaction.encReplyInput encBits x).length)) ∧
+      (∀ (w : List Bool) (out : Bool × Interaction.History),
+        out ∈ ((primeHistoryProver C wiring dl prefixInput w).run (V w) []).support →
+        out.2.length ≤ vTime w ∧
+        (∑ k : Fin out.2.length, pTime (w, out.2.take k.val, (out.2[k.val]).1)) ≤
+          P_tot (S w.length)) ∧
+      (∀ w,
+        (⟨w.length, honestPrime C w.length,
+            prefixInput (honestPrime C w.length) ++ w.map Bool.toNat,
+            [1]⟩ : Instance ℕ).CorrectOutputFor C →
+        acceptProb (V w) (primeHistoryProver C wiring dl prefixInput w) = 1) ∧
+      (∀ w,
+        (∀ p : ℕ, p.Prime → 4 * layerCost (C w.length) ≤ p →
+          p ≤ 8 * layerCost (C w.length) →
+          ¬ (⟨w.length, p, prefixInput p ++ w.map Bool.toNat,
+              [1]⟩ : Instance ℕ).CorrectOutputFor C) →
+        ∀ P : Complexity.Prover Unit, acceptProb (V w) P ≤ 1 / 3) := by
+  intro V reply
+  have hcheck_ppt :=
+    LineEquation.isOraclePPTOn_withMessages encNat dl.verifier_ppt dl.limit_polyTime
+  obtain ⟨vTime, Q, hV, hQ, hvTime⟩ :=
+    exists_time_primeGKRVerifier C hd hw hpad hcheck_ppt hpref S hn
+  obtain ⟨pTime, P_prov, hPprov, hmPprov, hPcomp, hpTime⟩ :=
+    exists_computableInO_primeHistoryReply C hd hw hpad hlookup hpref S hdepth hwidth dl
+  obtain ⟨R, hR, hmR, hRle⟩ := length_primeHistoryReply_le C wiring dl prefixInput hdepth hwidth
+  obtain ⟨P_tot, hPtot, htot⟩ :=
+    totalTime_primeHistoryProver_le hV hQ hvTime hPprov hmPprov hpTime hR hmR hRle hn hdepth
+  refine ⟨vTime, Q, pTime, P_prov, P_tot, hV, hQ, hvTime, hPprov, hmPprov, hPtot, hPcomp, hpTime,
+    htot, fun w hcorr => acceptProb_primeGKRVerifier_primeHistoryProver C wiring dl prefixInput w
+      hcorr fun g r hr a b c => hcorrect w.length g r hr a b c,
+    fun w hfalse P => acceptProb_primeGKRVerifier_sound C _
+      (fun q hq P' => LineEquation.withMessages_sound encNat dl.limit q _ (dl.sound q hq) P')
+      prefixInput w hfalse P⟩
+
+end Cslib.Interactive.GKR
