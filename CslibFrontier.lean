@@ -7684,6 +7684,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Factorization.PosCh
 public import CslibFrontier.Foundations.Data.List.Last
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSqrt
 public import CslibFrontier.Crypto.Protocols.SecretSharing.CompartmentConcrete
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.DualModeCRS.Concrete
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.DepthTwoInputs
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.WordExtraction
 public import CslibFrontier.Computability.PCP.ReedSolomonRandomCheck.PathSampler
