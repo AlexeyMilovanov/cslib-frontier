@@ -90,6 +90,13 @@ variable {K : Type*} [Field K]
     (lab : σ → Λ) (ℓ : Λ) : Submodule K E :=
   ⨆ (s) (_ : lab s = ℓ), A s
 
+/-- Grouping the suppliers by label commutes with linear images. -/
+theorem labSum_map {E E' σ Λ : Type*} [AddCommGroup E] [Module K E]
+    [AddCommGroup E'] [Module K E']
+    (f : E →ₗ[K] E') (A : σ → Submodule K E) (lab : σ → Λ) (ℓ : Λ) :
+    labSum (fun s => (A s).map f) lab ℓ = (labSum A lab ℓ).map f := by
+  simp only [labSum, Submodule.map_iSup]
+
 section labSum
 
 variable {E σ τ Λ : Type*} [AddCommGroup E] [Module K E]

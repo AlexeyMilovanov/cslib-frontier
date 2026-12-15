@@ -1956,6 +1956,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Space.LangeMcKenzie
 public import CslibFrontier.Crypto.Computational.KeyDerivation.Concrete
 public import CslibFrontier.GameTheory.Extensive.SequenceForm
 public import CslibFrontier.Algorithms.WordRAM.Dijkstra.LogLinear
+public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.SupplierThreshold
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Simulation
 public import CslibFrontier.Algorithms.SAT.F2PolySystemSAT.WordRAMEval
 public import CslibFrontier.Computability.Kolmogorov.TimeBounded
