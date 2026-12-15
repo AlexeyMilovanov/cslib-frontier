@@ -13974,6 +13974,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.PolynomialAtom
 public import CslibFrontier.Computability.TreeEval.Ary.Packed.QueryGateInit
 public import CslibFrontier.Computability.Circuit.Boolean.Layered.Compile.Correctness
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.NondeterministicTime
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootStorage.Compact
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ClosedPassages.Polygonal
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Generic
 public import CslibFrontier.Foundations.NumberTheory.PrimePowerBooleanAxKatz.SignedAxKatz
