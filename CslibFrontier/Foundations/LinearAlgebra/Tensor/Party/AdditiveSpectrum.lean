@@ -133,7 +133,7 @@ theorem map_unit (n : ℕ) : F (unit K I n) = n := by
 cover. -/
 theorem le_sum {κ : Type} [Fintype κ] {s : PartyTensor K I} {b : κ → PartyTensor K I}
     (h : s.CoveredBy b) : F s ≤ ∑ k, F (b k) :=
-  (F.monotone' (toAntisymmetrization_le_sum h)).trans_eq (map_sum F.toRingHom _ _)
+  (F.monotone' (toAntisymmetrization_le_sum_iff.mpr h)).trans_eq (map_sum F.toRingHom _ _)
 
 /-- An additive point as a spectral point. -/
 @[expose] def toSpectralPoint : SpectralPoint K I where

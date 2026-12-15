@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Spectrum
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
-import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Unit
+import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Semiring
 import Mathlib.Analysis.SpecialFunctions.Pow.NNReal
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 
@@ -34,51 +34,17 @@ open Finset
 
 variable {K : Type*} [CommSemiring K] {I : Type} [Fintype I] [DecidableEq I]
 
-/-- A diagonal label shared by the parties chooses one of the summands of a cover
-by copies of a fixed tensor. -/
-private theorem CoveredBy.le_mul_unit_of_const [Nonempty I] {J : Type} [Fintype J]
-    {s t : PartyTensor K I} (h : s.CoveredBy fun _ : J => t) :
-    s ≤ unit K I (Fintype.card J) * t := by
-  classical
-  obtain ⟨L, hL⟩ := h
-  let e := Fintype.equivFin J
-  refine ⟨fun i a z => L (e.symm z.1) i a z.2, fun x => ?_⟩
-  rw [hL, localApply]
-  let p₀ : I := Classical.arbitrary I
-  let g (z : J × (∀ i, t.Index i)) (i : I) : Fin (Fintype.card J) × t.Index i :=
-    (e z.1, z.2 i)
-  rw [show (∑ j, localApply (L j) t.entry x) = ∑ z : J × (∀ i, t.Index i),
-    (∏ i, L z.1 i (x i) (z.2 i)) * t.entry z.2 by rw [Fintype.sum_prod_type]; rfl]
-  refine sum_of_injOn g (fun a _ b _ hab => ?_) (fun _ _ => mem_univ _) (fun v _ hv => ?_)
-    (fun a _ => ?_)
-  · have h₁ := congrArg Prod.fst (congrFun hab p₀)
-    exact Prod.ext (e.injective h₁) (funext fun i => congrArg Prod.snd (congrFun hab i))
-  · have hz : ¬ ∀ i j, (v i).1 = (v j).1 := fun he =>
-      hv ⟨(e.symm (v p₀).1, fun i => (v i).2), mem_univ _, funext fun i =>
-        Prod.ext ((e.apply_symm_apply _).trans (he p₀ i)) rfl⟩
-    have hzero := unit_entry_of_not (K := K) (x := fun p => (v p).1) hz
-    simp only [mul_entry, hzero, zero_mul, mul_zero]
-  · change _ = (∏ i, L (e.symm (e a.1)) i (x i) (a.2 i)) *
-      ((if ∀ _ _ : I, e a.1 = e a.1 then 1 else 0) * t.entry a.2)
-    simp only [ite_true, implies_true, one_mul]
-    exact congrArg (fun j : J => (∏ i, L j i (x i) (a.2 i)) * t.entry a.2)
-      (e.symm_apply_apply a.1).symm
-
 /-- Expanding a covered tensor power gives one product for each word of cover indices. -/
 private theorem CoveredBy.pow_words {J : Type} [Fintype J] {s : PartyTensor K I}
     {b : J → PartyTensor K I} (h : s.CoveredBy b) (n : ℕ) :
     (s ^ n).CoveredBy fun w : Fin n → J => prod (fun i => b (w i)) := by
-  induction n with
-  | zero =>
-    have h0 := CoveredBy.single (le_refl (1 : PartyTensor K I))
-    have h1 := h0.reindex (Equiv.ofUnique (Fin 0 → J) Unit)
-    exact (h1.of_le (antisymmRel_pow_zero s).le).mono fun w => (antisymmRel_prod_of_isEmpty _).ge
-  | succ n ih =>
-    let e := (Fin.consEquiv (fun _ : Fin (n + 1) => J)).symm
-    have hc := (h.mul ih).reindex e
-    apply (hc.of_le (antisymmRel_pow_succ s n).le).mono
-    intro w
-    exact (antisymmRel_prod_fin_succ (fun i => b (w i))).ge
+  obtain ⟨L, hL⟩ := h
+  refine ⟨fun w => LocalMap.prod (fun i => L (w i)), fun x => ?_⟩
+  change (∏ i, s.entry (fun p => x p i)) = _
+  simp only [hL]
+  rw [Fintype.prod_sum]
+  exact sum_congr rfl fun w _ =>
+    (LocalMap.eval_prod (fun i => L (w i)) (fun i => (b (w i)).entry) x).symm
 
 /-- Grouping the terms of a cover by a map allows all members in one fiber to share
 one diagonal label. -/
@@ -86,17 +52,14 @@ private theorem CoveredBy.group_by [Nonempty I] {J B : Type} [Fintype J] [Fintyp
     {s : PartyTensor K I} {t : J → PartyTensor K I} (h : s.CoveredBy t) (f : J → B)
     (u : B → PartyTensor K I) (hu : ∀ j, t j ≤ u (f j)) :
     s.CoveredBy fun b => unit K I (Fintype.card {j // f j = b}) * u b := by
-  classical
-  obtain ⟨v, hv, hle⟩ := coveredBy_iff.mp h
-  let W (b : B) (x : ∀ i, s.Index i) := ∑ j : {j // f j = b}, v j.val x
-  apply (CoveredBy.withEntry s W (fun x => ?_)).mono
-  · intro b
-    apply CoveredBy.le_mul_unit_of_const (J := {j // f j = b})
-    apply coveredBy_iff.mpr
-    exact ⟨fun j => v j.val, fun _ => rfl,
-      fun j => (hle j.val).trans ((hu j.val).trans_eq (congrArg u j.property))⟩
-  · rw [hv]
-    exact (Fintype.sum_fiberwise f (fun j => v j x)).symm
+  rw [← toAntisymmetrization_le_sum_iff] at h ⊢
+  refine h.trans ?_
+  rw [← Fintype.sum_fiberwise f]
+  refine sum_le_sum fun b _ => ?_
+  rw [toAntisymmetrization_mul, toAntisymmetrization_unit, ← nsmul_eq_mul,
+    ← card_univ, ← sum_const]
+  exact sum_le_sum fun j _ => toAntisymmetrization_le_toAntisymmetrization_iff.mpr
+    ((hu j.val).trans_eq (congrArg u j.property))
 
 private def histogram {J : Type} [DecidableEq J] {n : ℕ} (w : Fin n → J)
     (j : J) : Fin (n + 1) :=

@@ -31,7 +31,9 @@ theorem le_of_head_matrix (s t : PartyTensor K (Fin (n + 1)))
     (h : ∀ x, s.entry x = ∑ b, c (x 0) b * t.entry (Fin.cons b fun i => g i (x i.succ))) :
     s ≤ t := by
   let L : ∀ i, s.Index i → t.Index i → K := Fin.cases c (fun i a b => if b = g i a then 1 else 0)
-  refine ⟨L, fun x => (h x).trans ?_⟩
+  refine ⟨⟨fun p => Matrix.of (L p)⟩, funext fun x => ?_⟩
+  symm
+  refine (h x).trans ?_
   let summand := fun y : ∀ p, t.Index p => (∏ i, L i (x i) (y i)) * t.entry y
   change _ = ∑ y, summand y
   rw [← (Fin.consEquiv t.Index).sum_comp summand, Fintype.sum_prod_type]
@@ -39,9 +41,10 @@ theorem le_of_head_matrix (s t : PartyTensor K (Fin (n + 1)))
   intro b _
   simp only [summand, Fin.prod_univ_succ, L, Fin.consEquiv, Fin.cases_zero, Fin.cases_succ,
     mul_assoc]
-  have hh := localApply_map (fun (i : Fin n) (_ : s.Index i.succ) => (1 : K)) g
+  have hh := LocalMap.eval_select (fun (i : Fin n) (_ : s.Index i.succ) => (1 : K)) g
     (fun y => t.entry (Fin.cons b y)) (fun i => x i.succ)
-  simpa [localApply, Finset.mul_sum] using (congrArg (fun z => c (x 0) b * z) hh).symm
+  simpa [LocalMap.eval, LocalMap.select, Finset.mul_sum] using
+    (congrArg (fun z => c (x 0) b * z) hh).symm
 
 /-- Group the first two tensor legs into one party carrying the pair of coordinates. -/
 @[expose] def groupFirstTwo (T : PartyTensor K (Fin (n + 2))) : PartyTensor K (Fin (n + 1)) where

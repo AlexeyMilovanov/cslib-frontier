@@ -94,13 +94,15 @@ theorem close_entry (A : PartyTensor K (I ⊕ U)) (v : ∀ u, A.Index (.inr u) �
   rfl
 
 /-- Local maps on the legs of `I ⊕ U` act first on the legs of `U`, then on those of `I`. -/
-private theorem localApply_sum_type {α β : I ⊕ U → Type} [∀ q, Fintype (β q)]
-    (L : ∀ q, α q → β q → K) (f : (∀ q, β q) → K) (x : ∀ q, α q) :
-    localApply L f x = localApply (fun i => L (.inl i))
-      (fun y => localApply (fun u => L (.inr u))
+private theorem LocalMap.eval_sum_type {α β : I ⊕ U → Type} [∀ q, Fintype (β q)]
+    (L : LocalMap K β α) (f : (∀ q, β q) → K) (x : ∀ q, α q) :
+    L.eval f x = LocalMap.eval (X := fun i => β (.inl i)) (Y := fun i => α (.inl i))
+      ⟨fun i => L.matrix (.inl i)⟩
+      (fun y => LocalMap.eval (X := fun u => β (.inr u)) (Y := fun u => α (.inr u))
+        ⟨fun u => L.matrix (.inr u)⟩
         (fun z => f ((Equiv.sumPiEquivProdPi β).symm (y, z))) fun u => x (.inr u))
       fun i => x (.inl i) := by
-  simp only [localApply, Finset.mul_sum]
+  simp only [LocalMap.eval, Finset.mul_sum]
   rw [← Fintype.sum_prod_type']
   refine Fintype.sum_equiv (Equiv.sumPiEquivProdPi β) _ _ fun y => ?_
   rw [Prod.mk.eta, Equiv.symm_apply_apply, Fintype.prod_sum_type, mul_assoc]
@@ -145,14 +147,14 @@ private theorem pad_le_iff {s : PartyTensor K I} {A : PartyTensor K (I ⊕ U)} :
     pad U s ≤ A ↔ ∃ v, s ≤ A.close v := by
   constructor
   · rintro ⟨L, hL⟩
-    refine ⟨fun u => L (.inr u) (), fun i => L (.inl i), fun x => ?_⟩
-    exact (hL (padIndex x)).trans (localApply_sum_type L A.entry _)
+    refine ⟨fun u => L.matrix (.inr u) (), ⟨fun i => L.matrix (.inl i)⟩, funext fun x => ?_⟩
+    exact (LocalMap.eval_sum_type L A.entry (padIndex x)).symm.trans (congrFun hL _)
   · rintro ⟨v, L, hL⟩
-    refine ⟨fun q => match q with
-      | .inl i => L i
-      | .inr u => fun _ => v u, fun x => ?_⟩
-    rw [localApply_sum_type]
-    exact hL _
+    refine ⟨⟨fun q => match q with
+      | .inl i => L.matrix i
+      | .inr u => Matrix.of fun _ => v u⟩, funext fun x => ?_⟩
+    rw [LocalMap.eval_sum_type]
+    exact congrFun hL (fun i => x (.inl i))
 
 /-- Restrictions to `push Sum.inl s` close the new legs with covectors: `push Sum.inl s ≤ A`
 exactly when `s` is a restriction of a closure of `A`. -/

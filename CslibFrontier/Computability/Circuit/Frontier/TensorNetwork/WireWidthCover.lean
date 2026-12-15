@@ -80,13 +80,13 @@ theorem exists_width_cover {K : Type} [Field K]
     · simpa using Real.one_le_rpow (show (1 : ℝ) ≤ 2 by norm_num) (mul_nonneg hε.le n.cast_nonneg)
     · simp
     · simpa using mul_nonneg (sq_nonneg (n : ℝ)) hB
-    · refine ⟨fun _ p => isEmptyElim p, fun x => ?_⟩
+    · refine ⟨fun _ => ⟨fun p => isEmptyElim p⟩, fun x => ?_⟩
       have power {E : Type} [Fintype E] [DecidableEq E] [IsEmpty E] (a b : E → I)
           (w : E → ℕ) (y : ∀ i, ((binaryWireProduct K a b w) ^ n).Index i) :
           ((binaryWireProduct K a b w) ^ n).entry y = 1 := by
         change (PartyTensor.prod fun _ : Fin n => binaryWireProduct K a b w).entry y = 1
         simp [binaryWireProduct, wires, PartyTensor.prod]
-      simp [localApply, power, prod_entry]
+      simp [LocalMap.eval, power, prod_entry]
   have hfin : {w : S → ℕ | ∑ e, (w e : ℝ) ^ 2 / q e ≤ B}.Finite := by
     rw [← Set.finite_coe_iff]
     simpa only [Loads, loadNorm, Real.sqrt_le_sqrt_iff hB] using! finite_loads q hq (Real.sqrt B)

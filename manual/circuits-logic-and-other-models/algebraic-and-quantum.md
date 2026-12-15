@@ -181,6 +181,25 @@ commutative ring, `omega_eq_rankExponent` identifies the exponents and
 `ComputesMatMul.rpow_omega_le_two_mul_nonscalarMulCost` gives
 `n^(omega K) ≤ 2 * C.nonscalarMulCost` at every size.
 
+**Building tensor restrictions.** A shape `X` gives a basis `X p` at each party. A
+[local program](../../CslibFrontier/Foundations/LinearAlgebra/Tensor/Party/LocalMap.lean)
+`f : LocalMap K X Y` has input columns and output rows. If `hf : f.Computes t u` and
+`hg : g.Computes u v`, then `hf.comp hg` certifies `g.comp f` on `t`. Use `parallel`
+for independent products, `push` to group parties and
+[`copair`](../../CslibFrontier/Foundations/LinearAlgebra/Tensor/Party/DirectSum.lean)
+to add outputs from separate blocks of a direct sum.
+
+[Restriction](../../CslibFrontier/Foundations/LinearAlgebra/Tensor/Party/Basic.lean)
+`s ≤ t` asks for a program computing `s.entry` from `t.entry`. A cover sums the
+outputs of one program per supplier. With at least one party, the
+[ordered semiring](../../CslibFrontier/Foundations/LinearAlgebra/Tensor/Party/Semiring.lean)
+identifies mutually restricting tensors. Use `toAntisymmetrization_le_sum_iff` to switch
+between a cover and an inequality of classes. For example,
+[normalization](../../CslibFrontier/Foundations/LinearAlgebra/Tensor/Party/Normalize.lean)
+groups words by their letter counts with a finite sum over fibers. Each multiplicity
+becomes the class of a diagonal tensor. With no parties there is no local map that can
+read a shared label, so this last identification requires the nonempty hypothesis.
+
 **From wire prices to lower bounds.**
 The [three wires](../../CslibFrontier/Foundations/LinearAlgebra/Tensor/Party/MatrixMultiplication.lean)
 of a rectangular product carry the row, inner and column indices. A common label of size `m`

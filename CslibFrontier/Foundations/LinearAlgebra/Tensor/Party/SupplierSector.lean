@@ -70,7 +70,8 @@ theorem multilinearTensor_le_basis {ι : Type} [Fintype ι] [DecidableEq ι] {X 
     [∀ i, Fintype (α i)] [∀ i, DecidableEq (α i)] [∀ i, Fintype (β i)] [∀ i, DecidableEq (β i)]
     (F : MultilinearMap (RingHom.id K) X K) (a : ∀ i, α i → X i) (b : ∀ i, Basis (β i) K (X i)) :
     multilinearTensor F a ≤ multilinearTensor F (fun i => b i) := by
-  refine ⟨fun i u v => (b i).repr (a i u) v, fun x => ?_⟩
+  refine ⟨⟨fun i => Matrix.of fun u v => (b i).repr (a i u) v⟩, funext fun x => ?_⟩
+  symm
   change F (fun i => a i (x i)) = ∑ z : ∀ i, β i,
     (∏ i, (b i).repr (a i (x i)) (z i)) * F (fun i => b i (z i))
   calc

@@ -66,7 +66,8 @@ theorem UpperFunctional.exists_spectralPoint_le (P : UpperFunctional K I) :
 private theorem exists_coveredBy_copies [Nonempty I] (t : PartyTensor K I) {s : PartyTensor K I}
     (hs : 1 ≤ s) : ∃ r : ℕ, (tensorCovering K I).CoveredBy (toAntisymmetrization (· ≤ ·) t)
       (fun _ : Fin r => toAntisymmetrization (· ≤ ·) s) :=
-  ⟨_, tensorCovering_coveredBy.2 ((coveredBy_one_of_le_unit (le_unit_card t)).mono fun _ => hs)⟩
+  ⟨_, tensorCovering_coveredBy.2
+    ((coveredBy_one_iff_le_unit.mpr (le_unit_card t)).mono fun _ => hs)⟩
 
 /-- **Paper: Theorem A.6 (thm:duality).** Let `C ≠ 0` and `A β` be tensors on `I`, not all zero,
 such that every spectral point satisfies `F C ≤ max_β F (A β)`. Then for every `ε > 0` and all

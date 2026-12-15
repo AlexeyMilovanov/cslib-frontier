@@ -97,7 +97,7 @@ theorem exists_entries_of_width_cover {S : Type} [Fintype S] [DecidableEq S]
   let leg (p : I) (x : WireEnds src dst b p) : (binaryWireProduct K src dst b).Index p :=
     fun e j => BitString.equivFin _ (x e j)
   obtain ⟨M, hm⟩ := h
-  refine ⟨fun k p x y => M k p (leg p x) (incidentLeg _ _ _ p y), fun x => ?_⟩
+  refine ⟨fun k p x y => (M k).matrix p (leg p x) (incidentLeg _ _ _ p y), fun x => ?_⟩
   have hker : wireKernel src dst b x =
       (binaryWireProduct K src dst b).entry (fun p => leg p (x p)) := by
     apply prod_congr rfl
@@ -107,6 +107,6 @@ theorem exists_entries_of_width_cover {S : Type} [Fintype S] [DecidableEq S]
         BitString.equivFin (b e) (x (dst e) e ⟨1, rfl⟩) then (1 : K) else 0)
     simp
   rw [hker, hm]
-  exact sum_congr rfl fun k _ => sum_wire_entries _ _ (w k) (fun p => M k p (leg p (x p)))
+  exact sum_congr rfl fun k _ => sum_wire_entries _ _ (w k) (fun p => (M k).matrix p (leg p (x p)))
 
 end Cslib.PartyTensor

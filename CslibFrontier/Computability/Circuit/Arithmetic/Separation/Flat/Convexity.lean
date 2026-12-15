@@ -258,7 +258,7 @@ private theorem le_mean_of_two_rpow_le {r s t : ℝ}
 /-- A spectral point `F` over `V` extends to `F'` with a new party for every element of `A`,
 placed half at `a` and half at `b`. The wire exponents and the unit exponent at `m` stay; the wire
 exponents of the new parties and their unit exponent are at most the means for `F`. -/
-private theorem exists_mix [Nonempty V] (F : SpectralPoint K V) (a b m : A → V) :
+private theorem exists_mix (F : SpectralPoint K V) (a b m : A → V) :
     ∃ F' : SpectralPoint K (V ⊕ A),
       (∀ p p', F'.wireExponent (Sum.inl p) (Sum.inl p') = F.wireExponent p p') ∧
       F'.unitExponent (Sum.inl ∘ m) = F.unitExponent m ∧
@@ -300,9 +300,6 @@ private theorem unitExponent_le_mean_add (F : SpectralPoint K V) {c : ℝ} (hc :
     (hb : ∀ v, c * F.wireExponent (m v) (b v) ≤ c * F.wireExponent (a v) (b v) / 2 + δ) :
     c * F.unitExponent m ≤ (c * F.unitExponent a + c * F.unitExponent b) / 2 +
       ∑ v, √(c * F.wireExponent (a v) (b v) * δ + δ ^ 2) := by
-  rcases isEmpty_or_nonempty A with hA | ⟨⟨v₀⟩⟩
-  · simp [Subsingleton.elim a m, Subsingleton.elim b m]
-  have : Nonempty V := ⟨m v₀⟩
   obtain ⟨F', he, hm, hd, hg⟩ := exists_mix F a b m
   have hw : IsPrice K fun x y => c * F'.wireExponent x y := (isPrice_wireExponent F').smul hc
   -- the new party `v` is close to `m v`
@@ -466,7 +463,6 @@ theorem exists_spectralPoint_cube (hK : FlatCase K) {k : ℕ} (V : Finset (Eucli
   let incl : V → V' := fun x => ⟨x.val, mem_union_left _ x.property⟩
   let pt : (Fin k → SignType) → V' :=
     fun u => ⟨cubePoint u, mem_union_right _ (mem_image_of_mem _ (mem_univ u))⟩
-  have : Nonempty V' := ⟨pt fun _ => 0⟩
   obtain ⟨δ, hδ, hconv⟩ := unitExponent_midpoint_le K V' P (show 0 < ε / (2 * k) by positivity)
   obtain ⟨F, c, hc0, hF⟩ := (hK k V' fun x => x.val).exists_spectralPoint id
     (show 0 < min δ (ε / 2) by positivity)

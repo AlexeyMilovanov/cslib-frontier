@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Unit
 public import Mathlib.Combinatorics.SimpleGraph.Acyclic
+public import Mathlib.Topology.MetricSpace.Pseudo.Defs
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.MulMonotonePow
 import Mathlib.Analysis.MeanInequalitiesPow
 import Mathlib.Tactic.FinCases
@@ -26,13 +27,16 @@ spectral point at most by the values at wires between the old and the new positi
 (`SpectralPoint.apply_push_le`), and the wire exponents of a pull-back are those of the images
 (`SpectralPoint.pull_wireExponent`).
 
-The support point (`SpectralPoint.support`) has wire exponents `0`, and the powers `F ^ s` for
-`0 < s ≤ 1` (`SpectralPoint.rpow`, the last example after Definition A.1) have `s` times those of
-`F`.
+We extend the field case of Lemma A.2 (p. 19) to any commutative semiring. The lower
+bound at a positive-size unit uses only restriction from a larger diagonal to a single label.
+Over a field, the support point (`SpectralPoint.support`) has wire exponents `0`. The powers
+`F ^ s` for `0 < s ≤ 1` (`SpectralPoint.rpow`, the last example after Definition A.1) have `s` times
+the exponents of `F`.
 
 ## Main definitions
 
 * `Cslib.PartyTensor.SpectralPoint.unitExponent`: the exponent of the unit tensors with legs `π`.
+* `Cslib.PartyTensor.SpectralPoint.wirePseudoMetricSpace`: the geometry of the parties.
 * `Cslib.PartyTensor.SpectralPoint.rpow`: the power `F ^ s` of a spectral point.
 
 ## Main results
@@ -67,8 +71,6 @@ open Finset
 
 variable {I J A : Type} [Fintype I] [DecidableEq I] [Fintype J] [DecidableEq J] [Fintype A]
   [DecidableEq A]
-
-section CommSemiring
 
 variable {K : Type*} [CommSemiring K]
 
@@ -183,23 +185,17 @@ theorem UpperFunctional.push_const_le (P : UpperFunctional K I) (q : I) (t : Par
     P (push (fun _ => q) t) ≤ 1 :=
   P.map_one ▸ P.monotone (push_const_le_one q t)
 
-end CommSemiring
-
-section Field
-
-variable {K : Type*} [Field K]
-
 namespace SpectralPoint
 
 variable (F : SpectralPoint K I)
 
-theorem unitExponent_nonneg [Nonempty I] (π : A → I) : 0 ≤ F.unitExponent π :=
+theorem unitExponent_nonneg (π : A → I) : 0 ≤ F.unitExponent π :=
   Real.logb_nonneg (by norm_num) (F.one_le_unit π (by norm_num))
 
-/-- **Paper: Lemma A.2**, the unit tensors: `F` at the unit tensor of size `q ≥ 1` with legs `π` is
+/-- Unit power law extending Lemma A.2. `F` at the unit tensor of size `q ≥ 1` with legs `π` is
 `q` to the unit exponent. As in the paper's proof, `q ↦ F ⟨q⟩` is at least `1`, multiplicative and
 monotone, hence a power of `q`. -/
-theorem apply_push_unit [Nonempty I] (π : A → I) {q : ℕ} (hq : 1 ≤ q) :
+theorem apply_push_unit (π : A → I) {q : ℕ} (hq : 1 ≤ q) :
     F (push π (unit K A q)) = (q : ℝ) ^ F.unitExponent π :=
   eq_rpow_of_mul_monotone (fun n => F (push π (unit K A n))) (fun _ h => F.one_le_unit π h)
     (fun m n _ _ => by
@@ -210,7 +206,6 @@ theorem apply_push_unit [Nonempty I] (π : A → I) {q : ℕ} (hq : 1 ≤ q) :
 /-- At a wire of dimension `n ≥ 1`, a spectral point is `n` to the wire exponent. -/
 theorem apply_wire (p q : I) {n : ℕ} (hn : 1 ≤ n) :
     F (wire K n p q) = (n : ℝ) ^ F.wireExponent p q :=
-  have : Nonempty I := ⟨p⟩
   F.apply_push_unit ![p, q] hn
 
 theorem apply_wire_two (p q : I) : F (wire K 2 p q) = 2 ^ F.wireExponent p q := by
@@ -224,12 +219,10 @@ theorem apply_wire_le (p q : I) (n : ℕ) : F (wire K n p q) ≤ (n : ℝ) ^ F.w
   · exact (F.apply_wire p q hn).le
 
 theorem wireExponent_nonneg (p q : I) : 0 ≤ F.wireExponent p q :=
-  have : Nonempty I := ⟨p⟩
   F.unitExponent_nonneg ![p, q]
 
 /-- A wire of dimension `q` is covered by `q` copies of `1`, so the wire exponent is at most `1`. -/
 theorem wireExponent_le_one (p q : I) : F.wireExponent p q ≤ 1 := by
-  have : Nonempty I := ⟨p⟩
   have h : F (wire K 2 p q) ≤ (2 : ℕ) := F.unit_le ![p, q] 2
   rw [apply_wire_two] at h
   exact (Real.rpow_le_rpow_left_iff (by norm_num)).1
@@ -237,13 +230,12 @@ theorem wireExponent_le_one (p q : I) : F.wireExponent p q ≤ 1 := by
 
 /-- A wire from a party to itself is a restriction of `1`. -/
 theorem wireExponent_self (p : I) : F.wireExponent p p = 0 := by
-  have : Nonempty I := ⟨p⟩
   have h : F (wire K 2 p p) = 1 :=
     le_antisymm (F.map_one ▸ F.monotone (wire_self_le_one 2 p))
         (F.one_le_unit ![p, p] (by norm_num))
   rw [wireExponent, h, Real.logb_one]
 
-/-- **Paper: Lemma A.2**, the triangle inequality. As in the paper's proof, contracting the two
+/-- Triangle inequality extending Lemma A.2. As in the paper's proof, contracting the two
 indices at `q` shows that the wire from `p` to `r` is a restriction of the product of the wires from
 `p` to `q` and from `q` to `r`. -/
 theorem wireExponent_triangle (p q r : I) :
@@ -252,9 +244,17 @@ theorem wireExponent_triangle (p q r : I) :
   rw [apply_wire_two, apply_wire_two, apply_wire_two, ← Real.rpow_add (by norm_num)] at h
   exact (Real.rpow_le_rpow_left_iff (by norm_num)).1 h
 
+/-- The pseudometric on the parties induced by a spectral point. Different points can give
+different distances on the same parties, and distinct parties can have distance zero. -/
+@[expose, instance_reducible] noncomputable def wirePseudoMetricSpace : PseudoMetricSpace I where
+  dist := F.wireExponent
+  dist_self := F.wireExponent_self
+  dist_comm := F.wireExponent_comm
+  dist_triangle := F.wireExponent_triangle
+
 /-- The unit exponent of the legs of a connected graph is at most the sum of the wire exponents
 along its edges. -/
-theorem unitExponent_le_sum_wireExponent [Nonempty I] {E : Type*} [Fintype E] [Nonempty A]
+theorem unitExponent_le_sum_wireExponent {E : Type*} [Fintype E] [Nonempty A]
     (π : A → I) (a b : E → A)
     (hconn : ∀ f : A → Fin 2, (∀ e, f (a e) = f (b e)) → ∀ p p', f p = f p') :
     F.unitExponent π ≤ ∑ e, F.wireExponent (π (a e)) (π (b e)) := by
@@ -267,7 +267,7 @@ theorem unitExponent_le_sum_wireExponent [Nonempty I] {E : Type*} [Fintype E] [N
   rw [Real.rpow_sum_of_pos (by norm_num : (0 : ℝ) < 2)]
   exact (Fintype.prod_equiv eE _ _ fun e => by simp [F.apply_wire_two]).symm
 
-/-- **Paper: Lemma A.2**, the tree bound: the unit exponent of a set `P` of parties is at most the
+/-- Tree bound extending Lemma A.2. the unit exponent of a set `P` of parties is at most the
 sum of the wire exponents along the edges of any tree on `P`. -/
 theorem unitExponent_le_sum_of_isTree (P : Finset I) (G : SimpleGraph P) [DecidableRel G.Adj]
     (hT : G.IsTree) :
@@ -276,7 +276,6 @@ theorem unitExponent_le_sum_of_isTree (P : Finset I) (G : SimpleGraph P) [Decida
         (e.map Subtype.val) := by
   classical
   have : Nonempty P := hT.connected.nonempty
-  have : Nonempty I := ⟨(Classical.arbitrary P).val⟩
   refine (F.unitExponent_le_sum_wireExponent (Subtype.val : P → I) (E := G.edgeFinset)
     (fun e => e.val.out.1) (fun e => e.val.out.2) fun f hf p q => ?_).trans_eq ?_
   · obtain ⟨w⟩ := hT.connected.preconnected p q
@@ -304,8 +303,8 @@ theorem apply_push_le (π π' : J → I) (t : PartyTensor K J) :
   exact Finset.prod_le_prod₀ (fun _ _ => F.nonneg _) fun _ _ => F.apply_wire_le _ _ _
 
 /-- The support point has wire exponent `0`. -/
-theorem wireExponent_support (p q : I) : (support K I).wireExponent p q = 0 := by
-  have : Nonempty I := ⟨p⟩
+theorem wireExponent_support {K : Type*} [Field K] (p q : I) :
+    (support K I).wireExponent p q = 0 := by
   have hle : support K I (wire K 2 p q) ≤ 1 := by
     rw [support_apply]
     split_ifs <;> norm_num
@@ -315,12 +314,9 @@ theorem wireExponent_support (p q : I) : (support K I).wireExponent p q = 0 := b
 /-- The wire exponents of `F ^ s` are `s` times those of `F`. -/
 theorem wireExponent_rpow (s : ℝ) (h0 : 0 < s) (h1 : s ≤ 1) (p q : I) :
     (F.rpow s h0 h1).wireExponent p q = s * F.wireExponent p q := by
-  have : Nonempty I := ⟨p⟩
   have hpos : 0 < F (wire K 2 p q) := zero_lt_one.trans_le (F.one_le_unit ![p, q] (by norm_num))
   rw [wireExponent, wireExponent, rpow_apply, Real.logb_rpow_eq_mul_logb_of_pos hpos]
 
 end SpectralPoint
-
-end Field
 
 end Cslib.PartyTensor

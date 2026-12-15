@@ -22,7 +22,7 @@ import Mathlib.Tactic.Ring
 
 `t.BorderCoveredBy D b`: the tensor `t` is a sum of restrictions of the `b k` up to `ε`, with
 denominators at most `ε ^ D`. The local maps have entries in `K[ε]`, and the sum of the
-`localApply (L k) (C ∘ (b k).entry)` is `ε ^ D • t` plus higher powers of `ε`. For `D = 0` this is
+`(L k).eval (C ∘ (b k).entry)` is `ε ^ D • t` plus higher powers of `ε`. For `D = 0` this is
 the exact relation `t.CoveredBy b` (`Cslib.PartyTensor.borderCoveredBy_zero_iff`).
 
 Lemma N.3 of *VP ≠ VNP over every field* [AnthropicVPVNP2026] bounds a spectral point at such a
@@ -59,30 +59,31 @@ variable {K : Type*} [CommSemiring K] {I : Type} [Fintype I] [DecidableEq I] {κ
 
 /-- `t` is a sum of restrictions of the `b k` up to `ε`, with denominators at most `ε ^ D`: with
 local maps that are polynomials in `ε`, the sum is `ε ^ D • t + ε ^ (D + 1) • (anything)`. The
-coefficients of `ε ^ i`, `i ≤ D`, of `∑ k, localApply (L k) (C ∘ (b k).entry) x` are `0` for
+coefficients of `ε ^ i`, `i ≤ D`, of `∑ k, (L k).eval (C ∘ (b k).entry) x` are `0` for
 `i < D` and `t.entry x` for `i = D`. -/
 @[expose] def BorderCoveredBy (t : PartyTensor K I) (D : ℕ)
     (b : κ → PartyTensor K I) : Prop :=
-  ∃ L : ∀ k p, t.Index p → (b k).Index p → K[X], ∀ x, ∀ i ≤ D,
-    (∑ k, localApply (L k) (fun y => C ((b k).entry y)) x).coeff i = if i = D then t.entry x else 0
+  ∃ L : ∀ k, LocalMap K[X] (b k).Index t.Index, ∀ x, ∀ i ≤ D,
+    (∑ k, (L k).eval (fun y => C ((b k).entry y)) x).coeff i = if i = D then t.entry x else 0
 
 /-- An exact cover is a cover up to `ε` with `D = 0`, by constant local maps. -/
 theorem CoveredBy.borderCoveredBy {t : PartyTensor K I} {b : κ → PartyTensor K I}
     (h : t.CoveredBy b) : t.BorderCoveredBy 0 b := by
   obtain ⟨L, hL⟩ := h
-  refine ⟨fun k p a c => C (L k p a c), fun x i hi => ?_⟩
+  refine ⟨fun k => (L k).map C, fun x i hi => ?_⟩
   obtain rfl : i = 0 := Nat.le_zero.1 hi
-  simp [hL x, localApply, Polynomial.coeff_zero_prod]
+  simp [hL x, ← map_sum]
 
 /-- A cover up to `ε` with `D = 0` is an exact cover: evaluate the local maps at `ε = 0`. -/
 theorem borderCoveredBy_zero_iff {t : PartyTensor K I} {b : κ → PartyTensor K I} :
     t.BorderCoveredBy 0 b ↔ t.CoveredBy b := by
-  refine ⟨fun ⟨L, hL⟩ => ⟨fun k p a c => (L k p a c).eval 0, fun x => ?_⟩,
+  refine ⟨fun ⟨L, hL⟩ => ⟨fun k => (L k).map (Polynomial.evalRingHom 0), fun x => ?_⟩,
     CoveredBy.borderCoveredBy⟩
   have h := hL x 0 le_rfl
   rw [ite_eq_left rfl, Polynomial.coeff_zero_eq_eval_zero] at h
-  rw [← h]
-  simp [localApply, Polynomial.eval_finsetSum, Polynomial.eval_prod]
+  rw [← h, ← Polynomial.coe_evalRingHom, map_sum]
+  refine Finset.sum_congr rfl fun k _ => ?_
+  simpa using ((L k).eval_map (Polynomial.evalRingHom 0) (fun y => C ((b k).entry y)) x).symm
 
 end CommSemiring
 
@@ -91,18 +92,18 @@ variable {K : Type*} [Field K] {I : Type} [Fintype I] [DecidableEq I]
 
 /-- The array over `K[ε]` that local maps with polynomial entries make of a tensor. -/
 private noncomputable def polyApp {α : I → Type} (z : PartyTensor K I)
-    (Φ : ∀ p, α p → z.Index p → Polynomial K)
+    (Φ : LocalMap K[X] z.Index α)
     (x : ∀ p, α p) : Polynomial K :=
-  localApply Φ (fun y => C (z.entry y)) x
+  Φ.eval (fun y => C (z.entry y)) x
 
 /-- A product of images of tensors is the image of the product of the tensors. -/
 private theorem polyApp_prod {τ : Type} [Fintype τ] [DecidableEq τ] {α : τ → I → Type}
     (b : τ → PartyTensor K I)
-    (Φ : ∀ i p, α i p → (b i).Index p → Polynomial K) (x : ∀ p i, α i p) :
-    polyApp (α := fun p => ∀ i, α i p) (prod b) (fun p a c => ∏ i, Φ i p (a i) (c i)) x =
+    (Φ : ∀ i, LocalMap K[X] (b i).Index (α i)) (x : ∀ p i, α i p) :
+    polyApp (α := fun p => ∀ i, α i p) (prod b) (LocalMap.prod Φ) x =
       ∏ i, polyApp (b i) (Φ i) fun p => x p i := by
   unfold polyApp
-  rw [← localApply_prod]
+  rw [← LocalMap.eval_prod]
   congr 1
   funext y
   exact map_prod C _ _
@@ -111,7 +112,7 @@ private theorem polyApp_prod {τ : Type} [Fintype τ] [DecidableEq τ] {α : τ 
 then the products of `N` images, over all words, sum to `ε ^ (N D) • t^N` up to higher powers. -/
 private theorem coeff_sum_words {κ : Type} [Fintype κ] {D : ℕ} {t : PartyTensor K I}
     {b : κ → PartyTensor K I}
-    {L : ∀ k p, t.Index p → (b k).Index p → Polynomial K}
+    {L : ∀ k, LocalMap K[X] (b k).Index t.Index}
     (hL : ∀ x, ∀ i ≤ D, (∑ k, polyApp (b k) (L k) x).coeff i = if i = D then t.entry x else 0)
     (N : ℕ) (x : ∀ p, Fin N → t.Index p) {j : ℕ} (hj : j ≤ N * D) :
     (∑ w : Fin N → κ, ∏ i, polyApp (b (w i)) (L (w i)) fun p => x p i).coeff j =
@@ -164,17 +165,18 @@ private theorem coeff_prod_choices {τ : Type} [Fintype τ] [DecidableEq τ] (f 
 tensor `z` under local maps with polynomial entries is a sum of at most `(D + 1) ^ |I|` restrictions
 of `z`, so a spectral point is at most that many times its value at `z`. -/
 private theorem le_coeff (F : SpectralPoint K I)
-    [Nonempty I] {s z : PartyTensor K I} {D : ℕ} (Φ : ∀ p, s.Index p → z.Index p → Polynomial K)
+    [Nonempty I] {s z : PartyTensor K I} {D : ℕ} (Φ : LocalMap K[X] z.Index s.Index)
     (h : ∀ x, s.entry x = (polyApp z Φ x).coeff D) :
     F s ≤ ((D : ℝ) + 1) ^ Fintype.card I * F z := by
   classical
   let p₀ : I := Classical.arbitrary I
   let L : (I → Fin (D + 1)) → ∀ p, s.Index p → z.Index p → K := fun d p a c =>
-    (if p = p₀ then (if (∑ q, (d q).val) = D then (1 : K) else 0) else 1) * (Φ p a c).coeff (d p)
+    (if p = p₀ then (if (∑ q, (d q).val) = D then (1 : K) else 0) else 1) *
+      (Φ.matrix p a c).coeff (d p)
   have hs : s.CoveredBy fun _ : I → Fin (D + 1) => z := by
-    refine ⟨L, fun x => ?_⟩
-    simp only [h, polyApp, Polynomial.finsetSum_coeff, coeff_mul_C, coeff_prod_choices, localApply,
-      Finset.sum_mul]
+    refine ⟨fun d => ⟨fun p => Matrix.of (L d p)⟩, fun x => ?_⟩
+    simp only [h, polyApp, Polynomial.finsetSum_coeff, coeff_mul_C, coeff_prod_choices,
+      LocalMap.eval, Matrix.of_apply, L, Finset.sum_mul]
     rw [Finset.sum_comm]
     refine Finset.sum_congr rfl fun d _ => Finset.sum_congr rfl fun y _ => ?_
     rw [Finset.prod_mul_distrib, Finset.prod_ite_eq' univ p₀, ite_eq_left (Finset.mem_univ _)]
@@ -210,7 +212,7 @@ coefficient of ε ^ E. -/
 private theorem le_type_bound (F : SpectralPoint K I) [Nonempty A] (π : A → I) (t : PartyTensor K I)
     (ht : ∀ q, q ∉ Set.range π → Subsingleton (t.Index q)) {N E r : ℕ} (hr : 1 ≤ r)
         (c : Fin N → PartyTensor K I)
-    (L : ∀ j p, t.Index p → (c j).Index p → Polynomial K) (ρ : Fin r → Equiv.Perm (Fin N))
+    (L : ∀ j, LocalMap K[X] (c j).Index t.Index) (ρ : Fin r → Equiv.Perm (Fin N))
     (v : (∀ p, Fin N → t.Index p) → K)
     (hv : ∀ x, v x = (∑ m, ∏ j, polyApp (c j) (L j) fun p => x p (ρ m j)).coeff E) :
     F (((t ^ N)).withEntry v) ≤
@@ -220,20 +222,22 @@ private theorem le_type_bound (F : SpectralPoint K I) [Nonempty A] (π : A → I
   let pick : ∀ q, ({a : A // π a = q} → Fin r) → Equiv.Perm (Fin N) := fun q u =>
     if h : ∃ a, π a = q then ρ (u ⟨h.choose, h.choose_spec⟩) else 1
   let z : PartyTensor K I := push π (unit K A r) * prod c
-  let Φ : ∀ q, (Fin N → t.Index q) → z.Index q → Polynomial K := fun q a y =>
-    ∏ j, L j q (a (pick q y.1 j)) (y.2 j)
+  let Φ : LocalMap K[X] z.Index (fun q => Fin N → t.Index q) :=
+    ⟨fun q => Matrix.of fun a y =>
+      ∏ j, (L j).matrix q (a (pick q y.1 j)) (y.2 j)⟩
   have key : ∀ x, ∑ m, ∏ j, polyApp (c j) (L j) (fun p => x p (ρ m j)) = polyApp z Φ x := by
     intro x
     let f : (A → Fin r) → Polynomial K := fun u =>
       C ((unit K A r).entry u) * ∏ j, polyApp (c j) (L j) fun q => x q (pick q (fun a => u a.val) j)
     have e1 : polyApp z Φ x = ∑ u, f u := by
       have e : ∀ u, f u = ∑ y : ∀ q, (prod c).Index q,
-          (∏ q, ∏ j, L j q (x q (pick q (fun a => u a.val) j)) (y q j)) *
+          (∏ q, ∏ j, (L j).matrix q (x q (pick q (fun a => u a.val) j)) (y q j)) *
             C ((unit K A r).entry u * (prod c).entry y) := by
         intro u
         change C _ * _ = _
         rw [← polyApp_prod (α := fun _ q => t.Index q) c L fun q j =>
-            x q (pick q (fun a => u a.val) j), polyApp, localApply,
+            x q (pick q (fun a => u a.val) j)]
+        simp only [polyApp, LocalMap.eval, LocalMap.prod,
           Finset.mul_sum]
         exact Finset.sum_congr rfl fun y _ => by rw [map_mul]; exact mul_left_comm _ _ _
       simp only [e]
@@ -249,8 +253,9 @@ private theorem le_type_bound (F : SpectralPoint K I) [Nonempty A] (π : A → I
         funext a
         obtain ⟨a, rfl⟩ := a
         rfl
-      change (∏ q, ∏ j, L j q (x q (pick q (y q).1 j)) ((y q).2 j)) * C _ =
-        (∏ q, ∏ j, L j q (x q (pick q (fun a => (y (π a.val)).1 ⟨a.val, rfl⟩) j)) ((y q).2 j)) * C _
+      change (∏ q, ∏ j, (L j).matrix q (x q (pick q (y q).1 j)) ((y q).2 j)) * C _ =
+        (∏ q, ∏ j, (L j).matrix q
+          (x q (pick q (fun a => (y (π a.val)).1 ⟨a.val, rfl⟩) j)) ((y q).2 j)) * C _
       simp only [hfib]
       rfl
     rw [e1]
@@ -358,7 +363,7 @@ theorem SpectralPoint.apply_le_of_borderCoveredBy (F : SpectralPoint K I)
     obtain ⟨L, hL⟩ := h
     obtain ⟨k, y, hy⟩ : ∃ k y, (b k).entry y ≠ 0 := by
       by_contra! hne
-      exact hx (by simpa [hne, localApply] using ((hL x D le_rfl).trans (ite_eq_left rfl)).symm)
+      exact hx (by simpa [hne, LocalMap.eval] using ((hL x D le_rfl).trans (ite_eq_left rfl)).symm)
     refine h1.trans (one_le_mul_of_one_le_of_one_le ?_ ((F.one_le hy).trans (hM k)))
     exact Real.one_le_rpow (by exact_mod_cast Fintype.card_pos) (F.unitExponent_nonneg π)
   · refine le_of_forall_pow_le_poly_mul_pow (C := ((D : ℝ) + 1) ^ Fintype.card I)

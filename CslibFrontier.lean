@@ -2418,6 +2418,7 @@ public import CslibFrontier.Crypto.Protocols.SecretSharing.Compartment
 public import CslibFrontier.Computability.Circuit.Frontier.Correlation.ShiftedHankelGates
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Binding
 public import CslibFrontier.Foundations.Algebra.HurwitzRadon.PfisterForms
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.LocalMap
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.BoundedQuery
 public import CslibFrontier.Computability.Communication.Lifting.DagLifting.ErrorSets
 public import CslibFrontier.Foundations.Data.BitString.Pad10Star

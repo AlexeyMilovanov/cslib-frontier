@@ -57,17 +57,15 @@ private theorem le_of_sum_labels (t : (∀ i, V i) → K)
     (h : ∀ x, t x = ∑ a : ∀ i, B i, (∏ i, w i (a i)) * T (fun i => (x i, a i))) :
     ({Index := V, entry := t} : PartyTensor K I) ≤
       ({Index := fun i => V i × B i, entry := T} : PartyTensor K I) := by
-  refine ⟨fun i x y => if y.1 = x then w i y.2 else 0, fun x => ?_⟩
-  change t x = ∑ y : ∀ i, V i × B i, (∏ i, if (y i).1 = x i then w i (y i).2 else 0) * T y
-  let e := Equiv.arrowProdEquivProdArrow I V B
-  rw [← e.symm.sum_comp, Fintype.sum_prod_type, Finset.sum_eq_single x]
-  · simpa [e, Equiv.arrowProdEquivProdArrow] using h x
+  refine ⟨⟨fun i => Matrix.of fun x y => if y.1 = x then w i y.2 else 0⟩, funext fun x => ?_⟩
+  change (∑ y : ∀ i, V i × B i, (∏ i, if (y i).1 = x i then w i (y i).2 else 0) * T y) = t x
+  rw [← (Equiv.arrowProdEquivProdArrow I V B).symm.sum_comp, Fintype.sum_prod_type, h]
+  rw [Finset.sum_eq_single x]
+  · simp [Equiv.arrowProdEquivProdArrow]
   · intro y _ hy
     obtain ⟨i, hi⟩ := Function.ne_iff.mp hy
-    apply sum_eq_zero
-    intro a _
-    rw [prod_eq_zero (f := fun j => if (e.symm (y, a) j).1 = x j then
-      w j (e.symm (y, a) j).2 else 0) (mem_univ i) (ite_eq_right hi), zero_mul]
+    exact sum_eq_zero fun a _ => mul_eq_zero_of_left (prod_eq_zero (mem_univ i)
+      (by simp [Equiv.arrowProdEquivProdArrow, hi])) _
   · simp
 
 variable {A : Type} [Fintype A] [DecidableEq A]

@@ -8,8 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Equivalent
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Ring
 
@@ -71,20 +69,20 @@ private theorem push_le_push_of_contract {L : Type} [Fintype L] [DecidableEq L] 
     push π s ≤ push (fun l => ξ (ρ l)) t := by
   classical
   rcases isEmpty_or_nonempty (∀ j, s.Index j) with hs | ⟨⟨x₀⟩⟩
-  · exact ⟨fun _ _ _ => 0, fun x => (hs.false fun j => x (π j) ⟨j, rfl⟩).elim⟩
+  · exact ⟨⟨fun _ => 0⟩, funext fun x => (hs.false fun j => x (π j) ⟨j, rfl⟩).elim⟩
   rcases isEmpty_or_nonempty (∀ l, t.Index l) with ht | ⟨⟨y₀⟩⟩
-  · refine ⟨fun _ _ _ => 0, fun x => ?_⟩
+  · refine ⟨⟨fun _ => 0⟩, funext fun x => ?_⟩
     rw [push_entry, h, Finset.univ_eq_empty, Finset.sum_empty]
     have : IsEmpty (∀ q, (push (fun l => ξ (ρ l)) t).Index q) :=
       ⟨fun y => ht.false fun l => y (ξ (ρ l)) ⟨l, rfl⟩⟩
-    rw [localApply, Finset.univ_eq_empty, Finset.sum_empty]
+    rw [LocalMap.eval, Finset.univ_eq_empty, Finset.sum_empty]
   let ex : ∀ q, (∀ j : {j : J // π j = q}, s.Index j.val) → ∀ j, s.Index j :=
     fun q a j => if hj : π j = q then a ⟨j, hj⟩ else x₀ j
   let ey : ∀ q, (∀ l : {l : L // ξ (ρ l) = q}, t.Index l.val) → ∀ l, t.Index l :=
     fun q b l => if hl : ξ (ρ l) = q then b ⟨l, hl⟩ else y₀ l
-  refine ⟨fun q a b => ∏ v : {v : V // ξ v = q}, T v.val (ex q a) (ey q b), fun x => ?_⟩
-  rw [push_entry, h, localApply]
-  symm
+  refine ⟨⟨fun q => Matrix.of fun a b => ∏ v : {v : V // ξ v = q},
+    T v.val (ex q a) (ey q b)⟩, funext fun x => ?_⟩
+  rw [push_entry, h, LocalMap.eval]
   refine Fintype.sum_equiv
     (Equiv.piCongrFiberwise (f := fun l => ξ (ρ l)) fun _ => Equiv.refl _).symm _ _ fun y => ?_
   congr 1

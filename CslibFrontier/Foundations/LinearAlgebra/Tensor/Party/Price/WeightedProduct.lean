@@ -174,9 +174,9 @@ theorem sector_mul_coveredBy (A B : PartyTensor K I) (wtA : ∀ p, A.Index p →
 omit [DecidableEq I] in
 /-- If a product of local maps on words is nonzero, the maps preserve the weights of the words. -/
 private theorem sum_wt_eq_of_prod_ne_zero {s t : PartyTensor K I} (wtS : ∀ p, s.Index p → ℝ)
-    (wtT : ∀ p, t.Index p → ℝ) (L : ∀ p, s.Index p → t.Index p → K)
-    (hw : ∀ p u v, L p u v ≠ 0 → wtS p u = wtT p v) {ℓ : ℕ} (x : ∀ p, Fin ℓ → s.Index p)
-    (y : ∀ p, Fin ℓ → t.Index p) (h : ∏ p, ∏ e, L p (x p e) (y p e) ≠ 0) (p : I) :
+    (wtT : ∀ p, t.Index p → ℝ) (L : LocalMap K t.Index s.Index)
+    (hw : ∀ p u v, L.matrix p u v ≠ 0 → wtS p u = wtT p v) {ℓ : ℕ} (x : ∀ p, Fin ℓ → s.Index p)
+    (y : ∀ p, Fin ℓ → t.Index p) (h : ∏ p, ∏ e, L.matrix p (x p e) (y p e) ≠ 0) (p : I) :
     ∑ e, wtS p (x p e) = ∑ e, wtT p (y p e) :=
   sum_congr rfl fun e _ => hw p _ _ fun hz =>
     h (prod_eq_zero (mem_univ p) (prod_eq_zero (mem_univ e) hz))
@@ -185,23 +185,17 @@ private theorem sum_wt_eq_of_prod_ne_zero {s t : PartyTensor K I} (wtS : ∀ p, 
 sending letters of each weight to combinations of letters of the same weight, each sector of a
 power of `s` is a restriction of the sector of the same weight of `t`. -/
 theorem sector_le_sector {s t : PartyTensor K I} (wtS : ∀ p, s.Index p → ℝ)
-    (wtT : ∀ p, t.Index p → ℝ) (L : ∀ p, s.Index p → t.Index p → K)
-    (hL : ∀ x, s.entry x = localApply L t.entry x)
-    (hw : ∀ p u v, L p u v ≠ 0 → wtS p u = wtT p v) (ℓ : ℕ) (a : I → ℝ) :
+    (wtT : ∀ p, t.Index p → ℝ) (L : LocalMap K t.Index s.Index)
+    (hL : L.Computes t.entry s.entry)
+    (hw : ∀ p u v, L.matrix p u v ≠ 0 → wtS p u = wtT p v) (ℓ : ℕ) (a : I → ℝ) :
     s.sector wtS ℓ a ≤ t.sector wtT ℓ a := by
   classical
-  refine ⟨fun p (x : Fin ℓ → s.Index p) (y : Fin ℓ → t.Index p) => ∏ e, L p (x e) (y e),
-    fun x => ?_⟩
-  have hpow : (s ^ ℓ).entry x =
-      localApply (β := fun p => Fin ℓ → t.Index p)
-        (fun p (x : Fin ℓ → s.Index p) (y : Fin ℓ → t.Index p) => ∏ e, L p (x e) (y e))
-        (t ^ ℓ).entry x := by
-    change ∏ e, s.entry (fun p => x p e) = _
-    exact (prod_congr rfl fun e _ => hL _).trans
-      (localApply_prod (α := fun _ p => s.Index p) (β := fun _ p => t.Index p) (fun _ => L)
-        (fun _ => t.entry) x).symm
-  simp only [sector, withEntry_entry]
-  simp only [localApply] at hpow ⊢
+  refine ⟨LocalMap.prod (fun _ : Fin ℓ => L), funext fun x => ?_⟩
+  symm
+  have hpow := (LocalMap.eval_prod (fun _ : Fin ℓ => L) (fun _ => t.entry) x).symm
+  rw [hL] at hpow
+  simp only [sector, withEntry_entry, LocalMap.eval, LocalMap.prod,
+    HPow.hPow, Pow.pow, prod_entry] at hpow ⊢
   by_cases hx : ∀ p, ∑ e, wtS p (x p e) = a p
   · rw [ite_eq_left hx, hpow]
     refine sum_congr rfl fun y _ => ?_
@@ -347,9 +341,9 @@ theorem weightedPrice_mul_le (z : I → X) (A B : PartyTensor K I) (wtA : ∀ p,
 /-- **Monotonicity of the weighted price** [OpenAI2026HamiltonianPermanent, Lemma 11.1]: under
 legwise maps preserving the weights of letters. -/
 theorem weightedPrice_mono (z : I → X) {s t : PartyTensor K I} (wtS : ∀ p, s.Index p → ℝ)
-    (wtT : ∀ p, t.Index p → ℝ) (L : ∀ p, s.Index p → t.Index p → K)
-    (hL : ∀ x, s.entry x = localApply L t.entry x)
-    (hw : ∀ p u v, L p u v ≠ 0 → wtS p u = wtT p v) :
+    (wtT : ∀ p, t.Index p → ℝ) (L : LocalMap K t.Index s.Index)
+    (hL : L.Computes t.entry s.entry)
+    (hw : ∀ p u v, L.matrix p u v ≠ 0 → wtS p u = wtT p v) :
     P.weightedPrice z s wtS ≤ P.weightedPrice z t wtT := by
   refine (P.weightedPrice_le_iff ..).mpr fun ℓ hℓ a ha => ?_
   obtain ⟨x, hx⟩ := ha

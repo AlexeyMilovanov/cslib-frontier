@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.DirectSum
 public import Mathlib.Algebra.Order.Ring.Defs
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Unit
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
 # The restriction semiring of party tensors
@@ -44,8 +42,8 @@ itself.
 * `Cslib.PartyTensor.le_directSum_iff_exists_add`: restrictions of a block direct sum.
 * `Cslib.PartyTensor.antisymmRel_mul_directSum`: the product distributes over direct sums.
 * `Cslib.PartyTensor.instIsOrderedRingAntisymmetrization`: the semiring is ordered.
-* `Cslib.PartyTensor.toAntisymmetrization_le_sum`: a covered tensor is at most the sum of the
-  members of its cover.
+* `Cslib.PartyTensor.toAntisymmetrization_le_sum_iff`: a finite family covers a tensor exactly
+  when the sum of its classes dominates the class of that tensor.
 * `Cslib.PartyTensor.toAntisymmetrization_unit`: the integers are the unit tensors.
 * `Cslib.PartyTensor.zero_le_antisymmetrization`,
   `Cslib.PartyTensor.one_le_antisymmetrization`,
@@ -134,8 +132,8 @@ variable [Nonempty I]
 /-- A tensor whose array is zero is a restriction of every tensor. -/
 theorem le_of_entry_eq_zero {s : PartyTensor K I} (h : ∀ x, s.entry x = 0) (t : PartyTensor K I) :
     s ≤ t :=
-  ⟨fun _ _ _ => 0, fun x => by
-    rw [h, localApply, Finset.sum_eq_zero fun y _ => by
+  ⟨⟨fun _ => 0⟩, funext fun x => by
+    rw [h, LocalMap.eval, Finset.sum_eq_zero fun y _ => by
       rw [Finset.prod_eq_zero (Finset.mem_univ (Classical.arbitrary I)) rfl, zero_mul]]⟩
 
 /-- The zero tensor is a restriction of every tensor. -/
@@ -147,7 +145,7 @@ theorem entry_eq_zero_of_le_zero {s : PartyTensor K I} (h : s ≤ 0) (x : ∀ p,
   obtain ⟨L, hL⟩ := h
   have : IsEmpty (∀ p, (0 : PartyTensor K I).Index p) :=
     ⟨fun y => (y (Classical.arbitrary I)).elim⟩
-  rw [hL, localApply, Finset.univ_eq_empty, Finset.sum_empty]
+  rw [← hL, LocalMap.eval, Finset.univ_eq_empty, Finset.sum_empty]
 
 /-- A tensor whose array is zero is equivalent to the zero tensor. -/
 theorem antisymmRel_zero_of_entry_eq_zero {s : PartyTensor K I} (h : ∀ x, s.entry x = 0) :
@@ -170,47 +168,31 @@ theorem antisymmRel_zero_directSum (t : PartyTensor K I) :
   · exact le_directSum_iff_exists_add.2 ⟨fun _ => 0, t.entry, fun _ => (zero_add _).symm,
       le_of_entry_eq_zero (fun _ => rfl) _, le_of_entry_eq (fun _ a => a) fun _ => rfl⟩
 
-omit [Fintype I] [DecidableEq I] [Nonempty I] in
-/-- An index tuple of a block direct sum lies in the all-left block, in the all-right block, or
-outside both. -/
-private theorem sum_trichotomy {α β : I → Type} (x : ∀ i, α i ⊕ β i) :
-    (∃ y : ∀ i, α i, x = fun i => .inl (y i)) ∨ (∃ y : ∀ i, β i, x = fun i => .inr (y i)) ∨
-      ∃ a b, (x a).isLeft ∧ (x b).isRight := by
-  by_cases hl : ∀ i, (x i).isLeft
-  · exact .inl ⟨fun i => (x i).getLeft (hl i), funext fun i => (Sum.inl_getLeft _ _).symm⟩
-  by_cases hr : ∀ i, (x i).isRight
-  · exact .inr (.inl ⟨fun i => (x i).getRight (hr i), funext fun i => (Sum.inr_getRight _ _).symm⟩)
-  push Not at hl hr
-  obtain ⟨b, hb⟩ := hl
-  obtain ⟨a, ha⟩ := hr
-  exact .inr (.inr ⟨a, b, by simpa using ha, by simpa using hb⟩)
-
-private theorem isLeft_prodSumDistrib_symm {α β γ : Type} (z : (α × β) ⊕ (α × γ)) :
-    ((Equiv.prodSumDistrib α β γ).symm z).2.isLeft = z.isLeft := by
-  rcases z with _ | _ <;> rfl
-
-private theorem isRight_prodSumDistrib_symm {α β γ : Type} (z : (α × β) ⊕ (α × γ)) :
-    ((Equiv.prodSumDistrib α β γ).symm z).2.isRight = z.isRight := by
-  rcases z with _ | _ <;> rfl
-
+omit [Nonempty I] in
 /-- The product distributes over direct sums. -/
 theorem antisymmRel_mul_directSum (s t u : PartyTensor K I) :
     AntisymmRel (· ≤ ·) (s * t.directSum u) ((s * t).directSum (s * u)) := by
-  constructor
-  · have h := (CoveredBy.single (le_refl s)).mul (le_directSum_iff.1 (le_refl (t.directSum u)))
-    refine le_directSum_iff.2 ((h.reindex (Equiv.punitProd (Fin 2)).symm).mono ?_)
-    exact Fin.forall_fin_two.2 ⟨le_rfl, le_rfl⟩
-  · refine le_of_entry_eq (fun _ => (Equiv.prodSumDistrib _ _ _).symm) fun x => ?_
-    rcases sum_trichotomy x with ⟨y, rfl⟩ | ⟨y, rfl⟩ | ⟨a, b, ha, hb⟩
-    · change _ = s.entry (fun p => (y p).1) * (t.directSum u).entry fun p => .inl (y p).2
-      rw [directSum_entry_inl, directSum_entry_inl, mul_entry]
-    · change _ = s.entry (fun p => (y p).1) * (t.directSum u).entry fun p => .inr (y p).2
-      rw [directSum_entry_inr, directSum_entry_inr, mul_entry]
-    · rw [directSum_entry_mixed _ _ x ha hb]
-      refine Eq.symm ((congrArg (s.entry _ * ·)
-        (directSum_entry_mixed t u _ (a := a) (b := b) ?_ ?_)).trans (mul_zero _))
-      · exact (isLeft_prodSumDistrib_symm _).trans ha
-      · exact (isRight_prodSumDistrib_symm _).trans hb
+  refine antisymmRel_of_equiv (fun _ => Equiv.prodSumDistrib _ _ _) fun x => ?_
+  have h : (fun i => Equiv.prodSumDistrib _ _ _ (x i)) =
+      fun i => (x i).2.map (Prod.mk (x i).1) (Prod.mk (x i).1) := by
+    funext i
+    rcases x i with ⟨a, b | c⟩ <;> rfl
+  rw [mul_entry]
+  refine Eq.trans ?_ (congrArg ((s * t).directSum (s * u)).entry h.symm)
+  simp only [directSum, Sum.isLeft_map, Sum.isRight_map, mul_add]
+  congr 1
+  · split
+    · rename_i hl
+      exact congrArg (s * t).entry (funext fun i => (Sum.getLeft_eq_iff _).mpr
+        (congrArg (Sum.map (Prod.mk (x i).1) (Prod.mk (x i).1))
+          (Sum.inl_getLeft (x i).2 (hl i))).symm).symm
+    · exact mul_zero _
+  · split
+    · rename_i hr
+      exact congrArg (s * u).entry (funext fun i => (Sum.getRight_eq_iff _).mpr
+        (congrArg (Sum.map (Prod.mk (x i).1) (Prod.mk (x i).1))
+          (Sum.inr_getRight (x i).2 (hr i))).symm).symm
+    · exact mul_zero _
 
 /-! ### The semiring -/
 
@@ -309,73 +291,57 @@ theorem toAntisymmetrization_eq_zero {t : PartyTensor K I} :
   ⟨fun h => entry_eq_zero_of_le_zero ((toAntisymmetrization_eq _ _ _).1 h).1,
     fun h => (toAntisymmetrization_eq _ _ _).2 (antisymmRel_zero_of_entry_eq_zero h)⟩
 
-/-- A covered tensor is at most the sum of the members of its cover. -/
-theorem toAntisymmetrization_le_sum {κ : Type} [Fintype κ] {s : PartyTensor K I}
-    {b : κ → PartyTensor K I} (h : s.CoveredBy b) :
-    toAntisymmetrization (· ≤ ·) s ≤ ∑ k, toAntisymmetrization (· ≤ ·) (b k) := by
-  have key : ∀ (n : ℕ) (s : PartyTensor K I) (b : Fin n → PartyTensor K I), s.CoveredBy b →
-      toAntisymmetrization (· ≤ ·) s ≤ ∑ k, toAntisymmetrization (· ≤ ·) (b k) := by
+/-- A class lies below a finite sum exactly when the summands cover its representative.
+The empty sum corresponds to a zero array. -/
+theorem toAntisymmetrization_le_sum_iff {κ : Type} [Fintype κ] {s : PartyTensor K I}
+    {b : κ → PartyTensor K I} :
+    toAntisymmetrization (· ≤ ·) s ≤ ∑ k, toAntisymmetrization (· ≤ ·) (b k) ↔ s.CoveredBy b := by
+  have key : ∀ (n : ℕ) (b : Fin n → PartyTensor K I) (s : PartyTensor K I),
+      toAntisymmetrization (· ≤ ·) s ≤ ∑ k, toAntisymmetrization (· ≤ ·) (b k) ↔
+        s.CoveredBy b := by
     intro n
     induction n with
     | zero =>
-      intro s b h
-      obtain ⟨L, hL⟩ := h
-      rw [Fin.sum_univ_zero, ← toAntisymmetrization_zero]
-      exact toAntisymmetrization_le_toAntisymmetrization_iff.2
-        (le_of_entry_eq_zero (fun x => by simpa using hL x) 0)
+      intro b s
+      rw [Fin.sum_univ_zero, ← toAntisymmetrization_zero,
+        toAntisymmetrization_le_toAntisymmetrization_iff]
+      exact ⟨fun h => .of_entry_eq_zero (entry_eq_zero_of_le_zero h) b,
+        fun h => le_of_entry_eq_zero (h.entry_eq_zero fun k => k.elim0) _⟩
     | succ n ih =>
-      intro s b h
-      obtain ⟨v, hv, hle⟩ := coveredBy_iff.1 h
-      let r := s.withEntry fun x => ∑ k : Fin n, v k.succ x
-      have hr : r.CoveredBy fun k : Fin n => b k.succ :=
-        (CoveredBy.withEntry r (fun k : Fin n => v k.succ) fun _ => rfl).mono fun k => hle k.succ
-      have hs : s ≤ (b 0).directSum r := le_directSum_iff_exists_add.2
-        ⟨v 0, fun x => ∑ k : Fin n, v k.succ x, fun x => (hv x).trans (Fin.sum_univ_succ _),
-          hle 0, le_rfl⟩
+      intro b s
+      have ht := ih fun k => b k.succ
       rw [Fin.sum_univ_succ]
-      exact (toAntisymmetrization_le_toAntisymmetrization_iff.2 hs).trans
-        (add_le_add le_rfl (ih r _ hr))
+      generalize ∑ k : Fin n, toAntisymmetrization (· ≤ ·) (b k.succ) = t at ht ⊢
+      induction t using Antisymmetrization.ind with | _ t
+      rw [← toAntisymmetrization_directSum, toAntisymmetrization_le_toAntisymmetrization_iff,
+        le_directSum_iff_exists_add]
+      constructor
+      · rintro ⟨v, w, h, hv, hw⟩
+        obtain ⟨f, hf, hb⟩ := coveredBy_iff.mp ((ht _).mp hw)
+        refine coveredBy_iff.mpr ⟨Fin.cons v f, fun x => ?_, Fin.forall_fin_succ.mpr ⟨hv, hb⟩⟩
+        rw [Fin.sum_univ_succ]
+        exact (h x).trans (congrArg (v x + ·) (hf x))
+      · intro h
+        obtain ⟨v, hv, hle⟩ := coveredBy_iff.mp h
+        exact ⟨v 0, fun x => ∑ k : Fin n, v k.succ x,
+          fun x => (hv x).trans (Fin.sum_univ_succ _), hle 0,
+          (ht _).mpr (coveredBy_iff.mpr ⟨fun k => v k.succ, fun _ => rfl, fun k => hle k.succ⟩)⟩
   let e := Fintype.equivFin κ
-  rw [← e.symm.sum_comp]
-  exact key _ s _ (h.reindex e.symm)
+  rw [← e.symm.sum_comp, key]
+  exact ⟨fun h => by simpa using h.reindex e, fun h => h.reindex e.symm⟩
 
-/-- The unit tensor of size `n + 1` contains the unit tensor of size `n` and a further diagonal
-entry. -/
-private theorem unit_directSum_one_le (n : ℕ) :
-    (unit K I n).directSum 1 ≤ unit K I (n + 1) := by
-  refine le_of_entry_eq (fun _ => Sum.elim Fin.castSucc fun _ => Fin.last n) fun x => ?_
-  rcases sum_trichotomy x with ⟨y, rfl⟩ | ⟨y, rfl⟩ | ⟨a, b, ha, hb⟩
-  · rw [directSum_entry_inl]
-    exact unit_entry_congr (y := fun p => Fin.castSucc (y p))
-      ⟨fun hx i j => congrArg _ (hx i j), fun hx i j => Fin.castSucc_injective _ (hx i j)⟩
-  · rw [directSum_entry_inr]
-    exact (unit_entry_of fun _ _ => rfl).symm
-  · rw [directSum_entry_mixed _ _ x ha hb]
-    refine (unit_entry_of_not (K := K)
-      (x := fun p => Sum.elim Fin.castSucc (fun _ => Fin.last n) (x p)) fun h => ?_).symm
-    have := h a b
-    rcases hxa : x a with va | va
-    · rcases hxb : x b with vb | vb
-      · rw [hxb] at hb
-        exact absurd hb (by simp)
-      · rw [hxa, hxb] at this
-        exact Fin.castSucc_ne_last va this
-    · rw [hxa] at ha
-      exact absurd ha (by simp)
-
-/-- The integer `n` of the semiring is the class of the unit tensor of size `n`
-[OpenAI2026EuclideanSpectrum, §2.1, p. 7]. -/
+/-- The integer `n` of the semiring is the class of the unit tensor of size `n`,
+extending [OpenAI2026EuclideanSpectrum, §2.1, p. 7] from fields with at least two parties
+to commutative semirings with at least one party. Both dominate exactly the tensors covered by
+`n` copies of the tensor unit. -/
 theorem toAntisymmetrization_unit (n : ℕ) :
     toAntisymmetrization (· ≤ ·) (unit K I n) = n := by
-  refine le_antisymm ?_ ?_
-  · simpa [toAntisymmetrization_one] using
-      toAntisymmetrization_le_sum (coveredBy_one_of_le_unit (le_refl (unit K I n)))
-  · induction n with
-    | zero => exact Nat.cast_zero.trans_le (zero_le_antisymmetrization _)
-    | succ n ih =>
-      rw [Nat.cast_succ]
-      exact (add_le_add ih le_rfl).trans
-        (toAntisymmetrization_le_toAntisymmetrization_iff.2 (unit_directSum_one_le n))
+  refine eq_of_forall_le_iff fun x => ?_
+  induction x using Antisymmetrization.ind with | _ t
+  rw [toAntisymmetrization_le_toAntisymmetrization_iff]
+  have h := toAntisymmetrization_le_sum_iff (s := t) (b := fun _ : Fin n => (1 : PartyTensor K I))
+  simp only [toAntisymmetrization_one, sum_const, card_univ, Fintype.card_fin, nsmul_one] at h
+  exact coveredBy_one_iff_le_unit.symm.trans h.symm
 
 /-- Every class is below a natural number: a tensor is at most its rank, which is at most the
 number of its entries. -/

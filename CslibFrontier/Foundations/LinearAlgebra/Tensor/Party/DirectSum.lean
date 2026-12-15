@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Spectrum
 import Mathlib.Algebra.BigOperators.Fin
+import Mathlib.Data.Matrix.ColumnRowPartitioned
 
 /-!
 # Block direct sums of party tensors
@@ -63,14 +64,21 @@ section Restriction
 
 variable [CommSemiring K] [DecidableEq I] {J : Type} [Fintype J] [DecidableEq J]
 
-/-- A local map on a block sum acts on each summand through the corresponding columns. -/
-private theorem localApply_directSum {u s t : PartyTensor K I}
-    (L : ∀ i, u.Index i → (s.directSum t).Index i → K) (x : ∀ i, u.Index i) :
-    localApply L (s.directSum t).entry x =
-      localApply (fun i a b => L i a (.inl b)) s.entry x +
-      localApply (fun i a b => L i a (.inr b)) t.entry x := by
+/-- Dispatch on the local block tag. On a direct sum, every party sees the same tag. -/
+def LocalMap.copair {X Y Z : I → Type} (f : LocalMap K X Z) (g : LocalMap K Y Z) :
+    LocalMap K (fun p => X p ⊕ Y p) Z :=
+  ⟨fun p => Matrix.fromCols (f.matrix p) (g.matrix p)⟩
+
+/-- Splitting the columns at the block boundary gives two independent programs. -/
+theorem LocalMap.eval_directSum {Z : I → Type} (s t : PartyTensor K I)
+    (f : LocalMap K (s.directSum t).Index Z) (x : ∀ i, Z i) :
+    f.eval (s.directSum t).entry x =
+      LocalMap.eval (X := s.Index)
+        ⟨fun i => (f.matrix i).submatrix (fun a => a) Sum.inl⟩ s.entry x +
+      LocalMap.eval (X := t.Index)
+        ⟨fun i => (f.matrix i).submatrix (fun a => a) Sum.inr⟩ t.entry x := by
   classical
-  simp only [localApply, directSum, mul_add, Finset.sum_add_distrib]
+  simp only [LocalMap.eval, directSum, mul_add, Finset.sum_add_distrib]
   congr 1
   · symm
     refine Finset.sum_of_injOn (fun y i => Sum.inl (y i))
@@ -87,21 +95,27 @@ private theorem localApply_directSum {u s t : PartyTensor K I}
       Finset.mem_univ _, funext fun i => Sum.inr_getRight _ _⟩
     simp [hn]
 
+/-- A copair on a block sum adds the two output arrays. -/
+@[simp] theorem LocalMap.eval_copair {Z : I → Type} (s t : PartyTensor K I)
+    (f : LocalMap K s.Index Z) (g : LocalMap K t.Index Z) :
+    (f.copair g).eval (s.directSum t).entry = f.eval s.entry + g.eval t.entry :=
+  funext (LocalMap.eval_directSum s t (f.copair g))
+
 /-- A tensor is a restriction of a block direct sum precisely when it is a sum of one
 restriction from each summand. -/
 theorem le_directSum_iff {u s t : PartyTensor K I} :
     u ≤ s.directSum t ↔ u.CoveredBy ![s, t] := by
   constructor
-  · rintro ⟨L, hL⟩
-    refine ⟨Fin.cons (fun i a b => L i a (.inl b))
-      (Fin.cons (fun i a b => L i a (.inr b)) (fun j => j.elim0)), fun x => ?_⟩
-    rw [hL, localApply_directSum, Fin.sum_univ_two]
+  · rintro ⟨f, hf⟩
+    refine ⟨Fin.cons ⟨fun i => (f.matrix i).submatrix id Sum.inl⟩
+      (Fin.cons ⟨fun i => (f.matrix i).submatrix id Sum.inr⟩ (fun j => j.elim0)), fun x => ?_⟩
+    rw [← hf, f.eval_directSum, Fin.sum_univ_two]
     rfl
-  · rintro ⟨M, hM⟩
-    refine ⟨fun i a => Sum.elim (M 0 i a) (M 1 i a), fun x => ?_⟩
-    rw [hM, Fin.sum_univ_two]
-    exact (localApply_directSum (u := u) (s := s) (t := t)
-      (fun i a => Sum.elim (M 0 i a) (M 1 i a)) x).symm
+  · rintro ⟨g, hg⟩
+    refine ⟨_, (LocalMap.eval_copair s t (g 0) (g 1)).trans ?_⟩
+    funext x
+    rw [Pi.add_apply, hg, Fin.sum_univ_two]
+    rfl
 
 /-- Grouping legs of a block sum always gives a restriction of the sum of the grouped
 tensors. A party with no legs can discard its block tag. -/

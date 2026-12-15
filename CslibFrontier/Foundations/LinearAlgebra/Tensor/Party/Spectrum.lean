@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Equivalent
 public import Mathlib.Basic.Real.Basic
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -25,8 +23,9 @@ array is `0` (`UpperFunctional.eq_zero`). Spectral points in this sense form a l
 the points of Strassen's asymptotic spectrum, which are in addition additive under direct sums and
 normalized on unit tensors.
 
-An upper functional is monotone for restriction and constant on equivalence classes, at least `1`
-at a nonzero tensor and at most the rank; a spectral point is multiplicative on products of
+An upper functional is monotone for restriction and constant on equivalence classes. With at
+least one party it is bounded above by rank. Over a field with at least one party it is also
+at least `1` at every nonzero tensor. A spectral point is multiplicative on products of
 families and on powers, and can be pulled back along a map of parties (`SpectralPoint.pull`,
 `t ↦ φ (π t)`). Over a field, the *support point* is `1` at every tensor with a nonzero entry and
 `0` at the zero tensor (`SpectralPoint.support`, the first example after Definition A.1).
@@ -47,7 +46,8 @@ vectors (`PartyTensor.le_unit_iff`), if there is a party.
 * `Cslib.PartyTensor.UpperFunctional.monotone`, `Cslib.PartyTensor.UpperFunctional.congr`:
   monotone for restriction, equal on equivalent tensors.
 * `Cslib.PartyTensor.UpperFunctional.one_le`, `Cslib.PartyTensor.UpperFunctional.le_of_le_unit`,
-  `Cslib.PartyTensor.UpperFunctional.le_card`: `1 ≤ P t ≤ rank t ≤ #entries` for a nonzero `t`.
+  `Cslib.PartyTensor.UpperFunctional.le_card`: `1 ≤ P t ≤ rank t ≤ #entries` for nonzero `t`
+  over a field with at least one party.
 * `Cslib.PartyTensor.SpectralPoint.map_prod`, `Cslib.PartyTensor.SpectralPoint.map_pow`:
   multiplicativity on families and powers.
 * `Cslib.PartyTensor.le_unit_iff`: rank bounds in coordinates.
@@ -74,23 +74,34 @@ variable {K : Type*} [CommSemiring K] {I J : Type} [Fintype I] [DecidableEq I] [
 a sum of `r` products of vectors. -/
 theorem le_unit_iff [Nonempty I] {t : PartyTensor K I} {r : ℕ} :
     t ≤ unit K I r ↔ ∃ u : Fin r → ∀ p, t.Index p → K, ∀ x, t.entry x = ∑ s, ∏ p, u s p (x p) := by
-  have key (L : ∀ p, t.Index p → Fin r → K) (x : ∀ p, t.Index p) :
-      localApply L (unit K I r).entry x = ∑ s, ∏ p, L p (x p) s := by
+  have key (L : LocalMap K (fun _ => Fin r) t.Index) (x : ∀ p, t.Index p) :
+      L.eval (unit K I r).entry x = ∑ s, ∏ p, L.matrix p (x p) s := by
     let p₀ : I := Classical.arbitrary I
     symm
     refine Finset.sum_of_injOn (fun s _ => s) (fun a _ b _ h => congr_fun h p₀)
       (fun _ _ => by simp) (fun y _ hy => ?_) (fun s _ => by simp [unit_entry])
     rw [unit_entry, ite_eq_right fun h => hy ⟨y p₀, by simp, funext fun p => h p₀ p⟩, mul_zero]
-  exact ⟨fun ⟨L, hL⟩ => ⟨fun s p a => L p a s, fun x => (hL x).trans (key L x)⟩,
-    fun ⟨u, hu⟩ => ⟨fun p a s => u s p a,
-      fun x => (hu x).trans (key (fun p a s => u s p a) x).symm⟩⟩
+  exact ⟨fun ⟨L, hL⟩ => ⟨fun s p a => L.matrix p a s,
+      fun x => (congrFun hL.symm x).trans (key L x)⟩,
+    fun ⟨u, hu⟩ =>
+      let f : LocalMap K (fun _ => Fin r) t.Index := ⟨fun p => Matrix.of fun a s => u s p a⟩
+      ⟨f, funext fun x => (key f x).trans (hu x).symm⟩⟩
 
-/-- A tensor of rank at most `r` is covered by `r` copies of `1`. -/
-theorem coveredBy_one_of_le_unit [Nonempty I] {t : PartyTensor K I} {r : ℕ}
-    (h : t ≤ unit K I r) : t.CoveredBy fun _ : Fin r => (1 : PartyTensor K I) := by
-  obtain ⟨u, hu⟩ := le_unit_iff.1 h
-  exact coveredBy_iff.2 ⟨fun s x => ∏ p, u s p (x p), hu,
-    fun s => le_of_map (fun p a => u s p a) (fun _ _ => ()) fun _ => (mul_one _).symm⟩
+/-- Rank at most `r` is equivalent to a cover by `r` copies of the tensor unit.
+With no parties, a common label has no observable copies and the equivalence fails. -/
+theorem coveredBy_one_iff_le_unit [Nonempty I] {t : PartyTensor K I} {r : ℕ} :
+    (t.CoveredBy fun _ : Fin r => (1 : PartyTensor K I)) ↔ t ≤ unit K I r := by
+  rw [le_unit_iff]
+  let : ∀ p, Unique ((1 : PartyTensor K I).Index p) := fun _ => inferInstanceAs (Unique Unit)
+  constructor
+  · rintro ⟨f, hf⟩
+    let y : ∀ p, (1 : PartyTensor K I).Index p := default
+    exact ⟨fun k p a => (f k).matrix p a (y p), fun x => by
+      simpa only [LocalMap.eval, Fintype.sum_unique, one_entry, mul_one] using hf x⟩
+  · rintro ⟨u, hu⟩
+    exact ⟨fun k => ⟨fun p => Matrix.of fun a _ => u k p a⟩, fun x => by
+      simpa only [LocalMap.eval, Fintype.sum_unique, one_entry, mul_one,
+        Matrix.of_apply] using hu x⟩
 
 /-- Every tensor has rank at most the number of its entries. -/
 theorem le_unit_card [Nonempty I] (t : PartyTensor K I) :
@@ -157,7 +168,7 @@ theorem one_le {K : Type*} [Field K] (P : UpperFunctional K I) [Nonempty I] {t :
 /-- An upper functional is at most the rank. -/
 theorem le_of_le_unit [Nonempty I] {t : PartyTensor K I} {r : ℕ} (h : t ≤ unit K I r) :
     P t ≤ r := by
-  simpa [P.map_one] using P.le_sum t _ (coveredBy_one_of_le_unit h)
+  simpa [P.map_one] using P.le_sum t _ (coveredBy_one_iff_le_unit.mpr h)
 
 /-- An upper functional is at most the number of entries. -/
 theorem le_card [Nonempty I] (t : PartyTensor K I) : P t ≤ Fintype.card (∀ p, t.Index p) :=

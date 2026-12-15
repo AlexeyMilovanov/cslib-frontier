@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Network
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Spectrum
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Logic.Equiv.Fin.Basic
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -107,14 +105,8 @@ the factors indexed by its fiber. An empty fiber contributes one. -/
 theorem push_unit_le_unit [Nonempty J] (π : J → I) (r : ℕ) :
     push π (unit K J r) ≤ unit K I r := by
   have : Nonempty I := ⟨π (Classical.arbitrary J)⟩
-  obtain ⟨u, hu⟩ := le_unit_iff.mp (le_refl (unit K J r))
-  refine le_unit_iff.mpr ⟨fun k q a => ∏ j : {j : J // π j = q}, u k j.val (a j), fun x => ?_⟩
-  rw [push_entry, hu]
-  refine Finset.sum_congr rfl fun k _ => ?_
-  conv_lhs => rw [← (Equiv.sigmaFiberEquiv π).prod_comp, Fintype.prod_sigma]
-  refine Fintype.prod_congr _ _ fun q => Fintype.prod_congr _ _ fun ⟨j, hj⟩ => ?_
-  subst hj
-  rfl
+  have h := (coveredBy_one_iff_le_unit.mpr (le_refl (unit K J r))).push π
+  exact coveredBy_one_iff_le_unit.mp (h.mono fun _ => (antisymmRel_push_one π).le)
 
 /-- Several legs of a unit tensor at one party are as good as one leg. -/
 theorem antisymmRel_push_unit {L : Type} [Fintype L] [DecidableEq L] (ρ : L → J)
@@ -267,17 +259,14 @@ namespace UpperFunctional
 variable (P : UpperFunctional K I)
 
 /-- An upper functional at a pushed unit tensor of size at least `1` is at least `1`. -/
-theorem one_le_unit {K : Type*} [Field K] (P : UpperFunctional K I) [Nonempty I] (π : J → I) {n : ℕ}
-    (hn : 1 ≤ n) : 1 ≤ P (push π (unit K J n)) :=
-  P.one_le (y := fun _ _ => ⟨0, hn⟩) <| by
-    change (unit K J n).entry (fun _ => ⟨0, hn⟩) ≠ 0
-    rw [unit_entry_of fun _ _ => rfl]
-    exact one_ne_zero
+theorem one_le_unit (π : J → I) {n : ℕ} (hn : 1 ≤ n) : 1 ≤ P (push π (unit K J n)) :=
+  P.map_one ▸ P.monotone ((antisymmRel_push_one π).ge.trans
+    (push_le_push π (antisymmRel_unit_one.ge.trans (unit_le_unit hn))))
 
 /-- An upper functional at a unit tensor that has a leg is at most its size. -/
-theorem unit_le [Nonempty J] (π : J → I) (n : ℕ) : P (push π (unit K J n)) ≤ n := by
-  have h := (coveredBy_one_of_le_unit (le_refl (unit K J n))).push π
-  simpa [P.congr (antisymmRel_push_one π), P.map_one] using P.le_sum _ _ h
+theorem unit_le [Nonempty J] (π : J → I) (n : ℕ) : P (push π (unit K J n)) ≤ n :=
+  have : Nonempty I := Nonempty.map π ‹Nonempty J›
+  P.le_of_le_unit (push_unit_le_unit π n)
 
 end UpperFunctional
 

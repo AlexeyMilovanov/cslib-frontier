@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Basic
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Basic
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.WireExponent
-import Mathlib.Analysis.SpecialFunctions.Pow.Real
 
 /-!
 # Unit exponents and matrix multiplication as three wires
@@ -123,8 +122,6 @@ namespace SpectralPoint
 
 section UnitExponent
 
-section CommSemiring
-
 variable {K : Type*} [CommSemiring K] {I J A B : Type} [Fintype I] [DecidableEq I] [Fintype J]
   [DecidableEq J] [Fintype A] [DecidableEq A] [Fintype B] [DecidableEq B] (F : SpectralPoint K I)
 
@@ -138,21 +135,13 @@ theorem unitExponent_congr_range (π : A → I) (π' : B → I) (h : Set.range �
     (F.pull f).unitExponent π = F.unitExponent (f ∘ π) := by
   rw [unitExponent, unitExponent, pull_apply, F.congr (antisymmRel_push_push f π _)]
 
-end CommSemiring
-
-section Field
-
-variable {K : Type*} [Field K] {I A : Type} [Fintype I] [DecidableEq I] [Fintype A] [DecidableEq A]
-  (F : SpectralPoint K I)
-
 /-- The value at the unit tensor of size `2` is `2` to the unit exponent. -/
-theorem apply_push_unit_two [Nonempty I] (π : A → I) :
+theorem apply_push_unit_two (π : A → I) :
     F (push π (unit K A 2)) = 2 ^ F.unitExponent π := by
   exact_mod_cast F.apply_push_unit π (q := 2) (by norm_num)
 
 /-- If all legs are at one party, the unit exponent is `0`. -/
 theorem unitExponent_const (q : I) : F.unitExponent (fun _ : A => q) = 0 :=
-  have : Nonempty I := ⟨q⟩
   le_antisymm (Real.logb_nonpos (by norm_num) (F.nonneg _)
     (F.toUpperFunctional.push_const_le q _)) (F.unitExponent_nonneg _)
 
@@ -176,7 +165,7 @@ theorem unitExponent_le_of_two (π : A → I) (p q : I) (h : ∀ a, π a = p ∨
 
 /-- Moving the leg `a` from `π' a` to `π a` raises the unit exponent at most by the sum of the
 wire exponents along the moves. -/
-theorem unitExponent_le_move [Nonempty I] (π π' : A → I) :
+theorem unitExponent_le_move (π π' : A → I) :
     F.unitExponent π ≤ F.unitExponent π' + ∑ a, F.wireExponent (π a) (π' a) := by
   have h := F.apply_push_le π π' (unit K A 2)
   have h1 (a : A) : (Fintype.card ((unit K A 2).Index a) : ℝ) = 2 :=
@@ -186,15 +175,13 @@ theorem unitExponent_le_move [Nonempty I] (π π' : A → I) :
     ← Real.rpow_add (by norm_num)] at h
   linarith [(Real.rpow_le_rpow_left_iff (by norm_num)).1 h]
 
-end Field
-
 end UnitExponent
 
 variable {K : Type*} {I : Type} [Field K] [Fintype I] [DecidableEq I] (F : SpectralPoint K I)
 
 /-- The value of a rectangular matrix product at a spectral point factors along its
 three edges. Positive dimensions avoid the indeterminate zero-to-zero power. -/
-theorem apply_matrixWires {K : Type*} [Field K] (G : SpectralPoint K (Fin 3)) {p q r : ℕ}
+theorem apply_matrixWires {K : Type*} [CommSemiring K] (G : SpectralPoint K (Fin 3)) {p q r : ℕ}
     (hp : 0 < p) (hq : 0 < q) (hr : 0 < r) :
     G (matrixWires K p q r) = (p : ℝ) ^ G.wireExponent 0 2 * (q : ℝ) ^ G.wireExponent 0 1 *
       (r : ℝ) ^ G.wireExponent 1 2 := by

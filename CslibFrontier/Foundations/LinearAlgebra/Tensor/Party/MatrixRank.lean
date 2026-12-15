@@ -12,7 +12,6 @@ public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.WireExponent
 public import Mathlib.Data.Fin.Tuple.Basic
 public import Mathlib.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.KroneckerRank
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Basic
 import CslibFrontier.Tactic.SumRing
 
@@ -39,11 +38,11 @@ variable {K : Type*}
 
 variable [Field K]
 
-private theorem localApply_matrix {s t : PartyTensor K (Fin 2)}
-    (L : ∀ p, s.Index p → t.Index p → K) (x : s.Index 0) (y : s.Index 1) :
-    localApply L t.entry ((piFinTwoEquiv s.Index).symm (x, y)) =
-      (Matrix.of (L 0) * t.toMatrix * (Matrix.of (L 1))ᵀ) x y := by
-  rw [localApply, ← (piFinTwoEquiv t.Index).symm.sum_comp, Fintype.sum_prod_type_right]
+private theorem LocalMap.eval_matrix {s t : PartyTensor K (Fin 2)}
+    (L : LocalMap K t.Index s.Index) (x : s.Index 0) (y : s.Index 1) :
+    L.eval t.entry ((piFinTwoEquiv s.Index).symm (x, y)) =
+      (L.matrix 0 * t.toMatrix * (L.matrix 1)ᵀ) x y := by
+  rw [LocalMap.eval, ← (piFinTwoEquiv t.Index).symm.sum_comp, Fintype.sum_prod_type_right]
   sum_ring [toMatrix, Matrix.mul_apply, Matrix.transpose_apply, Matrix.of_apply,
     Fin.prod_univ_two, piFinTwoEquiv_symm_apply, Fin.cons_zero, Fin.cons_one]
 
@@ -51,11 +50,11 @@ private theorem rank_le_of_cover {κ : Type} [Fintype κ] (s : PartyTensor K (Fi
     (b : κ → PartyTensor K (Fin 2)) (h : s.CoveredBy b) :
     s.toMatrix.rank ≤ ∑ k, (b k).toMatrix.rank := by
   obtain ⟨L, hL⟩ := h
-  let M k := Matrix.of (L k 0) * (b k).toMatrix * (Matrix.of (L k 1))ᵀ
+  let M k := (L k).matrix 0 * (b k).toMatrix * ((L k).matrix 1)ᵀ
   have hM : s.toMatrix = ∑ k, M k := by
     ext i j
     rw [Matrix.sum_apply]
-    exact (hL _).trans (Finset.sum_congr rfl fun k _ => localApply_matrix (L k) i j)
+    exact (hL _).trans (Finset.sum_congr rfl fun k _ => LocalMap.eval_matrix (L k) i j)
   rw [hM]
   calc (∑ k, M k).rank ≤ ∑ k, (M k).rank := by
          classical

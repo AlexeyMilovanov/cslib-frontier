@@ -74,7 +74,7 @@ theorem exists_wireId {ι : Type} [Fintype ι] {a b : E → V} {c d : N → V} {
     ∃ tab, WireId K a b c d n len tab := by
   classical
   obtain ⟨L, hL⟩ := h
-  refine ⟨fun i p x g => L i p (fun e j => equivFin _ (x ⟨e, at_of_end j.property⟩))
+  refine ⟨fun i p x g => (L i).matrix p (fun e j => equivFin _ (x ⟨e, at_of_end j.property⟩))
     (fun ν j => equivFin _ (g ⟨ν, at_of_end j.property⟩)), fun X => ?_⟩
   let x : ∀ p, (wires K a b fun e => 2 ^ n e).Index p := fun p e j =>
     equivFin _ (X p ⟨e, at_of_end j.property⟩)
@@ -97,13 +97,14 @@ theorem exists_wireId {ι : Type} [Fintype ι] {a b : E → V} {c d : N → V} {
         obtain ⟨j, rfl⟩ := j
         rfl,
       fun z => rfl⟩
-  have h2 : localApply (L i) (wires K c d fun ν => 2 ^ len i ν).entry x =
+  have h2 : (L i).eval (wires K c d fun ν => 2 ^ len i ν).entry x =
       ∑ z : ∀ ν, Fin 2 → Fin (2 ^ len i ν),
-      (∏ p, L i p (x p) (Φ.symm z p)) * ∏ ν, (unit K (Fin 2) (2 ^ len i ν)).entry (z ν) := by
+      (∏ p, (L i).matrix p (x p) (Φ.symm z p)) *
+        ∏ ν, (unit K (Fin 2) (2 ^ len i ν)).entry (z ν) := by
     refine Fintype.sum_equiv Φ _ _ fun y => ?_
     rw [Φ.symm_apply_apply]
     rfl
-  rw [h2, sum_mul_prod_unit (fun ν => 2 ^ len i ν) fun z => ∏ p, L i p (x p) (Φ.symm z p)]
+  rw [h2, sum_mul_prod_unit (fun ν => 2 ^ len i ν) fun z => ∏ p, (L i).matrix p (x p) (Φ.symm z p)]
   symm
   exact Fintype.sum_equiv (Equiv.piCongrRight fun ν => equivFin (len i ν)) _ _ fun g => rfl
 

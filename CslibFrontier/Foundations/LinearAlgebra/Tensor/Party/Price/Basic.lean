@@ -294,13 +294,12 @@ variable (K) in
 @[expose] def wires (a b : E → I) (n : E → ℕ) : PartyTensor K I :=
   prod fun e => wire K (n e) (a e) (b e)
 
-end CommSemiring
-
 /-- A spectral point at a product of wires of dimensions `n e ≥ 1`. -/
-theorem SpectralPoint.apply_wires {K : Type*} [Field K] {I E : Type} [Fintype I] [DecidableEq I]
-    [Fintype E] [DecidableEq E] (F : SpectralPoint K I) (a b : E → I) {n : E → ℕ}
+theorem SpectralPoint.apply_wires (F : SpectralPoint K I) (a b : E → I) {n : E → ℕ}
     (hn : ∀ e, 1 ≤ n e) : F (wires K a b n) = ∏ e, (n e : ℝ) ^ F.wireExponent (a e) (b e) := by
   rw [wires, F.map_prod]
   exact Finset.prod_congr rfl fun e _ => F.apply_wire _ _ (hn e)
+
+end CommSemiring
 
 end Cslib.PartyTensor
