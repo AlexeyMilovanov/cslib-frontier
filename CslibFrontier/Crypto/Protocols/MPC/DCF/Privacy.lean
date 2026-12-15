@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.Sampling
+import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.BitString
 import CslibFrontier.Probability.BitString.ZModPow2
@@ -65,13 +66,21 @@ independently. At the final hybrid `j = d`, `cwOut` is one-time-padded (by `V_α
 * `Cslib.Crypto.Protocols.MPC.DCF.dcfHopReduction`: uniform strict-PPT PRG reduction for hop `j`.
 * `Cslib.Crypto.Protocols.MPC.DCF.uniformDIFKeyWord`: ideal single-party DIF key word (two
   independent `uniformDCFKeyWord` samples concatenated).
+* `Cslib.Crypto.Protocols.MPC.DCF.difRealPost`, `.difIdealPost`: uniform strict-PPT DIF
+  hybrid post-processors appending or prepending the companion DCF key.
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.MPC.DCF.isPPT_dcfHopReduction`: each hop reduction is uniform strict PPT.
+* `Cslib.Crypto.Protocols.MPC.DCF.isPPT_difRealPost`, `.isPPT_difIdealPost`: both DIF hybrid
+  post-processors are uniform strict PPT.
+* `Cslib.Crypto.Protocols.MPC.DCF.dcf_singleKey_advantage_le`: fixed-`(d, m)` concrete PRG-hybrid
+  advantage bound for single-key DCF privacy.
 * `Cslib.Crypto.Protocols.MPC.DCF.dcf_singleKey_indistinguishable`,
   `.dcf_keys_indistinguishable`: fixed-`(d, m)` single-key PRG privacy of `dcfGenAuxZMod` and
   `dcfGenZMod` (intermediate steps; `#5293`).
+* `Cslib.Crypto.Protocols.MPC.DCF.dif_singleKey_advantage_le`: fixed-`(d, m)` concrete PRG-hybrid
+  advantage bound for single-key DIF privacy.
 * `Cslib.Crypto.Protocols.MPC.DCF.dif_singleKey_indistinguishable`,
   `.dif_keys_indistinguishable`: fixed-`(d, m)` single-key PRG privacy of `difGenZMod`
   (intermediate steps; `#5293`).
@@ -93,6 +102,7 @@ namespace Cslib.Crypto.Protocols.MPC.DCF
 
 open Cslib Cslib.BitString Cslib.Crypto Cslib.Crypto.Protocols.MPC Cslib.Probability
 open Turing.MultiTapeTM
+open scoped NNReal
 
 /-! ### Private list-slicing bridges for polytime certification -/
 
@@ -911,6 +921,68 @@ private theorem ci_of_eventually_eq {X Y : ℕ → PMF (List Bool)} (n₀ : ℕ)
   filter_upwards [Filter.eventually_ge_atTop n₀] with n hn
   simp [h n hn]
 
+private theorem dcfHybrid_hop_real (G : List Bool → List Bool) {m d : ℕ}
+    (β_lt β_eq : ZMod (2 ^ m)) (b : Bool) (α : BitString d) {j : ℕ} (hj : j < d) (lam : ℕ) :
+    (generatorEnsemble G lam).bind
+        (fun w => ProbComp.eval (dcfHopReduction G m β_lt β_eq d α b j lam w)) =
+      dcfHybrid G m β_lt β_eq d α b j lam := by
+  simp only [dcfHopReduction, pmf_norm, BitString.eval_sampleList]
+  rw [PMF.bind_comm]
+  simp only [dcfHybrid, ← bind_generator_dcfHopTail G lam m b β_lt β_eq j d α _ 0 hj, pmf_norm]
+  rfl
+
+private theorem dcfHybrid_hop_ideal (G : List Bool → List Bool) {m d : ℕ}
+    (β_lt β_eq : ZMod (2 ^ m)) (b : Bool) (α : BitString d) {j : ℕ} (hj : j < d) (lam : ℕ) :
+    (uniformList (2 * lam + 2 * m + 2)).bind
+        (fun w => ProbComp.eval (dcfHopReduction G m β_lt β_eq d α b j lam w)) =
+      dcfHybrid G m β_lt β_eq d α b (j + 1) lam := by
+  simp only [dcfHopReduction, pmf_norm, BitString.eval_sampleList]
+  rw [PMF.bind_comm]
+  simp only [dcfHybrid, ← bind_uniform_dcfHopTail G lam m b β_lt β_eq j d α _ 0 hj, pmf_norm]
+  rfl
+
+/-- Concrete PRG-hybrid bound for fixed-`(d, m)` single-key DCF privacy: for every distinguisher
+`D` at security parameter `lam`, distinguishing `dcfGenAuxZMod` from `uniformDCFKeyWord` is
+bounded by the `d`-hop sum of PRG advantages of `dcfHopReduction` (plus `1` only in the corner
+`d = 0 ∧ lam < m`). -/
+theorem dcf_singleKey_advantage_le (G : List Bool → List Bool) {m d : ℕ}
+    (b : Bool) (α : BitString d) (β_lt β_eq : ZMod (2 ^ m)) (lam : ℕ)
+    (D : Distinguisher) :
+    Game.advantage
+      (distinguishingGame ((ProbComp.eval (dcfGenAuxZMod G lam m d α β_lt β_eq)).map
+        (fun p => encDCFKey lam d m (if b then p.2 else p.1))) (D lam))
+      (distinguishingGame (ProbComp.eval (uniformDCFKeyWord d m lam b)) (D lam)) ≤
+    (∑ j ∈ Finset.range d, Game.advantage
+      (distinguishingGame (generatorEnsemble G lam)
+        (fun w => dcfHopReduction G m β_lt β_eq d α b j lam w >>= D lam))
+      (distinguishingGame (BitString.uniformList (2 * lam + 2 * m + 2))
+        (fun w => dcfHopReduction G m β_lt β_eq d α b j lam w >>= D lam))) +
+    (if d = 0 ∧ lam < m then 1 else 0) := by
+  by_cases htail : 1 ≤ d ∨ m ≤ lam
+  · have hzero : (if d = 0 ∧ lam < m then (1 : ℝ≥0) else 0) = 0 := ite_eq_right (by omega)
+    rw [hzero, add_zero]
+    have hhyb := Game.advantage_hybrid_le_sum
+      (fun j => distinguishingGame (dcfHybrid G m β_lt β_eq d α b j lam) (D lam)) d
+    have h0 : dcfHybrid G m β_lt β_eq d α b 0 lam =
+        (ProbComp.eval (dcfGenAuxZMod G lam m d α β_lt β_eq)).map
+          (fun p => encDCFKey lam d m (if b then p.2 else p.1)) := by
+      rw [map_eval_dcfGenAuxZMod]
+      simp only [dcfHybrid, dcfHybTail, pmf_norm, Function.comp_def]
+    have hd : dcfHybrid G m β_lt β_eq d α b d lam =
+        ProbComp.eval (uniformDCFKeyWord d m lam b) := by
+      simp only [dcfHybrid, dcfHybTail_diag G lam m b β_lt β_eq d α _ 0 htail,
+        eval_uniformDCFKeyWord]
+    rw [h0, hd] at hhyb
+    refine hhyb.trans (Finset.sum_le_sum fun j hj => ?_)
+    have hjd : j < d := Finset.mem_range.mp hj
+    simp only [← dcfHybrid_hop_real G β_lt β_eq b α hjd lam,
+      ← dcfHybrid_hop_ideal G β_lt β_eq b α hjd lam,
+      distinguishingGame_eq_bind, PMF.monad_bind_eq_bind, ProbComp.eval_bind, PMF.bind_bind,
+      le_rfl]
+  · have hone : (if d = 0 ∧ lam < m then (1 : ℝ≥0) else 0) = 1 := ite_eq_left (by omega)
+    rw [hone]
+    exact (Game.advantage_le_one _ _).trans (le_add_of_nonneg_left zero_le)
+
 /-- Fixed-`(d, m)` intermediate step toward BGI16/BCG+21 DCF privacy (not the full
 polynomial-domain/adaptive theorem; `#5293` tracks polynomial-growth `d(lam)` / `m(lam)` and
 adaptive targets, after [BoyleGilboaIshai2016] and
@@ -926,22 +998,8 @@ theorem dcf_singleKey_indistinguishable {G : List Bool → List Bool} {m : ℕ}
       (fun lam => ProbComp.eval (uniformDCFKeyWord d m lam b)) := by
   have hop (j : ℕ) (hj : j < d) :
       ComputationallyIndistinguishable (dcfHybrid G m β_lt β_eq d α b j)
-        (dcfHybrid G m β_lt β_eq d α b (j + 1)) := by
-    have hL (lam : ℕ) : (generatorEnsemble G lam).bind
-        (fun w => ProbComp.eval (dcfHopReduction G m β_lt β_eq d α b j lam w)) =
-        dcfHybrid G m β_lt β_eq d α b j lam := by
-      simp only [dcfHopReduction, pmf_norm, BitString.eval_sampleList]
-      rw [PMF.bind_comm]
-      simp only [dcfHybrid, ← bind_generator_dcfHopTail G lam m b β_lt β_eq j d α _ 0 hj, pmf_norm]
-      rfl
-    have hR (lam : ℕ) : (uniformList (2 * lam + 2 * m + 2)).bind
-        (fun w => ProbComp.eval (dcfHopReduction G m β_lt β_eq d α b j lam w)) =
-        dcfHybrid G m β_lt β_eq d α b (j + 1) lam := by
-      simp only [dcfHopReduction, pmf_norm, BitString.eval_sampleList]
-      rw [PMF.bind_comm]
-      simp only [dcfHybrid, ← bind_uniform_dcfHopTail G lam m b β_lt β_eq j d α _ 0 hj, pmf_norm]
-      rfl
-    exact ci_congr hL hR
+        (dcfHybrid G m β_lt β_eq d α b (j + 1)) :=
+    ci_congr (dcfHybrid_hop_real G β_lt β_eq b α hj) (dcfHybrid_hop_ideal G β_lt β_eq b α hj)
       (hG.indistinguishable.bind (isPPT_dcfHopReduction hG.polyTime m β_lt β_eq d α b j))
   have hchain : ∀ j ≤ d,
       ComputationallyIndistinguishable (dcfHybrid G m β_lt β_eq d α b 0)
@@ -1025,6 +1083,118 @@ private theorem isPPTOn_uniformDCFKeyWord (d m : ℕ) (party : Bool) :
   simp only [uniformDCFKeyWord]
   realize_ppt
 
+/-- DIF real-tail post-processor: appends a fresh real DCF key word to `wHi`. -/
+noncomputable def difRealPost (G : List Bool → List Bool) (m d : ℕ) (a : BitString d)
+    (β' : ZMod (2 ^ m)) (party : Bool) (lam : ℕ) (wHi : List Bool) : ProbComp (List Bool) := do
+  let wLo ← sampleRealDCFKeyWord G m d a β' 0 party lam
+  pure (wHi ++ wLo)
+
+/-- DIF ideal-head post-processor: prepends a fresh uniform DCF key word to `wLo`. -/
+noncomputable def difIdealPost (d m : ℕ) (party : Bool) (lam : ℕ) (wLo : List Bool) :
+    ProbComp (List Bool) := do
+  let wHi ← uniformDCFKeyWord d m lam party
+  pure (wHi ++ wLo)
+
+/-- `difRealPost` is uniform strict PPT whenever `G` is polynomial time. -/
+theorem isPPT_difRealPost {G : List Bool → List Bool}
+    (hG : ComputableInPolyTime G encBits encBits) (m d : ℕ) (a : BitString d)
+    (β' : ZMod (2 ^ m)) (party : Bool) :
+    IsPPT encBits (difRealPost G m d a β' party) := by
+  have hReal := isPPTOn_sampleRealDCFKeyWord hG m d a β' 0 party
+  simp only [difRealPost, IsPPT]
+  realize_ppt
+
+/-- `difIdealPost` is uniform strict PPT. -/
+theorem isPPT_difIdealPost (d m : ℕ) (party : Bool) :
+    IsPPT encBits (difIdealPost d m party) := by
+  have hUnif := isPPTOn_uniformDCFKeyWord d m party
+  simp only [difIdealPost, IsPPT]
+  realize_ppt
+
+private theorem difRealPost_eq_map_eval (G : List Bool → List Bool) (m d : ℕ)
+    (a : BitString d) (β' : ZMod (2 ^ m)) (party : Bool) (lam : ℕ) :
+    ProbComp.eval (sampleRealDCFKeyWord G m d a β' 0 party lam) =
+      (ProbComp.eval (dcfGenAuxZMod G lam m d a β' 0)).map
+        (fun p => encDCFKey lam d m (if party then p.2 else p.1)) := by
+  rw [map_eval_dcfGenAuxZMod]
+  simp only [sampleRealDCFKeyWord, pmf_norm, BitString.eval_sampleList]
+  rfl
+
+private theorem dif_hybrid_mid (G : List Bool → List Bool) (m d : ℕ)
+    (a : BitString d) (β' : ZMod (2 ^ m)) (party : Bool) (lam : ℕ) :
+    (ProbComp.eval (uniformDCFKeyWord d m lam party)).bind
+        (fun wHi => ProbComp.eval (difRealPost G m d a β' party lam wHi)) =
+      ((ProbComp.eval (dcfGenAuxZMod G lam m d a β' 0)).map
+          (fun p => encDCFKey lam d m (if party then p.2 else p.1))).bind
+          (fun wLo => ProbComp.eval (difIdealPost d m party lam wLo)) := by
+  simp only [difRealPost, difIdealPost, pmf_norm, difRealPost_eq_map_eval]
+  exact PMF.bind_comm _ _ _
+
+/-- Concrete `2 * d`-hop PRG bound for fixed-`(d, m)` single-key DIF privacy: splits `difGenZMod`
+through the two companion DCF reductions via `difRealPost` and `difIdealPost` (with `+ 1` only in
+the corner `d = 0 ∧ lam < m`). -/
+theorem dif_singleKey_advantage_le (G : List Bool → List Bool) {m d : ℕ}
+    (party : Bool) (a b : BitString d) (β : ZMod (2 ^ m)) (lam : ℕ)
+    (D : Distinguisher) :
+    let β' : ZMod (2 ^ m) := if binaryValue (List.ofFn a) ≤ binaryValue (List.ofFn b) then β else 0
+    Game.advantage
+      (distinguishingGame ((ProbComp.eval (difGenZMod G lam m d a b β)).map
+        (fun p => encDIFKey lam d m (if party then p.2 else p.1))) (D lam))
+      (distinguishingGame (ProbComp.eval (uniformDIFKeyWord d m lam party)) (D lam)) ≤
+    (∑ j ∈ Finset.range d, Game.advantage
+      (distinguishingGame (generatorEnsemble G lam)
+        (fun w => dcfHopReduction G m β' β' d b party j lam w >>=
+          fun wHi => difRealPost G m d a β' party lam wHi >>= D lam))
+      (distinguishingGame (BitString.uniformList (2 * lam + 2 * m + 2))
+        (fun w => dcfHopReduction G m β' β' d b party j lam w >>=
+          fun wHi => difRealPost G m d a β' party lam wHi >>= D lam))) +
+    (∑ j ∈ Finset.range d, Game.advantage
+      (distinguishingGame (generatorEnsemble G lam)
+        (fun w => dcfHopReduction G m β' 0 d a party j lam w >>=
+          fun wLo => difIdealPost d m party lam wLo >>= D lam))
+      (distinguishingGame (BitString.uniformList (2 * lam + 2 * m + 2))
+        (fun w => dcfHopReduction G m β' 0 d a party j lam w >>=
+          fun wLo => difIdealPost d m party lam wLo >>= D lam))) +
+    (if d = 0 ∧ lam < m then 1 else 0) := by
+  intro β'
+  by_cases htail : 1 ≤ d ∨ m ≤ lam
+  · have hzero : (if d = 0 ∧ lam < m then (1 : ℝ≥0) else 0) = 0 := ite_eq_right (by omega)
+    rw [hzero, add_zero]
+    have hL :
+        ((ProbComp.eval (dcfGenAuxZMod G lam m d b β' β')).map
+          (fun p => encDCFKey lam d m (if party then p.2 else p.1))).bind
+            (fun wHi => ProbComp.eval (difRealPost G m d a β' party lam wHi)) =
+          (ProbComp.eval (difGenZMod G lam m d a b β)).map
+            (fun p => encDIFKey lam d m (if party then p.2 else p.1)) := by
+      rw [map_eval_difGenZMod]
+      simp only [difRealPost, pmf_norm, difRealPost_eq_map_eval, β']
+      rfl
+    have hR :
+        (ProbComp.eval (uniformDCFKeyWord d m lam party)).bind
+          (fun wLo => ProbComp.eval (difIdealPost d m party lam wLo)) =
+          ProbComp.eval (uniformDIFKeyWord d m lam party) := by
+      simp only [difIdealPost, uniformDIFKeyWord, pmf_norm]
+      exact PMF.bind_comm _ _ _
+    let D₁ : Distinguisher := fun lam' wHi => difRealPost G m d a β' party lam' wHi >>= D lam'
+    let D₂ : Distinguisher := fun lam' wLo => difIdealPost d m party lam' wLo >>= D lam'
+    have h1 := dcf_singleKey_advantage_le G party b β' β' lam D₁
+    have h2 := dcf_singleKey_advantage_le G party a β' 0 lam D₂
+    simp only [hzero, add_zero] at h1 h2
+    have htri := Game.advantage_triangle
+      (distinguishingGame ((ProbComp.eval (difGenZMod G lam m d a b β)).map
+        (fun p => encDIFKey lam d m (if party then p.2 else p.1))) (D lam))
+      (distinguishingGame ((ProbComp.eval (uniformDCFKeyWord d m lam party)).bind
+        (fun wHi => ProbComp.eval (difRealPost G m d a β' party lam wHi))) (D lam))
+      (distinguishingGame (ProbComp.eval (uniformDIFKeyWord d m lam party)) (D lam))
+    refine htri.trans (add_le_add ?_ ?_)
+    · simpa only [← hL, distinguishingGame_eq_bind, PMF.monad_bind_eq_bind, ProbComp.eval_bind,
+        PMF.bind_bind, D₁] using h1
+    · simpa only [dif_hybrid_mid G m d a β' party lam, ← hR, distinguishingGame_eq_bind,
+        PMF.monad_bind_eq_bind, ProbComp.eval_bind, PMF.bind_bind, D₂] using h2
+  · have hone : (if d = 0 ∧ lam < m then (1 : ℝ≥0) else 0) = 1 := ite_eq_left (by omega)
+    rw [hone]
+    exact (Game.advantage_le_one _ _).trans (le_add_of_nonneg_left (add_nonneg zero_le zero_le))
+
 /-- Fixed-`(d, m)` intermediate step toward BGI16/BCG+21 DIF privacy (not the full
 polynomial-domain/adaptive theorem; `#5293` tracks polynomial-growth `d(lam)` / `m(lam)` and
 adaptive targets, after [BoyleGilboaIshai2016] and
@@ -1040,42 +1210,17 @@ theorem dif_singleKey_indistinguishable {G : List Bool → List Bool} {m : ℕ}
         (fun p => encDIFKey lam d m (if party then p.2 else p.1)))
       (fun lam => ProbComp.eval (uniformDIFKeyWord d m lam party)) := by
   set β' : ZMod (2 ^ m) := if binaryValue (List.ofFn a) ≤ binaryValue (List.ofFn b) then β else 0
-  have hevalReal (lam : ℕ) : ProbComp.eval (sampleRealDCFKeyWord G m d a β' 0 party lam) =
-      (ProbComp.eval (dcfGenAuxZMod G lam m d a β' 0)).map
-        (fun p => encDCFKey lam d m (if party then p.2 else p.1)) := by
-    rw [map_eval_dcfGenAuxZMod]
-    simp only [sampleRealDCFKeyWord, pmf_norm, BitString.eval_sampleList]
-    rfl
-  let postLo : ℕ → List Bool → ProbComp (List Bool) := fun lam wHi => do
-    let wLo ← sampleRealDCFKeyWord G m d a β' 0 party lam
-    pure (wHi ++ wLo)
-  have hpostLo : IsPPT encBits postLo := by
-    have hReal := isPPTOn_sampleRealDCFKeyWord hG.polyTime m d a β' 0 party
-    simp only [postLo]
-    realize_ppt
-  let postHi : ℕ → List Bool → ProbComp (List Bool) := fun lam wLo => do
-    let wHi ← uniformDCFKeyWord d m lam party
-    pure (wHi ++ wLo)
-  have hpostHi : IsPPT encBits postHi := by
-    have hUnif := isPPTOn_uniformDCFKeyWord d m party
-    simp only [postHi]
-    realize_ppt
-  have h1 := (dcf_singleKey_indistinguishable hG d party b β' β').bind hpostLo
-  have h2 := (dcf_singleKey_indistinguishable hG d party a β' 0).bind hpostHi
-  have hmid (lam : ℕ) :
-      (ProbComp.eval (uniformDCFKeyWord d m lam party)).bind
-          (fun wHi => ProbComp.eval (postLo lam wHi)) =
-      ((ProbComp.eval (dcfGenAuxZMod G lam m d a β' 0)).map
-          (fun p => encDCFKey lam d m (if party then p.2 else p.1))).bind
-          (fun wLo => ProbComp.eval (postHi lam wLo)) := by
-    simp only [postLo, postHi, pmf_norm, hevalReal]
-    exact PMF.bind_comm _ _ _
-  refine (ci_congr (fun lam => (map_eval_difGenZMod G lam m d a b β party).symm) hmid ?_).trans
+  have h1 := (dcf_singleKey_indistinguishable hG d party b β' β').bind
+    (isPPT_difRealPost hG.polyTime m d a β' party)
+  have h2 := (dcf_singleKey_indistinguishable hG d party a β' 0).bind
+    (isPPT_difIdealPost d m party)
+  refine (ci_congr (fun lam => (map_eval_difGenZMod G lam m d a b β party).symm)
+    (fun lam => dif_hybrid_mid G m d a β' party lam) ?_).trans
     (ci_congr (fun _ => rfl) (fun lam => ?_) h2)
   · exact ci_congr (fun lam => by
-      simp only [postLo, pmf_norm, hevalReal, β']
+      simp only [difRealPost, pmf_norm, difRealPost_eq_map_eval, β']
       rfl) (fun _ => rfl) h1
-  · simp only [postHi, uniformDIFKeyWord, pmf_norm]
+  · simp only [difIdealPost, uniformDIFKeyWord, pmf_norm]
     exact PMF.bind_comm _ _ _
 
 /-- Fixed-`(d, m)` intermediate step (`#5293`): any two fixed-`(d, m)` closed intervals

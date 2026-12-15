@@ -7,12 +7,13 @@ Authors: Abdulrahman Diaa, Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Protocols.MPC.DCF.Privacy
+import CslibFrontier.Crypto.Protocols.MPC.DCF.Concrete
 import CslibFrontier.Crypto.Protocols.MPC.DPF
 import CslibFrontier.Crypto.Protocols.MPC.DPF.Concrete
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Data.ZMod.Basic
+import Mathlib.Tactic.NormNum
 
 /-!
 # Tests for Distributed Point Functions (DPF), Distributed Comparison Functions (DCF), and DIF
@@ -24,6 +25,7 @@ Concrete evaluations and negative boundary witnesses for:
 3. DCF (`<` and `≤`) and DIF over `ZMod 7` and `ZMod 8` (top endpoint `b = 111`, empty `a > b`,
    singleton `a = b`, depth `d = 0`, and exact wire lengths `35` / `70`).
 4. Concrete DPF/PIR exact boundaries, parameter regimes, and separations.
+5. Concrete DCF/DIF polynomial-time bounds, non-CI / finite-control separations, and `< 1` regimes.
 -/
 
 set_option linter.privateModule false
@@ -314,5 +316,110 @@ example (b : Bool) :
       (fun _ => le_rfl) (fun _ => rfl)
 
 end DPFConcreteSecurity
+
+section DCFConcreteSecurity
+
+open Probability.ControlTime Turing.MultiTapeTM
+open scoped NNReal
+
+/-! ### 4. Concrete DCF/DIF polynomial-time bounds, non-CI separations, and `< 1` regimes -/
+
+-- Sharp `d = 0, lam = 0, m = 2` boundary (`advantage = 3 / 4`, refuting `0` under finite control).
+example (G : List Bool → List Bool) :
+    Game.advantage
+      (dcfSingleKeyRealGame G 2 0 false Fin.elim0 0 1 (dcfDepthZeroDistinguisher 2 false 1) 0)
+      (dcfSingleKeyIdealGame 2 0 false (dcfDepthZeroDistinguisher 2 false 1) 0) = 3 / 4 ∧
+    (∃ B : ControlProfile, WithinDistinguisherControl 0 B (dcfDepthZeroDistinguisher 2 false 1) ∧
+      ¬ Game.IndistinguishableWithin (dcfSingleKeyRealGame G 2 0 false Fin.elim0 0 1)
+          (dcfSingleKeyIdealGame 2 0 false) WithinDistinguisherControl (fun _ _ => 0)) := by
+  obtain ⟨B, _, hB⟩ :=
+    exists_withinControlProfile_of_isPPTOn (isPPT_dcfDepthZeroDistinguisher 2 false 1)
+  refine ⟨by rw [dcf_singleKey_depthZero_advantage_eq, ← NNReal.coe_inj,
+    NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; norm_num)]; norm_num, B, hB 0, ?_⟩
+  exact not_dcf_singleKey_indistinguishableWithin_depthZero G 2 false Fin.elim0 0 1 B (hB 0)
+    (by rw [← NNReal.coe_lt_coe, NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; norm_num)]
+        norm_num)
+
+-- Weak all-zero PRG `dcfZeroGen` at `d = 1, m = 2, lam = 3` (`advantage = 7 / 8`) and non-CI.
+example :
+    ComputableInPolyTime (dcfZeroGen 2) encBits encBits ∧
+    Game.advantage
+      (dcfSingleKeyRealGame (dcfZeroGen 2) 2 1 false ![true] 1 0 dcfZeroGenDistinguisher 3)
+      (dcfSingleKeyIdealGame 2 1 false dcfZeroGenDistinguisher 3) = 7 / 8 ∧
+    (∃ B : ControlProfile, WithinDistinguisherControl 3 B dcfZeroGenDistinguisher ∧
+      ¬ Game.IndistinguishableWithin
+          (dcfSingleKeyRealGame (dcfZeroGen 2) 2 1 false ![true] 1 0)
+          (dcfSingleKeyIdealGame 2 1 false) WithinDistinguisherControl (fun _ _ => 1 / 2)) ∧
+    ¬ ComputationallyIndistinguishable
+        (fun lam => (ProbComp.eval (dcfGenAuxZMod (dcfZeroGen 2) lam 2 1 ![true] 1 0)).map
+          fun p => encDCFKey lam 1 2 (if false then p.2 else p.1))
+        (fun lam => ProbComp.eval (uniformDCFKeyWord 1 2 lam false)) := by
+  obtain ⟨B, _, hB⟩ := exists_withinControlProfile_of_isPPTOn isPPT_dcfZeroGenDistinguisher
+  refine ⟨computableInPolyTime_dcfZeroGen 2,
+    by rw [dcf_singleKey_zeroGen_advantage_eq, ← NNReal.coe_inj,
+      NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; norm_num)]; norm_num, ⟨B, hB 3, ?_⟩,
+    not_dcf_singleKey_computationallyIndistinguishable_zeroGen 2 0 false ![true] 1 0⟩
+  exact not_dcf_singleKey_indistinguishableWithin_zeroGen 2 0 false ![true] 1 0 3 B (hB 3)
+    (by rw [← NNReal.coe_lt_coe, NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; norm_num)]
+        norm_num)
+
+-- Unconditional statistical impossibility for every `G` at `d = 1, m = 1, lam = 0` (`≥ 15 / 16`).
+example (G : List Bool → List Bool) :
+    (15 / 16 : ℝ≥0) ≤ Game.advantage
+      (dcfSingleKeyRealGame G 1 1 true ![false] 1 0
+        (dcfSupportDistinguisher G 1 0 true ![false] 1 0) 0)
+      (dcfSingleKeyIdealGame 1 1 true
+        (dcfSupportDistinguisher G 1 0 true ![false] 1 0) 0) ∧
+    ¬ Game.IndistinguishableWithin (dcfSingleKeyRealGame G 1 1 true ![false] 1 0)
+        (dcfSingleKeyIdealGame 1 1 true) (fun _ (_ : Unit) _ => True) (fun _ _ => 1 / 2) := by
+  refine ⟨?_, ?_⟩
+  · refine le_trans ?_ (dcf_singleKey_statistical_advantage_ge G 1 0 true ![false] 1 0 0)
+    rw [← NNReal.coe_le_coe, NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; norm_num)]
+    norm_num
+  · exact not_dcf_singleKey_statisticallyIndistinguishableWithin G 1 0 true ![false] 1 0 0 ()
+      trivial (by
+        rw [← NNReal.coe_lt_coe, NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; norm_num)]
+        norm_num)
+
+-- Direct arithmetic regime check (`4 * 2 * (1 / 16) < 1`) and non-vacuous `< 1` regime for
+-- `dif_keys_indistinguishableWithin` at `d = 2, m = 1` under negligible finite-control PRG error.
+example {G : List Bool → List Bool} (hG : ComputableInPolyTime G encBits encBits)
+    (b : Bool) (a₀ b₀ a₁ b₁ : BitString 2) (β₀ β₁ : ZMod (2 ^ 1))
+    {εPRG : ℕ → ControlProfile → ℝ≥0}
+    (hPRG : Game.IndistinguishableWithin
+      (fun A n => ProbComp.eval (prgRealGame G A n))
+      (fun A n => ProbComp.eval (prgIdealGame (fun n => 2 * n + 2 * 1 + 2) A n))
+      WithinDistinguisherControl εPRG)
+    (hneg : ∀ B' : ControlProfile, PolynomiallyBounded B'.profile → Negligible fun n => εPRG n B')
+    (B : ControlProfile) (hB : PolynomiallyBounded B.profile) :
+    ((4 * 2 : ℝ≥0) * (1 / 16) + (if (2 : ℕ) = 0 ∧ (5 : ℕ) < 1 then 1 else 0) < 1) ∧
+    ∃ k s c p : ℕ, 1 ≤ c ∧ 1 ≤ p ∧
+      Game.IndistinguishableWithin
+        (difSingleKeyRealGame G 1 2 b a₀ b₀ β₀)
+        (difSingleKeyRealGame G 1 2 b a₁ b₁ β₁)
+        WithinDistinguisherControl
+        (fun lam B' => (4 * 2 : ℝ≥0) * εPRG lam (samplePrepareControlProfile k s c p B') +
+          if 2 = 0 ∧ lam < 1 then 1 else 0) ∧
+      ∃ lam : ℕ, 1 ≤ lam ∧
+        (4 * 2 : ℝ≥0) * εPRG lam (samplePrepareControlProfile k s c p B) +
+          (if 2 = 0 ∧ lam < 1 then 1 else 0) < 1 := by
+  obtain ⟨k, s, c, p, hc, hp, hconc⟩ :=
+    dif_keys_indistinguishableWithin hG b a₀ b₀ a₁ b₁ β₀ β₁ hPRG
+  refine ⟨by norm_num, k, s, c, p, hc, hp, ?_, ?_⟩
+  · simpa only [Nat.cast_ofNat] using hconc
+  · have hmul : Negligible fun lam =>
+        (4 * 2 : ℝ≥0) * εPRG lam (samplePrepareControlProfile k s c p B) := by
+      have hε := hneg (samplePrepareControlProfile k s c p B)
+        (polynomiallyBounded_samplePrepareSteps hB)
+      exact hε.const_mul (4 * 2 : ℝ≥0)
+    obtain ⟨N, hN⟩ := Filter.eventually_atTop.mp ((hmul 0).eventually_lt_const zero_lt_one)
+    refine ⟨max N 1, le_max_right N 1, ?_⟩
+    simpa only [Nat.cast_ofNat] using by
+      have h0 : (if (2 : ℕ) = 0 ∧ max N 1 < 1 then (1 : ℝ≥0) else 0) = 0 :=
+        ite_eq_right (by omega)
+      rw [h0, add_zero]
+      simpa [pow_zero, one_mul] using hN (max N 1) (le_max_left N 1)
+
+end DCFConcreteSecurity
 
 end CslibFrontierTests.Crypto.MPCDPF
