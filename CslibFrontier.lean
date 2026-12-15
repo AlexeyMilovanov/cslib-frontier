@@ -8490,6 +8490,7 @@ public import CslibFrontier.DataStructure.FusionTree.WordRAM.MSB
 public import CslibFrontier.Computability.Communication.Lifting.Gadget
 public import CslibFrontier.Logics.FirstOrder.ZeroOneLaw.UniformStructure
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Instance
+public import CslibFrontier.Computability.CellProbe.Basic
 public import CslibFrontier.Foundations.Combinatorics.HypergraphCut
 public import CslibFrontier.Algorithms.Lean.Matroid.Intersection.Konig
 public import CslibFrontier.Computability.Circuit.Boolean.WireExpr
@@ -10493,6 +10494,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDr
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.DPEmitter
 public import CslibFrontier.Computability.Complexity.Classes.Time.TwoPow
 public import CslibFrontier.Foundations.Data.BitString.ThreeProbeCover
+public import CslibFrontier.Computability.CellProbe.Scheme
 public import CslibFrontier.Probability.MarkovChain.PortObstruction
 public import CslibFrontier.Computability.QueryComplexity.AddressComposition
 public import CslibFrontier.Foundations.Data.BitString.ParityInterpolation

@@ -54,11 +54,11 @@ open scoped BigOperators ENNReal
 @[expose] def bitmapScheme4 : Scheme (Dynamic.Op 4) Dynamic.Op.Result 4 1 where
   init := zeroMem 4 1
   step
-    | .insert u _ => ProbeTree.write u ⟨1, by decide⟩
-    | .delete u => ProbeTree.write u ⟨0, by decide⟩
+    | .insert u _ => ProbeTree.write u 1#1
+    | .delete u => ProbeTree.write u 0#1
     | .query u => do
         let b ← ProbeTree.read u
-        return if b.val = 1 then some 0 else none
+        return if b == 1#1 then some 0 else none
 
 /-- Positive and negative witnesses for `IsQualified` and `IsCappedConsistent`:
 (a) two qualified 1-probe segments are capped-consistent when `t = 1`;
@@ -210,7 +210,7 @@ private def readPrefix {S w : ℕ} : (k : ℕ) → k ≤ S → ProbeTree S w (Me
 
 private theorem run_readPrefix {S w : ℕ} (m : Mem S w) :
     ∀ (k : ℕ) (hk : k ≤ S),
-      (readPrefix k hk).run m = (fun i => if i.val < k then m i else ⟨0, Nat.two_pow_pos w⟩, m)
+      (readPrefix k hk).run m = (fun i => if i.val < k then m i else 0, m)
   | 0, _ => rfl
   | k + 1, hk => by
       simp only [readPrefix, ProbeTree.run_bind, run_readPrefix m k (Nat.le_of_succ_le hk),
@@ -261,15 +261,15 @@ private theorem run_writePrefix_self {S w : ℕ} (m m' : Mem S w) :
 private noncomputable def encodeUnitDict {U : ℕ} (n : ℕ) {k : ℕ} (hU : U ≤ 2 ^ k)
     (s : Dictionary.State U) : Mem n (k + 1) := fun j =>
   if hj : j.val < (Dictionary.dom s).card then
-    ⟨(((Dictionary.dom s).orderIsoOfFin rfl ⟨j.val, hj⟩) : Fin U).val + 1, by
+    BitVec.ofFin ⟨(((Dictionary.dom s).orderIsoOfFin rfl ⟨j.val, hj⟩) : Fin U).val + 1, by
       have := (((Dictionary.dom s).orderIsoOfFin rfl ⟨j.val, hj⟩) : Fin U).isLt
       rw [Nat.pow_succ]; omega⟩
-  else ⟨0, Nat.two_pow_pos _⟩
+  else 0
 
 private noncomputable def decodeUnitDict {U n k : ℕ} (_hU : U ≤ 2 ^ k) (m : Mem n (k + 1)) :
     Dictionary.State U := fun u =>
   open Classical in
-  if ∃ j : Fin n, (m j).val = u.val + 1 then some 0 else none
+  if ∃ j : Fin n, (m j).toNat = u.val + 1 then some 0 else none
 
 private theorem decodeUnitDict_encodeUnitDict {U n k : ℕ} (hU : U ≤ 2 ^ k)
     {s : Dictionary.State U} (hcard : (Dictionary.dom s).card ≤ n)
@@ -279,23 +279,22 @@ private theorem decodeUnitDict_encodeUnitDict {U n k : ℕ} (hU : U ≤ 2 ^ k)
   funext u; dsimp only [decodeUnitDict]
   by_cases hu : u ∈ Dictionary.dom s
   · let r := ((Dictionary.dom s).orderIsoOfFin rfl).symm ⟨u, hu⟩
-    have hex : ∃ j : Fin n, (encodeUnitDict n hU s j).val = u.val + 1 := by
+    have hex : ∃ j : Fin n, (encodeUnitDict n hU s j).toNat = u.val + 1 := by
       refine ⟨⟨r.val, by have := r.isLt; omega⟩, ?_⟩
-      simp only [encodeUnitDict, r.isLt, ↓reduceDIte, Fin.eta]
+      simp only [encodeUnitDict, r.isLt, ↓reduceDIte, Fin.eta, BitVec.toNat_ofFin]
       exact congrArg (fun x : Fin U => x.val + 1) (congrArg Subtype.val
         (((Dictionary.dom s).orderIsoOfFin rfl).apply_symm_apply ⟨u, hu⟩))
     obtain ⟨v, hv⟩ := Dictionary.mem_dom_iff.mp hu
     have hv0 : v = 0 := Nat.lt_one_iff.mp (hbnd u v hv)
     simp [hex, hv, hv0]
-  · have hno : ¬ ∃ j : Fin n, (encodeUnitDict n hU s j).val = u.val + 1 := by
+  · have hno : ¬ ∃ j : Fin n, (encodeUnitDict n hU s j).toNat = u.val + 1 := by
       rintro ⟨j, hj⟩
       by_cases hjc : j.val < (Dictionary.dom s).card
-      · simp only [encodeUnitDict, hjc, ↓reduceDIte] at hj
+      · simp only [encodeUnitDict, hjc, ↓reduceDIte, BitVec.toNat_ofFin] at hj
         let x := (Dictionary.dom s).orderIsoOfFin rfl ⟨j.val, hjc⟩
         have heq : (x : Fin U) = u := Fin.ext (Nat.add_right_cancel hj)
         exact hu (heq ▸ x.prop)
-      · simp only [encodeUnitDict, hjc, ↓reduceDIte] at hj
-        omega
+      · simp [encodeUnitDict, hjc] at hj
     simp [hno, Dictionary.notMem_dom_iff.mp hu]
 
 /-- Compact `n`-cell `(k + 1)`-bit deterministic scheme implementing `Dynamic.spec U 1 n`. -/
