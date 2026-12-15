@@ -76,6 +76,18 @@ private theorem grouped_rank (F : Formula n) :
       of_decide_eq_true (List.mem_filter.mp hy).2]
     exact hab.le
 
+/-- Occurrences of one signed variable are consecutive in the grouped lane order. -/
+theorem grouped_target_eq_between (F : Formula n) {a b c : Fin (grouped F).length}
+    (hab : a < b) (hbc : b < c)
+    (same : target F (grouped F)[a.val] = target F (grouped F)[c.val]) :
+    target F (grouped F)[a.val] = target F (grouped F)[b.val] := by
+  have order := List.pairwise_iff_getElem.mp (grouped_rank F)
+  apply bucketRank_injective
+  have lower := order _ _ a.isLt b.isLt hab
+  have upper := order _ _ b.isLt c.isLt hbc
+  rw [← same] at upper
+  exact le_antisymm lower upper
+
 private def fanLeft (F : Formula n) : ℤ := (relayPoint (lastCol F).val 0 false).1
 
 private def fanRight (F : Formula n) : ℤ := fanLeft F + 2 * (grouped F).length + 1
