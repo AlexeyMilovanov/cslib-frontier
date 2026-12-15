@@ -16324,6 +16324,7 @@ public import CslibFrontier.Computability.Complexity.Classes.IP.TQBF
 public import CslibFrontier.Foundations.Combinatorics.GramRigidity
 public import CslibFrontier.Foundations.Analysis.Asymptotics.CostBoundCombinators
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.DualMode
+public import CslibFrontier.Crypto.Computational.LWE.Trapdoor.Regularity.Concrete
 public import CslibFrontier.Computability.Languages.ChomskySchutzenberger
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.GMW2PC.ActiveSeparation
 public import CslibFrontier.Crypto.Primitives.HORS
