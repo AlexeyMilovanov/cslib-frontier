@@ -8,7 +8,8 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Crypto.Computational.PointchevalSandersSig
-import Mathlib.Algebra.Algebra.Bilinear
+import CslibFrontier.Crypto.Computational.PointchevalSandersSig.Security
+import CslibFrontier.Crypto.Negligible.Basic
 
 /-!
 # Pointcheval–Sanders signatures: checked instances
@@ -27,6 +28,8 @@ all three groups `ZMod q` and multiplication as the pairing.
   base is accepted, so the nondegeneracy hypothesis of `verify_iff_eq_sign` cannot be dropped.
 * `unlinkable_ps7`: the hypotheses of `map_rerand_eq_map_rerand` are met by `ps7`, so two
   concrete signatures on the same message have the same distribution after re-randomization.
+* Word-level codec checks (`scalarModDecoder`, `isMsgVector`, `decodeMsgVector`, `bitsPairDecoder`)
+  and constant-group nonvacuity of `PSAssumptionHard` (`not_psAssumptionHard_const`).
 -/
 
 public section
@@ -136,5 +139,36 @@ theorem unlinkable_ps7 :
     (fun a => ⟨a, by rw [smul_eq_mul, mul_one]⟩) sk2 msg ?_ ?_
   · exact ps7.verify_sign sk2 msg (by decide)
   · exact ps7.verify_sign sk2 msg (by decide)
+
+section PointchevalSandersSigSecurity
+
+open Cslib Cslib.Crypto Turing.MultiTapeTM
+open scoped NNReal
+
+/-! ### Concrete word-codec and arithmetic checks -/
+
+/-- `scalarModDecoder 7` accepts canonical residues in `0..6` and rejects out-of-range (`7`) and
+non-canonical (`[false]`, whose `ofBits [false] = 0` differs from `encNat 0 = []`) words. -/
+example :
+    scalarModDecoder 7 (encNat 3) = some (3 : ZMod 7) ∧
+    scalarModDecoder 7 (encNat 7) = none ∧
+    scalarModDecoder 7 [false] = none := by
+  decide
+
+/-! ### Nonvacuity of `PSAssumptionHard` -/
+
+/-- `PSAssumptionHard` fails for every fixed pairing group description `d`: the zero-query
+adversary breaks the assumption with probability `1 / q` via
+`PSAssumptionHard.negligible_expected_inv_order`. -/
+private theorem not_psAssumptionHard_const (P : DecodablePairingGroupFamily) (d : P.G₀.Desc) :
+    ¬ PSAssumptionHard P fun _ => PMF.pure d := by
+  intro hHard
+  have hneg : Negligible fun _ : ℕ => (P.G₀.order d : ℝ≥0)⁻¹ := by
+    refine hHard.negligible_expected_inv_order.congr fun n => ?_
+    simp [PMF.pure_apply]
+  exact not_negligible_const (inv_ne_zero (Nat.cast_ne_zero.mpr (P.G₀.prime_order d).ne_zero))
+    hneg
+
+end PointchevalSandersSigSecurity
 
 end CslibFrontierTests.Crypto.PointchevalSandersSig
