@@ -3143,6 +3143,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Minterms
 public import CslibFrontier.Foundations.Combinatorics.Packing.PermutationLayers
 public import CslibFrontier.Computability.PCP.Approximation.LabelCover.SmoothHardness
 public import CslibFrontier.Computability.Circuit.Boolean.UpperBounds.SparsePolyShiftFFT.Basic
+public import CslibFrontier.GameTheory.Extensive.BehaviorValue
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.CheckedDecoders
 public import CslibFrontier.Computability.Circuit.Frontier.Correlation.StateThinning
 public import CslibFrontier.Computability.Complexity.FineGrained.PPSZ.Limit
