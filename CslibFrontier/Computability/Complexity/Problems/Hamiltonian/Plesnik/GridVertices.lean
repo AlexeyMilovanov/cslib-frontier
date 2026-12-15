@@ -80,16 +80,22 @@ structure PlacedPatch (V : Type) where
   drawing := placedTile F j i
   planar := (pieceOp_templateGraph _ _ _).symm ▸ placedTile_planar F j i
 
+/-- The original slot on the chosen wall of a lane in a column tile. -/
+@[expose] def columnLaneTag (F : Formula n) (j : Fin (columns F))
+    (i : Fin (column F j).length) (lane : Fin ((column F j)[i.val].before).length)
+    (east : Bool) : Tag (Name F) :=
+  let piece := (column F j)[i.val]
+  let out := piece.after[lane.val]'(by rw [piece.after_length]; exact lane.isLt)
+  if east then (spanLink F j out).2 else (spanLink F j piece.before[lane.val]).1
+
 /-- The numbered terminal on a column tile sits at the corresponding lane height
 on its west or east wall and serves that lane's original slot. -/
 theorem columnPatch_port (F : Formula n) (j : Fin (columns F)) (i : Fin (column F j).length)
     (lane : Fin ((column F j)[i.val].before).length) (east exit : Bool) :
     let tile := columnPatch F j i
-    let piece := (column F j)[i.val]
-    let out := piece.after[lane.val]'(by rw [piece.after_length]; exact lane.isLt)
-    let tag := if east then (spanLink F j out).2 else (spanLink F j piece.before[lane.val]).1
     let upper := (j.val % 2 == 0) == (east != exit)
-    ∃ port : Fin tile.instruction.portCount, tile.instruction.port port = tag ∧
+    ∃ port : Fin tile.instruction.portCount,
+      tile.instruction.port port = columnLaneTag F j i lane east ∧
       (patchTemplateGraph tile.instruction).drawingPosition tile.drawing
         (2 * port.val + exit.toNat) =
           (47 * (j.val : ℤ) + (if east then 45 else 0),
@@ -115,6 +121,19 @@ theorem columnPatch_port (F : Formula n) (j : Fin (columns F)) (i : Fin (column 
   push_cast
   congr 1 <;> omega
 
+/-- The first column's west slot at a literal lane is the literal bypass. -/
+theorem columnLaneTag_clause (F : Formula n) (j : Fin (columns F)) (first : j.val = 0)
+    (i : Fin (column F j).length) (lane : Fin ((column F j)[i.val].before).length)
+    (c : Fin F.length) (literal : Fin 3)
+    (align : columnLane F j i.val + lane.val = 3 * c.val + literal.val) :
+    columnLaneTag F j i lane false = (.literal c literal, false) := by
+  have laneAt := (column_ports_at F j i lane).1
+  change (orderAt F j.val)[columnLane F j i.val + lane.val]? =
+    ((column F j)[i.val].before)[lane.val]? at laneAt
+  rw [first, align, orderAt_initial_lane F c literal, List.getElem?_eq_getElem lane.isLt] at laneAt
+  change (prior F j ((column F j)[i.val].before)[lane.val], false) = _
+  rw [← Option.some.inj laneAt, prior, dite_eq_left first]
+
 /-- In the first column, the west terminal of a literal's lane serves the
 clause's bypass slot. It sits at the wall end of the corresponding clause arm. -/
 theorem columnPatch_clause_port (F : Formula n) (j : Fin (columns F)) (first : j.val = 0)
@@ -127,16 +146,43 @@ theorem columnPatch_clause_port (F : Formula n) (j : Fin (columns F)) (first : j
       (patchTemplateGraph tile.instruction).drawingPosition tile.drawing
         (2 * port.val + exit.toNat) = (0, (laneHeight (3 * c.val + literal.val) exit : ℤ)) := by
   obtain ⟨port, tag, position⟩ := columnPatch_port F j i lane false exit
-  have laneAt := (column_ports_at F j i lane).1
-  change (orderAt F j.val)[columnLane F j i.val + lane.val]? =
-    ((column F j)[i.val].before)[lane.val]? at laneAt
-  rw [first, align, orderAt_initial_lane F c literal, List.getElem?_eq_getElem lane.isLt] at laneAt
-  have input := Option.some.inj laneAt
-  refine ⟨port, ?_, ?_⟩
-  · change (columnPatch F j i).instruction.port port =
-      (prior F j ((column F j)[i.val].before)[lane.val], false) at tag
-    rw [tag, ← input, prior, dite_eq_left first]
-  · cases exit <;> simpa [first, align] using position
+  refine ⟨port, tag.trans (columnLaneTag_clause F j first i lane c literal align), ?_⟩
+  cases exit <;> simpa [first, align] using position
+
+/-- A column wall on a relay gap serves the corresponding slot of that gap's relay. -/
+theorem columnLaneTag_relay (F : Formula n) (j k : Fin (columns F)) (east : Bool)
+    (adjacent : j.val = k.val + (if east then 0 else 1))
+    (i : Fin (column F j).length) (lane : Fin ((column F j)[i.val].before).length) :
+    let row : Fin (orderAt F (k.val + 1)).length := ⟨columnLane F j i.val + lane.val, by
+      rw [orderAt_length]
+      exact columnLane_lt F j i lane⟩
+    columnLaneTag F j i lane east =
+      (.relay (relayId F k (orderAt F (k.val + 1))[row.val]), east) := by
+  let row : Fin (orderAt F (k.val + 1)).length := ⟨columnLane F j i.val + lane.val, by
+    rw [orderAt_length]
+    exact columnLane_lt F j i lane⟩
+  cases east
+  · change j.val = k.val + 1 at adjacent
+    have nonzero : j.val ≠ 0 := by omega
+    have priorCol : (⟨j.val - 1, by omega⟩ : Fin (columns F)) = k := by
+      apply Fin.ext
+      change j.val - 1 = k.val
+      omega
+    have h := (column_ports_at F j i lane).1
+    change (orderAt F j.val)[row.val]? = _ at h
+    rw [adjacent, List.getElem?_eq_getElem row.isLt, List.getElem?_eq_getElem lane.isLt] at h
+    change (prior F j ((column F j)[i.val].before)[lane.val], false) = _
+    rw [prior, dite_eq_right nonzero, priorCol, ← Option.some.inj h]
+  · have eq : k = j := Fin.ext adjacent.symm
+    subst k
+    have h := (column_ports_at F j i lane).2
+    have laneLt : lane.val < ((column F j)[i.val].after).length := by
+      rw [ColumnPiece.after_length]
+      exact lane.isLt
+    change (orderAt F (j.val + 1))[row.val]? = _ at h
+    rw [List.getElem?_eq_getElem row.isLt, List.getElem?_eq_getElem laneLt] at h
+    change (Base.Branch.relay (relayId F j ((column F j)[i.val].after)[lane.val]), true) = _
+    rw [← Option.some.inj h]
 
 /-- A tile adjoining a relay gap serves the slot of the relay at the same lane.
 The east wall of the tile serves the alternate slot and the west wall serves
@@ -158,45 +204,21 @@ theorem columnPatch_relay_port (F : Formula n) (j k : Fin (columns F)) (east exi
     rw [orderAt_length]
     exact columnLane_lt F j i lane⟩
   obtain ⟨port, tag, position⟩ := columnPatch_port F j i lane east exit
-  refine ⟨port, ?_, ?_⟩
-  · cases east
-    · change j.val = k.val + 1 at adjacent
-      have nonzero : j.val ≠ 0 := by omega
-      have priorCol : (⟨j.val - 1, by omega⟩ : Fin (columns F)) = k := by
-        apply Fin.ext
-        change j.val - 1 = k.val
-        omega
-      have h := (column_ports_at F j i lane).1
-      change (orderAt F j.val)[row.val]? = _ at h
-      rw [adjacent, List.getElem?_eq_getElem row.isLt, List.getElem?_eq_getElem lane.isLt] at h
-      rw [tag]
-      change (prior F j ((column F j)[i.val].before)[lane.val], false) = _
-      rw [prior, dite_eq_right nonzero, priorCol, ← Option.some.inj h]
-    · have eq : k = j := Fin.ext adjacent.symm
-      subst k
-      have h := (column_ports_at F j i lane).2
-      have laneLt : lane.val < ((column F j)[i.val].after).length := by
-        rw [ColumnPiece.after_length]
-        exact lane.isLt
-      change (orderAt F (j.val + 1))[row.val]? = _ at h
-      rw [List.getElem?_eq_getElem row.isLt, List.getElem?_eq_getElem laneLt] at h
-      rw [tag]
-      change (Base.Branch.relay (relayId F j ((column F j)[i.val].after)[lane.val]), true) = _
-      rw [← Option.some.inj h]
-  · rw [position]
-    cases east
-    · change j.val = k.val + 1 at adjacent
-      have upper : ((j.val % 2 == 0) == (false != exit)) = ((k.val % 2 == 0) != exit) := by
-        rw [adjacent, successor_column_parity]
-        cases (k.val % 2 == 0) <;> cases exit <;> rfl
-      rw [upper]
-      dsimp only [relayWall, row, Bool.false_eq_true, ite_false, Bool.not_false, ite_true]
-      rw [adjacent]
-      push_cast
-      congr 1
-    · have eq : j.val = k.val := adjacent
-      rw [eq]
-      cases exit <;> simp [relayWall]
+  refine ⟨port, tag.trans (columnLaneTag_relay F j k east adjacent i lane), ?_⟩
+  rw [position]
+  cases east
+  · change j.val = k.val + 1 at adjacent
+    have upper : ((j.val % 2 == 0) == (false != exit)) = ((k.val % 2 == 0) != exit) := by
+      rw [adjacent, successor_column_parity]
+      cases (k.val % 2 == 0) <;> cases exit <;> rfl
+    rw [upper]
+    dsimp only [relayWall, row, Bool.false_eq_true, ite_false, Bool.not_false, ite_true]
+    rw [adjacent]
+    push_cast
+    congr 1
+  · have eq : j.val = k.val := adjacent
+    rw [eq]
+    cases exit <;> simp [relayWall]
 
 /-- The tile and patch instruction on a lane of the variable fan. -/
 @[expose] def fanPatch (F : Formula n) (i : Fin (grouped F).length) : PlacedPatch (Name F) where

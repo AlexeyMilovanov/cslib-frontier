@@ -671,9 +671,9 @@ theorem program_old_dest_of_not_replaced {W : Type} [DecidableEq W] (g : SlotGra
     (unchanged : ∀ op ∈ ops, t ∉ (op.map loc).ports) :
     let out := patchProgram g loc ops
     let num := program g loc a ops
-    ((num.renumber out.graph).dest (num.encode (out.original t.1)) t.2).val =
+    (num.encode (out.graph.dest (out.original t.1) t.2)).val =
       (a.encode (g.dest t.1 t.2)).val := by
-  simp only [renumber, (program g loc a ops).left]
+  dsimp only
   rw [patchProgram_dest_of_not_replaced g loc ops t unchanged]
   exact program_old_val g loc a ops (g.dest t.1 t.2)
 

@@ -148,6 +148,17 @@ def spanLink (F : Formula n) (j : Fin (columns F)) (o : Occurrence F) : Coupling
   | .straight a => .single (join a)
   | .crossing a b => .crossing (join a) (if flipUpper then (join b).swap else join b)
 
+/-- A piece uses both slots of each incoming lane. Only the upper coupling's order can change. -/
+theorem pieceOp_ports_perm (flip : Bool) (join : A → Coupling V) (piece : ColumnPiece A) :
+    (pieceOp flip join piece).ports.Perm
+      (piece.before.flatMap fun o => [(join o).1, (join o).2]) := by
+  cases piece with
+  | straight => rfl
+  | crossing =>
+    cases flip
+    · rfl
+    · exact List.Perm.cons _ (List.Perm.cons _ (List.Perm.swap _ _ []))
+
 /-- Install a patch for each straight or crossing piece of the column. -/
 @[expose] def slabOps (flipUpper : Bool) (join : A → Coupling V) (ks : List Nat) (xs : List A) :
     List (Patch V) :=
@@ -161,13 +172,7 @@ theorem slabOps_ports_perm (flip : Bool) (join : A → Coupling V) (ks : List Na
   rw [slabOps, List.flatMap_map]
   conv_rhs => rw [← columnPieces_before ks xs, List.flatMap_assoc]
   apply List.Perm.flatMap_left
-  intro piece _
-  cases piece with
-  | straight a => rfl
-  | crossing a b =>
-    cases flip
-    · rfl
-    · exact List.Perm.cons _ (List.Perm.cons _ (List.Perm.swap _ _ []))
+  exact fun piece _ => pieceOp_ports_perm flip join piece
 
 /-- A patch property that holds on each piece exactly when it holds on the incoming lanes
 lifts to the whole column. -/
