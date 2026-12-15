@@ -401,6 +401,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Ladner.PolyTime
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Relabel
 public import CslibFrontier.Logics.BooleanClone.Generated
 public import CslibFrontier.Crypto.Computational.Signature
+public import CslibFrontier.Computability.WordRAM.Trace.PairSweepLabels
 public import CslibFrontier.Foundations.BooleanAnalysis.ParityPTFCorrelation
 public import CslibFrontier.Probability.SmallBias.Moments
 public import CslibFrontier.Computability.RelationAlgebra.Tiling.TilingOfWinning
