@@ -4237,6 +4237,7 @@ public import CslibFrontier.Foundations.Combinatorics.Digraph.Finite
 public import CslibFrontier.Crypto.Computational.LinkableRingSig.Anonymity
 public import CslibFrontier.GameTheory.Mechanism.CombinatorialAuction.SingleMinded
 public import CslibFrontier.Logics.FirstOrder.Ordered.Addition
+public import CslibFrontier.Crypto.Computational.Encryption.KEMFromPKE.Concrete
 public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Satisfiable
 public import CslibFrontier.Algorithms.WordRAM.TrimmedYates
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.WalshRigidity
