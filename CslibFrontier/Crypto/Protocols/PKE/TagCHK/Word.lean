@@ -13,6 +13,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.C
 import CslibFrontier.Computability.Probabilistic.Oracle.Guard
 import CslibFrontier.Crypto.Game.HiddenBit
 import CslibFrontier.Crypto.Protocols.PKE.TagCHK
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
@@ -70,6 +72,12 @@ ciphertext cannot bypass `Encryption.cca2Phase2Oracle`'s exact-word challenge re
 * `Cslib.Crypto.Protocols.TagPKE.isPPT_wordCca2ToSelTag`,
   `Cslib.Crypto.Protocols.TagPKE.isOraclePPT_wordCca2ToForger`: uniform strict oracle PPT
   certificates for the selective-tag and strong one-time forgery reductions.
+* `Cslib.Crypto.Protocols.TagPKE.isQueryBounded_wordCca2ToSelTag_phase1`,
+  `Cslib.Crypto.Protocols.TagPKE.isQueryBounded_wordCca2ToSelTag_phase2`,
+  `Cslib.Crypto.Protocols.TagPKE.isQueryBounded_wordCca2ToForger`: concrete query-count upper
+  bounds for `wordCca2ToSelTag` and `wordCca2ToForger`.
+* `Cslib.Crypto.Protocols.TagPKE.advantage_cca2Game_word_le`: concrete pointwise IND-CCA2
+  advantage bound supporting `word_indcca2`.
 * `Cslib.Crypto.Protocols.TagPKE.word_indcca2`: asymptotic `Encryption.INDCCA2` security of the
   word-level CHK transform from `WordTagPKE.SelTagCCA`, `WordSignatureScheme.OneTimeSUFCMA`, and a
   polynomial-time injective verification-key-to-tag encoding `encodeVK`.
@@ -1179,9 +1187,10 @@ private theorem interpret_toTyped_query (ct : List Bool) :
 
 private theorem eval_wordForgerGame_eq (T : WordTagPKE) (OTS : WordSignatureScheme)
     (encodeVK : ℕ → List Bool → List Bool) {sigBound : ℕ → ℕ → ℕ}
-    (hsigBound : ∀ n, ∀ keys ∈ (ProbComp.eval (OTS.keyGen n)).support, ∀ msg sig,
+    (n : ℕ)
+    (hsigBound : ∀ keys ∈ (ProbComp.eval (OTS.keyGen n)).support, ∀ msg sig,
       sig ∈ (ProbComp.eval (OTS.sign keys.2 msg)).support → sig.length ≤ sigBound n msg.length)
-    (A : Encryption.CCA2Adversary) (n : ℕ) :
+    (A : Encryption.CCA2Adversary) :
     ProbComp.eval (OTS.sufOneTimeGame (wordCca2ToForger T OTS encodeVK sigBound A) n) =
       ProbComp.eval ((OTS.toScheme n).oneTimeSufCmaExperiment
         ((tagPkeAt T n).cca2ToForger (OTS := OTS.toScheme n) (encodeVK n)
@@ -1216,7 +1225,7 @@ private theorem eval_wordForgerGame_eq (T : WordTagPKE) (OTS : WordSignatureSche
     peel_binds μ ct
     refine PMF.bind_congr_on_support _ _ _ fun σ hσ => ?_
     simp only [Function.comp_apply, List.nil_append,
-      List.take_of_length_le (hsigBound n kOts hkOts ct σ hσ)]
+      List.take_of_length_le (hsigBound kOts hkOts ct σ hσ)]
     by_cases hmsg : choice.msg₀ = choice.msg₁
     · simp only [hmsg, beq_self_eq_true, ↓reduceIte, concreteBitPhase2,
         ProbOracleComp.runState_sample, StateT.run_lift, ProbComp.eval_bind, ProbComp.eval_pure,
@@ -1244,6 +1253,109 @@ private theorem eval_wordForgerGame_eq (T : WordTagPKE) (OTS : WordSignatureSche
       exact PMF.bind_map _ _ _
   · simp only [Option.elim_some, OracleComp.interpret_pure, ProbOracleComp.runState_pure,
       StateT.run_pure, ProbComp.eval_pure]
+
+/-! ### Query bounds and concrete advantage inequality for word-level CHK -/
+
+private theorem isQueryBounded_selTagSimOracle (OTS : WordSignatureScheme)
+    (encodeVK : ℕ → List Bool → List Bool) (n : ℕ) (vk : List Bool) (req : Unit × List Bool) :
+    (selTagSimOracle OTS encodeVK n vk req).IsQueryBounded 1 := by
+  unfold selTagSimOracle
+  split_ifs
+  · exact ProbOracleComp.IsQueryBounded.query _
+  · exact .pure _ 1
+
+/-- Phase 1 of `wordCca2ToSelTag` preserves `A.choose`'s decryption-query budget. -/
+theorem isQueryBounded_wordCca2ToSelTag_phase1 (OTS : WordSignatureScheme)
+    (encodeVK : ℕ → List Bool → List Bool) (A : Encryption.CCA2Adversary)
+    {n q₁ : ℕ} {st pk : List Bool} (hq : (A.choose n pk).IsQueryBounded q₁) :
+    ((wordCca2ToSelTag OTS encodeVK A).phase1 n st pk).IsQueryBounded q₁ :=
+  (ProbOracleComp.IsQueryBounded.simulate (isQueryBounded_selTagSimOracle OTS encodeVK n _)
+    hq).bind_zero_right fun _ => .pure _ 0
+
+/-- Phase 2 of `wordCca2ToSelTag` preserves `A.guess`'s decryption-query budget. -/
+theorem isQueryBounded_wordCca2ToSelTag_phase2 (OTS : WordSignatureScheme)
+    (encodeVK : ℕ → List Bool → List Bool) (A : Encryption.CCA2Adversary)
+    {n q₂ : ℕ} (st ct : List Bool)
+    (hq : ∀ s c, (A.guess n s c).IsQueryBounded q₂) :
+    ((wordCca2ToSelTag OTS encodeVK A).phase2 n st ct).IsQueryBounded q₂ := by
+  dsimp only [wordCca2ToSelTag]
+  cases (decSelTagState.decode st).choice with
+  | none => exact .pure _ q₂
+  | some choice =>
+    refine ProbOracleComp.isCostBounded_sample_bind fun _ => ?_
+    split_ifs
+    · exact (ProbOracleComp.IsQueryBounded.sample _).mono (Nat.zero_le q₂)
+    · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
+        (ProbOracleComp.IsQueryBounded.simulate (isQueryBounded_selTagSimOracle OTS encodeVK n _)
+          (hq _ _))
+
+/-- `wordCca2ToForger` makes at most `1` signing-oracle query unconditionally (zero queries when
+Phase 1 already submits a forgery, and at most one challenge signing query otherwise). -/
+theorem isQueryBounded_wordCca2ToForger (T : WordTagPKE) (OTS : WordSignatureScheme)
+    (encodeVK : ℕ → List Bool → List Bool) (sigBound : ℕ → ℕ → ℕ)
+    (A : Encryption.CCA2Adversary) (n : ℕ) (vk : List Bool) :
+    (wordCca2ToForger T OTS encodeVK sigBound A n vk).IsQueryBounded 1 := by
+  refine ProbOracleComp.isCostBounded_sample_bind fun _ =>
+    ProbOracleComp.isCostBounded_sample_bind fun hit1 => ?_
+  cases hit1.2 with
+  | some _ => exact .pure _ 1
+  | none =>
+    refine ProbOracleComp.isCostBounded_sample_bind fun _ =>
+      ProbOracleComp.isCostBounded_sample_bind fun _ => ?_
+    refine ProbOracleComp.isCostBounded_query_map_bind (n := 0) fun _ => ?_
+    exact ProbOracleComp.IsQueryBounded.sample _
+
+/-- Concrete pointwise intermediate lemma supporting the registered asymptotic theorem
+`word_indcca2` (not the cited asymptotic endpoint itself): for every
+`A : Encryption.CCA2Adversary` and security level `n`, the two-world IND-CCA2 distinguishing
+advantage of `(wordKeyGen T, wordEncrypt T OTS encodeVK, wordDecrypt T OTS encodeVK)` is at most
+`2` times the sum of `wordCca2ToSelTag`'s selective-tag guessing advantage and
+`wordCca2ToForger`'s one-time strong forgery probability.
+
+Following the reduction pattern of [CanettiHaleviKatz2004] (Section 3, Theorem 1, originating in
+the selective-ID IBE-to-CCA2 transform) and [Kiltz2006] (Section 4.1, Theorem 1, LNCS 3876,
+p. 591), specialized to single-bit messages (`Bool`). -/
+theorem advantage_cca2Game_word_le {T : WordTagPKE} {OTS : WordSignatureScheme}
+    {encodeVK : ℕ → List Bool → List Bool} {sigBound : ℕ → ℕ → ℕ} {n : ℕ}
+    (hsigBound : ∀ keys ∈ (ProbComp.eval (OTS.keyGen n)).support, ∀ msg sig,
+      sig ∈ (ProbComp.eval (OTS.sign keys.2 msg)).support → sig.length ≤ sigBound n msg.length)
+    (hencodeVK_inj : Function.Injective (encodeVK n))
+    (A : Encryption.CCA2Adversary) :
+    Game.advantage
+        (ProbComp.eval (Encryption.cca2Game encBool (wordKeyGen T) (wordEncrypt T OTS encodeVK)
+          (wordDecrypt T OTS encodeVK) A false n))
+        (ProbComp.eval (Encryption.cca2Game encBool (wordKeyGen T) (wordEncrypt T OTS encodeVK)
+          (wordDecrypt T OTS encodeVK) A true n)) ≤
+      2 * (Game.guessingAdvantage
+            (ProbComp.eval (T.selTagGame (wordCca2ToSelTag OTS encodeVK A) n)) +
+          Game.succProbability (ProbComp.eval (OTS.sufOneTimeGame
+            (wordCca2ToForger T OTS encodeVK sigBound A) n))) := by
+  have h2 : Game.advantage
+      (ProbComp.eval (Encryption.cca2Game encBool (wordKeyGen T) (wordEncrypt T OTS encodeVK)
+        (wordDecrypt T OTS encodeVK) A false n))
+      (ProbComp.eval (Encryption.cca2Game encBool (wordKeyGen T) (wordEncrypt T OTS encodeVK)
+        (wordDecrypt T OTS encodeVK) A true n)) =
+      2 * (tagPkeAt T n).cca2Advantage (OTS := OTS.toScheme n) (encodeVK n)
+        (concreteBitAdv A n) := by
+    have hg := Experiment.advantage_eq_two_mul_guessingAdvantage_guessBit (fun b =>
+      Encryption.cca2Game encBool (wordKeyGen T) (wordEncrypt T OTS encodeVK)
+        (wordDecrypt T OTS encodeVK) A b n)
+    simpa only [Experiment.advantage, cca2Advantage, eval_guessBit_cca2Game_eq] using hg
+  have hbound := (tagPkeAt T n).cca2Advantage_le (OTS := OTS.toScheme n) (encodeVK n)
+    hencodeVK_inj (concreteBitAdv A n)
+  have hselEq : (tagPkeAt T n).selTagAdvantage
+      (cca2ToSelTag (OTS := OTS.toScheme n) (encodeVK n) (concreteBitAdv A n)) =
+      Game.guessingAdvantage
+        (ProbComp.eval (T.selTagGame (wordCca2ToSelTag OTS encodeVK A) n)) := by
+    simp only [selTagAdvantage, eval_wordSelTagGame_eq]
+  have hforgEq : ((OTS.toScheme n).oneTimeSufCmaExperiment
+      ((tagPkeAt T n).cca2ToForger (OTS := OTS.toScheme n) (encodeVK n)
+        (concreteBitAdv A n))).succProbability =
+      Game.succProbability (ProbComp.eval (OTS.sufOneTimeGame
+        (wordCca2ToForger T OTS encodeVK sigBound A) n)) := by
+    simp only [Experiment.succProbability, eval_wordForgerGame_eq T OTS encodeVK n hsigBound]
+  rw [hselEq, hforgEq] at hbound
+  exact h2.le.trans (mul_le_mul_of_nonneg_left hbound zero_le)
 
 /-! ### Asymptotic IND-CCA2 security of the word-level CHK transform -/
 
@@ -1275,42 +1387,7 @@ theorem word_indcca2 {T : WordTagPKE} {OTS : WordSignatureScheme}
     (isPPT_wordCca2ToSelTag hencodeVK_poly hA)
   have hforg := hOTS.negligible (wordCca2ToForger T OTS encodeVK sigBound A)
     (isOraclePPT_wordCca2ToForger hT hencodeVK_poly hsigBound_poly hA)
-  have hle : ∀ n, Game.advantage
-      (ProbComp.eval (Encryption.cca2Game encBool (wordKeyGen T) (wordEncrypt T OTS encodeVK)
-        (wordDecrypt T OTS encodeVK) A false n))
-      (ProbComp.eval (Encryption.cca2Game encBool (wordKeyGen T) (wordEncrypt T OTS encodeVK)
-        (wordDecrypt T OTS encodeVK) A true n)) ≤
-      2 * (Game.guessingAdvantage
-            (ProbComp.eval (T.selTagGame (wordCca2ToSelTag OTS encodeVK A) n)) +
-          Game.succProbability (ProbComp.eval (OTS.sufOneTimeGame
-            (wordCca2ToForger T OTS encodeVK sigBound A) n))) := fun n => by
-    have h2 : Game.advantage
-        (ProbComp.eval (Encryption.cca2Game encBool (wordKeyGen T) (wordEncrypt T OTS encodeVK)
-          (wordDecrypt T OTS encodeVK) A false n))
-        (ProbComp.eval (Encryption.cca2Game encBool (wordKeyGen T) (wordEncrypt T OTS encodeVK)
-          (wordDecrypt T OTS encodeVK) A true n)) =
-        2 * (tagPkeAt T n).cca2Advantage (OTS := OTS.toScheme n) (encodeVK n)
-          (concreteBitAdv A n) := by
-      have hg := Experiment.advantage_eq_two_mul_guessingAdvantage_guessBit (fun b =>
-        Encryption.cca2Game encBool (wordKeyGen T) (wordEncrypt T OTS encodeVK)
-          (wordDecrypt T OTS encodeVK) A b n)
-      simpa only [Experiment.advantage, cca2Advantage, eval_guessBit_cca2Game_eq] using hg
-    have hbound := (tagPkeAt T n).cca2Advantage_le (OTS := OTS.toScheme n) (encodeVK n)
-      (hencodeVK_inj n) (concreteBitAdv A n)
-    have hselEq : (tagPkeAt T n).selTagAdvantage
-        (cca2ToSelTag (OTS := OTS.toScheme n) (encodeVK n) (concreteBitAdv A n)) =
-        Game.guessingAdvantage
-          (ProbComp.eval (T.selTagGame (wordCca2ToSelTag OTS encodeVK A) n)) := by
-      simp only [selTagAdvantage, eval_wordSelTagGame_eq]
-    have hforgEq : ((OTS.toScheme n).oneTimeSufCmaExperiment
-        ((tagPkeAt T n).cca2ToForger (OTS := OTS.toScheme n) (encodeVK n)
-          (concreteBitAdv A n))).succProbability =
-        Game.succProbability (ProbComp.eval (OTS.sufOneTimeGame
-          (wordCca2ToForger T OTS encodeVK sigBound A) n)) := by
-      simp only [Experiment.succProbability, eval_wordForgerGame_eq T OTS encodeVK hsigBound]
-    rw [hselEq, hforgEq] at hbound
-    exact h2.le.trans (mul_le_mul_of_nonneg_left hbound zero_le)
-  negligible using hle
+  negligible using fun n => advantage_cca2Game_word_le (hsigBound n) (hencodeVK_inj n) A
 
 end TagPKE
 
