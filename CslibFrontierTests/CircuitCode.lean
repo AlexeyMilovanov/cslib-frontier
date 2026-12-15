@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 import CslibFrontier.Computability.Circuit.Arithmetic.Encoding.Check
 import CslibFrontier.Computability.Circuit.Arithmetic.IntBitSize
 import CslibFrontier.Computability.Circuit.Arithmetic.IntPIT
+import CslibFrontier.Computability.Circuit.Arithmetic.KabanetsImpagliazzo
 import CslibFrontier.Computability.Circuit.Arithmetic.PIT.CoRP
 import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.LaplaceCheck
 import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.Verification
@@ -697,6 +698,52 @@ example :
     ⟨true, rfl, rfl⟩, ?_, ?_⟩
   · rintro ⟨b, rfl, hb⟩; cases hb
   · rintro ⟨b, -, hb⟩; cases hb
+
+-- Non-vacuous check of `image_PIT_mem_coRP`: the bit-string image lies in `coRP encBits` (hence
+-- `BPP encBits`), contains the encoding of the constant-zero rational circuit, excludes the
+-- encoding of the constant-one circuit, and excludes the malformed empty word `[]`.
+example :
+    let c0 : Σ n, Circuit (arithSignature ℚ) n 1 :=
+      ⟨0, Circuit.oneGate (σ := arithSignature ℚ) (.const 0) Fin.elim0⟩
+    let c1 : Σ n, Circuit (arithSignature ℚ) n 1 :=
+      ⟨0, Circuit.oneGate (σ := arithSignature ℚ) (.const 1) Fin.elim0⟩
+    encRatArithCircuit 1 '' PIT ∈ coRP encBits ∧
+      encRatArithCircuit 1 '' PIT ∈ BPP encBits ∧
+      encRatArithCircuit 1 c0 ∈ encRatArithCircuit 1 '' PIT ∧
+      encRatArithCircuit 1 c1 ∉ encRatArithCircuit 1 '' PIT ∧
+      ([] : List Bool) ∉ encRatArithCircuit 1 '' PIT := by
+  intro c0 c1
+  refine ⟨image_PIT_mem_coRP, coRP_subset_BPP image_PIT_mem_coRP,
+    ⟨c0, by simp [c0, Circuit.polynomial, Circuit.eval_oneGate], rfl⟩, ?_, ?_⟩
+  · rintro ⟨p, hp, heq⟩
+    have hp1 : p = c1 := (encRatArithCircuit 1).injective heq
+    subst hp1
+    simp [c1, Circuit.polynomial, Circuit.eval_oneGate] at hp
+  · rintro ⟨p, -, hnil⟩
+    have hlen := congrArg List.length hnil
+    simp only [Circuit.encCircuit_apply, length_encProd, List.length_nil] at hlen
+    omega
+
+-- External client check of the `BPP = P`, `coRP ⊆ P`, `coRP ⊆ NP`, and `coRP ⊆ NSUBEXP`
+-- Kabanets–Impagliazzo corollaries (including `PITInP`, `IntPIT ∈ P`, and both subexponential and
+-- polynomial permanent circuit lower bounds).
+example (hBPP : BPP encBits = P encBits) :
+    PITInP ∧ IntPIT ∈ P (encIntArithCircuit 1) ∧
+      ((∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ Circuits.Boolean.PPoly) ∨
+        ¬ (permFamily ℤ).HasSubexpBitSizeIntCircuits) ∧
+      ((∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ Circuits.Boolean.PPoly) ∨
+        ¬ (permFamily ℤ).HasPolyBitSizeIntCircuits) := by
+  have hcoRP : coRP encBits ⊆ P encBits := coRP_subset_BPP.trans hBPP.subset
+  have hPIT : PITInP := PITInP_of_coRP_subset_P hcoRP
+  exact ⟨hPIT, polyTimeReducible_IntPIT_PIT.mem_P hPIT,
+    kabanets_impagliazzo_of_BPP_eq_P hBPP,
+    (kabanets_impagliazzo_of_coRP_subset_NP (hcoRP.trans P_subset_NP)).imp_right fun hnot hp =>
+      hnot hp.subexp⟩
+
+example (hcoRP : coRP encBits ⊆ NSUBEXP encBits) :
+    (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ Circuits.Boolean.PPoly) ∨
+      ¬ (permFamily ℤ).HasPolyBitSizeIntCircuits :=
+  kabanets_impagliazzo_of_coRP_subset_NSUBEXP hcoRP
 
 end PermanentVerification
 
