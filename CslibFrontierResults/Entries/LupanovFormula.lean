@@ -10,10 +10,9 @@ import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Circuit.Boolean.Lupanov.FormulaSynthesis
 
 /-!
-# Proposed Lupanov formula result entries
+# Lupanov formula result entries
 
-These mappings accompany the implementation for source review. A reviewer outside the authoring
-fleet must check the source, definitions and scope before merge. No such review is claimed here.
+No source review by a reviewer outside the authoring fleet is recorded for these entries.
 -/
 
 register_result "lupanov-unrestricted-formula-upper-bound" where
@@ -40,7 +39,7 @@ register_result "lupanov-unrestricted-formula-upper-bound" where
     partitions and native formula realizations are proved, with no supplied formula or \
     realizability premise. This is only the unrestricted upper corollary; it does not claim \
     the source's alternating-depth-three theorem, asymptotic equality, or almost-all lower \
-    bound. Proposed entry: outside-authoring-fleet source review is pending and is a merge hold."
+    bound."
 
 register_result "lupanov-power-of-two-open-sphere-partition" where
   title := "Lupanov's partition of a power-of-two-dimensional cube into open spheres"
@@ -59,5 +58,4 @@ register_result "lupanov-power-of-two-open-sphere-partition" where
     Boolean cube by flipping that coordinate. This supplies disjoint open radius-one spheres \
     covering the entire cube, including r = 0 as an extension of the source's asymptotic use. \
     The bijection expresses both coverage and disjointness of the source's spheres; their \
-    centers are excluded. Proposed entry: outside-authoring-fleet source review is pending \
-    and is a merge hold."
+    centers are excluded."

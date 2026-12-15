@@ -42,7 +42,10 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 # Clean-space catalytic step machines and catalytic counter programs
 
 This module provides two reusable abstractions compiling directly into native deterministic
-catalytic multi-tape Turing machines (`Cslib.Complexity.CSPACE` and `Cslib.Complexity.CL`):
+catalytic multi-tape Turing machines (`Cslib.Complexity.CatalyticStep.CSPACE` and
+`Cslib.Complexity.CatalyticStep.CL`). These are not the `Cslib.Complexity.CSPACE`/`CL` of
+`CatalyticSpace.lean`: unlike `Cslib.Complexity.CSPACE`, they impose no addressability bound
+`c ≤ 2 ^ s`, and the two models are not unified (#12546).
 
 1. **`Cslib.Complexity.CatalyticStepMachine`**: an abstract two-way machine with clean state `σ`
    whose macro-step inspects `(state, inSym, catSym)` and either halts with a Boolean answer or

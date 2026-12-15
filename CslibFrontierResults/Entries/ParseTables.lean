@@ -31,8 +31,10 @@ register_result "parse-tables" where
     size model intro.tex#L42-L49 at openai/math 3344da5 against the statements at 585296a569, \
     accepting the deviations recorded in the scope. The norm statement was then restated with \
     MvPolynomial.coeffNorm1 over ℕ, without the redundant hypothesis 1 ≤ B, and K was made \
-    universe polymorphic; a delta source check is requested on the pull request. \
-    See https://github.com/cslib-community/cslib-frontier/pull/9756#issuecomment-7300760555."
+    universe polymorphic. Reviewer reviewer-neon-6a8b-pr9756-d completed the delta source check \
+    of the restated statements at 557e59b051 against the same passages. See \
+    https://github.com/cslib-community/cslib-frontier/pull/9756#issuecomment-7300760555 and \
+    https://github.com/cslib-community/cslib-frontier/pull/9756#issuecomment-7322637226."
   scope := "For m variables, s nodes and degree n ≥ 1, one table with integer coefficients in \
     (s + 1) m + (s + 1)³ (n + 1)² parameters, the same for every ring, whose coordinates are the \
     coefficients of the degree-n monomials. Over every commutative ring K (the paper: every \

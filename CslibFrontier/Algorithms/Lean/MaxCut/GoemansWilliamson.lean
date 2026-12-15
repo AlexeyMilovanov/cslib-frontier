@@ -73,7 +73,7 @@ depend on the machine-level complexity of `MaxCut`.
 The theorem analyzes the rounding of a given vector solution under an exact Gaussian. Solving the
 semidefinite program to precision `ε` in polynomial time, a finite-precision or `ProbComp`
 realization of the Gaussian sample, the tightness of the analysis (the integrality gap of Feige and
-Schechtman, Karloff's examples), and derandomization are not formalized; see
+Schechtman, Karloff's examples), and derandomization are not formalized (#3230); see
 `CslibFrontier.Algorithms.Lean.MaxTwoSAT.GoemansWilliamson` and
 `CslibFrontier.Algorithms.Lean.MaxDicut.GoemansWilliamson` for the MAX-2SAT and MAX-DICUT
 extensions.

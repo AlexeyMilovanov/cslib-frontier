@@ -18,9 +18,9 @@ register_result "allender-pp-not-in-dlogtime-uniform-tc0" where
   topic := "circuit complexity"
   sources := [
     { paper := Allender1999,
-      theorem := "Main Theorem (Theorem 4), Proposition 3, and Section 6",
-      locator := "CJTCS 1999(7) (6 August 1999), §1.1 pp. 3–5, §1.2 Thm. 4 p. 6, \
-        §2 Prop. 3 pp. 8–9, §5 Thm. 4 pp. 12–13, §6 p. 13" }
+      theorem := "Proposition 3 and Section 6 (polynomial-size special case of Theorem 4)",
+      locator := "CJTCS 1999(7) (6 August 1999), §2 Prop. 3 pp. 8–9, §6 p. 13; \
+        Theorem 4 (of which §6 is the polynomial-size case) at §1.2 p. 6 and §5 pp. 12–13" }
   ]
   theorems := [
     Cslib.Complexity.not_PP_subset_DLOGTIMEUniformTC0,

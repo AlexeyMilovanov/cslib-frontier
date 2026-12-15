@@ -21,9 +21,9 @@ the rows of a `Vector (Vector ℚ m) n` and proves that it agrees with Mathlib's
 `Cslib.Algorithms.LatticeReduction.ratToEuclidean : (Fin m → ℚ) → EuclideanSpace ℝ (Fin m)`.
 
 `Cslib.Algorithms.LatticeReduction.gramSchmidtRowsAux bq t` orthogonalizes rows `0, …, t - 1`,
-each with one pass over the earlier rows (formulas (1.2)–(1.3) of [LenstraLenstraLovasz1982]), so
-`n` rows cost `O(n² m)` rational operations. The rows are data, not functions, so each `b*ⱼ` is
-computed once.
+each with one pass over the earlier rows (formulas (1.2)–(1.3) of [LenstraLenstraLovasz1982]); no
+cost model or operation count is formalized here. The rows are data, not functions, so each `b*ⱼ`
+is computed once.
 
 ## Main definitions
 
@@ -86,7 +86,7 @@ theorem cast_projCoeff (g v : Fin m → ℚ) :
 /-! ### Exact Gram–Schmidt on rows -/
 
 /-- The rows `0, …, t - 1` of the Gram–Schmidt orthogonalization of the rows of `bq`; the other
-rows are those of `bq`. Each row costs `O(n m)` rational operations. -/
+rows are those of `bq`. Each row takes one pass over the earlier rows (no cost model). -/
 def gramSchmidtRowsAux (bq : Vector (Vector ℚ m) n) : ℕ → Vector (Vector ℚ m) n
   | 0 => bq
   | t + 1 =>

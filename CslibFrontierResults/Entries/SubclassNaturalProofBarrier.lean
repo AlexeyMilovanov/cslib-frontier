@@ -22,7 +22,7 @@ register_result "ac0-natural-proof-and-no-exp-secure-prf" where
   sources := [
     { paper := RazborovRudich1997,
       theorem := "§2 (Γ-natural vs. Λ), §3.1 (AC⁰ parity via constant restrictions), \
-        §4 Theorem 4.1",
+        keyed-family distinguisher step of §4 Theorem 4.1 (not Theorem 4.1 itself)",
       locator := "ECCC TR94-010 (preprint), pp. 2–5, 12–14" },
     { paper := AroraBarak07,
       theorem := "Definition 22.4, Example 22.5, Theorem 22.9, Exercise §2; Lemma 13.2",
@@ -62,4 +62,6 @@ register_result "ac0-natural-proof-and-no-exp-secure-prf" where
     computed by fixed-depth polynomial-size AC⁰ circuits (resistance against 2 ^ (c n)-gate \
     full-truth-table De Morgan circuit distinguishers with advantage ≤ 2 ^ (-c n); weaker than \
     the Linial–Mansour–Nisan 2-query PPT distinguisher via low average sensitivity in §5.3 \
-    Lemma 13)."
+    Lemma 13). Razborov–Rudich Theorem 4.1 itself is not formalized: the security hypothesis is \
+    the library's IsExponentiallySecure, not the paper's pseudorandom-generator assumption \
+    (#12166)."

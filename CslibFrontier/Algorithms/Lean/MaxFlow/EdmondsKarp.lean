@@ -915,7 +915,7 @@ theorem bfs_spec {n : ℕ} {N : Network (Fin n)} {adj : Fin n → List (Fin n)}
 /-! #### Explicit `n × n` `FlowMatrix` and arc-by-arc bottleneck augmentation -/
 
 /-- Concrete `n × n` `Vector` matrix storing arc flows, paired with erased feasibility proofs so
-`toFlow` performs `O(1)` matrix lookups with zero stacked closures. -/
+`toFlow` performs direct indexed matrix lookups with zero stacked closures. -/
 structure FlowMatrix {n : ℕ} (N : Network (Fin n)) where
   /-- Concrete `n × n` matrix of arc flows. -/
   mat : Vector (Vector ℕ n) n
@@ -924,7 +924,7 @@ structure FlowMatrix {n : ℕ} (N : Network (Fin n)) where
   /-- Flow conservation at intermediate vertices (erased `Prop`). -/
   conserve : ∀ v, v ≠ N.s → v ≠ N.t → ∑ u, fget mat u v = ∑ w, fget mat v w
 
-/-- View a `FlowMatrix N` as an `N.Flow` whose `toFun` is `O(1)` `fget` lookup. -/
+/-- View a `FlowMatrix N` as an `N.Flow` whose `toFun` is a direct indexed `fget` lookup. -/
 @[expose] def FlowMatrix.toFlow {n : ℕ} {N : Network (Fin n)} (M : FlowMatrix N) : N.Flow where
   toFun u v := fget M.mat u v
   le_cap := M.le_cap

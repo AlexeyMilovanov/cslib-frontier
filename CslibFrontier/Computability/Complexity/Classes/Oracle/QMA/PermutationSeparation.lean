@@ -20,7 +20,10 @@ families (`Cslib.Quantum.UniformUnitaryOracleVerifierFamily`) to construct a pre
 distributional in-place permutation oracle `D : DistPermOracle` whose unary subset-preimage
 language `permPreimageLanguage D` lies in `ForwardQMAWithDistPermOracle D encBits` (by
 `Cslib.Complexity.permPreimageLanguage_mem_ForwardQMAWithDistPermOracle`) but outside
-`ForwardQCMAWithDistPermOracle D encBits` [Fefferman and Kimmel][FeffermanKimmel2018].
+`ForwardQCMAWithDistPermOracle D encBits`, adapting [Fefferman and Kimmel][FeffermanKimmel2018].
+`DistPermOracle` samples one permutation per arity per verifier run and reuses it on every query,
+whereas [FeffermanKimmel2018] §3.3 applies the randomized oracle as a channel at each call; the
+separation in Fefferman and Kimmel's per-query channel model is not proved here (#12498).
 
 ## Proof outline
 

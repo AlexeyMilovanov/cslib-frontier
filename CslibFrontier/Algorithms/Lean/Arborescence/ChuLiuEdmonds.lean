@@ -96,8 +96,9 @@ root, maximum or minimum weight, real weights. Section 2 reduces optimum spannin
 optimum branchings. Theorem 1, stated in Section 3, asserts a *good* (polynomially bounded)
 algorithm for optimum branchings; Section 4 gives the algorithm, which selects the best arc into
 each node and contracts cycles, and its proof. This module proves correctness and optimality of
-that cycle-contraction algorithm, specialised to rooted minimum-cost spanning arborescences. It
-does not prove the polynomial-time content of Theorem 1 (see Limitations). [ChuLiu1965] gives the
+that cycle-contraction algorithm, specialised to rooted minimum-cost spanning arborescences; the
+polynomial-time content of Theorem 1 and optimum branchings are in sibling modules (see
+Limitations). [ChuLiu1965] gives the
 same contraction algorithm for shortest arborescences (not inspected here). [Schrijver2003],
 Section 52.1 ("Finding a shortest r-arborescence"), is a textbook locator (from the table of
 contents; not inspected). The theorems here are for in-arborescences, with costs in any linearly
@@ -105,15 +106,17 @@ ordered additive commutative monoid; `edmondsOut_spec` is Edmonds' orientation.
 
 ## Limitations
 
-`edmonds` is executable but not efficient, and no running-time bound is proved. Each level of the
-recursion receives the contracted arcs and costs as closures over those of the previous level,
-without memoisation, so evaluating one contracted arc or cost re-evaluates the previous level many
-times, and the worst-case running time is exponential in the number of nested contractions. A
-polynomial version, such as the `O(n m)` bound, needs materialised per-level arc and cost tables;
-Tarjan's `O(m log n)` and the Gabow–Galil–Spencer–Tarjan `O(m + n log n)` implementations are not
-formalized either. Optimum
-branchings (forests of maximum weight, Edmonds' Theorem 1 itself) and the branching polytope
-(Edmonds' Theorem 2) are not treated.
+`edmonds` itself is executable but not efficient: each level of the recursion receives the
+contracted arcs and costs as closures over those of the previous level, without memoisation, so its
+worst-case running time is exponential in the number of nested contractions. Efficient versions
+live in sibling modules: `CslibFrontier.Algorithms.Lean.Arborescence.Table` materialises per-level
+tables and proves they return the same parent map (`edmondsTable_eq_edmonds`),
+`CslibFrontier.Algorithms.WordRAM.Arborescence` proves an `O(n³)` Word-RAM running time, and
+`CslibFrontier.Algorithms.Lean.Arborescence.PolyTime` proves multi-tape Turing-machine polynomial
+time (`P`) on binary integer weights. Optimum branchings (Edmonds' Theorem 1) are in
+`CslibFrontier.Algorithms.Lean.Arborescence.Branching`. Still open (#3526): Tarjan's
+`O(m log n)` and the Gabow–Galil–Spencer–Tarjan `O(m + n log n)` implementations, and the
+branching polytope (Edmonds' Theorem 2).
 
 ## References
 

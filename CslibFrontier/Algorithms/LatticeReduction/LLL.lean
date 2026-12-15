@@ -62,8 +62,11 @@ budget of `lll` (`Cslib.Algorithms.LatticeReduction.lll_eq_lllWith`).
 * `Cslib.Algorithms.LatticeReduction.linearIndependent_realRows_iff`: linear independence is
   decided by the integer Gram determinant.
 
-The running time is not formalized: each round costs `O(n² m)` rational operations by
-construction, but there is no cost model here, and the bit-size bound of (1.26) is not proved.
+There is no cost model in this file. For square nonsingular integer bases,
+`CslibFrontier.Algorithms.LatticeReduction.LLLPolyTime` certifies polynomial time
+(`computableInPolyTime_lllIntTable`) for `lllIntTable`, which matches `lll` entry-for-entry; the
+operation-count and bit-size bounds of (1.26) themselves, and bounds for `lllWith δ` or
+non-square bases, are not proved (#3235).
 
 ## References
 

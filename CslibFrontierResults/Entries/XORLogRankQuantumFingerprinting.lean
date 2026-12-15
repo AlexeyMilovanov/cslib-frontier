@@ -46,7 +46,7 @@ register_result "xor-log-rank-pdt-upper-bound" where
     (and ≤ 180 * ⌊√r⌋ * ⌈log₂ r⌉ for r ≥ 2) in real rank r = rank(M_{f ∘ XOR})."
 
 register_result "quantum-fingerprinting-equality" where
-  title := "Quantum fingerprinting O(log n)-qubit SMP upper bound for equality"
+  title := "Reed–Solomon quantum fingerprints: SWAP-test bounds for equality on O(log n) qubits"
   topic := "communication complexity"
   sources := [
     { paper := BuhrmanCleveWatrousDeWolf2001,
@@ -75,6 +75,9 @@ register_result "quantum-fingerprinting-equality" where
     every n ≥ 1 a prime p ∈ [2n, 4n] with Reed–Solomon basis-index quantum fingerprint states on \
     2 * ⌈log₂ p⌉ qubits per copy (using Reed–Solomon states over primes p ∈ [2n, 4n] rather than \
     the binary error-correcting-code states in Buhrman–Cleve–Watrous–de Wolf and de Wolf): \
-    completeness 1 on equal n-bit strings and three-copy independent SWAP-test acceptance \
-    probability p³ < 125 / 512 < 1 / 4 on distinct strings, using \
-    6 * ⌈log₂ p⌉ ≤ 6 * ⌈log₂ n⌉ + 12 qubits per party."
+    single-copy SWAP-test completeness 1 on equal n-bit strings and cubed single-copy acceptance \
+    probability p³ < 125 / 512 < 1 / 4 on distinct strings, with \
+    6 * ⌈log₂ p⌉ ≤ 6 * ⌈log₂ n⌉ + 12. Not formalized: no 3-copy circuit or quantum SMP protocol \
+    object is defined (the cube is arithmetic on the single-copy probability), so neither the \
+    O(log n)-qubit SMP upper bound nor the quantum-vs.-classical SMP separation is claimed \
+    (#12166)."

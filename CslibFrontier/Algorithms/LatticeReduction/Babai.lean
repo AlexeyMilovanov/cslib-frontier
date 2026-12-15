@@ -43,9 +43,10 @@ The target is an integer vector, as in [Regev2004]; the abstract bound
 * `Cslib.Algorithms.LatticeReduction.babai_mem_span`: the output of `babai` is a lattice vector.
 * `Cslib.Algorithms.LatticeReduction.babai_dotProduct_le`: the approximation factor `2^{n/2}`.
 
-The running time is not formalized: the loop costs `O(n m)` rational operations after the
-Gram–Schmidt computation, but there is no cost model here, and the running time of `lll` is itself
-not yet bounded.
+The running time of `babai` is not formalized: there is no cost model here. For `lll`,
+`CslibFrontier.Algorithms.LatticeReduction.LLLPolyTime` certifies polynomial time
+(`computableInPolyTime_lllIntTable`) for `lllIntTable`, which matches `lll` entry-for-entry on
+square nonsingular integer bases.
 
 ## References
 

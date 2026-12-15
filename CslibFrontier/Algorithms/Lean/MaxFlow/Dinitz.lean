@@ -157,7 +157,7 @@ section ExecutableFin
 
 open Network
 
-/-- Tabulate a flow as a `FlowMatrix`, so that later lookups are `O(1)`. -/
+/-- Tabulate a flow as a `FlowMatrix`, so that later lookups are direct indexed lookups. -/
 @[expose] def FlowMatrix.ofFlow {n : ℕ} {N : Network (Fin n)} (f : N.Flow) : FlowMatrix N where
   mat := Vector.ofFn fun u => Vector.ofFn fun v => f u v
   le_cap u v := by simpa [fget, vget] using f.le_cap u v

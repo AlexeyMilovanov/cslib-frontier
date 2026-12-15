@@ -30,19 +30,24 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Explicit Square `F₂` Punctured-Justesen Linear Girth Family
+# Square `F₂` Punctured-Justesen Linear Girth Family
 
-Constructs an explicit infinite family of square binary matrices `M ∈ F₂^{n × n}` of block length
-`n = 15 * j * 2^(3*j - 3)` (`j ≥ 25`) with systematic matroid girth `g(M_M) ≥ (7 / 600) * n`
-(hence `> n / 90`), via a punctured rate-`1/2` binary Justesen concatenation [Justesen1972] of a
-systematic Reed–Solomon outer code over `GF(2^(3j))` with punctured Wozencraft inner blocks.
-Combined with the field-independent depth-2 and depth-3 wire lower bounds, this yields explicit
-unconditional superlinear lower bounds [GalHansenKouckyPudlakViola2013].
+Proves that for every block length `n = 15 * j * 2^(3*j - 3)` (`j ≥ 25`) there is a square binary
+matrix `M ∈ F₂^{n × n}` with systematic matroid girth `g(M_M) ≥ (7 / 600) * n` (hence `> n / 90`),
+by a punctured rate-`1/2` binary Justesen concatenation [Justesen1972] of a systematic
+Reed–Solomon outer code over `GF(2^(3j))` with punctured Wozencraft inner blocks. Combined with
+the field-independent depth-2 and depth-3 wire lower bounds, this gives superlinear wire lower
+bounds for these matrices [GalHansenKouckyPudlakViola2013].
+
+Explicitness is not certified: the statement is a bare existential, and its proof picks the field
+basis and evaluation points by `Classical.choice` (`GaloisField 2 k`, `LinearEquiv.ofFinrankEq`,
+`Function.Embedding.nonempty_of_card_le`), so no computable or polynomial-time matrix
+construction is provided (#13376).
 
 ## Main results
 
-* `Cslib.Circuits.Linear.MatroidGirthLB.explicit_punctured_justesen_girth`: for every `j ≥ 25` and
-  `n = 15 * j * 2^(3*j - 3)`, constructs an explicit square binary matrix `M ∈ F₂^{n × n}` with
+* `Cslib.Circuits.Linear.MatroidGirthLB.exists_punctured_justesen_girth`: for every `j ≥ 25` and
+  `n = 15 * j * 2^(3*j - 3)`, there exists a square binary matrix `M ∈ F₂^{n × n}` with
   `(7 * n) / 600 ≤ g(M_M)`.
 
 ## References
@@ -269,10 +274,11 @@ private lemma card_eval_eq_zero_le_natDegree {F : Type*} [Field F] [DecidableEq 
     _ ≤ p.roots.card := Multiset.toFinset_card_le _
     _ ≤ p.natDegree := Polynomial.card_roots' p
 
-/-- **Explicit Square `F₂` Punctured-Justesen Girth Bound:** For every `j ≥ 25`, setting
-`n = 15 * j * 2^(3*j - 3)`, there exists an explicit square binary matrix `M ∈ F₂^{n × n}` with
-`g(M_M) ≥ (7 / 600) * n`. -/
-theorem explicit_punctured_justesen_girth {j : ℕ} (hj : 25 ≤ j) :
+/-- **Square `F₂` Punctured-Justesen Girth Bound:** For every `j ≥ 25`, setting
+`n = 15 * j * 2^(3*j - 3)`, there exists a square binary matrix `M ∈ F₂^{n × n}` with
+`g(M_M) ≥ (7 / 600) * n`. The witness is a punctured Justesen code built through
+`Classical.choice`; explicitness (a computable construction) is not certified (#13376). -/
+theorem exists_punctured_justesen_girth {j : ℕ} (hj : 25 ≤ j) :
     let n := 15 * j * 2 ^ (3 * j - 3)
     ∃ M : Matrix (Fin n) (Fin n) (ZMod 2),
       (7 * (n : ℝ)) / 600 ≤ (matroidGirth M : ℝ) := by

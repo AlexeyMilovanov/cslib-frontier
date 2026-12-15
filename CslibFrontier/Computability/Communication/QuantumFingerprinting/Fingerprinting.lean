@@ -22,8 +22,13 @@ import Mathlib.Tactic.Ring
 
 Encodes an `n`-bit string `x : BitString n` as the `2 * ⌈log₂ p⌉`-qubit basis-index state
 `|h_x⟩ = p^(-1/2) ∑_{a ∈ ZMod p} |a⟩ |p_x(a)⟩` over a prime `p ≥ 2n` and proves the
-`O(log n)`-qubit quantum SMP upper bound for `equality` [BuhrmanCleveWatrousDeWolf2001],
-[deWolf2019].
+single-copy SWAP-test completeness and soundness bounds behind the `O(log n)`-qubit quantum SMP
+protocol for `equality` [BuhrmanCleveWatrousDeWolf2001], [deWolf2019].
+
+No quantum SMP protocol object and no 3-copy circuit are defined here: the three-repetition
+bound is stated as the cube of the single-copy SWAP-test acceptance probability, so the SMP
+upper bound itself (and hence a quantum-vs.-classical SMP separation) is not formalized
+(#12166).
 
 ## Main definitions
 
@@ -39,8 +44,9 @@ Encodes an `n`-bit string `x : BitString n` as the `2 * ⌈log₂ p⌉`-qubit ba
   overlap bound `≤ (n - 1) / p`.
 * `Cslib.Communication.rsFingerprint_swapTest_completeness`,
   `Cslib.Communication.rsFingerprint_swapTest_soundness`,
-  `Cslib.Communication.exists_prime_quantumFingerprint_equality`: `O(log n)`-qubit quantum SMP
-  protocol for `equality` with one-sided error `< 125 / 512 < 1 / 4`.
+  `Cslib.Communication.exists_prime_quantumFingerprint_equality`: a prime `p ∈ [2n, 4n]` whose
+  `2 * Nat.clog 2 p`-qubit fingerprints pass the SWAP test with probability `1` on equal strings
+  and whose cubed single-copy acceptance probability is `< 125 / 512 < 1 / 4` on distinct ones.
 
 ## References
 
@@ -340,10 +346,14 @@ theorem rsFingerprint_swapTest_soundness {n p : ℕ} [Fact p.Prime] (hp : 2 * n 
       (by decide)
   linarith [show (5 / 8 : ℝ) ^ 3 = 125 / 512 by norm_num]
 
-/-- **Buhrman–Cleve–Watrous–de Wolf `O(log n)`-qubit quantum SMP upper bound for `EQ_n`**:
-for every `n ≥ 1`, Bertrand's postulate supplies a prime `p ∈ [2n, 4n]` whose 3-copy Reed–Solomon
-quantum fingerprinting protocol uses `6 * Nat.clog 2 p ≤ 6 * Nat.clog 2 n + 12` qubits per party,
-accepts `x = y` with probability `1`, and accepts `x ≠ y` with probability `< 125 / 512 < 1 / 4`. -/
+/-- **Reed–Solomon fingerprint parameters for `EQ_n`** (the SWAP-test analysis behind
+[BuhrmanCleveWatrousDeWolf2001] §2): for every `n ≥ 1`, Bertrand's postulate supplies a prime
+`p ∈ [2n, 4n]` with `6 * Nat.clog 2 p ≤ 6 * Nat.clog 2 n + 12`, such that the single-copy SWAP test
+on `2 * Nat.clog 2 p`-qubit fingerprints accepts `x = y` with probability `1`, and the cube of its
+acceptance probability on `x ≠ y` is `< 125 / 512 < 1 / 4`.
+
+This is not the quantum SMP upper bound: no 3-copy circuit or SMP protocol object is defined, and
+the three-repetition error is only the arithmetic cube of the single-copy probability (#12166). -/
 theorem exists_prime_quantumFingerprint_equality {n : ℕ} (hn : 1 ≤ n) :
     ∃ (p : ℕ) (_ : Fact p.Prime),
       6 * Nat.clog 2 p ≤ 6 * Nat.clog 2 n + 12 ∧

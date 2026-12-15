@@ -69,9 +69,10 @@ executable scheduler.
 The bounds count operations; no cost is charged for selecting an operation, so this is not a
 machine running-time bound. Only the generic algorithm is treated here: see
 `CslibFrontier.Algorithms.Lean.MaxFlow.RelabelToFront` for the pure relabel-to-front scheduler and
-its `O(|V|³)` push/relabel operation, discharge, and current-arc advance count bounds. Word-RAM
-running times (`O(|V|³)`), FIFO and highest-label (`O(|V|² √|E|)`) selection rules, gap and global
-relabelling heuristics, and dynamic trees ([GoldbergTarjan1988]) are not formalized here.
+its `O(|V|³)` push/relabel operation, discharge, and current-arc advance count bounds, and
+`CslibFrontier.Algorithms.WordRAM.PushRelabel` for its dense `O(|V|³)` Word-RAM running time.
+FIFO and highest-label (`O(|V|² √|E|)`) selection rules, sparse Word-RAM compilation, gap and
+global relabelling heuristics, and dynamic trees ([GoldbergTarjan1988]) remain open (#3373).
 
 ## References
 

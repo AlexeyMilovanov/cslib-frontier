@@ -12,13 +12,15 @@ public import CslibFrontier.Computability.Communication.QuantumFingerprinting.Fi
 public import CslibFrontier.Computability.Communication.QuantumFingerprinting.PrivateCoinSMP
 
 /-!
-# Exponential quantum-vs.-classical SMP separation via quantum fingerprinting
+# Quantum fingerprinting and the classical private-coin SMP lower bound for equality
 
-Barrel re-exporting the unconditional exponential separation between quantum and classical
-private-coin simultaneous-message-passing (SMP) communication complexity for the `n`-bit equality
-function `Cslib.Communication.equality` (`O(log n)` qubits vs. `Ω(√n)` classical bits)
+Barrel re-exporting the two ingredients of the quantum-vs.-classical simultaneous-message-passing
+(SMP) separation for the `n`-bit equality function `Cslib.Communication.equality`
 [BuhrmanCleveWatrousDeWolf2001], [BabaiKimmel1997], [deWolf2019], [Watrous2018],
-[KushilevitzNisan1997]:
+[KushilevitzNisan1997]: the Reed–Solomon SWAP-test fingerprint bounds on `O(log n)` qubits and the
+`Ω(√n)` classical private-coin SMP lower bound. The separation itself is not formalized: there is
+no quantum SMP protocol object, and the quantum side bounds only the single-copy SWAP test, with
+three repetitions represented by cubing its acceptance probability (#12166).
 
 1. `QuantumFingerprinting.SwapTest`: exact quantum SWAP test (`swapTestCircuit`,
    `swapTestCircuit_eval_apply`, `norm_sq_swapInitState`).

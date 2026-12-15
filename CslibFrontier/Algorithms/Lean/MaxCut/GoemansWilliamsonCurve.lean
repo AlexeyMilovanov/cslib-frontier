@@ -53,7 +53,7 @@ In `goemansWilliamson_curve_of_maxCutOpt` and its corollaries, exact SDP optimal
 `IsMaxOn (sdpValue ends w) {v' | ∀ i, ‖v' i‖ = 1} v` is taken as a hypothesis; solving the
 semidefinite program `(SD)` in polynomial time yields only additive `ε`-optimality
 (`h(A) / A - ε` in [GoemansWilliamson1995, Section 3.1 and Section 4.1]) and is not formalized
-here.
+here (#3230).
 
 ## Main definitions
 

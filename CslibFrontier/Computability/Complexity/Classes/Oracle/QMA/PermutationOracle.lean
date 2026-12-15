@@ -36,10 +36,15 @@ without `P_σ⁻¹`) and **bidirectional** (`P_σ` and `P_σ⁻¹`) query access
   `Cslib.Complexity.ForwardQCMAWithUnitaryOracle_eq_QCMAWithUnitaryOracle_of_involutive`).
 * `Cslib.Quantum.DistPermOracle` models a **distributional (randomized) in-place permutation
   oracle** assigning to each arity `k` a finite nonempty uniform family of permutations
-  `perms k : Finset (Equiv.Perm (Fin k → Bool))`, as used in
+  `perms k : Finset (Equiv.Perm (Fin k → Bool))`, adapted from the randomized oracles of
   [Fefferman and Kimmel][FeffermanKimmel2018]. Every sampled realization satisfies
   `IsPermutationOracle`, and `UniformUnitaryOracleVerifierFamily.expectedAcceptProb` averages the
-  exact unitary-oracle acceptance probability over all arities up to `maxQueryArity`.
+  exact unitary-oracle acceptance probability over all arities up to `maxQueryArity`. This is a
+  per-run model: one permutation per arity is sampled for the whole verifier run and reused on
+  every query of that arity, whereas [FeffermanKimmel2018] §3.3 applies the uniform mixture as a
+  channel at each oracle call. The two differ on multi-query verifiers (two forward queries to the
+  family `{I, X}` on `|0⟩` return `|0⟩` with probability `1` here and `1/2` per-query), so results
+  stated over `DistPermOracle` are not the per-query channel-model results (#12498).
 
 ## Main definitions
 
@@ -304,9 +309,11 @@ end UniformUnitaryOracleVerifierFamily
 /-! ### Distributional (randomized) in-place permutation oracles -/
 
 /-- A **distributional in-place permutation oracle** assigns to each arity `k : ℕ` a finite
-nonempty uniform family of permutations `perms k : Finset (Equiv.Perm (Fin k → Bool))`
-[Fefferman and Kimmel][FeffermanKimmel2018]. Every sampled realization is a
-deterministic `0`–`1` permutation oracle (`IsPermutationOracle`). -/
+nonempty uniform family of permutations `perms k : Finset (Equiv.Perm (Fin k → Bool))`, adapted
+from [Fefferman and Kimmel][FeffermanKimmel2018]. Every sampled realization is a
+deterministic `0`–`1` permutation oracle (`IsPermutationOracle`). One permutation per arity is
+sampled per verifier run and reused on every query, unlike the per-query channel of
+[FeffermanKimmel2018] §3.3 (#12498). -/
 structure DistPermOracle where
   /-- Uniformly sampled finite support of permutations at each arity `k`. -/
   perms : (k : ℕ) → Finset (Equiv.Perm (Fin k → Bool))

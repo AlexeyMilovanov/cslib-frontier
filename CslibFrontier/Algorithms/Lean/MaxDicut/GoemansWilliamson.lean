@@ -64,7 +64,7 @@ which is the definition formalized here.
 
 As with `CslibFrontier.Algorithms.Lean.MaxCut.GoemansWilliamson`, this analyzes rounding of a given
 vector solution under Mathlib's exact `stdGaussian`; polynomial-time SDP solving and
-finite-precision sampling are not formalized.
+finite-precision sampling are not formalized (#3230).
 
 ## References
 
