@@ -793,6 +793,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Foundations.GroupTheory.Perm.Doubled
 public import CslibFrontier.Logics.Propositional.CNF.ExactOne.Gadgets
 public import CslibFrontier.Computability.LocallyDecodable.LowerBound
+public import CslibFrontier.Crypto.Computational.LogUp.Concrete
 public import CslibFrontier.Computability.Interactive.Security.Oracle
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.ArgumentOrderTable
 public import CslibFrontier.Computability.Circuit.Quantum.Output
