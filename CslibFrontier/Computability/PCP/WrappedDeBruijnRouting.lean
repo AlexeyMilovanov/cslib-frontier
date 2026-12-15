@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PCP.WrappedDeBruijnCNF
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Foundations.Data.List.Counting
 
 /-!
@@ -30,7 +31,8 @@ they extend to an assignment that stays constant on each wired route and equals 
 two successor colors. The vertex color is the output, and the zero-successor and one-successor
 colors are the inputs, in that order. `WrappedDeBruijnCopyChainPlacement` constructs these
 constraints from a copy-chain circuit and compiles them to local clauses with a designated
-true output. Native runtime certification and the gap reduction remain under #8457.
+true output. Local polarity emission has a native runtime certificate. Full encoded list
+assembly and the gap reduction remain under #8457.
 
 ## Main definitions
 
@@ -41,6 +43,8 @@ true output. Native runtime certification and the gap reduction remain under #84
   vertex.
 * `Cslib.PCP.wrappedDeBruijnWireGateInstance`: the wire constraint and an optional Boolean gate
   at every vertex.
+* `Cslib.PCP.wrappedDeBruijnClausePolarities`: the polarities that forbid the rejected
+  triples of a local color test.
 * `Cslib.PCP.wrappedDeBruijnWireGateClauses`: successor-triple clauses for the wires and gates
   at a supplied list of vertices.
 * `Cslib.PCP.wrappedDeBruijnWireGateClausesWithOutput`: the same clauses with a designated
@@ -65,6 +69,8 @@ true output. Native runtime certification and the gap reduction remain under #84
   constant on each wired route and equals each gate on the two successor colors.
 * `Cslib.PCP.eval_wrappedDeBruijnWireGateClauses_iff`: the emitted CNF evaluates to true
   exactly on colorings that satisfy every listed vertex.
+* `Cslib.PCP.computableInPolyTime_wrappedDeBruijnClausePolarities`: native compilation of
+  the polarities from a polynomial-time color test.
 * `Cslib.PCP.eval_wrappedDeBruijnWireGateClausesWithOutput_iff`: the CNF with a designated
   output also requires that vertex to have color `true`.
 
@@ -319,19 +325,57 @@ theorem exists_color_wrappedDeBruijnWireGateInstance_iff {k m t : ℕ} {ι : Typ
       wrappedDeBruijnWireInstance] at hwire ⊢
     exact ⟨hwire, fun f hf => hgate v f hf⟩
 
-private def wireGateAcceptsBool (wire : Option (ZMod 2)) (gate : Option (Bool → Bool → Bool))
+/-- Check the optional wire and the optional gate value at a triple of colors.
+The supplied gate value is the result on the two successor colors. -/
+def wrappedDeBruijnLocalAccepts (wire : Option (ZMod 2)) (gateValue : Option Bool)
     (colors : BitString 3) : Bool :=
   wire.elim true (fun d => colors (if d = 0 then 1 else 2) == colors 0) &&
-    gate.elim true (fun f => colors 0 == f (colors 1) (colors 2))
+    gateValue.elim true (fun b => colors 0 == b)
 
-private theorem wireGateAcceptsBool_iff {k m : ℕ}
+private def wireGateAcceptsBool (wire : Option (ZMod 2)) (gate : Option (Bool → Bool → Bool))
+    (colors : BitString 3) : Bool :=
+  wrappedDeBruijnLocalAccepts wire (gate.map fun f => f (colors 1) (colors 2)) colors
+
+/-- Checking the wire and the evaluated gate agrees with the local coloring condition. -/
+theorem wrappedDeBruijnLocalAccepts_iff {k m : ℕ}
     (wire : WrappedDeBruijnVertex k m → Option (ZMod 2))
     (gate : WrappedDeBruijnVertex k m → Option (Bool → Bool → Bool))
     (v : WrappedDeBruijnVertex k m) (colors : BitString 3) :
-    wireGateAcceptsBool (wire v) (gate v) colors = true ↔
+    wrappedDeBruijnLocalAccepts (wire v) ((gate v).map fun f => f (colors 1) (colors 2)) colors =
+      true ↔
       (wrappedDeBruijnWireGateInstance k m wire gate).accepts v colors := by
   cases hw : wire v <;> cases hg : gate v <;>
-    simp [wireGateAcceptsBool, wrappedDeBruijnWireGateInstance, wrappedDeBruijnWireAccepts, hw, hg]
+    simp [wrappedDeBruijnLocalAccepts, wrappedDeBruijnWireGateInstance,
+      wrappedDeBruijnWireAccepts, hw, hg]
+
+/-- Emit the bitwise complement of each rejected triple, in color enumeration order. -/
+def wrappedDeBruijnClausePolarities (accepts : BitString 3 → Bool) : List (BitString 3) :=
+  ((BitString.enum 3).filter fun colors => !accepts colors).map fun colors i => !colors i
+
+/-- The clause that forbids a color triple is emitted exactly when the test rejects it. -/
+theorem mem_wrappedDeBruijnClausePolarities_iff (accepts : BitString 3 → Bool)
+    (colors : BitString 3) :
+    (fun i => !colors i) ∈ wrappedDeBruijnClausePolarities accepts ↔ accepts colors = false := by
+  have hnot : Function.Injective (fun (c : BitString 3) i => !c i) := fun _ _ h =>
+    funext fun i => (Function.Involutive.injective Bool.not_not) (congrFun h i)
+  simp [wrappedDeBruijnClausePolarities, hnot.eq_iff]
+
+open Turing.MultiTapeTM ComputableInPolyTime in
+/-- Emit one clause polarity triple for each rejection of a polynomial-time color test. -/
+theorem computableInPolyTime_wrappedDeBruijnClausePolarities {α : Type}
+    {enc : α ↪ List Bool} {accepts : α → BitString 3 → Bool}
+    (haccepts : ComputableInPolyTime (fun x : α × BitString 3 => accepts x.1 x.2)
+      (encProd enc (encPi encBool)) encBool) :
+    ComputableInPolyTime (fun x => wrappedDeBruijnClausePolarities (accepts x))
+      enc (encList (encPi encBool)) := by
+  let encColors := encPi (Index := Fin 3) encBool
+  have hcolors : ComputableInPolyTime (fun _ : α => BitString.enum 3)
+      enc (encList encColors) := const _
+  have hreject := filterWithInput (test := fun x colors => !accepts x colors) hcolors
+    (bool_not.comp haccepts)
+  have hneg : ComputableInPolyTime (fun (c : BitString 3) i => !c i) encColors encColors :=
+    of_finite _
+  exact hneg.map.comp hreject
 
 /-- Compile the wire and gate at each listed vertex by emitting one successor-triple clause
 for each rejecting color triple. The clause holds when at least one color differs from that
@@ -341,9 +385,7 @@ def wrappedDeBruijnWireGateClauses {k m : ℕ} (vertices : List (WrappedDeBruijn
     (gate : WrappedDeBruijnVertex k m → Option (Bool → Bool → Bool)) :
     List (WrappedDeBruijnClause k m) :=
   vertices.flatMap fun v =>
-    ((BitString.enum 3).filter
-      fun colors => !wireGateAcceptsBool (wire v) (gate v) colors).map fun colors =>
-        ⟨v, fun i => !colors i⟩
+    (wrappedDeBruijnClausePolarities (wireGateAcceptsBool (wire v) (gate v))).map (⟨v, ·⟩)
 
 /-- There are at most eight rejecting triples per listed vertex. -/
 theorem length_wrappedDeBruijnWireGateClauses_le {k m : ℕ}
@@ -354,7 +396,7 @@ theorem length_wrappedDeBruijnWireGateClauses_le {k m : ℕ}
   unfold wrappedDeBruijnWireGateClauses
   apply List.length_flatMap_le
   intro v _
-  rw [List.length_map]
+  simp only [wrappedDeBruijnClausePolarities, List.length_map]
   exact (List.length_filter_le _ _).trans_eq (BitString.length_enum 3)
 
 private theorem exists_eq_not_iff_ne (x y : BitString 3) :
@@ -377,27 +419,32 @@ theorem eval_wrappedDeBruijnWireGateClauses_iff {k m : ℕ}
     let colors : BitString 3 :=
       ![color v, color (wrappedDeBruijnSuccessor 0 v), color (wrappedDeBruijnSuccessor 1 v)]
     change (wrappedDeBruijnWireGateInstance k m wire gate).accepts v colors
-    rw [← wireGateAcceptsBool_iff]
+    rw [← wrappedDeBruijnLocalAccepts_iff wire gate v colors]
+    change wireGateAcceptsBool (wire v) (gate v) colors = true
     by_contra hreject
     let clause : WrappedDeBruijnClause k m := ⟨v, fun i => !colors i⟩
     have hmem : clause ∈ wrappedDeBruijnWireGateClauses vertices wire gate := by
-      refine List.mem_flatMap.mpr ⟨v, hv, List.mem_map.mpr ⟨colors, ?_, rfl⟩⟩
-      apply List.mem_filter.mpr
-      refine ⟨BitString.mem_enum 3 colors, ?_⟩
-      simp [Bool.eq_false_iff.mpr hreject]
+      exact List.mem_flatMap.mpr ⟨v, hv, List.mem_map.mpr ⟨_,
+        (mem_wrappedDeBruijnClausePolarities_iff _ colors).mpr (Bool.eq_false_iff.mpr hreject),
+        rfl⟩⟩
     exact (exists_eq_not_iff_ne colors colors).mp (h v clause hmem rfl) rfl
   · intro h v clause hmem hanchor
     obtain ⟨u, hu, hcl⟩ := List.mem_flatMap.mp hmem
-    obtain ⟨colors, hcolors, rfl⟩ := List.mem_map.mp hcl
+    obtain ⟨polarity, hpolarity, rfl⟩ := List.mem_map.mp hcl
     change u = v at hanchor
     subst u
-    apply (exists_eq_not_iff_ne _ colors).mpr
+    let forbidden : BitString 3 := fun i => !polarity i
+    have hcomplement : (fun i => !forbidden i) = polarity := funext fun i => Bool.not_not _
+    have hreject : wireGateAcceptsBool (wire v) (gate v) forbidden = false :=
+      (mem_wrappedDeBruijnClausePolarities_iff _ forbidden).mp (hcomplement.symm ▸ hpolarity)
+    change ∃ i, _ = polarity i
+    rw [← hcomplement, exists_eq_not_iff_ne]
     intro hsame
-    have hpass := (wireGateAcceptsBool_iff wire gate v _).mpr (h v hu)
-    have hpass' : wireGateAcceptsBool (wire v) (gate v) colors = true :=
-      (congrArg (wireGateAcceptsBool (wire v) (gate v)) hsame).symm.trans hpass
-    have hreject := (List.mem_filter.mp hcolors).2
-    simp [hpass'] at hreject
+    have hpass : wireGateAcceptsBool (wire v) (gate v)
+          ![color v, color (wrappedDeBruijnSuccessor 0 v), color (wrappedDeBruijnSuccessor 1 v)] =
+        true := (wrappedDeBruijnLocalAccepts_iff wire gate v _).mpr (h v hu)
+    rw [hsame, hreject] at hpass
+    exact Bool.false_ne_true hpass
 
 /-- Compile the listed wires and gates, then require the designated vertex to be true. -/
 def wrappedDeBruijnWireGateClausesWithOutput {k m : ℕ}

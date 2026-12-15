@@ -21,8 +21,8 @@ The completed copy-chain port table determines the routing switches, and its
 source column selects exactly the routes needed by occupied input pins. These
 wires run from layer zero to layer `m - 1`, leaving the last layer for gates.
 The clause compiler also checks that the designated original wire is true on
-that last layer. The wire query, gate-row lookup, and evaluation at a raw word
-have native runtime certificates. Certifying clause emission remains under #8457.
+that last layer. The wire query, gate evaluation, and local polarity emission
+have native runtime certificates. Full encoded clause-list assembly remains under #8457.
 
 ## Main definitions
 
@@ -40,6 +40,8 @@ have native runtime certificates. Certifying clause emission remains under #8457
   the selected width with zero end bits. The typed placement checks the layer.
   Use `Cslib.PCP.wrappedDeBruijnCopyChainGateRow_apply` to rewrite a query to
   the word checks and numeric row lookup.
+* `Cslib.PCP.wrappedDeBruijnCopyChainClausePolarities`: emit the polarities for
+  one queried vertex, with a separate layer for evaluating gates.
 
 ## Main results
 
@@ -62,6 +64,8 @@ have native runtime certificates. Certifying clause emission remains under #8457
   time for reading the gate row of a raw word.
 * `Cslib.PCP.computableInPolyTime_wrappedDeBruijnCopyChainGateValue`: native polynomial
   time for reading and evaluating a gate at a raw word on two supplied bits.
+* `Cslib.PCP.computableInPolyTime_wrappedDeBruijnCopyChainClausePolarities`: native
+  compilation of the polarities at one queried vertex.
 -/
 
 public section
@@ -508,6 +512,75 @@ def wrappedDeBruijnCopyChainAccepts (inputs : ℕ) (gates : List (Op × List ℕ
   let width := wrappedDeBruijnCopyChainWidth inputs gates.length
   (wrappedDeBruijnWireGateInstance (width + 1) m (wrappedDeBruijnCopyChainWire inputs gates)
     (wrappedDeBruijnCopyChainGate inputs gates)).accepts
+
+private def copyChainAcceptsBits (q : WrappedDeBruijnCopyChainWireQuery) (gateLayer : ℕ)
+    (colors : BitString 3) : Bool :=
+  let wire := wrappedDeBruijnCopyChainWireBit q.inputs q.gates q.steps q.stage q.word
+  let gate := if q.stage = gateLayer then
+    (wrappedDeBruijnCopyChainGateRow q.inputs q.gates q.word).map
+      (fun row => row.eval (colors 1) (colors 2))
+  else none
+  wrappedDeBruijnLocalAccepts (wire.map BitString.bitEquiv.symm) gate colors
+
+private theorem computableInPolyTime_copyChainAcceptsBits :
+    ComputableInPolyTime
+      (fun a => copyChainAcceptsBits a.1.1 a.1.2 a.2)
+      (encProd (encProd encWrappedDeBruijnCopyChainWireQuery encUnary) (encPi encBool))
+      encBool := by
+  let encParams := encProd encWrappedDeBruijnCopyChainWireQuery encUnary
+  let encColors := encPi (Index := Fin 3) encBool
+  let encInputs := encProd encBool encBool
+  have hparams := fst encParams encColors
+  have hquery := hparams.fst'
+  have hcolors := snd encParams encColors
+  have hwire := computableInPolyTime_wrappedDeBruijnCopyChainWireBit.comp hquery
+  have hgateQuery := (encWrappedDeBruijnCopyChainWireQuery_inputs_polyTime hquery).prod
+    (encWrappedDeBruijnCopyChainWireQuery_gates_polyTime hquery)
+  have hword := encWrappedDeBruijnCopyChainWireQuery_word_polyTime hquery
+  have hargs : ComputableInPolyTime (fun c : BitString 3 => (c 1, c 2)) encColors encInputs :=
+    of_finite _
+  have hvalue := computableInPolyTime_wrappedDeBruijnCopyChainGateValue.comp
+    ((hgateQuery.prod hword).prod (hargs.comp hcolors))
+  have hgate := ite (decide_eq'
+    (encWrappedDeBruijnCopyChainWireQuery_stage_polyTime hquery) hparams.snd') hvalue (const none)
+  have haccept : ComputableInPolyTime (fun p : Option Bool × Option Bool × BitString 3 =>
+      wrappedDeBruijnLocalAccepts (p.1.map BitString.bitEquiv.symm) p.2.1 p.2.2)
+      (encProd (encOption encBool) (encProd (encSilentOption encBool) encColors)) encBool :=
+    of_finite _
+  simpa only [copyChainAcceptsBits, Function.comp_def, decide_eq_true_eq] using
+    (haccept.comp (hwire.prod (hgate.prod hcolors)))
+
+/-- Emit the polarities for the requested word and layer. The wire query selects the
+routing segment and its return edge. A gate is evaluated at the supplied gate layer. -/
+def wrappedDeBruijnCopyChainClausePolarities (q : WrappedDeBruijnCopyChainWireQuery)
+    (gateLayer : ℕ) : List (BitString 3) :=
+  wrappedDeBruijnClausePolarities (copyChainAcceptsBits q gateLayer)
+
+/-- The eight local color tests and the resulting clause polarities take native polynomial time
+in the wire query and the unary gate layer. -/
+theorem computableInPolyTime_wrappedDeBruijnCopyChainClausePolarities :
+    ComputableInPolyTime (fun p => wrappedDeBruijnCopyChainClausePolarities p.1 p.2)
+      (encProd encWrappedDeBruijnCopyChainWireQuery encUnary) (encList (encPi encBool)) :=
+  computableInPolyTime_wrappedDeBruijnClausePolarities computableInPolyTime_copyChainAcceptsBits
+
+/-- At a serialized vertex, the local emitter forbids precisely the color triples
+that violate the compiled wire or gate condition. -/
+theorem mem_wrappedDeBruijnCopyChainClausePolarities_iff {m : ℕ}
+    (inputs : ℕ) (gates : List (Op × List ℕ))
+    (v : WrappedDeBruijnVertex (wrappedDeBruijnCopyChainWidth inputs gates.length + 1) m)
+    (colors : BitString 3) :
+    (fun i => !colors i) ∈ wrappedDeBruijnCopyChainClausePolarities
+      ⟨inputs, gates, m - 1, v.layer.val, BitString.zmodToBits v.word⟩ m ↔
+      ¬wrappedDeBruijnCopyChainAccepts inputs gates m v colors := by
+  have hlayer : v.layer.val = m ↔ v.layer = Fin.last m :=
+    ⟨fun h => Fin.ext h, fun h => congrArg Fin.val h⟩
+  rw [wrappedDeBruijnCopyChainClausePolarities, mem_wrappedDeBruijnClausePolarities_iff,
+    Bool.eq_false_iff]
+  unfold wrappedDeBruijnCopyChainAccepts
+  rw [← wrappedDeBruijnLocalAccepts_iff]
+  by_cases h : v.layer = Fin.last m <;>
+    simp [copyChainAcceptsBits, wrappedDeBruijnCopyChainWire, wrappedDeBruijnCopyChainGate,
+      hlayer, h, Option.map_map, Function.comp_def]
 
 /-- Put the copy-chain gates on the last layer and connect every occupied pin
 to its supplier using the compiled permutation table. -/
