@@ -66,4 +66,10 @@ theorem strictMono_highBits (w : ℕ) :
   · simp at hlen
   · exact ⟨⟨p, by simpa using hi⟩, fun q hq => by simpa using heq q hq, by simpa using hp⟩
 
+/-- For words fitting in the chosen width, the big-endian representation reflects equality. -/
+theorem highBits_eq_iff {w u v : ℕ} (hu : u < 2 ^ w) (hv : v < 2 ^ w) :
+    highBits w u = highBits w v ↔ u = v :=
+  ⟨fun h => congrArg Fin.val ((strictMono_highBits w).injective
+    (a₁ := ⟨u, hu⟩) (a₂ := ⟨v, hv⟩) (congrArg toLex h)), fun h => h ▸ rfl⟩
+
 end Cslib.BitString

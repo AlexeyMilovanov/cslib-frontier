@@ -132,11 +132,6 @@ private def rowCheck {n : ℕ} (a w : ℕ) (i : Fin n) : Formula signature (n * 
 def adjacentCheck (n a w : ℕ) : Formula signature (n * ((a + (w + w)) + 1)) :=
   Formula.andList (List.ofFn (rowCheck (n := n) a w))
 
-private theorem highBits_eq_iff {w u v : ℕ} (hu : u < 2 ^ w) (hv : v < 2 ^ w) :
-    highBits w u = highBits w v ↔ u = v :=
-  ⟨fun h => congrArg Fin.val ((strictMono_highBits w).injective
-    (a₁ := ⟨u, hu⟩) (a₂ := ⟨v, hv⟩) (congrArg toLex h)), fun h => h ▸ rfl⟩
-
 private theorem eval_rowCheck {n : ℕ} (a w : ℕ) (rows : Fin n → Probe) (m : ℕ → ℕ)
     (ha : ∀ i, (rows i).address < 2 ^ a) (hv : ∀ i, (rows i).value < 2 ^ w)
     (hm : ∀ i, m (rows i).address < 2 ^ w) (i : Fin n) :

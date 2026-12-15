@@ -7962,6 +7962,7 @@ public import CslibFrontier.Crypto.Computational.InaccessibleEntropy.OneWay
 public import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.BoolConvolution
 public import CslibFrontier.Computability.Circuit.TreewidthSeparator
 public import CslibFrontier.Foundations.RingTheory.LaurentSeries.BranchApproximation
+public import CslibFrontier.Computability.WordRAM.Trace.ButterflyMemory
 public import CslibFrontier.Computability.Circuit.Boolean.Modular.Subtract.PolyTime
 public import CslibFrontier.Foundations.Analysis.Fourier.ZModProd
 public import CslibFrontier.Foundations.Probability.AzumaPi
