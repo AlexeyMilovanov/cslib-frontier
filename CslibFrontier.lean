@@ -3920,6 +3920,7 @@ public import CslibFrontier.Computability.Complexity.Classes.PSPACE.FirstOrder
 public import CslibFrontier.Computability.Circuit.Rational.Runtime.Lift
 public import CslibFrontier.Computability.Streaming.OutOfOrderMoments
 public import CslibFrontier.Algorithms.Lean.BinPacking.VanVlietLowerBound
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeRefreshPaddingTape
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Construction
 public import CslibFrontier.MachineLearning.PACLearning.NatarajanUpperBound
 public import CslibFrontier.Foundations.FieldTheory.LefschetzEmbedding
