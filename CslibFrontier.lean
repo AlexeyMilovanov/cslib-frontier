@@ -2721,6 +2721,7 @@ public import CslibFrontier.Foundations.Probability.Gaussian.Real
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.RelativeEntropyConvexity
 public import CslibFrontier.Foundations.MeasureTheory.Integral.SignedRiesz
 public import CslibFrontier.Algorithms.WordRAM.NatClog
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.BoundaryColumn
 public import CslibFrontier.Algorithms.WordRAM.LRAT.Propagate
 public import CslibFrontier.Computability.Complexity.Reduction.LocalSelfReducibility.RuntimeEvaluator
 public import CslibFrontier.Computability.Circuit.Boolean.PPolyHard
