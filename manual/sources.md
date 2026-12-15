@@ -2028,8 +2028,33 @@ Cited in [GurvitsMixedDiscriminant.lean](../CslibFrontier/Foundations/Combinator
 
 Christian Borgs, Michael Brautbar, Jennifer Chayes and Brendan Lucier.
 *Maximizing Social Influence in Nearly Optimal Time*. arXiv:1212.0884v5, 22 June 2016 (bibliography key `BorgsBrautbarChayesLucier2016`).
-Checked the [v5 PDF](https://arxiv.org/pdf/1212.0884v5#page=7) (18 pages, SHA-256 `9b4b7c5a16fe5bec00f1f1c5f8008446a8e0c46998d9db9fffb945725bda1e5a`), §2 (pp. 4–5, independent live edges and a uniform vertex) and §3 (p. 6, Algorithm 1 and Observation 3.2).
+Checked the [v5 PDF](https://arxiv.org/pdf/1212.0884v5) on 2026-12-14 UTC (18 pages, SHA-256 `9b4b7c5a16fe5bec00f1f1c5f8008446a8e0c46998d9db9fffb945725bda1e5a`).
+See [§2, pp. 4–5](https://arxiv.org/pdf/1212.0884v5#page=5) for the independent live edges and [§3, p. 6](https://arxiv.org/pdf/1212.0884v5#page=7) for the uniform root, Algorithm 1 and Observation 3.2.
 [ReverseReachability.lean](../CslibFrontier/GameTheory/Network/ReverseReachability.lean) relates expected influence to reverse reachability and analyzes the deterministic `BuildSeedSet` step on indexed samples.
+[ReverseTrials.lean](../CslibFrontier/GameTheory/Network/ReverseTrials.lean) proves the product law for a fixed number $J$ of online reverse searches.
+Each row must contain all predecessors without duplicates.
+Extra candidates have activation probability zero.
+Each search draws a fresh uniform root and fresh edge replies.
+The implementation pads each empty row with a slot whose trial always fails and redirects failed trials to the current vertex.
+This preserves the visited set but can change the number of slots inspected.
+[ReverseFixedSample.lean](../CslibFrontier/GameTheory/Network/ReverseFixedSample.lean) gives an original fixed-sample analysis.
+Fix an independent cascade model $IC$ on $n=|V|$ vertices, $1\le k\le n$ and $\epsilon>0$.
+The feasible family $\mathcal F_k=\{S\subseteq V : |S|\le k\}$ has $L=\sum_{i=0}^k\binom{n}{i}$ members, including the empty set.
+Write $\sigma_{IC}(S)$ for expected influence and $\mathrm{OPT}=\max_{S\in\mathcal F_k}\sigma_{IC}(S)$.
+[§3, Lemma 3.5, p. 8](https://arxiv.org/pdf/1212.0884v5#page=9) states separate tail bounds for the hit count of a fixed feasible set under a budget-derived lower bound on $J$.
+Here all feasible sets use the same indexed family $\mathcal R_J$ of independent RR sets, with $J$ fixed before sampling.
+The concentration bounds for the hit count $C_{\mathcal R_J}(S)$ allow zero samples and zero thresholds.
+For $J>0$ and $0<\epsilon<1-1/e$, set $\widehat\sigma_{\mathcal R_J}(S)=n C_{\mathcal R_J}(S)/J$.
+A two-sided Bernstein bound and a union bound give $\Pr[\exists S\in\mathcal F_k:\lvert\widehat\sigma_{\mathcal R_J}(S)-\sigma_{IC}(S)\rvert\ge\epsilon\,\mathrm{OPT}/2]\le 2L\exp(-\epsilon^2J\,\mathrm{OPT}/(20n))$.
+The proof of [§3, Lemma 3.6, p. 9](https://arxiv.org/pdf/1212.0884v5#page=10) uses a greedy approximation guarantee for the sampled objective that does not follow from the stated estimation error alone.
+When the candidate list contains every vertex, `submodularGreedy_rrCoverage_spec` supplies that guarantee for $C_{\mathcal R_J}$.
+The simultaneous error bound applies to both a fixed optimum $S^*$ and the greedy output $S_g$ selected from the same family.
+Since every seed reaches itself, $\mathrm{OPT}\ge k$.
+For a failure probability bound $0<\beta<1$, choosing $J\ge 20n\log(2L/\beta)/(\epsilon^2 k)$ suffices for $|S_g|=k$ and $\sigma_{IC}(S_g)\ge(1-1/e-\epsilon)\mathrm{OPT}$ with probability at least $1-\beta$.
+The sample size condition implies $J>0$ in this range of $\beta$.
+The Lean guarantee also allows $\beta\ge1$, where the probability lower bound is nonpositive.
+For $\epsilon\ge1-1/e$, the influence comparison holds deterministically by nonnegativity and greedy still selects $k$ vertices.
+The budget stopping rule and runtime in Theorem 3.1 remain open.
 
 <a id="borodin1977"></a>
 ## borodin1977

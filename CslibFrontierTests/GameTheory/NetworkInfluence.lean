@@ -8,17 +8,21 @@ module
 -- upstream: local-only (test driver)
 
 public import CslibFrontier.GameTheory.Network.InfluenceMaximization
-import CslibFrontier.GameTheory.Network.ReverseReachability
+import CslibFrontier.GameTheory.Network.ReverseFixedSample
+import CslibFrontier.Probability.PMF.ToReal
+import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.FinCases
+import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 
 /-!
 # Tests for Network Influence Models and Influence Submodularity
 
-Concrete kernel-checked instances exercising `CslibFrontier.GameTheory.Network.InfluenceModels`
+The first five groups exercise `CslibFrontier.GameTheory.Network.InfluenceModels`
 and `CslibFrontier.GameTheory.Network.InfluenceMaximization` ([Kleinberg2007], Sections 24.3–24.4,
-pp. 618–627):
+pp. 618–627). The sixth group covers `CslibFrontier.GameTheory.Network.ReverseReachability`
+and `CslibFrontier.GameTheory.Network.ReverseFixedSample`.
 
 1. **Strict Separation of Theorem 24.6 over Theorem 24.4** ([Kleinberg2007], Section 24.4, p. 626):
    on the 3-vertex V-digraph `0 → 2 ← 1` (`veeDigraph`), the equal-weight `LinearThresholdModel`
@@ -39,8 +43,10 @@ pp. 618–627):
 5. **Nonprogressive Oscillation vs Time-Layered DAG (`swapDigraph`)**: 2-cycle `0 ↔ 1` where seed
    `{0}` oscillates `{0} ↦ {1} ↦ {0}` across steps `0, 1, 2`, matching progressive activation on
    `timeLayeredDigraph swapDigraph 2` slice by slice with submodular `nonprogStepInfluence`.
-6. **Reverse reachability and coverage** ([BorgsBrautbarChayesLucier2016], §3, p. 6):
-   singleton hit probabilities on a directed edge and greedy selection with repeated samples.
+6. **Reverse reachability and coverage** ([BorgsBrautbarChayesLucier2016], §3, p. 6) checks
+   singleton hit probabilities, repeated samples and a final zero-gain choice at `k = n`.
+   The fixed-sample tests cover selection bias, a seed that fails the approximation bound
+   and the success probability.
 -/
 
 public section
@@ -369,7 +375,7 @@ private noncomputable def oneEdgeIC (p : Set.Icc (0 : ℝ) 1) :
   edgeProb_eq_zero_of_not_adj u v h := ite_eq_right_iff.mpr fun huv => (h huv).elim
 
 -- On false → true, the two singleton hit probabilities are (1 + p) / 2 and 1 / 2.
-example (p : Set.Icc (0 : ℝ) 1) (s : Bool) :
+private theorem oneEdge_rr_hit (p : Set.Icc (0 : ℝ) 1) (s : Bool) :
     ((oneEdgeIC p).rrLaw.toOuterMeasure {R | ({s} ∩ R).Nonempty}).toReal =
       (if s then 1 else 1 + (p : ℝ)) / 2 := by
   classical
@@ -412,22 +418,84 @@ example (p : Set.Icc (0 : ℝ) 1) (s : Bool) :
       obtain ⟨rfl, rfl⟩ := (edge u v).mp (hle huv)
       exact he huv
 
+-- With no live edge, each singleton has influence one. Selecting the root
+-- on a single draw gives empirical influence two for either possible root.
+example (u : Bool) :
+    let ic := oneEdgeIC ⟨0, by norm_num⟩
+    let f := rrCoverage (fun _ : Fin 1 => ({u} : Finset Bool))
+    let S := submodularGreedy f [false, true] 1
+    2 * f S = 2 ∧ ic.influence S = 1 := by
+  intro ic f S
+  have hs : S = {u} := by
+    have hu : [false, true].eraseDups = [false, true] := by decide
+    cases u <;> simp +decide [S, f, submodularGreedy, submodularGreedyLoop,
+      submodularGreedyStep, scanCandidates, rrCoverage_eq_card_filter, hu, not_lt.mpr zero_le_one]
+  rw [hs, IndependentCascadeModel.influence_eq_card_mul_rr_hit]
+  dsimp only [ic]
+  rw [oneEdge_rr_hit, Fintype.card_bool]
+  norm_num [f, rrCoverage_eq_card_filter]
+
+-- When false → true always succeeds, the target alone fails the approximation
+-- guarantee for k = 1 and ε = 1/10 against the feasible singleton source.
+private theorem target_fails :
+    let ic := oneEdgeIC ⟨1, by norm_num⟩
+    ic.influence {true} < (1 - Real.exp (-1) - 1 / 10) * ic.influence {false} := by
+  intro ic
+  have hi (s : Bool) : ic.influence {s} = if s then 1 else 2 := by
+    rw [IndependentCascadeModel.influence_eq_card_mul_rr_hit]
+    dsimp only [ic]
+    rw [oneEdge_rr_hit, Fintype.card_bool]
+    cases s <;> norm_num
+  rw [hi, hi]
+  norm_num
+  linarith [Real.exp_neg_one_lt_d9]
+
+-- Even with the target first in the tie order, enough online samples select
+-- the source with probability at least 3/5. The sample size bound rounds 4000 log 15 up to 10833.
+-- The source row may be empty or include the absent reverse edge true → false.
+example (extra : Bool) {J : ℕ} (hJ : 10833 ≤ J) :
+    let ic := oneEdgeIC ⟨1, by norm_num⟩
+    let incoming (v : Bool) := if v then [false] else if extra then [true] else []
+    3 / 5 ≤ ((Cslib.OracleComp.evalWith ic.rrHandler
+      (fixedSampleGreedy incoming J 1 [true, false])).toOuterMeasure {{false}}).toReal := by
+  intro ic incoming
+  have h := ic.fixedSampleGreedy_approx incoming
+    (by cases extra <;> decide) (by cases extra <;> decide)
+    (xs := [true, false]) (by decide) (k := 1) (by decide) (by decide) (J := J)
+    (ε := 1 / 10) (β := 2 / 5) (by norm_num) (by norm_num) (by
+      have hc : (Finset.univ.filter fun S : Finset Bool => S.card ≤ 1).card = 3 := by decide
+      rw [hc, Fintype.card_bool]
+      norm_num
+      rw [show (15 : ℝ) = 3 * 5 by norm_num, Real.log_mul (by norm_num) (by norm_num)]
+      have hj : (10833 : ℝ) ≤ J := by exact_mod_cast hJ
+      linarith [Real.log_three_lt_d9, Real.log_five_lt_d9])
+  rw [show (3 : ℝ) / 5 = 1 - 2 / 5 by norm_num]
+  refine h.trans (Cslib.Probability.PMF.toOuterMeasure_toReal_mono _ ?_)
+  intro S hS
+  obtain ⟨v, rfl⟩ := Finset.card_eq_one.mp hS.1
+  cases v
+  · rfl
+  · exact (target_fails.not_ge (hS.2 {false} (by decide))).elim
+
 -- Vertex 0 appears last in the candidate list. It covers three indices, leaving
 -- only the last sample uncovered, so 1 gains nothing and 2 covers the fourth index.
 private def rrSamples : Fin 4 → Finset (Fin 3) := ![{0, 1}, {0}, {0}, {2}]
 
+-- At k = n, greedy must still pick vertex 1 after all four indices have been covered.
 example :
     let f := rrCoverage rrSamples
     let xs : List (Fin 3) := [1, 2, 0]
     submodularGreedy f xs 1 = {0} ∧ f {0} = 3 ∧
       marginalGain f {0} 1 = 0 ∧ marginalGain f {0} 2 = 1 ∧
-      submodularGreedy f xs 2 = {0, 2} ∧ f (submodularGreedy f xs 2) = 4 := by
+      submodularGreedy f xs 2 = {0, 2} ∧ f (submodularGreedy f xs 2) = 4 ∧
+      marginalGain f {0, 2} 1 = 0 ∧ submodularGreedy f xs 3 = Finset.univ := by
   intro f xs
   have hu : xs.eraseDups = [1, 2, 0] := by decide
-  have h : submodularGreedy f xs 1 = {0} ∧ submodularGreedy f xs 2 = {0, 2} := by
+  obtain ⟨h₁, h₂, h₃⟩ : submodularGreedy f xs 1 = {0} ∧ submodularGreedy f xs 2 = {0, 2} ∧
+      submodularGreedy f xs 3 = Finset.univ := by
     simp +decide [f, submodularGreedy, submodularGreedyLoop, submodularGreedyStep,
       scanCandidates, rrCoverage_eq_card_filter, hu]
-  rw [h.1, h.2]
+  rw [h₁, h₂, h₃]
   simp only [f, rrCoverage_eq_card_filter, marginalGain_rrCoverage]
   norm_cast
 

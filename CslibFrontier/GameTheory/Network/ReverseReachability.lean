@@ -96,16 +96,16 @@ variable {ι : Type*} [Fintype ι] (R : ι → Finset V)
 @[expose] def rrResidualDegree (S : Finset V) (v : V) : ℕ :=
   #{i | v ∈ R i ∧ Disjoint S (R i)}
 
-variable [DecidableEq ι]
-
-/-- Unit-weight coverage on sample indices. Taking `ι = Fin θ` models a sequence of
-`θ` samples, without any restriction on how they were generated. -/
+open scoped Classical in
+/-- Unit-weight coverage on sample indices. Taking `ι = Fin J` models a sequence of
+`J` samples. Only the implementation needs to decide equality of indices. -/
 noncomputable def rrCoverage : Finset V → ℝ :=
   weightedCoverage (fun v => univ.filter fun i => v ∈ R i) (fun _ => 1)
 
 /-- Every hit counts once per index, even when several samples are equal. -/
 theorem rrCoverage_eq_card_filter (S : Finset V) :
     rrCoverage R S = (#{i | (S ∩ R i).Nonempty} : ℝ) := by
+  classical
   unfold rrCoverage
   simp only [weightedCoverage, sum_const, nsmul_eq_mul, mul_one, Nat.cast_inj]
   congr 1
@@ -115,6 +115,7 @@ theorem rrCoverage_eq_card_filter (S : Finset V) :
 /-- Deleting the samples already hit by the seeds leaves exactly the new hits of `v`. -/
 theorem marginalGain_rrCoverage (S : Finset V) (v : V) :
     marginalGain (rrCoverage R) S v = rrResidualDegree R S v := by
+  classical
   let A (v : V) := univ.filter fun i => v ∈ R i
   have h : A v \ S.biUnion A = univ.filter (fun i => v ∈ R i ∧ Disjoint S (R i)) := by
     ext i
@@ -152,6 +153,7 @@ theorem submodularGreedy_rrCoverage_spec [Fintype V] {xs : List V} (hxs : xs.toF
     let S := submodularGreedy (rrCoverage R) xs k
     S.card = k ∧ ∀ T : Finset V, T.card ≤ k →
       (1 - Real.exp (-1)) * rrCoverage R T ≤ rrCoverage R S := by
+  classical
   refine ⟨?_, fun T hT => ?_⟩
   · rw [card_submodularGreedy_eq_min, hxs, card_univ, min_eq_left hk]
   · exact one_sub_exp_neg_one_mul_le_submodularGreedy
