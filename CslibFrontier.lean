@@ -8501,6 +8501,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.CubeSum
 public import CslibFrontier.Logics.FirstOrder.Interpretation.Tagged
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.PastingConsistency
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ToSingleTape.Defs
+public import CslibFrontier.Computability.Languages.Code.Finiteness
 public import CslibFrontier.Logics.SecondOrder.Krom.TransitiveClosure
 public import CslibFrontier.Computability.PCP.Encoded.Preprocess.Programs
 public import CslibFrontier.Computability.Complexity.Classes.PH.Complete
