@@ -7,8 +7,10 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Probabilistic.ControlTime.Composition
 public import CslibFrontier.Crypto.Computational.Factoring.LinearRelation
 public import CslibFrontier.Crypto.Computational.Factoring.PollardRho
+public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Tactic.RealizePPT
@@ -41,6 +43,8 @@ generators that place non-negligible mass on weak moduli. The attacks build on
   polynomial-time factoring adversaries invoking `fermatFactor` and `fermatFactorLinear`.
 * `Cslib.Crypto.rhoFactorPure`, `Cslib.Crypto.rhoFactorAdversary`: `B n`-step Pollard's rho
   adversary invoking computable `rhoFactorLoop`.
+* `Cslib.Crypto.WithinModulusFactoringControl`: finite-control `ControlTime.ControlProfile`
+  admissibility predicate for modulus factoring adversaries.
 
 ## Main results
 
@@ -58,6 +62,8 @@ generators that place non-negligible mass on weak moduli. The attacks build on
   `Cslib.Crypto.not_modulusFactoringHard_of_linearRelation`: asymptotic refutations of
   `ModulusFactoringHard` by uniform strict `IsPPTOn` adversaries whenever the weak set keeps
   non-negligible mass.
+* `Cslib.Crypto.modulusFactoringHard_of_controlWithin`: asymptotic recovery of uniform
+  strict-PPT `ModulusFactoringHard` from negligible finite-control bounds (`#4088`).
 
 ## References
 
@@ -65,14 +71,40 @@ generators that place non-negligible mass on weak moduli. The attacks build on
   (Definition 9.45) and Section 10.1.2 (Algorithm 10.2, pp. 368–369).
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023], Sections
   16.4.2 and 16.4.2.1 (pp. 698–699), and Exercise 16.14 (p. 710).
+* [S. Goldwasser, M. Bellare, *Lecture Notes on Cryptography*][GoldwasserBellare2008],
+  Section 2.3.4, p. 29, and [D. Hofheinz, E. Kiltz, V. Shoup, *Practical Chosen Ciphertext Secure
+  Encryption from Factoring*][HofheinzKiltzShoup2013], Section 3.1, Definition 3, p. 4 for the
+  underlying asymptotic `ModulusFactoringHard` assumption (`WithinModulusFactoringControl` and
+  `modulusFactoringHard_of_controlWithin` are original finite-control library infrastructure).
 -/
 
 public section
 
 namespace Cslib.Crypto
 
-open Cslib.Probability Turing.MultiTapeTM
+open Cslib.Probability Probability.ControlTime Turing.MultiTapeTM
 open scoped NNReal
+
+/-! ### Finite-control predicates and asymptotic recovery -/
+
+/-- A modulus factoring adversary runs within finite-control profile `B` (`B.tapes`, `B.states`,
+`B.profile`) on `encProd encUnary encNat (n, N)`. -/
+abbrev WithinModulusFactoringControl (n : ℕ) (B : ControlProfile)
+    (factorer : ℕ → ℕ → ProbComp (ℕ × ℕ)) : Prop :=
+  WithinControlProfile (encProd encUnary encNat) (encProd encNat encNat) n B fun x =>
+    factorer x.1 x.2
+
+/-- Recover uniform strict-PPT `ModulusFactoringHard` from original finite-control
+`WithinModulusFactoringControl` bounds that are negligible for every polynomially bounded step
+profile. -/
+theorem modulusFactoringHard_of_controlWithin {modGen : ℕ → PMF ℕ}
+    {ε : ℕ → ControlProfile → ℝ≥0}
+    (hFac : Game.SuccWithin (modulusFactoringGame modGen) WithinModulusFactoringControl ε)
+    (hneg : ∀ b : ControlProfile, PolynomiallyBounded b.profile → Negligible fun n => ε n b) :
+    ModulusFactoringHard modGen := by
+  intro F hF
+  obtain ⟨b, hb, hw⟩ := exists_withinControlProfile_of_isPPTOn hF
+  exact negligible_of_le (hneg b hb) fun n => hFac n b F (hw n)
 
 /-! ### Generic pure-solver lower bounds in `modulusFactoringGame` -/
 
@@ -226,6 +258,14 @@ theorem isPPTOn_fermatFactorAdversary :
     IsPPTOn (encProd encUnary encNat) (encProd encNat encNat)
       fun input => fermatFactorAdversary input.1 input.2 :=
   (computableInPolyTime_fermatFactor.comp (by fun_prop)).isPPTOn
+
+-- Checked input-reading non-vacuity witness for `WithinModulusFactoringControl`:
+-- `fermatFactorAdversary` runs within a single fixed polynomially bounded `ControlProfile`
+-- across all security parameters `n`.
+private example :
+    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+      ∀ n : ℕ, WithinModulusFactoringControl n B fermatFactorAdversary :=
+  exists_withinControlProfile_of_isPPTOn isPPTOn_fermatFactorAdversary
 
 private theorem fermatFactor_ok {N : ℕ} (h : HasCloseFactors N) :
     1 < (fermatFactor N).1 ∧ 1 < (fermatFactor N).2 ∧

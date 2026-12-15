@@ -7,10 +7,11 @@ Authors: Phillipp Schoppmann, Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Computational.HigherResiduosity
-import CslibFrontier.Crypto.Computational.NaccacheStern
+import CslibFrontier.Crypto.Computational.HigherResiduosity.Concrete
 import CslibFrontier.Crypto.Computational.NaccacheStern.Security
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Probability.PMF.Support
 import Mathlib.Tactic.NormNum.Prime
 
 set_option linter.privateModule false
@@ -25,7 +26,7 @@ Consolidates executable CRT decryption, homomorphic wraparound, negative key bou
 
 namespace CslibFrontierTests.Crypto.NaccacheSternSecurity
 
-open Cslib Cslib.Crypto Cslib.Crypto.NaccacheStern Turing.MultiTapeTM
+open Cslib Cslib.Crypto Cslib.Crypto.NaccacheStern Probability Turing.MultiTapeTM
 
 /-! ### 1. Executable 2-prime (`N = 77`) and 3-prime (`N = 713`) checks and negative boundaries -/
 
@@ -119,5 +120,227 @@ example :
     validMessages 0 (encPK (desc77.modulus, desc77.sigma, desc77.gVal)) 15 0 = false := by
   simp only [validMessages, pkSigma_encPK]
   decide
+
+/-! ### 4. Finite-control concrete bounds, degeneracy, and refutations -/
+
+section ConcreteBounds
+
+open scoped ENNReal NNReal
+
+private theorem closeFactors_77 : HasCloseFactors 77 := by
+  refine ⟨7, 11, by decide, by decide, ⟨9, rfl⟩, ?_, by decide⟩
+  norm_num
+  have hlt : (4 : ℝ) ^ 4 < (2 * (77 : ℝ) ^ (1 / 4 : ℝ)) ^ 4 := by
+    rw [mul_pow, ← Real.rpow_natCast ((77 : ℝ) ^ (1 / 4 : ℝ)) 4,
+      ← Real.rpow_mul (by norm_num)]
+    norm_num
+  by_contra! hle
+  exact hlt.not_ge (pow_le_pow_left₀ (by positivity) hle 4)
+
+private theorem one_sub_inv_15 : (1 - ((15 : ℕ) : ℝ≥0)⁻¹ : ℝ≥0) = 14 / 15 := by
+  rw [← NNReal.coe_inj, NNReal.coe_sub
+    (inv_le_one_of_one_le₀ (by exact_mod_cast (by decide : 1 ≤ 15)))]
+  push_cast
+  norm_num
+
+-- Concrete cofactor-test probabilities and advantage on `desc77` (`σ = 15`, `77 = 7 * 11`).
+example :
+    Experiment.advantage (hrRealExperiment desc77 (hrCofactorTest desc77))
+        (hrRandomExperiment desc77 (hrCofactorTest desc77)) = 14 / 15 ∧
+    higherResiduosityRealGame (fun _ => PMF.pure desc77)
+        (factorToHigherResiduosity fun _ _ => pure (7, 11)) 0 = PMF.pure true ∧
+    higherResiduosityRandomGame (fun _ => PMF.pure desc77)
+        (factorToHigherResiduosity fun _ _ => pure (7, 11)) 0 true = ((15 : ℕ) : ℝ≥0∞)⁻¹ ∧
+    Game.succProbability (higherResiduosityRandomGame (fun _ => PMF.pure desc77)
+        (factorToHigherResiduosity fun _ _ => pure (7, 11)) 0) ≤ ((15 : ℕ) : ℝ≥0)⁻¹ ∧
+    (14 / 15 : ℝ≥0) ≤ Game.advantage
+      (higherResiduosityRealGame (fun _ => PMF.pure desc77)
+        (factorToHigherResiduosity fun _ _ => pure (7, 11)) 0)
+      (higherResiduosityRandomGame (fun _ => PMF.pure desc77)
+        (factorToHigherResiduosity fun _ _ => pure (7, 11)) 0) := by
+  have hσ_desc : desc77.sigma = 15 := by decide
+  have hσ : ∀ d ∈ (PMF.pure desc77).support, 1 < d.sigma := fun d hd => by
+    simp only [PMF.support_pure, Set.mem_singleton_iff] at hd
+    subst hd
+    decide
+  have hle : ∀ d ∈ (PMF.pure desc77).support, 15 ≤ d.sigma := fun d hd => by
+    simp only [PMF.support_pure, Set.mem_singleton_iff] at hd
+    subst hd
+    decide
+  have hfac : ∀ d ∈ (PMF.pure desc77).support,
+      ∀ ab ∈ (ProbComp.eval (pure (7, 11) : ProbComp (ℕ × ℕ))).support,
+        1 < ab.1 ∧ 1 < ab.2 ∧ ab.1 * ab.2 = d.modulus := fun d hd ab hab => by
+    simp only [PMF.support_pure, Set.mem_singleton_iff, ProbComp.eval_pure] at hd hab
+    subst hd hab
+    decide
+  have hge := advantage_hrGame_factorToHigherResiduosity_ge
+    (fun _ => PMF.pure desc77) (fun _ _ => pure (7, 11)) 0 15 (by decide) hle hfac
+  rw [one_sub_inv_15] at hge
+  refine ⟨?_, higherResiduosityRealGame_factorToHigherResiduosity_eq_pure_true _ _ 0 hσ hfac, ?_,
+    succProbability_hrRandomGame_factorToHigherResiduosity_le _ _ 0 15 (by decide) hle, hge⟩
+  · rw [hrAdvantage_hrCofactorTest, hσ_desc, one_sub_inv_15]
+  · rw [higherResiduosityRandomGame_factorToHigherResiduosity_apply_true _ _ 0 hσ hfac,
+      tsum_eq_single desc77 (fun d hd => by simp [PMF.pure_apply, hd])]
+    simp [hσ_desc]
+
+-- Concrete `WithinHigherResiduosityControl` key-mass refutation (`13 / 15 < 14 / 15`) with
+-- explicit `B` witness conjunct.
+example :
+    ∃ B : Probability.ControlTime.ControlProfile,
+      PolynomiallyBounded B.profile ∧
+      (∀ m, WithinHigherResiduosityControl m B
+        (factorToHigherResiduosity fun _ _ => pure (desc77.p, desc77.q))) ∧
+      ¬ Game.IndistinguishableWithin
+        (higherResiduosityRealGame (fun _ => PMF.pure desc77))
+        (higherResiduosityRandomGame (fun _ => PMF.pure desc77))
+        WithinHigherResiduosityControl (fun _ _ => 13 / 15) := by
+  obtain ⟨B, hB, hw, href⟩ := not_hrControlWithin_of_key_mass desc77 (by decide)
+  refine ⟨B, hB, hw, href (fun _ => PMF.pure desc77) 0 ?_⟩
+  have hσ : desc77.sigma = 15 := by decide
+  simp only [hσ, PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one, one_mul, one_sub_inv_15]
+  norm_num
+
+-- Concrete `WithinHigherResiduosityControl` close-factor refutation on `desc77` (`77 = 7 * 11`)
+-- tying `B` directly to `fermatFactorAdversary`.
+example :
+    ∃ B : Probability.ControlTime.ControlProfile,
+      PolynomiallyBounded B.profile ∧
+      (∀ m, WithinHigherResiduosityControl m B
+        (factorToHigherResiduosity fermatFactorAdversary)) ∧
+      ¬ Game.IndistinguishableWithin
+        (higherResiduosityRealGame (fun _ => PMF.pure desc77))
+        (higherResiduosityRandomGame (fun _ => PMF.pure desc77))
+        WithinHigherResiduosityControl (fun _ _ => 1 / 3) := by
+  obtain ⟨B, hB, hw, href⟩ := not_hrControlWithin_of_closeFactors
+  refine ⟨B, hB, hw, href (fun _ => PMF.pure desc77) 0
+    (fun d hd => by simp only [PMF.support_pure, Set.mem_singleton_iff] at hd; subst hd; decide)
+    ?_⟩
+  have hmass :
+      (((PMF.pure desc77).map KeyDesc.modulus).toOuterMeasure { N | HasCloseFactors N }).toNNReal =
+        1 := by
+    have hmod : desc77.modulus = 77 := by decide
+    rw [PMF.pure_map, PMF.toOuterMeasure_pure_apply, Set.mem_ofPred_eq, hmod]
+    simp [closeFactors_77]
+  rw [hmass, ← NNReal.coe_lt_coe]
+  push_cast
+  norm_num
+
+-- Concrete `WithinHigherResiduosityControl` shared-factor refutation (`SharesFactorWith 91 77`)
+-- tying `B` directly to `knownCompanionGcdAdversary (fun _ => 91)`.
+example :
+    ∃ B : Probability.ControlTime.ControlProfile,
+      PolynomiallyBounded B.profile ∧
+      (∀ m, WithinHigherResiduosityControl m B
+        (factorToHigherResiduosity (knownCompanionGcdAdversary fun _ => 91))) ∧
+      ¬ Game.IndistinguishableWithin
+        (higherResiduosityRealGame (fun _ => PMF.pure desc77))
+        (higherResiduosityRandomGame (fun _ => PMF.pure desc77))
+        WithinHigherResiduosityControl (fun _ _ => 1 / 3) := by
+  obtain ⟨B, hB, hw, href⟩ := not_hrControlWithin_of_sharedFactor
+    (ComputableInPolyTime.const (encIn := encUnary) (encOut := encNat) 91)
+  refine ⟨B, hB, hw, href (fun _ => PMF.pure desc77) 0
+    (fun d hd => by simp only [PMF.support_pure, Set.mem_singleton_iff] at hd; subst hd; decide)
+    ?_⟩
+  have hsh : SharesFactorWith 91 desc77.modulus :=
+    ⟨7, 11, 13, by decide, by decide, by decide, by decide, by decide⟩
+  have hmass :
+      (((PMF.pure desc77).map KeyDesc.modulus).toOuterMeasure
+        { N | SharesFactorWith 91 N }).toNNReal = 1 := by
+    rw [PMF.pure_map, PMF.toOuterMeasure_pure_apply, Set.mem_ofPred_eq]
+    simp [hsh]
+  rw [hmass, ← NNReal.coe_lt_coe]
+  push_cast
+  norm_num
+
+-- Concrete factoring-oracle refutation on `desc77` (`factorN _ = (7, 11)`) tying `B` into
+-- `WithinHigherResiduosityControl`.
+example :
+    ∃ B : Probability.ControlTime.ControlProfile,
+      PolynomiallyBounded B.profile ∧
+      (∀ m, WithinHigherResiduosityControl m B
+        (factorToHigherResiduosity fun _ _ => pure (7, 11))) ∧
+      ¬ Game.IndistinguishableWithin
+        (higherResiduosityRealGame (fun _ => PMF.pure desc77))
+        (higherResiduosityRandomGame (fun _ => PMF.pure desc77))
+        WithinHigherResiduosityControl (fun _ _ => 13 / 15) := by
+  have hconst : ComputableInPolyTime (fun _ : ℕ => (7, 11)) encNat (encProd encNat encNat) :=
+    ComputableInPolyTime.const (7, 11)
+  have hle : ∀ d ∈ (PMF.pure desc77).support, 15 ≤ d.sigma := fun d hd => by
+    simp only [PMF.support_pure, Set.mem_singleton_iff] at hd
+    subst hd
+    decide
+  have hfac : ∀ d ∈ (PMF.pure desc77).support,
+      1 < (7 : ℕ) ∧ 1 < (11 : ℕ) ∧ 7 * 11 = d.modulus := fun d hd => by
+    simp only [PMF.support_pure, Set.mem_singleton_iff] at hd
+    subst hd
+    decide
+  obtain ⟨B, hB, hw, href⟩ := not_hrControlWithin_of_factoringOracle hconst
+  refine ⟨B, hB, hw, href (fun _ => PMF.pure desc77) 0 15 (by decide) hle hfac ?_⟩
+  rw [one_sub_inv_15]
+  norm_num
+
+-- Concrete `d.sigma = 1` degeneracy (`p = 2, q = 3`, `sigma = 1`): unconditional zero advantage
+-- and `HigherResiduosityHard`, while `ModulusFactoringHard` fails concretely via `(2, 3)`.
+example :
+    let d₀ := NaccacheStern.KeyDesc.trivialOneSigma Nat.prime_two Nat.prime_three (by decide)
+    Game.IndistinguishableWithin (higherResiduosityRealGame (fun _ => PMF.pure d₀))
+        (higherResiduosityRandomGame (fun _ => PMF.pure d₀))
+        WithinHigherResiduosityControl (fun _ _ => 0) ∧
+    HigherResiduosityHard (fun _ => PMF.pure d₀) ∧
+    ¬ ModulusFactoringHard (fun _ => (PMF.pure d₀).map KeyDesc.modulus) := by
+  intro d₀
+  have hσ : ∀ n : ℕ, ∀ d ∈ (PMF.pure d₀).support, d.sigma = 1 := fun _ d hd => by
+    simp only [PMF.support_pure, Set.mem_singleton_iff] at hd
+    subst hd
+    rfl
+  refine ⟨higherResiduosity_indistinguishableWithin_zero_of_sigma_eq_one _ hσ _,
+    higherResiduosityHard_of_sigma_eq_one _ (.of_forall hσ), fun hfac => ?_⟩
+  have hconst : IsPPTOn (encProd encUnary encNat) (encProd encNat encNat)
+      (fun _ : ℕ × ℕ => (pure (2, 3) : ProbComp (ℕ × ℕ))) :=
+    (ComputableInPolyTime.const _).isPPTOn
+  have hsucc : ∀ n, Game.succProbability
+      (modulusFactoringGame (fun _ => (PMF.pure d₀).map KeyDesc.modulus)
+        (fun _ _ => pure (2, 3)) n) = 1 := fun n => by
+    simp [modulusFactoringGame, Game.succProbability, d₀, NaccacheStern.KeyDesc.trivialOneSigma,
+      KeyDesc.modulus]
+  exact not_negligible_const one_ne_zero ((hfac _ hconst).congr hsucc)
+
+-- Concrete prime-modulus instantiation of `modulusFactoringHard_of_controlWithin` (`PMF.pure 7`
+-- has no nontrivial factorizations) plus concrete profile lifting for `fermatFactorAdversary`.
+example :
+    ModulusFactoringHard (fun _ => PMF.pure 7) ∧
+    ∃ B₀ : Probability.ControlTime.ControlProfile,
+      ∃ k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ : ℕ, 1 ≤ c₁ ∧ 1 ≤ d₁ ∧ 1 ≤ c₂ ∧ 1 ≤ d₂ ∧
+        PolynomiallyBounded (Probability.ControlTime.wrapControlProfile k₂ s₂ c₂ d₂
+          (Probability.ControlTime.prepareControlProfile k₁ s₁ c₁ d₁ B₀)).profile ∧
+        WithinModulusFactoringControl 0 B₀ fermatFactorAdversary ∧
+        WithinHigherResiduosityControl 0
+          (Probability.ControlTime.wrapControlProfile k₂ s₂ c₂ d₂
+            (Probability.ControlTime.prepareControlProfile k₁ s₁ c₁ d₁ B₀))
+          (factorToHigherResiduosity fermatFactorAdversary) := by
+  have h7 : Game.SuccWithin (modulusFactoringGame fun _ => PMF.pure 7)
+      WithinModulusFactoringControl (fun _ _ => 0) := by
+    intro n _ F _
+    refine (Game.succProbability_eq_zero_iff.mpr ?_).le
+    simp only [modulusFactoringGame, Probability.PMF.monad_bind_eq_bind,
+      Probability.PMF.monad_pure_eq_pure, PMF.pure_bind]
+    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun ab _ => congrArg PMF.pure ?_
+    rw [decide_eq_false_iff_not]
+    rintro ⟨ha, hb, hab⟩
+    rcases Nat.dvd_prime (by decide : Nat.Prime 7) |>.mp ⟨ab.2, hab.symm⟩ with h1 | h7'
+    · omega
+    · rw [h7'] at hab
+      omega
+  obtain ⟨B₀, hB₀, hw₀⟩ :=
+    Probability.ControlTime.exists_withinControlProfile_of_isPPTOn isPPTOn_fermatFactorAdversary
+  obtain ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, hc₁, hd₁, hc₂, hd₂, hlift⟩ :=
+    exists_withinControlProfile_factorToHigherResiduosity
+  refine ⟨modulusFactoringHard_of_controlWithin h7 (fun _ _ => negligible_zero),
+    B₀, k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, hc₁, hd₁, hc₂, hd₂,
+    Probability.ControlTime.polynomiallyBounded_wrapSteps
+      (Probability.ControlTime.polynomiallyBounded_prepareSteps hB₀),
+    hw₀ 0, hlift 0 B₀ fermatFactorAdversary (hw₀ 0)⟩
+
+end ConcreteBounds
 
 end CslibFrontierTests.Crypto.NaccacheSternSecurity

@@ -10,14 +10,10 @@ module
 public import CslibFrontier.Crypto.Computational.Factoring
 public import CslibFrontier.Crypto.Computational.NaccacheStern
 public import CslibFrontier.Crypto.Game.Experiment
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
 import CslibFrontier.Crypto.Computational.Factoring.ResiduosityReduction
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.RealizePPT
-import Mathlib.Data.ZMod.Units
 
 /-!
 # Decisional higher residuosity assumption
@@ -199,7 +195,8 @@ run `F n N` to obtain candidate factors `(a, b)` and test `y ^ (φ(N) / σ) ≡ 
   let ab ← F n modulus
   return hrResidueTest modulus sigma challenge ab.1 ab.2
 
-private theorem computableInPolyTime_hrResidueTest {α : Type} {enc : α ↪ List Bool}
+/-- `hrResidueTest` is computable in polynomial time for polynomial-time arguments. -/
+theorem computableInPolyTime_hrResidueTest {α : Type} {enc : α ↪ List Bool}
     {N σ y a b : α → ℕ}
     (hN : ComputableInPolyTime N enc encNat) (hσ : ComputableInPolyTime σ enc encNat)
     (hy : ComputableInPolyTime y enc encNat) (ha : ComputableInPolyTime a enc encNat)
@@ -221,13 +218,17 @@ theorem isPPTOn_factorToHigherResiduosity {F : ℕ → ℕ → ProbComp (ℕ × 
   have _ := @computableInPolyTime_hrResidueTest
   realize_ppt [factorToHigherResiduosity]
 
-private theorem pow_sigma_pow_cofactor (d : KeyDesc) (r : (ZMod d.modulus)ˣ) :
+/-- Every `d.sigma`-th power modulo `d.modulus` is killed by the cofactor `d.totient / d.sigma`.
+-/
+theorem pow_sigma_pow_cofactor (d : KeyDesc) (r : (ZMod d.modulus)ˣ) :
     (r ^ d.sigma) ^ (d.totient / d.sigma) = 1 := by
   have htot : (r : (ZMod d.modulus)ˣ) ^ d.totient = 1 := by
     rw [d.totient_eq, ← ZMod.card_units_eq_totient, pow_card_eq_one]
   rw [← pow_mul, Nat.mul_div_cancel' d.validKey.sigma_dvd_totient, htot]
 
-private theorem hrResidueTest_eq_decide (d : KeyDesc) (hσ : 1 < d.sigma)
+/-- When `1 < d.sigma`, `hrResidueTest` accepts `(u : ZMod d.modulus).val` and `(a, b)` iff
+`(a, b)` nontrivially factors `d.modulus` and `u ^ (d.totient / d.sigma) = 1`. -/
+theorem hrResidueTest_eq_decide (d : KeyDesc) (hσ : 1 < d.sigma)
     (u : (ZMod d.modulus)ˣ) (a b : ℕ) :
     hrResidueTest d.modulus d.sigma (u : ZMod d.modulus).val a b =
       decide (1 < a ∧ 1 < b ∧ a * b = d.modulus ∧ u ^ (d.totient / d.sigma) = 1) := by
