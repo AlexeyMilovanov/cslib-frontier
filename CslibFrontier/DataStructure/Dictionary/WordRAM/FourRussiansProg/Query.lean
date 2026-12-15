@@ -21,15 +21,18 @@ import CslibFrontier.Tactic.Realize
 
 This module implements and verifies the read-only `O(1)` Word-RAM lookup routines over initialized
 Four-Russians tables (`FRTablesRep`): `lookupPopcountProg`, `lookupSelect1Prog`,
-`lookupFirstZeroSliceProg`, `lookupFindKickProg`, and the 4-limb `nibbleSizeGenProg`.
+`lookupFirstZeroSliceProg`, `lookupFindKickProg`, `log2SmallGenProg`, and the 4-limb
+`nibbleSizeGenProg`.
 
 ## Main definitions
 
 * `lookupPopcountProg`, `lookupSelect1Prog`, `lookupFirstZeroSliceProg`, `lookupFindKickProg`:
   constant-time table queries matching `popcountEntry`, `select1Entry`, `firstZeroSliceEntry`, and
   `findKickPure`.
+* `log2SmallGenProg`: `O(1)` computation of `Nat.log 2 x` for `x < p.powB` (`0` when `x = 0` or
+  `p.powB ≤ x`) via `popcountTab` + `select1Tab`.
 * `nibbleSizeGenProg`: `O(1)` computation of `nibbleSize v` for `v < 2 ^ (4 * p.b)` via 4-limb
-  decomposition and `popcountTab`/`select1Tab`.
+  decomposition and `log2SmallGenProg`.
 * `FRQuerySpec`: pure read-only specification record bundling `ValidHistory`, exact `clientResult`,
   and state preservation `clientState = s`.
 
@@ -37,20 +40,23 @@ Four-Russians tables (`FRTablesRep`): `lookupPopcountProg`, `lookupSelect1Prog`,
 
 * `realizesBounded_lookupPopcount`, `realizesBounded_lookupSelect1`,
   `realizesBounded_lookupFirstZeroSlice`, `realizesBounded_lookupFindKick`,
-  `realizesBounded_nibbleSizeGen`: frontier-bounded `RealizesBounded .exact` (`¬ReadsWidth`)
-  certificates.
+  `realizesBounded_log2SmallGen`, `realizesBounded_nibbleSizeGen`: frontier-bounded
+  `RealizesBounded .exact` (`¬ReadsWidth`) certificates.
 * `framedTriple_lookupPopcount`, `framedTriple_lookupSelect1`,
   `framedTriple_lookupFirstZeroSlice`, `framedTriple_lookupFindKick`,
-  `framedTriple_nibbleSizeGen`: `Memory.FramedTriple` specifications with empty modification frame.
-* `lookupPopcountProg_spec`, `lookupSelect1Prog_spec`, `lookupFirstZeroSliceProg_spec`,
-  `lookupFindKickProg_spec`, `nibbleSizeGenProg_spec`: pure `FRQuerySpec` corollaries.
+  `framedTriple_log2SmallGen`, `framedTriple_nibbleSizeGen`: `Memory.FramedTriple` specifications
+  with empty modification frame.
+* `FRQuerySpec.of_framedTriple`, `lookupPopcountProg_spec`, `lookupSelect1Prog_spec`,
+  `lookupFirstZeroSliceProg_spec`, `lookupFindKickProg_spec`, `nibbleSizeGenProg_spec`: pure
+  `FRQuerySpec` bridge and corollaries.
 
 ## Implementation notes
 
-* All five queries are strictly read-only (`S = ∅`), costing at most `2` memory operations for
-  single-table lookups and at most `4` for `nibbleSizeGenProg`.
-* `nibbleSizeGenProg` isolates the highest nonzero `p.b`-bit limb via `topLimb`, then recovers
-  `Nat.log 2` of that limb by querying `popcountTab` followed by `select1Tab` at `popcount - 1`.
+* All queries are strictly read-only (`S = ∅`), costing at most `2` memory operations for
+  single-table lookups and at most `4` for `log2SmallGenProg` and `nibbleSizeGenProg`.
+* `log2SmallGenProg` recovers `Nat.log 2 x` for `x < p.powB` by querying `popcountTab` and then
+  `select1Tab` at `popcount - 1`; `nibbleSizeGenProg` isolates the highest nonzero `p.b`-bit limb
+  via `topLimb` and delegates its base-2 logarithm to `log2SmallGenProg`.
 -/
 
 public section
@@ -85,8 +91,27 @@ def lookupFindKickProg : FRTablesParams × (ℕ × (ℕ × ℕ)) → Memory.Prog
   | (p, (word, (bS, thr))) =>
     readPackedGenProg (((p.base, p.offKick), (p.b, p.w)), (word * p.b + bS) * p.b + thr)
 
+/-- `O(1)` Word-RAM computation of `Nat.log 2 x` for `x < p.powB` (`0` when `x = 0` or
+`p.powB ≤ x`) via `popcountTab` + `select1Tab`. -/
+def log2SmallGenProg : FRTablesParams × ℕ → Memory.Prog ℕ
+  | (p, x) => do
+    if x = 0 then
+      pure 0
+    else if x < p.powB then
+      let cnt ← lookupPopcountProg (p, x)
+      if cnt = 0 then
+        pure 0
+      else
+        let rk ← pure (cnt - 1)
+        if rk < p.b then
+          lookupSelect1Prog (p, (x, rk))
+        else
+          pure 0
+    else
+      pure 0
+
 /-- `O(1)` Word-RAM computation of `nibbleSize v` for `v < 2 ^ (4 * p.b)` via 4-limb split and
-`popcountTab` + `select1Tab`. -/
+`log2SmallGenProg`. -/
 def nibbleSizeGenProg : FRTablesParams × ℕ → Memory.Prog ℕ
   | (p, v) => do
     if v = 0 then
@@ -106,18 +131,11 @@ def nibbleSizeGenProg : FRTablesParams × ℕ → Memory.Prog ℕ
             else pure (p.b, v1)
           else pure (b2, v2)
         else pure (b3, v3)
-      let cnt ← lookupPopcountProg (p, topPair.2)
-      if cnt = 0 then
-        pure 0
-      else
-        let cSub ← pure (cnt - 1)
-        if cSub < p.b then
-          let bitPos ← lookupSelect1Prog (p, (topPair.2, cSub))
-          if bitPos < p.b then
-            let lg ← pure (topPair.1 + bitPos)
-            pure (lg / 4 + 1)
-          else pure 0
-        else pure 0
+      let bitPos ← log2SmallGenProg (p, topPair.2)
+      if bitPos < p.b then
+        let lg ← pure (topPair.1 + bitPos)
+        pure (lg / 4 + 1)
+      else pure 0
 
 /-! ## Section 2: Frontier-Bounded `RealizesBounded .exact` Certificates -/
 
@@ -216,12 +234,36 @@ theorem realizesBounded_lookupFindKick :
     | exact ⟨p.powBHalf * p.b * p.b, rfl, hv.w_pos, hv.b_le_w, h2,
         hmem.frontier_fits.of_le hv.kick_in_bounds⟩
 
+/-- Frontier-bounded `RealizesBounded .exact` certificate for `log2SmallGenProg`. -/
+theorem realizesBounded_log2SmallGen :
+    RealizesBounded .exact log2SmallGenProg
+      (appendWords frTablesParamsWords (WordEncoding.encode (α := ℕ)))
+      (WordEncoding.encode (α := ℕ))
+      (fun w (p, _) s => p.w = w ∧ p.Valid s.frontier) (fun _ _ => 0) := by
+  realize [realizesBounded_lookupPopcount, realizesBounded_lookupSelect1]
+  all_goals (
+    rcases d with ⟨p, x⟩
+    dsimp only at *
+    obtain ⟨hwEq, hv⟩ := h
+    subst hwEq
+    have := hv.w_pos
+    have := hv.two_le_b
+    have := hv.four_b_lt_w
+    have := hv.powB_eq
+    have := @Nat.lt_two_pow_self p.w
+    have := hv.powB_eq ▸ hv.two_pow_b_lt_two_pow_w)
+  all_goals first
+    | exact rfl
+    | exact hv
+    | assumption
+    | omega
+
 /-- Frontier-bounded `RealizesBounded .exact` certificate for `nibbleSizeGenProg`. -/
 theorem realizesBounded_nibbleSizeGen :
     RealizesBounded .exact nibbleSizeGenProg
       (appendWords frTablesParamsWords wordWords) (WordEncoding.encode (α := ℕ))
       (fun w (p, _) s => p.w = w ∧ p.Valid s.frontier) (fun _ _ => 0) := by
-  realize [realizesBounded_lookupPopcount, realizesBounded_lookupSelect1]
+  realize [realizesBounded_log2SmallGen]
   all_goals (
     rcases d with ⟨p, v⟩
     dsimp only at *
@@ -245,8 +287,6 @@ theorem realizesBounded_nibbleSizeGen :
        omega)
     | (rw [h1b]
        exact Nat.one_le_two_pow)
-    | exact hv
-    | exact hm_b _
 
 /-! ## Section 3: `Memory.FramedTriple` Specifications -/
 
@@ -383,45 +423,61 @@ private theorem topLimb_spec {b v : ℕ} (hv0 : 0 < v) (hvb : v < 2 ^ (4 * b)) :
     exact ⟨Nat.pos_of_ne_zero h2, hd2, limb_log_eq hv0 (Nat.pos_of_ne_zero h2) rfl⟩
   · exact ⟨Nat.pos_of_ne_zero h3, hd3, limb_log_eq hv0 (Nat.pos_of_ne_zero h3) rfl⟩
 
+/-- `Memory.FramedTriple` specification for `log2SmallGenProg` (`cost ≤ 4`, empty frame). -/
+theorem framedTriple_log2SmallGen {x : ℕ} {s : Memory.State}
+    (hv : p.Valid s.frontier) (hrep : FRTablesRep p s.mem) (hx : x < p.powB) :
+    Memory.FramedTriple p.w s (log2SmallGenProg (p, x)) 4 ∅ fun res t =>
+      t = s ∧ res = Nat.log 2 x := by
+  by_cases hx0 : x = 0
+  · subst hx0
+    unfold log2SmallGenProg
+    simp only [↓reduceIte]
+    framed_triple
+  · have hx_pos : 0 < x := Nat.pos_of_ne_zero hx0
+    have hx_pow : x < 2 ^ p.b := hv.powB_eq ▸ hx
+    have hlog_lt : Nat.log 2 x < p.b := Nat.log_lt_of_lt_pow hx0 hx_pow
+    have hpop_pos : 0 < popcountEntry p.b x := by
+      have hlt := FourRussians.rank1_lt_popcount_of_testBit p.b ⟨x, hx_pow⟩ hlog_lt
+        (Nat.log2_eq_log_two ▸ Nat.testBit_log2 hx0)
+      simpa only [popcountEntry, Nat.mod_eq_of_lt hx_pow] using
+        Nat.lt_of_le_of_lt (Nat.zero_le _) hlt
+    have hpop_lt : popcountEntry p.b x - 1 < p.b := by
+      have := popcountEntry_le p.b x
+      omega
+    have hsel_eq : select1Entry p.b x (popcountEntry p.b x - 1) = Nat.log 2 x :=
+      select1Entry_popcount_sub_one_eq_log hx_pos hx_pow
+    have hP := (framedTriple_lookupPopcount hv hrep hx).mono
+      (Q' := fun res t => res = popcountEntry p.b x ∧ t = s) le_rfl fun _ _ h => ⟨h.2, h.1⟩
+    have hS := (framedTriple_lookupSelect1 hv hrep hx hpop_lt).mono
+      (Q' := fun res t => res = select1Entry p.b x (popcountEntry p.b x - 1) ∧ t = s)
+      le_rfl fun _ _ h => ⟨h.2, h.1⟩
+    unfold log2SmallGenProg
+    dsimp only
+    rw [ite_eq_right_iff.mpr fun h => absurd h hx0, ite_eq_left hx]
+    refine Memory.FramedTriple.call_eq hP (Set.empty_subset _) (c₂ := 2) ?_
+    simp only [hpop_pos.ne', ↓reduceIte, pure_bind, hpop_lt]
+    exact hS.mono le_rfl fun _ _ ⟨h1, h2⟩ => ⟨h2, h1.trans hsel_eq⟩
+
 private theorem nibbleSize_afterTop_ft {v : ℕ} {s : Memory.State} {top : ℕ × ℕ}
     (hv : p.Valid s.frontier) (hrep : FRTablesRep p s.mem)
     (hv0 : v ≠ 0) (htop : TopLimbSpec p.b v top) :
     Memory.FramedTriple p.w s
       (do
-        let cnt ← lookupPopcountProg (p, top.2)
-        if cnt = 0 then pure 0
-        else
-          let cSub ← pure (cnt - 1)
-          if cSub < p.b then do
-            let bitPos ← lookupSelect1Prog (p, (top.2, cSub))
-            if bitPos < p.b then do
-              let lg ← pure (top.1 + bitPos)
-              pure (lg / 4 + 1)
-            else pure 0
-          else pure 0)
+        let bitPos ← log2SmallGenProg (p, top.2)
+        if bitPos < p.b then do
+          let lg ← pure (top.1 + bitPos)
+          pure (lg / 4 + 1)
+        else pure 0)
       4 ∅ fun res t => t = s ∧ res = nibbleSize v := by
   have htop_pow : top.2 < p.powB := hv.powB_eq ▸ htop.val_lt
   have hlog_lt : Nat.log 2 top.2 < p.b := Nat.log_lt_of_lt_pow htop.val_pos.ne' htop.val_lt
-  have hpop_pos : 0 < popcountEntry p.b top.2 := by
-    have hlt := FourRussians.rank1_lt_popcount_of_testBit p.b ⟨top.2, htop.val_lt⟩ hlog_lt
-      (Nat.log2_eq_log_two ▸ Nat.testBit_log2 htop.val_pos.ne')
-    simpa [popcountEntry, Nat.mod_eq_of_lt htop.val_lt] using Nat.lt_of_le_of_lt (Nat.zero_le _) hlt
-  have hpop_lt : popcountEntry p.b top.2 - 1 < p.b := by
-    have := popcountEntry_le p.b top.2
-    omega
-  have hsel_eq : select1Entry p.b top.2 (popcountEntry p.b top.2 - 1) = Nat.log 2 top.2 :=
-    select1Entry_popcount_sub_one_eq_log htop.val_pos htop.val_lt
-  have hP := (framedTriple_lookupPopcount hv hrep htop_pow).mono
-    (Q' := fun res t => res = popcountEntry p.b top.2 ∧ t = s) le_rfl fun _ _ h => ⟨h.2, h.1⟩
-  have hS := (framedTriple_lookupSelect1 hv hrep htop_pow hpop_lt).mono
-    (Q' := fun res t => res = select1Entry p.b top.2 (popcountEntry p.b top.2 - 1) ∧ t = s)
-    le_rfl fun _ _ h => ⟨h.2, h.1⟩
-  refine Memory.FramedTriple.call_eq hP (Set.empty_subset _) (c₂ := 2) ?_
-  simp only [hpop_pos.ne', ↓reduceIte, pure_bind, hpop_lt]
-  refine Memory.FramedTriple.call_eq hS (Set.empty_subset _) (c₂ := 0) ?_
-  simp only [hsel_eq, hlog_lt, ↓reduceIte]
+  have hlg := (framedTriple_log2SmallGen hv hrep htop_pow).mono
+    (Q' := fun res t => res = Nat.log 2 top.2 ∧ t = s) le_rfl fun _ _ h => ⟨h.2, h.1⟩
+  refine Memory.FramedTriple.call_eq hlg (Set.empty_subset _) (c₂ := 0) ?_
+  simp only [hlog_lt, ↓reduceIte]
   framed_triple
-  simp [nibbleSize, hv0, htop.log_eq]
+  simp only [nibbleSize, hv0, ↓reduceIte, htop.log_eq]
+  exact ⟨trivial, trivial⟩
 
 /-- `Memory.FramedTriple` specification for `nibbleSizeGenProg` (`cost ≤ 4`, empty frame). -/
 theorem framedTriple_nibbleSizeGen {v : ℕ} {s : Memory.State}
@@ -431,6 +487,7 @@ theorem framedTriple_nibbleSizeGen {v : ℕ} {s : Memory.State}
   by_cases hv0 : v = 0
   · subst hv0
     unfold nibbleSizeGenProg nibbleSize
+    simp only [↓reduceIte]
     framed_triple
   · have hv_pos : 0 < v := Nat.pos_of_ne_zero hv0
     have h1b : (1 <<< p.b) = 2 ^ p.b := by rw [Nat.shiftLeft_eq, one_mul]
@@ -471,7 +528,7 @@ structure FRQuerySpec (w : ℕ) (s : Memory.State) (prog : Memory.Prog ℕ) (val
   state_eq : (Memory.spec 0).clientState s prog = s
 
 /-- Derive `FRQuerySpec` directly from a read-only `Memory.FramedTriple`. -/
-private theorem FRQuerySpec.of_framedTriple {w c val : ℕ} {s : Memory.State} {prog : Memory.Prog ℕ}
+theorem FRQuerySpec.of_framedTriple {w c val : ℕ} {s : Memory.State} {prog : Memory.Prog ℕ}
     (h : Memory.FramedTriple w s prog c ∅ fun res t => t = s ∧ res = val) :
     FRQuerySpec w s prog val := by
   refine ⟨h.validHistory, ?_, ?_⟩
