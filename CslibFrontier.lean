@@ -12515,6 +12515,7 @@ public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Closure
 public import CslibFrontier.Languages.Digital.Linear
 public import CslibFrontier.DataStructure.Rope.WordRAM.Get
 public import CslibFrontier.Crypto.Computational.Encryption.CTRMode
+public import CslibFrontier.Crypto.Computational.ShoupComposition.Concrete
 public import CslibFrontier.Foundations.Combinatorics.PerfectHashFamily.Basic
 public import CslibFrontier.Logics.FirstOrder.Ordered.BitSum
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold.ImpagliazzoPaturiSaks.WireBound
