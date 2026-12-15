@@ -22,7 +22,8 @@ together with the low-part bound, `Nat.two_pow_pred_add_sub_one` constructs `2 ^
 `Nat.and_two_pow_sub_one_and_shiftLeft`, `Nat.and_two_pow_sub_one_add_shiftRight_shiftLeft`,
 `Nat.and_two_pow_sub_one_or_shiftRight_shiftLeft`,
 `Nat.and_two_pow_sub_one_xor_shiftRight_shiftLeft`, and `Nat.or_shiftLeft_eq_add_mul` relate
-disjoint OR/XOR/additive bit-slice reconstruction.
+disjoint OR/XOR/additive bit-slice reconstruction, and `Nat.testBit_or_shiftLeft` reads a bit of
+such a disjoint OR.
 -/
 
 public section
@@ -78,6 +79,17 @@ theorem or_shiftLeft_eq_add_mul {lo hi h : ℕ} (hlo : lo < 2 ^ h) :
       Nat.add_mul_div_right _ _ (Nat.two_pow_pos h), Nat.div_eq_of_lt hlo, Nat.zero_add]
   rw [← h1, ← h2]
   exact Nat.and_two_pow_sub_one_or_shiftRight_shiftLeft x h
+
+/-- Bit `i` of the bitwise OR of a `< 2 ^ h` low part and an `h`-bit left-shifted high part: a bit
+of the low part below `h`, a bit of the high part from `h` on. -/
+theorem testBit_or_shiftLeft {lo hi h : ℕ} (hlo : lo < 2 ^ h) (i : ℕ) :
+    (lo ||| hi <<< h).testBit i = if i < h then lo.testBit i else hi.testBit (i - h) := by
+  rw [Nat.testBit_or, Nat.testBit_shiftLeft]
+  split_ifs with hih
+  · simp [show ¬ i ≥ h by omega]
+  · have : lo.testBit i = false :=
+      Nat.testBit_lt_two_pow (lt_of_lt_of_le hlo (Nat.pow_le_pow_right (by omega) (by omega)))
+    simp [this, show i ≥ h by omega]
 
 /-- Split a natural number into its low `k` masked bits and high `s >>> k` quotient, together with
 the `2 ^ k` upper bound on the masked low part. -/

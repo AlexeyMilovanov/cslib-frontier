@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Languages.Digital.Netlist
 import CslibFrontier.Foundations.Data.List.GetD
+import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 import Mathlib.Data.List.GetD
 import Mathlib.Data.Nat.Bitwise
 
@@ -119,16 +120,6 @@ private theorem lane_lt_iff {L ℓ j n : ℕ} (hℓ : ℓ < L) : L * j + ℓ < L
     rw [Nat.mul_succ] at this
     omega
 
-/-- A bit of `V ||| w <<< a` with `V < 2 ^ a`. -/
-private theorem testBit_or_shiftLeft {V w a : ℕ} (hV : V < 2 ^ a) (i : ℕ) :
-    (V ||| w <<< a).testBit i = if i < a then V.testBit i else w.testBit (i - a) := by
-  rw [Nat.testBit_or, Nat.testBit_shiftLeft]
-  split_ifs with h
-  · simp [show ¬ i ≥ a by omega]
-  · have : V.testBit i = false :=
-      Nat.testBit_eq_false_of_lt (lt_of_lt_of_le hV (Nat.pow_le_pow_right (by norm_num) (by omega)))
-    simp [this, show i ≥ a by omega]
-
 /-- Bit `ℓ < L` of the lanes of entry `a`. -/
 theorem testBit_lanesAt {L V a ℓ : ℕ} (hℓ : ℓ < L) :
     (lanesAt L V a).testBit ℓ = V.testBit (L * a + ℓ) := by
@@ -212,7 +203,7 @@ private theorem laneInv_step {L n V : ℕ} {E : ℕ → List Bool} (h : LaneInv 
     exact Nat.mul_lt_mul_of_pos_right hW (Nat.two_pow_pos _)
   · simp [evalCodeStep, (hE ℓ hℓ).1]
   simp only [evalCodeStep]
-  rw [testBit_or_shiftLeft hV, List.getD_append_singleton, (hE ℓ hℓ).1]
+  rw [Nat.testBit_or_shiftLeft hV, List.getD_append_singleton, (hE ℓ hℓ).1]
   simp only [lane_lt_iff hℓ]
   rcases lt_trichotomy j n with hj | rfl | hj
   · simp [hj, (hE ℓ hℓ).2 j]
@@ -258,7 +249,7 @@ theorem testBit_signalLanes {L ℓ : ℕ} (hℓ : ℓ < L) (U X j : ℕ) :
     · exact lt_of_lt_of_le hU (Nat.pow_le_pow_right (by norm_num) (by rw [Nat.mul_add]; omega))
     · rw [Nat.shiftLeft_eq, Nat.mul_add, Nat.add_comm, Nat.pow_add]
       exact Nat.mul_lt_mul_of_pos_right (Nat.mod_lt _ (Nat.two_pow_pos _)) (Nat.two_pow_pos _)
-    rw [testBit_or_shiftLeft hU, List.getD_ofFn_append]
+    rw [Nat.testBit_or_shiftLeft hU, List.getD_ofFn_append]
     by_cases hj : j < N.inputs
     · simp [(lane_lt_iff hℓ).2 hj, hj, laneBits, Nat.testBit_mod_two_pow]
     · obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le (not_lt.1 hj)
@@ -274,7 +265,7 @@ theorem testBit_packWords {L ℓ : ℕ} (hℓ : ℓ < L) :
   | w :: ws, i => by
     have hlt : w % 2 ^ L < 2 ^ L := Nat.mod_lt _ (Nat.two_pow_pos L)
     have hc : L * i + ℓ < L ↔ i < 1 := by simpa using lane_lt_iff (n := 1) (j := i) hℓ
-    rw [packWords, testBit_or_shiftLeft hlt]
+    rw [packWords, Nat.testBit_or_shiftLeft hlt]
     simp only [hc]
     rcases i with _ | k
     · simp [Nat.testBit_mod_two_pow, hℓ]

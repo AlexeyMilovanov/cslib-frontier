@@ -14546,6 +14546,7 @@ public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.SheraliA
 public import CslibFrontier.Computability.CostedIR.Widths
 public import CslibFrontier.Probability.Divergence.HellingerDensity
 public import CslibFrontier.Logics.SecondOrder.Horn.BoundedTreewidth
+public import CslibFrontier.Languages.Digital.BoolExpr
 public import CslibFrontier.Computability.Complexity.Problems.QuantifiedSAT.Evaluation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.RunsBetween
 public import CslibFrontier.Crypto.Computational.CMAC.Cascade
@@ -15922,6 +15923,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Foundations.Control.Monad.FindM
 public import CslibFrontier.Computability.WordRAM.Realization.Glue
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TowerPlan.EndUnits
+public import CslibFrontier.Languages.Digital.TruthTable
 public import CslibFrontier.Computability.Interactive.Sumcheck
 public import CslibFrontier.Foundations.Topology.ClosedBallSeparation
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.PairBound.CertChecker
