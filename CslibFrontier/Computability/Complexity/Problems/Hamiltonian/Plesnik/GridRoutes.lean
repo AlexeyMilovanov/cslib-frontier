@@ -26,6 +26,7 @@ The first and last tiles also join to the source and exit of the signed variable
 Each complement tile serves the basic slots of its two stations, while an empty station
 uses its original alternate slot on the rail. The signed-station coverage combines these
 with the first fan link and the host-cycle exit, retaining the selected layout route.
+Complement tile arcs retain their internal template route or return to the matching sign.
 Clause and relay arms join column tile arcs at their matching numbered wall terminals.
 Every arc leaving an internal vertex of a column tile follows its template or its
 numbered port exit and wall arm. The fan jogs attach the final relays to the boundary
@@ -1214,9 +1215,15 @@ theorem emptyStationRoute_draws_arc (F : Formula n) (v : Fin (n + 1)) (positive 
   exact ⟨edge, gridVertexPositions_signedVariable F v positive false,
     gridVertexPositions_signedVariable F v positive true, dest⟩
 
-private def complementPort (F : Formula n) (v : Fin (n + 1)) (positive : Bool) :
+/-- The port of the complement tile serving the chosen sign's basic slot. -/
+def complementPort (F : Formula n) (v : Fin (n + 1)) (positive : Bool) :
     Fin (complementPatch F v).instruction.portCount :=
   ⟨(!positive).toNat, by change (!positive).toNat < 2; cases positive <;> decide⟩
+
+private theorem complementPort_tag (F : Formula n) (v : Fin (n + 1)) (positive : Bool) :
+    (complementPatch F v).instruction.port (complementPort F v positive) =
+      (Base.signedVariable v positive, false) := by
+  cases positive <;> rfl
 
 private theorem complementTerminal (F : Formula n) (v : Fin (n + 1)) (positive exit : Bool) :
     Graph.drawingPosition ExclusiveOr.slabGraph (variableComplement F v)
@@ -1251,6 +1258,15 @@ theorem complementStationRoute_valid (F : Formula n) (v : Fin (n + 1)) (positive
     exact ⟨arc.orthogonal, arc.simple, fun _ h =>
       arc.point_bounds (variableComplement_fits F v) h⟩
 
+private theorem complementStationRoute_exit_end (F : Formula n) (v : Fin (n + 1))
+    (positive : Bool) :
+    (complementStationRoute F v positive true).getLast? =
+      (gridVertexPositions F)[Numbering.branchNumber
+        (Base.signedVariable (m := F.length) (r := (relayNames F).length) v positive) + 1]? :=
+  ((complementPatch F v).exitArc (complementPort F v positive)).finish.trans
+    ((congrArg some (complementTerminal F v positive true)).trans
+      (gridVertexPositions_signedVariable F v positive true).symm)
+
 /-- The complement boundary route draws the basic slot's entry or exit arc in the
 numbered output, including for either branch of the spare pair. An entering route
 identifies the source and installed destination of the basic slot. -/
@@ -1269,7 +1285,7 @@ theorem complementStationRoute_draws_arc (F : Formula n) (v : Fin (n + 1))
   let op := tile.instruction
   let i := complementPort F v positive
   let name : Name F := Base.signedVariable v positive
-  have tag : op.port i = (name, false) := by cases positive <;> rfl
+  have tag : op.port i = (name, false) := complementPort_tag F v positive
   have avoidance {ps : List (PlacedPatch (Name F))}
       (keep : ∀ p ∈ ps, p ∈ before ++ after) :
       ∀ q ∈ ps.map PlacedPatch.instruction, op.port i ∉ q.ports := by
@@ -1302,10 +1318,7 @@ theorem complementStationRoute_draws_arc (F : Formula n) (v : Fin (n + 1))
     · change _ = arc.route.head?
       rw [arc.start]
       exact gridVertexPositions_patch_internal F before after tile plan (op.exitOffset i)
-    · change _ = arc.route.getLast?
-      rw [arc.finish]
-      exact (gridVertexPositions_signedVariable F v positive true).trans
-        (congrArg some (complementTerminal F v positive true)).symm
+    · exact (complementStationRoute_exit_end F v positive).symm
 
 private theorem firstStationFanLane (F : Formula n) (name : Name F)
     (used : ∃ o ∈ grouped F, name = .variable (target F o).1 (target F o).2) :
@@ -2290,6 +2303,88 @@ theorem columnTileSource_draws_arc (F : Formula n) (j : Fin (columns F))
     exact ⟨arc.route, arc.orthogonal, arc.simple, start, finish, .internal u v arc⟩
   · exact columnTileExit_draws_arc F j i before after plan port
 
+private theorem complementPort_count (F : Formula n) (v : Fin (n + 1)) (positive : Bool) :
+    ((routedProgram F).flatMap Patch.ports).count
+      ((complementPatch F v).instruction.port (complementPort F v positive)) ≤ 1 := by
+  obtain ⟨pre, post, plan, only⟩ := placedPatches_split_complement F v
+  let tile := complementPatch F v
+  let port := complementPort F v positive
+  let tag := tile.instruction.port port
+  have program := congrArg (List.map PlacedPatch.instruction) plan
+  rw [placedPatches_instructions, List.map_append, List.map_cons] at program
+  have member : tile.instruction ∈ routedProgram F := by
+    rw [program]
+    exact List.mem_append_right _ List.mem_cons_self
+  have absent : tag ∉ ((pre ++ post).map PlacedPatch.instruction).flatMap Patch.ports := by
+    rw [show tag = (Base.signedVariable v positive, false) from complementPort_tag F v positive]
+    exact fun h => let ⟨q, mem, hit⟩ := List.mem_flatMap.mp h
+      instructions_avoid (only positive) q mem hit
+  have once := List.count_eq_one_of_mem (routedProgram_ports_nodup F member)
+    (List.getElem_mem port.isLt)
+  have rest := List.count_eq_zero.mpr absent
+  simp only [List.map_append, List.flatMap_append, List.count_append] at rest
+  change ((routedProgram F).flatMap Patch.ports).count tag ≤ 1
+  rw [program]
+  simp only [List.flatMap_append, List.flatMap_cons, List.count_append]
+  change _ + (tile.instruction.ports.count tag + _) ≤ 1
+  rw [show tile.instruction.ports.count tag = 1 from once]
+  omega
+
+/-- The layout routes out of a complement tile, indexed by the numbered internal source offset. -/
+inductive ComplementTileSourceRoute (F : Formula n) (v : Fin (n + 1)) :
+    Fin (Numbering.added (complementPatch F v).instruction) → Route → Prop
+  /-- An internal arc uses its oriented template route. -/
+  | internal (u w : Fin (Numbering.added (complementPatch F v).instruction))
+      (arc : (complementPatch F v).Arc
+        (patchTerminalCount (complementPatch F v).instruction + u.val)
+        (patchTerminalCount (complementPatch F v).instruction + w.val)) :
+      ComplementTileSourceRoute F v u arc.route
+  /-- A port exit leads to the corresponding sign's station exit. -/
+  | station (positive : Bool) :
+      ComplementTileSourceRoute F v
+        ((complementPatch F v).instruction.exitOffset (complementPort F v positive))
+        (complementStationRoute F v positive true)
+
+/-- Every arc leaving a complement tile follows an oriented internal template route
+or exits to the corresponding signed station, with the selected route identified. -/
+theorem complementTileSource_draws_arc (F : Formula n) (v : Fin (n + 1))
+    (before after : List (PlacedPatch (Name F)))
+    (plan : placedPatches F = before ++ complementPatch F v :: after)
+    (u : Fin (Numbering.added (complementPatch F v).instruction)) {y : ℕ}
+    (edge :
+      let a := Numbering.baseNumbering F.length (relayNames F).length n
+      (a.size + ((before.map PlacedPatch.instruction).map Numbering.added).sum + u.val, y) ∈
+        (directedGraph F).edges) :
+    let a := Numbering.baseNumbering F.length (relayNames F).length n
+    let source := a.size + ((before.map PlacedPatch.instruction).map Numbering.added).sum + u.val
+    ∃ route : Route, IsOrthogonal route ∧ IsSimple route ∧
+      route.head? = (gridVertexPositions F)[source]? ∧
+      route.getLast? = (gridVertexPositions F)[y]? ∧
+      ComplementTileSourceRoute F v u route := by
+  let tile := complementPatch F v
+  have program := congrArg (List.map PlacedPatch.instruction) plan
+  rw [placedPatches_instructions, List.map_append, List.map_cons] at program
+  obtain ⟨w, rfl, internal⟩ | ⟨port, rfl, rfl⟩ :=
+    mem_directedGraph_tile_source_cases F _ _ tile.instruction program u edge
+  · obtain ⟨arc, start, finish⟩ := tileInternalRoute_endpoints F before after tile plan u w internal
+    exact ⟨arc.route, arc.orthogonal, arc.simple, start, finish, .internal u w arc⟩
+  · have h : ∃ positive, port = complementPort F v positive := by
+      have bound : port.val < 2 := port.isLt
+      by_cases zero : port.val = 0
+      · exact ⟨true, Fin.ext zero⟩
+      · exact ⟨false, Fin.ext (show port.val = 1 by omega)⟩
+    obtain ⟨positive, rfl⟩ := h
+    have ⟨start, finish⟩ := tileExit_endpoints_of_unique F before after tile plan
+      (complementPort F v positive) [] (complementPort_count F v positive) (by
+        dsimp only [tile]
+        rw [List.append_nil, complementPort_tag, Numbering.encode_baseSignedVariable_dest]
+        exact complementStationRoute_exit_end F v positive)
+    have valid := complementStationRoute_valid F v positive true
+    exact ⟨_, valid.1, valid.2.1,
+      by simpa only [List.append_nil, complementStationRoute, Bool.true_eq, ite_true] using start,
+      by simpa only [List.append_nil, complementStationRoute, Bool.true_eq, ite_true] using finish,
+      .station positive⟩
+
 -- The first clause exits to the second and the second exits to the first relay.
 private example :
     let F : Formula 1 := [fun _ => (0, true), fun _ => (0, false)]
@@ -2534,6 +2629,46 @@ private example :
   · intro positive exit
     obtain ⟨u, w, arc, start, finish, _⟩ := complementStationRoute_draws_arc F 0 positive exit
     exact ⟨u, w, arc, start, finish⟩
+
+-- The two exits of the spare pair's complement use different offsets and station labels.
+private example (positive : Bool) :
+    let F : Formula 0 := []
+    let tile := complementPatch F 0
+    let port := complementPort F 0 positive
+    ∃ before after, placedPatches F = before ++ tile :: after ∧
+      let source := 4 + ((before.map PlacedPatch.instruction).map Numbering.added).sum +
+        (if positive then 3 else 4)
+      let target := if positive then 1 else 3
+      (source, target) ∈ (directedGraph F).edges ∧
+        ∃ route : Route, ComplementTileSourceRoute F 0 (tile.instruction.exitOffset port) route ∧
+          route.head? = (gridVertexPositions F)[source]? ∧
+          route.getLast? = (gridVertexPositions F)[target]? := by
+  intro F tile port
+  obtain ⟨before, after, plan, only⟩ := placedPatches_split_complement F 0
+  have program := congrArg (List.map PlacedPatch.instruction) plan
+  rw [placedPatches_instructions, List.map_append, List.map_cons] at program
+  have tag : tile.instruction.port port = (Base.signedVariable 0 positive, false) :=
+    complementPort_tag F 0 positive
+  have away := instructions_avoid (fun q hq => only positive q (List.mem_append_left _ hq))
+  have edge := mem_directedGraph_tile_exit_to_base F _ _ tile.instruction program port
+    (by
+      rw [tag]
+      exact away)
+  dsimp only at edge
+  rw [tag, Numbering.encode_baseSignedVariable_dest] at edge
+  have base : (Numbering.baseNumbering F.length (relayNames F).length 0).size = 4 := by
+    simp [F, Numbering.base_size, relay_count]
+  have source : (tile.instruction.exitOffset port).val = (if positive then 3 else 4) := by
+    cases positive <;> rfl
+  have target : Numbering.branchNumber
+      (Base.signedVariable (m := F.length) (r := (relayNames F).length) (0 : Fin 1) positive) + 1 =
+        (if positive then 1 else 3) := by
+    cases positive <;> simp [F, Numbering.branchNumber_signedVariable, relay_count]
+  rw [target] at edge
+  obtain ⟨route, _, _, start, finish, family⟩ :=
+    complementTileSource_draws_arc F 0 before after plan (tile.instruction.exitOffset port) edge
+  exact ⟨before, after, plan, by simpa only [base, source] using edge,
+    route, family, by simpa only [base, source] using start, finish⟩
 
 -- For an empty formula the signed spare station uses both the rail and its complement.
 private example (positive : Bool) :
