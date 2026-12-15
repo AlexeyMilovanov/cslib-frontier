@@ -4203,6 +4203,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Duality
 public import CslibFrontier.Computability.Circuit.Boolean.UniformTC.GateKit
 public import CslibFrontier.Logics.FirstOrder.Interpretation.Constants
 public import CslibFrontier.Foundations.NumberTheory.PrimePowerBooleanAxKatz.TwoPowExactness
+public import CslibFrontier.Computability.PCP.Approximation.Hastad.PerfectSatHardness
 public import CslibFrontier.Computability.Distributed.ConcurrentObjects.Linearizability.CallIndex
 public import CslibFrontier.DataStructure.PrefixSums.WordRAM.Tree
 public import CslibFrontier.Algorithms.WordRAM.Arborescence.Input
