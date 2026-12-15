@@ -188,7 +188,8 @@ section ReachTree
 variable {ι : Type*} [DecidableEq ι] {σ : AddressSpaceSig ι} {B : Basis} {r : ℕ}
   {w : ℕ} {p : Program σ B r} {pk pk' : ι → ℕ}
 
-private theorem ReachTree.frontier_le_start {β : Type*} {s : State ι r}
+/-- The starting state of a `ReachTree` satisfies its pointwise peak-frontier bound. -/
+theorem ReachTree.frontier_le_start {β : Type*} {s : State ι r}
     {γ : PMF (ReachExit ι r β)} (h : ReachTree w p pk s γ) : frontierOf s ≤ pk := by
   cases h with
   | stop _ hfr | step hfr _ _ => exact hfr
@@ -261,7 +262,9 @@ theorem ReachTree.of_detReach {β : Type*} {s s' : State ι r} {k : ℕ}
       (fun u hu => (show u = s₁ by simpa [hsr] using hu) ▸ ih)
     simpa only [hsr, PMF.pure_bind, PMF.pure_map] using hrt
 
-private theorem ReachTree.prepend_detReach {β : Type*} {s s' : State ι r} {k : ℕ}
+/-- Prepend a deterministic `DetReach` trace of length `k` to a `ReachTree`, adding `k` to every
+exit's step count. -/
+theorem ReachTree.prepend_detReach {β : Type*} {s s' : State ι r} {k : ℕ}
     {γ : PMF (ReachExit ι r β)} (hdr : DetReach w p pk s s' k) (h : ReachTree w p pk s' γ) :
     ReachTree w p pk s (γ.map fun y => ⟨y.tag, y.state, k + y.steps⟩) := by
   have hb := (ReachTree.of_detReach () hdr).bind (κ := fun _ => γ) fun z hz => by

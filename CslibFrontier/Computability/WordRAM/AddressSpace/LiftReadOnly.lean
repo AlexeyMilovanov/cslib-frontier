@@ -81,6 +81,11 @@ self-copies (intended for `L = 0` / register-only executions where neither runs)
     | .inl o => .op (liftRegOnlyOp o)
     | .inr (dst, src) => .rand dst src) id
 
+/-- Port-free lifting of structured code preserves its assembled instruction count. -/
+@[simp] theorem Code.size_ofCodeRegOnly {ι : Type*} {σ : AddressSpaceSig ι}
+    (c : WordRAM.Code B r) : (Code.ofCodeRegOnly (σ := σ) c).size = c.size :=
+  Cslib.Program.Code.size_map _ _ _
+
 private theorem not_mem_ops_map_grow {α : Type*} (f : α → Atom σ B r)
     (hf : ∀ x d t ht, f x ≠ .op (.grow d t ht)) (c : Cslib.Program.Code α (Cond r)) :
     ∀ d t ht, Atom.op (.grow d t ht) ∉ (c.map f id).ops := by

@@ -11020,6 +11020,7 @@ public import CslibFrontier.Crypto.Protocols.PKE.TagCHK
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Inductive
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctMicroChain.Chain
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.ExtremalPSDLattice
+public import CslibFrontier.Computability.WordRAM.AddressSpace.CodeMacro
 public import CslibFrontier.Foundations.Geometry.DiagonalRate
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Cyclic
 public import CslibFrontier.Computability.Kolmogorov.Uncomputability
@@ -13547,6 +13548,7 @@ public import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Syntax
 public import CslibFrontier.Computability.Circuit.Boolean.SemiCircuit.Equation
 public import CslibFrontier.Probability.PMF.Filter
 public import CslibFrontier.Foundations.Algebra.Negacyclic.Map
+public import CslibFrontier.Computability.WordRAM.AddressSpace.StepSimRename
 public import CslibFrontier.Probability.PMF.UniformPowerset
 public import CslibFrontier.Computability.Distributed.ABD.History
 public import CslibFrontier.Logics.Propositional.CNF.TwoCNF
