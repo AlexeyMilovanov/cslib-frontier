@@ -2152,6 +2152,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.RewriteS
 public import CslibFrontier.Probability.PMF.AnchorPair
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.CopyLine
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flag.Exchange
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.EntryEvaluator
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Curve.Dichotomy
 public import CslibFrontier.GameTheory.Mechanism.FacilityLocation.Median
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyFreeInput

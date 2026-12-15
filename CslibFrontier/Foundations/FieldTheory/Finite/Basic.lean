@@ -83,6 +83,12 @@ theorem sum_zpow_units (d : ℤ) :
 /-- The Laurent monomial of exponent `m` evaluated at a tuple of units. -/
 def torusMonomial (z : ι → kˣ) (m : ι → ℤ) : k := ∏ i, ((z i ^ m i : kˣ) : k)
 
+omit [Fintype k] [DecidableEq k] [DecidableEq ι] in
+/-- Adding Laurent exponents multiplies their values at a torus point. -/
+theorem torusMonomial_add (z : ι → kˣ) (a b : ι → ℤ) :
+    torusMonomial z (a + b) = torusMonomial z a * torusMonomial z b := by
+  simp only [torusMonomial, Pi.add_apply, zpow_add, Units.val_mul, Finset.prod_mul_distrib]
+
 /-- The character sum on a finite torus splits into one-dimensional character sums. -/
 theorem sum_torusMonomial (m : ι → ℤ) [Decidable (∀ i, (Fintype.card kˣ : ℤ) ∣ m i)] :
     (∑ z : ι → kˣ, torusMonomial z m) =
@@ -108,15 +114,11 @@ theorem coeff_eq_sum_torusEval_of_box (V : (ι → ℤ) →₀ k) (j : ι → �
     (hbox : ∀ m ∈ V.support, ∀ i, (m i - j i).natAbs < Fintype.card kˣ) :
     V j = (-1) ^ Fintype.card ι * ∑ z : ι → kˣ, torusEval V z * torusMonomial z (-j) := by
   classical
-  have hmul (z : ι → kˣ) (m : ι → ℤ) :
-      torusMonomial z m * torusMonomial z (-j) = torusMonomial z (m - j) := by
-    simp only [torusMonomial, ← Finset.prod_mul_distrib, ← Units.val_mul, ← zpow_add,
-      Pi.neg_apply, Pi.sub_apply, sub_eq_add_neg]
   have hdiag (m) (hm : m ∈ V.support) : (∀ i, (Fintype.card kˣ : ℤ) ∣ (m - j) i) ↔ m = j :=
     ⟨fun h => funext fun i =>
       sub_eq_zero.mp (Int.eq_zero_of_dvd_of_natAbs_lt_natAbs (h i) (hbox m hm i)),
      by rintro rfl; simp⟩
-  simp only [torusEval, Finset.sum_mul, mul_assoc, hmul]
+  simp only [torusEval, Finset.sum_mul, mul_assoc, ← torusMonomial_add, ← sub_eq_add_neg]
   rw [Finset.sum_comm]
   simp_rw [← Finset.mul_sum, sum_torusMonomial]
   rw [Finset.sum_congr rfl fun m hm => by rw [if_congr (hdiag m hm) rfl rfl]]

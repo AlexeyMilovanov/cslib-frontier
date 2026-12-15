@@ -21,6 +21,7 @@ torus points and binary guesses in this field. An out-of-box query accepts no gu
 ## Main definitions
 
 * `EvaluationField` is the extension of degree `1 + ⌊log_|k| (w + 1)⌋`.
+* `InTranslatedBox` tests each exponent against the support bounds.
 * `Guesses` pairs a torus point with a final binary word below its projected weight.
 
 ## Main results
@@ -72,12 +73,16 @@ theorem extendCoordinate_algebraMap (w : ℕ) (π : k →ₗ[ZMod p] ZMod p) (v 
     (ι → ℤ) →₀ EvaluationField k p w :=
   V.mapRange (algebraMap k (EvaluationField k p w)) (map_zero _)
 
+/-- The exponent vector `j` lies in the closed box of width `w` based at `f`. -/
+abbrev InTranslatedBox (w : ℕ) (f j : ι → ℤ) : Prop :=
+  ∀ i, f i ≤ j i ∧ j i ≤ f i + w
+
 /-- Accepted choices for a coefficient in a translated box of width `w`. The threshold for
 the final binary word is zero when the query misses the box. -/
 abbrev Guesses (w : ℕ) (π : k →ₗ[ZMod p] ZMod p) (a : k)
     (V : (ι → ℤ) →₀ k) (f j : ι → ℤ) : Type _ :=
   Σ z : ι → (EvaluationField k p w)ˣ, {r : Fin (2 ^ Nat.clog 2 p) //
-    r.val < if ∀ i, f i ≤ j i ∧ j i ≤ f i + w then
+    r.val < if InTranslatedBox w f j then
       (FiniteField.torusWeight p (extendCoordinate w π) (algebraMap k _ a)
         (extendCoeffs (p := p) w V) j z).val else 0}
 
@@ -85,11 +90,11 @@ abbrev Guesses (w : ℕ) (π : k →ₗ[ZMod p] ZMod p) (a : k)
 or when the base field itself is smaller than the support width. -/
 theorem card_guesses (w : ℕ) (π : k →ₗ[ZMod p] ZMod p) (a : k)
     (V : (ι → ℤ) →₀ k) (f j : ι → ℤ)
-    (hbox : ∀ m ∈ V.support, ∀ i, f i ≤ m i ∧ m i ≤ f i + w) :
+    (hbox : ∀ m ∈ V.support, InTranslatedBox w f m) :
     (Nat.card (Guesses w π a V f j) : ZMod p) = π (a * V j) := by
   let := Fintype.ofFinite (EvaluationField k p w)
   classical
-  by_cases hj : ∀ i, f i ≤ j i ∧ j i ≤ f i + w
+  by_cases hj : InTranslatedBox w f j
   · let F := EvaluationField k p w
     have hwidth : w < Fintype.card Fˣ := by
       rw [Fintype.card_units, Fintype.card_eq_nat_card]
@@ -104,10 +109,10 @@ theorem card_guesses (w : ℕ) (π : k →ₗ[ZMod p] ZMod p) (a : k)
     have hs : (extendCoeffs (p := p) w V) j = algebraMap k F (V j) := rfl
     rw [hs, ← map_mul, extendCoordinate_algebraMap] at h
     rw [← Nat.card_eq_fintype_card] at h
-    simpa [Guesses, hj, F] using h.symm
+    simpa [Guesses, ite_eq_left hj, F] using h.symm
   · have hz : V j = 0 := by
       by_contra h
       exact hj (hbox j (Finsupp.mem_support_iff.mpr h))
-    simp [Guesses, hj, hz]
+    simp [Guesses, ite_eq_right hj, hz]
 
 end FiniteField.Laurent
