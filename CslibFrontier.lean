@@ -14927,6 +14927,7 @@ public import CslibFrontier.Logics.Propositional.CSP.Occurrence.Relabel
 public import CslibFrontier.Algorithms.Lean.Query.Matroid.Intersection
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.EntryContraction
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Emit.Layout
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.EntryCheck
 public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.Assembly
 public import CslibFrontier.Probability.Extractor.LeftoverHash
 public import CslibFrontier.Foundations.Combinatorics.Matroid.MatroidAtlas
