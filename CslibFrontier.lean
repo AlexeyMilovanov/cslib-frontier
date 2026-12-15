@@ -16129,6 +16129,7 @@ public import CslibFrontier.DataStructure.FusionTree.WordRAM.Static
 public import CslibFrontier.Foundations.Data.Nat.InverseAckermann
 public import CslibFrontier.Foundations.Analysis.Kakutani
 public import CslibFrontier.Computability.BlumComplexity.Speedup
+public import CslibFrontier.Crypto.Computational.Lattice.GapSVPHard
 public import CslibFrontier.Computability.Complexity.Classes.PolyBalanced
 public import CslibFrontier.Crypto.Quantum.QROM.CompressedOracleMulti
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.HastadGoldmann

@@ -783,6 +783,17 @@ The repository README states that the results were discovered by an internal AI 
 Read firsthand on 2026-12-13: §5.1 (pp. 25–26, distinguishers with `p` bits of precision and the remark that a vector `d ∈ L* \ {0}` gives a distinguisher of advantage `e^{-πτ²‖d‖²}/2` up to rounding, inverse polynomial only if `‖d‖ = O(√log n)/τ`), Definition 6.1 (pp. 30–31, acceptance functions on `ℝⁿ/L` and their advantage `|∫ a dν_τ − ā|` at width `τ`), the Gaussian convention `ν_√t` with coordinate variance `t/2π` (p. 31) and §13.1 (p. 49, the acceptance function `(1 + cos 2π⟨d, z⟩)/2` has advantage `e^{-πτ²‖d‖²}/2`; for `L = ℤ` it is `e^{-πτ²}/2`).
 Cited in [DualAttack.lean](../CslibFrontier/Crypto/Computational/Lattice/DualAttack.lean) for `dualTestMod_advantage`; integration is tracked in [#16720](https://github.com/cslib-community/cslib-frontier/issues/16720).
 
+<a id="anthropiclattices2026p04"></a>
+## anthropiclattices2026p04
+
+Anthropic.
+*Public-key encryption from GapSVP within Õ(n), classically: an adaptive reduction to decision LWE in dimension kn with exponential modulus*.
+November 2026 (bibliography key `AnthropicLattices2026P04`), Paper 4 of the `lattices` formalization at https://github.com/anthropics/formal-math/tree/6bb031d7ecd6f25331359cd20e5d4333f389da9b/lattices (Apache-2.0); PDF `lattices/papers/04-pke-from-gapsvp-classical.pdf` (SHA-256 `a3722f255c79b4c4e604e0e5ec00971e133239b9bf83c14ed4bf6beb1bb38968`).
+The repository README states that the results were discovered by an internal AI research model and that the formalization was written by AI models; it is a research artifact that is not maintained.
+Read firsthand on 2026-12-13 and rechecked on 2026-12-14: Definition 1.1 begins on p. 1; its parts (b) (p. 2, GapSVP in rank `n` within `γ ≥ 1` on full-rank lattices with a rational threshold `d > 0`, correct with probability at least `2/3`) and (c) (p. 2, decision LWE with errors the integer nearest to a continuous Gaussian of width `αq`) are on p. 2.
+The abstract (p. 1) states the "solves GapSVP in infinitely many ranks" form of hardness, and Corollary 1.4 (p. 3) turns an adversary against encryption at infinitely many `n` into an algorithm that solves GapSVP for all but finitely many of these `n`.
+Cited in [GapSVPHard.lean](../CslibFrontier/Crypto/Computational/Lattice/GapSVPHard.lean) for `GapSVP.WorstCaseHard` and in [RegevSample.lean](../CslibFrontier/Foundations/Probability/Gaussian/RegevSample.lean) for `roundedGaussian_eq_toPMF_map_floor`; integration is tracked in [#16720](https://github.com/cslib-community/cslib-frontier/issues/16720).
+
 <a id="anthropicvpvnp2026"></a>
 ## anthropicvpvnp2026
 
