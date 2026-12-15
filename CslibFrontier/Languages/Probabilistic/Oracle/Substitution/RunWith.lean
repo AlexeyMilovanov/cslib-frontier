@@ -11,7 +11,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
 
 /-!
-# Stateful runs of substituted programs
+# Support and stateful runs of substituted programs
 
 Running `ProbOracleComp.simulate handler A` against a stateful oracle is a stateful run of `A`
 itself, in which each external query `q` is answered by running `handler q` against that oracle
@@ -20,6 +20,7 @@ from the current state. This lets a reduction built with `simulate` be analysed 
 
 ## Main results
 
+* `Cslib.ProbOracleComp.support_simulate_subset`: substitution cannot add possible results.
 * `Cslib.ProbOracleComp.runWith_simulate`: a stateful run of a substituted program.
 -/
 
@@ -31,6 +32,14 @@ universe u v w
 
 variable {Query : Type u} {Query' : Type v} {State : Type} {α : Type w}
   {spec : Query → Type} {spec' : Query' → Type}
+
+/-- A handler may restrict possible replies to a query. Every result after substitution is
+already possible with unrestricted replies to the original queries. -/
+theorem support_simulate_subset (handler : (q : Query') → ProbOracleComp spec (spec' q))
+    (program : ProbOracleComp spec' α) :
+    OracleComp.support (simulate handler program) ⊆ OracleComp.support program := by
+  rw [simulate, OracleComp.support, OracleComp.supportWith_substitute]
+  exact OracleComp.supportWith_mono (fun _ => Set.subset_univ _) program
 
 /-- Running a substituted program against `oracle` runs the original program against the oracle
 that runs each handler program against `oracle`. -/

@@ -7,7 +7,7 @@ Authors: Peter Rindal
 module
 -- upstream: local-only (test)
 
-import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Predicates
+import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Classical
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.LinkSemantics
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.Circuit
@@ -272,6 +272,31 @@ example (b : Bool) :
     have h : ComputableInPolyTime (fun e : EnvParam => e.aux.headD false) encEnvParam encBool := by
       polytime
     exact h.isOraclePPTOn
+
+/-! ### Lifting classical certificates with growing lending widths
+
+The forwarding machine issues an imported call for each request and lends no wires to it.
+Its caller can still lend it `κ` wires. The coin store keeps its random growing state and
+allows the same width at both ports, including zero at `κ = 0`.
+-/
+
+example :
+    QMachine.IsQPTFamily (n := 1) (O := fun _ => Empty)
+      (fun κ _ => QMachine.ofMachine (fun _ => Fin 0) (fun _ => Fin κ)
+        (Machine.id (netSpec (List Bool) (List Bool))))
+      (WordInterface.net msgPort) (WordInterface.net msgPort)
+      (cardI := fun _ _ => 0) (fun _ _ => Equiv.refl _)
+      (cardE := fun κ _ => κ) (fun _ _ => Equiv.refl _) := by
+  apply Machine.IsPPTFamily.toQ (Machine.isPPTFamily_id (WordInterface.net msgPort))
+  unfold HasLendCard
+  polytime
+
+example :
+    (coinStore.toQ (LP := fun κ _ => Fin κ) (LB := fun κ _ => Fin κ)).IsQPT
+      coinPartyPort unitPort (cardP := fun κ _ => κ) (fun _ _ => Equiv.refl _)
+      (cardB := fun κ _ => κ) (fun _ _ => Equiv.refl _) :=
+  coinStore_isPPT.toQ _ _ (ComputableInPolyTime.fst encUnary encBits)
+    (ComputableInPolyTime.fst encUnary encBits)
 
 /-! ### A reachable reply cap for two calls
 

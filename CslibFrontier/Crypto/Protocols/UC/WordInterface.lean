@@ -557,10 +557,8 @@ composition. -/
 its set of possible results. -/
 theorem support_lowerWith_subset {ι : Type} {E : ι → Type} {α : Type}
     (I : WordInterface E) (limit : ℕ) (prog : ProbOracleComp E α) :
-    OracleComp.support (ProbOracleComp.lowerWith I limit prog) ⊆ OracleComp.support prog := by
-  rw [ProbOracleComp.lowerWith, ProbOracleComp.simulate, OracleComp.support,
-    OracleComp.supportWith_substitute]
-  exact OracleComp.supportWith_mono (fun _ => Set.subset_univ _) prog
+    OracleComp.support (ProbOracleComp.lowerWith I limit prog) ⊆ OracleComp.support prog :=
+  support_simulate_subset _ prog
 
 /-- Running a lowered program against a function oracle on `σ` agrees with running it against a
 closed machine `M`, mapped through `toState : M.State → σ`, once every single lowered query

@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Quantum.Machine
 public import CslibFrontier.Crypto.Protocols.UC.WordInterface
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.Program
 public import CslibFrontier.Computability.Circuit.Quantum.PhaseCode.Relabel
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 
 /-!
 # Lowering typed quantum programs to device words
@@ -294,9 +295,8 @@ composition. -/
 /-- Library infrastructure (no cited result): lowering a typed quantum program to words does not
 enlarge its set of possible results. -/
 theorem support_qLowerWith_subset {α : Type} (prog : ProbOracleComp (QPorts V LI I) α) :
-    OracleComp.support (qLowerWith iI lend pos limit prog) ⊆ OracleComp.support prog := by
-  rw [qLowerWith, ProbOracleComp.simulate, OracleComp.support, OracleComp.supportWith_substitute]
-  exact OracleComp.supportWith_mono (fun _ => Set.subset_univ _) prog
+    OracleComp.support (qLowerWith iI lend pos limit prog) ⊆ OracleComp.support prog :=
+  ProbOracleComp.support_simulate_subset _ prog
 
 end Simp
 
@@ -343,9 +343,10 @@ theorem qLowerWith_map {ιJ V α β : Type} {LJ J : ιJ → Type} (iJ : WordInte
 program applies is elementary. Samples and port calls are unconstrained. -/
 @[expose]
 def IsElementaryReq {V ιI : Type} {LI : ιI → Type} :
-    ℕ ⊕ (QOp V ⊕ (Σ i : ιI, LI i ↪ V)) → Prop
-  | .inr (.inl ⟨_, _, .unitary U⟩) => Elementary U
-  | _ => True
+    ℕ ⊕ (QOp V ⊕ (Σ i : ιI, LI i ↪ V)) → Prop :=
+  Sum.elim (fun _ => True) fun
+    | .inl ⟨_, _, .unitary U⟩ => Elementary U
+    | _ => True
 
 /-- The outer word translation, seen through `compWires`, where `QMachine.comp` puts the wires of
 an outer activation: `outerShift_frame`. -/
