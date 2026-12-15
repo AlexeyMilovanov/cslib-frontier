@@ -24,9 +24,9 @@ terms of its Vapnik-Chervonenkis dimension.
 The headline theorem is parameterized by an arbitrary distribution family
 `𝒟 : Set (Measure (α × Bool))`. We require that `𝒟` contains all *realizable
 distributions* for `C`, i.e. pushforwards `P.map (x ↦ (x, c x))` for any
-probability measure `P : Measure α` and concept `c ∈ C`. The agnostic case
-(`𝒟 = Set.univ`) and the (minimal) realizable case fall out as one-line
-corollaries.
+probability measure `P : Measure α` and concept `c ∈ C`. The tight agnostic
+bound `Ω((d + log (1 / δ)) / ε²)` is proved separately in
+`CslibFrontier.MachineLearning.PACLearning.AgnosticLowerBound`.
 
 The argument uses a marginal-sample-space EHKV witness lemma (in
 `SampleComplexityLower.EHKVProof`) and bridges to the joint-sample-space
@@ -42,9 +42,6 @@ change-of-variables `pi_map_sampleOf` below.
   in place of the source's `δ ≤ 1/100`.
 - `sample_complexity_lower_bound`: deterministic corollary via
   `IsPACLearnerFor.toIsRPACLearnerFor`.
-- `sample_complexity_lower_bound_agnostic_randomized`,
-  `sample_complexity_lower_bound_agnostic`: agnostic specialization
-  (`𝒟 = Set.univ`).
 - `sample_complexity_lower_bound_vcDim`: randomized bound stated in terms of
   `vcDim`.
 - `sampleComplexity_lower_bound_vcDim`,
@@ -340,32 +337,6 @@ theorem sample_complexity_lower_bound
   sample_complexity_lower_bound_randomized hW hW_card hε_le hδ_lt hC_meas h_real
     (IsPACLearnerFor.toIsRPACLearnerFor.{_, _, 0} hlearn)
 
-/-- Agnostic specialization (`𝒟 = Set.univ`): the realizable distributions are
-trivially included.
-
-Loose: this is the realizable bound applied to the agnostic case; the tight
-agnostic rate is `Ω(d/ε²)` (see TODO at the bottom of this file). -/
-theorem sample_complexity_lower_bound_agnostic_randomized
-    (hW : SetShatters C ↑W) (hW_card : 2 ≤ W.card)
-    (hε_le : ε.val.toReal ≤ 1 / 8)
-    (hδ_lt : δ.val.toReal < 1 / 14)
-    (hC_meas : ∀ c ∈ C, Measurable c)
-    (hlearn : IsRPACLearnerFor m ε δ C Set.univ) :
-    (W.card - 1 : ℝ) / (32 * ε.val.toReal) ≤ m :=
-  sample_complexity_lower_bound_randomized hW hW_card hε_le hδ_lt hC_meas
-    (fun _ _ _ _ => Set.mem_univ _) hlearn
-
-/-- Deterministic agnostic specialization. -/
-theorem sample_complexity_lower_bound_agnostic
-    (hW : SetShatters C ↑W) (hW_card : 2 ≤ W.card)
-    (hε_le : ε.val.toReal ≤ 1 / 8)
-    (hδ_lt : δ.val.toReal < 1 / 14)
-    (hC_meas : ∀ c ∈ C, Measurable c)
-    (hlearn : IsPACLearnerFor m ε δ C Set.univ) :
-    (W.card - 1 : ℝ) / (32 * ε.val.toReal) ≤ m :=
-  sample_complexity_lower_bound_agnostic_randomized hW hW_card hε_le hδ_lt hC_meas
-    (IsPACLearnerFor.toIsRPACLearnerFor.{_, _, 0} hlearn)
-
 /-- **Corollary**: the EHKV lower bound stated in terms of `vcDim`.
 
 The `HasFiniteVCDim C` hypothesis is what makes `vcDim C` mathematically
@@ -422,11 +393,5 @@ theorem rsampleComplexity_lower_bound_vcDim
     (Nat.sInf_mem hlearnable)
 
 end EHKVLowerBound
-
--- TODO: tight agnostic lower bound `Ω(d/ε²)` via Assouad's lemma. The
--- `*_agnostic{,_randomized}` corollaries above instantiate the realizable
--- EHKV bound at `𝒟 = univ` and so inherit its `Ω(d/ε)` rate. The tight rate
--- needs Pinsker + a packaged TV-distance on probability measures, neither in
--- Mathlib yet. Anthony-Bartlett 1999 Thm 5.2.
 
 end Cslib.MachineLearning.PACLearning

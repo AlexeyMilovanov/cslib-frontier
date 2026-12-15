@@ -59,13 +59,11 @@ def NoParallelEdges (g : Graph C) : Prop :=
 def IsLoopless (g : Graph C) : Prop :=
   ∀ d ∈ g.edges, d.src ≠ d.dst
 
-instance (g : Graph C) : Decidable g.NoParallelEdges := by
-  unfold NoParallelEdges
-  infer_instance
+instance (g : Graph C) : Decidable g.NoParallelEdges :=
+  inferInstanceAs (Decidable (g.edges.map fun d => (d.src, d.dst)).Nodup)
 
-instance (g : Graph C) : Decidable g.IsLoopless := by
-  unfold IsLoopless
-  infer_instance
+instance (g : Graph C) : Decidable g.IsLoopless :=
+  inferInstanceAs (Decidable (∀ d ∈ g.edges, d.src ≠ d.dst))
 
 /-- **Without parallel edges, an edge occurrence is determined by its endpoints.** -/
 theorem NoParallelEdges.eq_of_src_eq_of_dst_eq {g : Graph C} (hg : g.NoParallelEdges)
