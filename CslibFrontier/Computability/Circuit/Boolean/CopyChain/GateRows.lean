@@ -38,6 +38,8 @@ shared supplying-port table for both groups. Inputs and dedicated spare labels a
 * `Cslib.Circuits.Boolean.exists_copyChainGateRows_valuation_iff`: a valuation on the
   original wires extends exactly when it satisfies the original gate equations.
 * `Cslib.Circuits.Boolean.computableInPolyTime_copyChainGateRows`: native row emission for #8457.
+* `Cslib.Circuits.Boolean.computableInPolyTime_copyChainGateRowEval`: native evaluation
+  from an encoded row and two input bits.
 -/
 
 public section
@@ -71,6 +73,18 @@ contains a binary label followed by its bit. -/
 enc_structure encCopyChainGateRow : CopyChainGateRow where
   op : (encSilentOption encOp), inputZero : (encProd encNat encBool),
   inputOne : (encProd encNat encBool)
+
+/-- Evaluate an encoded copy-chain row on two supplied bits in native polynomial time. -/
+theorem computableInPolyTime_copyChainGateRowEval :
+    ComputableInPolyTime (fun p => p.1.eval p.2.1 p.2.2)
+      (encProd encCopyChainGateRow (encProd encBool encBool)) encBool := by
+  let encInputs := encProd encBool encBool
+  have hop := encCopyChainGateRow_op_polyTime (fst encCopyChainGateRow encInputs)
+  have hbits := snd encCopyChainGateRow encInputs
+  have heval : ComputableInPolyTime (fun q : Option Op × Bool × Bool =>
+      (CopyChainGateRow.mk q.1 (0, false) (0, false)).eval q.2.1 q.2.2)
+      (encProd (encSilentOption encOp) encInputs) encBool := of_finite _
+  exact heval.comp (hop.prod hbits)
 
 /-- List two source labels per raw gate, taking a missing argument to be label zero. -/
 @[expose] def copyChainSourcePins (gates : List (Op × List ℕ)) : List ℕ :=

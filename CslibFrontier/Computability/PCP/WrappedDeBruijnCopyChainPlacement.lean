@@ -21,8 +21,8 @@ The completed copy-chain port table determines the routing switches, and its
 source column selects exactly the routes needed by occupied input pins. These
 wires run from layer zero to layer `m - 1`, leaving the last layer for gates.
 The clause compiler also checks that the designated original wire is true on
-that last layer. The wire query and gate-row lookup have native runtime
-certificates. Certifying gate evaluation and clause emission remains under #8457.
+that last layer. The wire query, gate-row lookup, and evaluation at a raw word
+have native runtime certificates. Certifying clause emission remains under #8457.
 
 ## Main definitions
 
@@ -60,6 +60,8 @@ certificates. Certifying gate evaluation and clause emission remains under #8457
   time for querying the complete copy-chain wiring.
 * `Cslib.PCP.computableInPolyTime_wrappedDeBruijnCopyChainGateRow`: native polynomial
   time for reading the gate row of a raw word.
+* `Cslib.PCP.computableInPolyTime_wrappedDeBruijnCopyChainGateValue`: native polynomial
+  time for reading and evaluating a gate at a raw word on two supplied bits.
 -/
 
 public section
@@ -389,6 +391,21 @@ theorem computableInPolyTime_wrappedDeBruijnCopyChainGateRow :
   unfold wrappedDeBruijnCopyChainGateRow
   simpa only [Bool.and_assoc, Function.comp_def] using
     (ite (bool_and' hwidthOK htag) hrow (const none))
+
+/-- Read and evaluate a gate from the unary input count, gate code, raw word and two
+supplied input bits. An absent row gives `none`. -/
+theorem computableInPolyTime_wrappedDeBruijnCopyChainGateValue :
+    ComputableInPolyTime
+      (fun p => (wrappedDeBruijnCopyChainGateRow p.1.1.1 p.1.1.2 p.1.2).map
+        (fun row => row.eval p.2.1 p.2.2))
+      (encProd (encProd (encProd encUnary (encList encGate)) encBits) (encProd encBool encBool))
+      (encSilentOption encBool) := by
+  let encQuery := encProd (encProd encUnary (encList encGate)) encBits
+  let encInputs := encProd encBool encBool
+  let encIn := encProd encQuery encInputs
+  have hrow := computableInPolyTime_wrappedDeBruijnCopyChainGateRow.comp (fst encQuery encInputs)
+  have hargs := (snd encIn encCopyChainGateRow).prod (fst encIn encCopyChainGateRow).snd'
+  exact optionMapWithInput hrow (computableInPolyTime_copyChainGateRowEval.comp hargs)
 
 /-- Evaluate the decoded gate row when the vertex lies on the final layer. -/
 private def wrappedDeBruijnCopyChainGate {m : ℕ}
