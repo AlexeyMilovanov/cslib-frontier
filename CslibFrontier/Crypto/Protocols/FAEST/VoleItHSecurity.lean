@@ -846,8 +846,9 @@ theorem voleItHIdeal5MoveGrinding_exists_witness_rbr [DecidableEq F]
 
 /-- Ideal-commitment-model step (not full BAVC-backed VOLEitH or FAEST; #4987): parameterized
 5-move classical-ROM BCS knowledge-soundness bound for `voleItHRel`, with verifier Merkle-query
-cost `q_V = 2` discharged from the depth-0 opening-path bound `hPath`. Because `voleItHRel`
-restricts only `com.w` and the ideal-commitment model does not couple `com.uTrees` to
+cost `q_V = 2` discharged unconditionally via
+`isCostBounded_bcsMTCost_bcsVerifyROM_of_query_count` (depth `d = 0`, `2` IOP queries). Because
+`voleItHRel` restricts only `com.w` and the ideal-commitment model does not couple `com.uTrees` to
 `(com.w, com.v)`, no `IsUniversalHash` assumption on `H_vh` is needed here (see
 `voleItHIdeal5MoveIOPWith_rbr_escape_le` and `voleItHIdeal5MoveIOPWith_extract_consistent_of_doomed`
 for the `uTrees`-consistent RBR bound). -/
@@ -865,8 +866,7 @@ theorem voleItHIdeal5MoveWith_rom_knowledgeSoundness_bound [DecidableEq F]
     {P : Cslib.OracleComp (BCSROMSpec (VoleItHStmt F n t d_zk) (VoleItHChal F K_vh t C))
       (VoleItHStmt F n t d_zk × BCSProof 2 (VoleItHSym F X Y n τ d_zk))}
     {t_MT t_FS : ℕ} (hMT : Cslib.OracleComp.IsCostBounded bcsMTCost P t_MT)
-    (hFS : Cslib.OracleComp.IsCostBounded bcsFSCost P t_FS)
-    (hPath : ∀ x prf, (x, prf) ∈ P.support → ∀ op ∈ prf.openings, op.path.length ≤ 0) :
+    (hFS : Cslib.OracleComp.IsCostBounded bcsFSCost P t_FS) :
     let ε_rbr : ℝ≥0∞ := max (Fintype.card F : ℝ≥0∞)⁻¹ ε_qs
     bcsKnowledgeSoundnessGame
         (voleItHIdeal5MoveIOPWith (t := t) (τ := τ) (d_zk := d_zk) H_vh decode v0 u0)
@@ -883,14 +883,13 @@ theorem voleItHIdeal5MoveWith_rom_knowledgeSoundness_bound [DecidableEq F]
       | [(π₀, c₀)] =>
         exact (step1_escape_aux_le false H_vh decode hqs x π₀ π c₀ hdom).trans (le_max_right _ _)
       | _ :: _ :: _ => simp [voleItHGoodStepAux])
-    hdec defaultSym σ hMT hFS fun x prf hmem =>
-      isCostBounded_bcsMTCost_bcsVerifyROM_of_queries_le _ encSym x prf
-        (q_iop := 2) (L_path := 0) (fun _ => le_rfl) (hPath x prf hmem)
+    hdec defaultSym σ hMT hFS fun x prf _ =>
+      isCostBounded_bcsMTCost_bcsVerifyROM_of_query_count _ encSym x prf
+        (q_iop := 2) (fun _ => le_rfl)
 
 /-- Ideal-commitment-model step (not full BAVC-backed VOLEitH or FAEST; #4987): 5-move
 classical-ROM BCS knowledge-soundness bound for `voleItHIdeal5MoveIOP`
-(`ε_rbr = max |F|⁻¹ (d_zk / |C|)`, verifier Merkle-query cost `q_V = 2` discharged from
-`hPath`). -/
+(`ε_rbr = max |F|⁻¹ (d_zk / |C|)`, verifier Merkle-query cost `q_V = 2`). -/
 theorem voleItHIdeal5Move_rom_knowledgeSoundness_bound [DecidableEq F]
     {X Y K_vh C : Type} [DecidableEq Y] [DecidableEq K_vh] [DecidableEq C]
     [Fintype K_vh] [Nonempty K_vh] [Fintype C] [Nonempty C]
@@ -902,8 +901,7 @@ theorem voleItHIdeal5Move_rom_knowledgeSoundness_bound [DecidableEq F]
     {P : Cslib.OracleComp (BCSROMSpec (VoleItHStmt F n t d_zk) (VoleItHChal F K_vh t C))
       (VoleItHStmt F n t d_zk × BCSProof 2 (VoleItHSym F X Y n τ d_zk))}
     {t_MT t_FS : ℕ} (hMT : Cslib.OracleComp.IsCostBounded bcsMTCost P t_MT)
-    (hFS : Cslib.OracleComp.IsCostBounded bcsFSCost P t_FS)
-    (hPath : ∀ x prf, (x, prf) ∈ P.support → ∀ op ∈ prf.openings, op.path.length ≤ 0) :
+    (hFS : Cslib.OracleComp.IsCostBounded bcsFSCost P t_FS) :
     let ε_rbr : ℝ≥0∞ := max (Fintype.card F : ℝ≥0∞)⁻¹ ((d_zk : ℝ≥0∞) / (Fintype.card C : ℝ≥0∞))
     bcsKnowledgeSoundnessGame
         (voleItHIdeal5MoveIOP (t := t) (τ := τ) (d_zk := d_zk) H_vh ι v0 u0)
@@ -913,12 +911,11 @@ theorem voleItHIdeal5Move_rom_knowledgeSoundness_bound [DecidableEq F]
         ((t_MT + 2 : ℕ) : ℝ≥0∞) *
           (((3 * (t_MT + 2) + 2 * (t_FS + 2) : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ σ)) :=
   voleItHIdeal5MoveWith_rom_knowledgeSoundness_bound H_vh _ (qs_bound_of_embedding ι) v0 u0
-    hdec defaultSym σ hMT hFS hPath
+    hdec defaultSym σ hMT hFS
 
 /-- Ideal-commitment-model step (not full BAVC-backed VOLEitH or FAEST; #4987): grinding-aware
 5-move classical-ROM BCS knowledge-soundness bound for `voleItHIdeal5MoveGrindingIOP`
-(`ε_rbr = max |F|⁻¹ (d_zk / 2 ^ λ)`, verifier Merkle-query cost `q_V = 2` discharged from
-`hPath`). -/
+(`ε_rbr = max |F|⁻¹ (d_zk / 2 ^ λ)`, verifier Merkle-query cost `q_V = 2`). -/
 theorem voleItHIdeal5MoveGrinding_rom_knowledgeSoundness_bound [DecidableEq F]
     {X Y K_vh : Type} [DecidableEq Y] [DecidableEq K_vh] [Fintype K_vh] [Nonempty K_vh]
     {n t τ d_zk : ℕ} (pChal : ChallengeParams)
@@ -930,8 +927,7 @@ theorem voleItHIdeal5MoveGrinding_rom_knowledgeSoundness_bound [DecidableEq F]
       (BCSROMSpec (VoleItHStmt F n t d_zk) (VoleItHChal F K_vh t (BitString pChal.securityBits)))
       (VoleItHStmt F n t d_zk × BCSProof 2 (VoleItHSym F X Y n τ d_zk))}
     {t_MT t_FS : ℕ} (hMT : Cslib.OracleComp.IsCostBounded bcsMTCost P t_MT)
-    (hFS : Cslib.OracleComp.IsCostBounded bcsFSCost P t_FS)
-    (hPath : ∀ x prf, (x, prf) ∈ P.support → ∀ op ∈ prf.openings, op.path.length ≤ 0) :
+    (hFS : Cslib.OracleComp.IsCostBounded bcsFSCost P t_FS) :
     let ε_rbr : ℝ≥0∞ :=
       max (Fintype.card F : ℝ≥0∞)⁻¹ ((d_zk : ℝ≥0∞) / ((2 : ℝ≥0∞) ^ pChal.securityBits))
     bcsKnowledgeSoundnessGame
@@ -942,7 +938,7 @@ theorem voleItHIdeal5MoveGrinding_rom_knowledgeSoundness_bound [DecidableEq F]
         ((t_MT + 2 : ℕ) : ℝ≥0∞) *
           (((3 * (t_MT + 2) + 2 * (t_FS + 2) : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ σ)) :=
   voleItHIdeal5MoveWith_rom_knowledgeSoundness_bound H_vh _ (qs_bound_of_grinding pChal ι) v0 u0
-    hdec defaultSym σ hMT hFS hPath
+    hdec defaultSym σ hMT hFS
 
 end Soundness
 
@@ -1139,17 +1135,8 @@ private example :
     (OracleComp.IsCostBounded.query (cost := bcsFSCost) _).bind fun _ =>
       (OracleComp.IsCostBounded.query (cost := bcsFSCost) _).bind fun _ =>
         OracleComp.IsCostBounded.pure _ 0
-  have hPath : ∀ x prf, (x, prf) ∈ bf4FakeProver.support →
-      ∀ op ∈ prf.openings, op.path.length ≤ 0 := by
-    intro x prf hmem op hop
-    simp only [bf4FakeProver, OracleComp.mem_supportWith_bind_iff, OracleComp.supportWith_pure,
-      Set.mem_singleton_iff] at hmem
-    rcases hmem with ⟨_, _, _, _, hp⟩
-    rw [(Prod.mk.inj hp).2] at hop
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hop
-    rcases hop with rfl | rfl <;> exact le_rfl
   have hle := voleItHIdeal5Move_rom_knowledgeSoundness_bound (F := BF4) (fun _ _ => ())
-    (Function.Embedding.refl BF4) 0 () bf4DecSym_leftInv (Sum.inl bf4FakeCom) 16 hMT hFS hPath
+    (Function.Embedding.refl BF4) 0 () bf4DecSym_leftInv (Sum.inl bf4FakeCom) 16 hMT hFS
   simp only [Nat.cast_one] at hle
   refine ⟨?_, hle, ?_⟩
   · have hfind : findQueryInTrace bf4Tr2 bf4R0 = some bf4Enc0 := by
@@ -1284,12 +1271,6 @@ private example :
     dsimp only [ε_rom, pChal]
     rw [bf4_card, Nat.cast_ofNat, one_div, max_eq_left]
     exact ENNReal.inv_le_inv.mpr (by norm_num)
-  have hPath : ∀ x prf, (x, prf) ∈ P.support → ∀ op ∈ prf.openings, op.path.length ≤ 0 := by
-    intro _ _ hmem op hop
-    simp only [P, OracleComp.supportWith_pure, Set.mem_singleton_iff] at hmem
-    rw [(Prod.mk.inj hmem).2] at hop
-    simp only [bf4FakePrf, List.mem_cons, List.not_mem_nil, or_false] at hop
-    rcases hop with rfl | rfl <;> exact le_rfl
   refine ⟨by decide, by rw [grindingDecode, dite_eq_right (by decide)],
     voleItHIdeal5MoveGrindingIOP_complete pChal H ι 0 ()
       (fun _ => by simp [bf4Stmt]) ![c₀, c₁] hacc0,
@@ -1303,7 +1284,7 @@ private example :
       simpa only [Nat.cast_one] using
         voleItHIdeal5MoveGrinding_rom_knowledgeSoundness_bound (F := BF4) pChal H ι 0 ()
           bf4DecSym_leftInv (Sum.inl bf4FakeCom) 16
-          (OracleComp.IsCostBounded.pure _ 0) (OracleComp.IsCostBounded.pure _ 0) hPath, ?_⟩
+          (OracleComp.IsCostBounded.pure _ 0) (OracleComp.IsCostBounded.pure _ 0), ?_⟩
   have hchal : Fintype.card (VoleItHChal BF4 Unit 1 (BitString pChal.securityBits)) = 1024 := by
     rw [Fintype.card_congr (voleItHChalEquiv BF4 Unit 1 (BitString pChal.securityBits))]
     simp [bf4_card, pChal, BitString]
