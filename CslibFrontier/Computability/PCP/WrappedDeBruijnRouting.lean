@@ -31,8 +31,8 @@ they extend to an assignment that stays constant on each wired route and equals 
 two successor colors. The vertex color is the output, and the zero-successor and one-successor
 colors are the inputs, in that order. `WrappedDeBruijnCopyChainPlacement` constructs these
 constraints from a copy-chain circuit and compiles them to local clauses with a designated
-true output. Local polarity emission has a native runtime certificate. Full encoded list
-assembly and the gap reduction remain under #8457.
+true output. Its native encoded compiler uses the same local polarities and clause order.
+The gap reduction remains under #8457.
 
 ## Main definitions
 
@@ -454,6 +454,26 @@ def wrappedDeBruijnWireGateClausesWithOutput {k m : ℕ}
     (output : WrappedDeBruijnVertex k m) : List (WrappedDeBruijnClause k m) :=
   wrappedDeBruijnWireGateClauses vertices wire gate ++
     wrappedDeBruijnWireGateClauses [output] (fun _ => none) (fun _ => some (fun _ _ => true))
+
+/-- Read the emitted clauses as local polarities attached to the listed anchors,
+followed by the polarities that require a true output. -/
+theorem wrappedDeBruijnWireGateClausesWithOutput_apply {k m : ℕ}
+    (vertices : List (WrappedDeBruijnVertex k m))
+    (wire : WrappedDeBruijnVertex k m → Option (ZMod 2))
+    (gate : WrappedDeBruijnVertex k m → Option (Bool → Bool → Bool))
+    (output : WrappedDeBruijnVertex k m) :
+    wrappedDeBruijnWireGateClausesWithOutput vertices wire gate output =
+      (vertices.flatMap fun v =>
+        (wrappedDeBruijnClausePolarities fun colors =>
+          wrappedDeBruijnLocalAccepts (wire v)
+            ((gate v).map fun f => f (colors 1) (colors 2)) colors).map (⟨v, ·⟩)) ++
+      (wrappedDeBruijnClausePolarities fun colors => colors 0).map (⟨output, ·⟩) := by
+  have hpin : wireGateAcceptsBool none (some fun _ _ => true) = fun colors => colors 0 := by
+    funext c
+    simp [wireGateAcceptsBool, wrappedDeBruijnLocalAccepts]
+  simp only [wrappedDeBruijnWireGateClausesWithOutput, wrappedDeBruijnWireGateClauses,
+    List.flatMap_cons, List.flatMap_nil, List.append_nil, hpin]
+  rfl
 
 /-- A designated output costs at most eight additional clauses. -/
 theorem length_wrappedDeBruijnWireGateClausesWithOutput_le {k m : ℕ}

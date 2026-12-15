@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.BinaryAffineVerifier
-public import CslibFrontier.Computability.PCP.WrappedDeBruijnCNF
+public import CslibFrontier.Computability.PCP.WrappedDeBruijnEncodedClause
 public import CslibFrontier.Computability.PCP.WrappedDeBruijnConstraintTerms
 import CslibFrontier.Tactic.PolyTime
 
@@ -18,16 +18,13 @@ import CslibFrontier.Tactic.PolyTime
 
 Constructs the encoded affine verifier input `Cslib.PCP.wrappedDeBruijnAffineInput` and the
 compiled verifier input `Cslib.PCP.wrappedDeBruijnCompiledAffineInput`, certifies the selected field
-and decoded root domain, defines `Cslib.PCP.WrappedDeBruijnEncodedClause` and the encoded callback
+and decoded root domain, defines the encoded callback
 `Cslib.PCP.wrappedDeBruijnEncodedCNFAccepts`, and proves polynomial-time preparation bounds.
 
 ## Main definitions
 
 * `Cslib.PCP.wrappedDeBruijnAffineInput` assembles the encoded verifier input.
 * `Cslib.PCP.wrappedDeBruijnCompiledAffineInput` fills in the terms for the local predicates.
-* `Cslib.PCP.WrappedDeBruijnEncodedClause` is one successor triple as anchor bits, a unary layer,
-  and a polarity indexed by `Fin 3`.
-* `Cslib.PCP.wrappedDeBruijnEncodedClauseOf` reads a typed clause into that record.
 * `Cslib.PCP.wrappedDeBruijnEncodedCNFAccepts` is the encoded callback.
 
 ## Main results
@@ -261,65 +258,6 @@ theorem irreducible_wrappedDeBruijnCompiledAffineInput (clockTail : List Bool) (
     Irreducible (polyOfBits (input.modulusTail ++ [true])) := by
   exact (wrappedDeBruijnAffineInput_field clockTail k alphabet.length []
     labelingWidth quotientWidth).1
-
-/-- A successor-triple clause in the form the compiled callback reads.
-
-The encoding is the framed tuple of the fields in this order. `anchorWord` is an unframed bit
-list (`encBits`), least-significant bit first; its length is `width + 1`, one more than the
-word width, and that length is not stored separately. `anchorLayer` is unary (`encUnary`).
-`polarity` is indexed by `Fin 3` via `encPi encBool`. -/
-structure WrappedDeBruijnEncodedClause where
-  /-- Anchor bits, least-significant bit first. -/
-  anchorWord : List Bool
-  /-- Anchor layer, in unary. -/
-  anchorLayer : ℕ
-  /-- Satisfying color of slots 0, 1, and 2. -/
-  polarity : Fin 3 → Bool
-
-namespace WrappedDeBruijnEncodedClause
-
-noncomputable section
-
-/-- Delimit the unframed anchor bits, the unary layer, and the polarity table, in that order.
-The anchor bits are `encBits`. The layer is `encUnary`. The polarity table is indexed by
-`Fin 3` via `encPi encBool`. -/
-enc_structure enc : WrappedDeBruijnEncodedClause where
-  anchorWord : encBits, anchorLayer : encUnary, polarity : (encPi (Index := Fin 3) encBool)
-
-end
-
-end WrappedDeBruijnEncodedClause
-
-/-- The encoded clause of a typed successor triple. The word is `k + 1` bits and the layer is
-the vertex layer of a graph with `m + 1` layers. -/
-@[expose]
-def wrappedDeBruijnEncodedClauseOf {k m : ℕ} (cl : WrappedDeBruijnClause k m) :
-    WrappedDeBruijnEncodedClause where
-  anchorWord := List.ofFn fun j => BitString.bitEquiv (cl.anchor.word j)
-  anchorLayer := cl.anchor.layer.val
-  polarity := cl.polarity
-
-/-- The anchor bits are the vertex word, least-significant bit first. -/
-theorem wrappedDeBruijnEncodedClauseOf_anchorWord {k m : ℕ}
-    (cl : WrappedDeBruijnClause k m) :
-    (wrappedDeBruijnEncodedClauseOf cl).anchorWord =
-      List.ofFn fun j => BitString.bitEquiv (cl.anchor.word j) := rfl
-
-/-- The anchor layer is the vertex layer. -/
-@[simp] theorem wrappedDeBruijnEncodedClauseOf_anchorLayer {k m : ℕ}
-    (cl : WrappedDeBruijnClause k m) :
-    (wrappedDeBruijnEncodedClauseOf cl).anchorLayer = cl.anchor.layer.val := rfl
-
-/-- The polarity is copied unchanged. -/
-@[simp] theorem wrappedDeBruijnEncodedClauseOf_polarity {k m : ℕ}
-    (cl : WrappedDeBruijnClause k m) :
-    (wrappedDeBruijnEncodedClauseOf cl).polarity = cl.polarity := rfl
-
-/-- The anchor word of a typed clause has length `k + 1`, one more than the word width `k`. -/
-@[simp] theorem length_wrappedDeBruijnEncodedClauseOf {k m : ℕ}
-    (cl : WrappedDeBruijnClause k m) :
-    (wrappedDeBruijnEncodedClauseOf cl).anchorWord.length = k + 1 := by
-  rw [wrappedDeBruijnEncodedClauseOf_anchorWord, List.length_ofFn]
 
 /-- The same bit check as `wrappedDeBruijnCNFAccepts`, on encoded clauses. `width` is the
 parameter `k` and `depth` is the parameter `order`: a layer outside `0, …, depth` accepts, and a

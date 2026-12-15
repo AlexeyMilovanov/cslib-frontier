@@ -10,14 +10,17 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Problems.CircuitSAT
 public import CslibFrontier.Computability.PCP.WrappedDeBruijnCopyChainPorts
+public import CslibFrontier.Computability.PCP.WrappedDeBruijnEncodedClause
+import CslibFrontier.Computability.Circuit.Boolean.Encoding.PolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.PCP.WrappedDeBruijnCopyChainPlacement
 
 /-!
 # SAT clauses on the selected wrapped de Bruijn graph
 
 Compile the SAT circuit's copy-chain gates and wires on the selected padded clock and require
-its output wire to be true. Native runtime certification of this clause compiler and the gap
-reduction remain under #8457.
+its output wire to be true. The encoded clause list has a native polynomial-time certificate.
+The gap reduction remains under #8457.
 
 ## Main definitions
 
@@ -31,6 +34,8 @@ reduction remain under #8457.
   compiled clause list is equivalent to satisfiability of the input CNF.
 * `Cslib.PCP.length_wrappedDeBruijnSATClauses_le`: the clause count is linear in the
   copy-chain label budget times the layer request.
+* `Cslib.PCP.computableInPolyTime_wrappedDeBruijnSATClauses`: native compilation of the
+  encoded clause list from an encoded SAT formula.
 -/
 
 public section
@@ -99,6 +104,30 @@ def wrappedDeBruijnSATClauses (φ : CNF ℕ) :
   let c := SAT.toCircuit φ
   wrappedDeBruijnCopyChainClauses c.1 c.2.program.code (c.2.outputs 0).toNat
     (wrappedDeBruijnClockOrder (wrappedDeBruijnSATLayerRequest φ))
+
+open Cslib.Circuits Turing.MultiTapeTM ComputableInPolyTime in
+/-- Compile the selected-clock wrapped clauses of a SAT formula in native polynomial time,
+preserving their order and serializing each anchor. -/
+theorem computableInPolyTime_wrappedDeBruijnSATClauses :
+    ComputableInPolyTime (fun φ => (wrappedDeBruijnSATClauses φ).map
+      wrappedDeBruijnEncodedClauseOf) encCNF (encList WrappedDeBruijnEncodedClause.enc) := by
+  have hcode := (Boolean.computableInPolyTime_arity_code 1).comp SAT.computableInPolyTime_toCircuit
+  have hgates := hcode.snd'.fst'
+  have hcount := (ComputableInPolyTime.length Boolean.encGate).comp hgates
+  have hwidth := computableInPolyTime_wrappedDeBruijnCopyChainWidth.comp (hcode.fst'.prod hcount)
+  have hrequest := unary_add' ((unary_pow 2).comp (unary_add' hwidth (const 2))) (const 2)
+  have hdepth := computableInPolyTime_wrappedDeBruijnClockOrder.comp hrequest
+  have houtput := listGetD_binary (encA := encNat) 0 hcode.snd'.snd' (const 0)
+  have hquery := encWrappedDeBruijnCopyChainClauseInput_mk_polyTime
+    hcode.fst' hgates houtput hdepth
+  apply (computableInPolyTime_wrappedDeBruijnCopyChainEncodedClauses.comp hquery).of_enc_eq
+  intro φ
+  dsimp only [Function.comp_apply]
+  rw [wrappedDeBruijnCopyChainEncodedClauses_eq]
+  have hout : (SAT.toCircuit φ).2.code.2.getD 0 0 = ((SAT.toCircuit φ).2.outputs 0).toNat := rfl
+  rw [wrappedDeBruijnSATClauses]
+  simp only [hout]
+  rfl
 
 private theorem wrappedDeBruijnSATClock_bounds (φ : CNF ℕ) :
     let layers := wrappedDeBruijnSATLayerRequest φ

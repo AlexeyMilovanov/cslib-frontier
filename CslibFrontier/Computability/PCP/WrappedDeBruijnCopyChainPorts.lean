@@ -42,6 +42,8 @@ width to compile the normalized rows of a raw circuit to a routing table.
   little-endian source words consumed by routing queries.
 * `Cslib.PCP.wrappedDeBruijnCopyChainWidth_spec`: the chosen width fits every label
   and gives a linear bound on the number of routing words.
+* `Cslib.PCP.computableInPolyTime_wrappedDeBruijnCopyChainCapacity`: compute the
+  number of routing words in unary from the input and gate counts.
 * `Cslib.PCP.computableInPolyTime_wrappedDeBruijnCopyChainCircuitTable`: native
   construction of the completed table from a raw circuit.
 -/
@@ -327,6 +329,17 @@ theorem wrappedDeBruijnCopyChainWidth_spec (inputs gateCount : ℕ) :
   rw [pow_add]
   omega
 
+/-- Compute the number of routing words, including both port bits, in native polynomial time.
+The input count, gate count, and result are unary. -/
+theorem computableInPolyTime_wrappedDeBruijnCopyChainCapacity :
+    ComputableInPolyTime (fun q : ℕ × ℕ => 2 ^ (wrappedDeBruijnCopyChainWidth q.1 q.2 + 2))
+      (encProd encUnary encUnary) encUnary := by
+  have hbits := unary_add' computableInPolyTime_wrappedDeBruijnCopyChainWidth (const 2)
+  have hcap : ComputableInPolyTime (fun q : ℕ × ℕ => 8 * (q.1 + 5 * q.2) + 4)
+      (encProd encUnary encUnary) encUnary := by polytime
+  exact binary_to_unary_bounded (binary_two_pow.comp hbits) hcap
+    (fun q => (wrappedDeBruijnCopyChainWidth_spec q.1 q.2).2)
+
 /-- Emit the normalized rows and complete their port pairs at the circuit's chosen width. -/
 @[expose] def wrappedDeBruijnCopyChainCircuitTable (inputs : ℕ)
     (gates : List (Op × List ℕ)) : List ℕ :=
@@ -340,17 +353,10 @@ theorem computableInPolyTime_wrappedDeBruijnCopyChainCircuitTable :
     ComputableInPolyTime (fun x => wrappedDeBruijnCopyChainCircuitTable x.1 x.2)
       (encProd encUnary (encList encGate)) (encList encNat) := by
   let encIn := encProd encUnary (encList encGate)
-  have hwidth : ComputableInPolyTime (fun x => wrappedDeBruijnCopyChainWidth x.1 x.2.length)
-      encIn encUnary := computableInPolyTime_wrappedDeBruijnCopyChainWidth.comp
-        (by polytime [encIn] : ComputableInPolyTime (fun x => (x.1, x.2.length)) encIn
-          (encProd encUnary encUnary))
-  have hbits : ComputableInPolyTime
-      (fun x => wrappedDeBruijnCopyChainWidth x.1 x.2.length + 2) encIn encUnary := by
-    polytime [encIn]
-  have hcap : ComputableInPolyTime
-      (fun x => 8 * (x.1 + 5 * x.2.length) + 4) encIn encUnary := by polytime [encIn]
-  have hsize := binary_to_unary_bounded (binary_two_pow.comp hbits) hcap
-    (fun x => (wrappedDeBruijnCopyChainWidth_spec x.1 x.2.length).2)
+  have hcounts : ComputableInPolyTime (fun x => (x.1, x.2.length)) encIn
+      (encProd encUnary encUnary) := by polytime [encIn]
+  have hwidth := computableInPolyTime_wrappedDeBruijnCopyChainWidth.comp hcounts
+  have hsize := computableInPolyTime_wrappedDeBruijnCopyChainCapacity.comp hcounts
   have hinputs := unary_to_binary.comp (fst encUnary (encList encGate))
   have hpairs := computableInPolyTime_wrappedDeBruijnCopyChainPairs.comp
     (hwidth.prod (hinputs.prod computableInPolyTime_copyChainGateRows))
