@@ -163,6 +163,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSyst
 public import CslibFrontier.Foundations.Geometry.CAT0.GridHomogeneity
 public import CslibFrontier.Foundations.BooleanAnalysis.Granularity
 public import CslibFrontier.Computability.Probabilistic.QueryBounds
+public import CslibFrontier.Foundations.Geometry.CAT0.PowerObstruction
 public import CslibFrontier.Computability.Complexity.ExplicitObstructions
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CornerGenus
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Sum
