@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Computational.PuncturablePRF.Scheme
 public import CslibFrontier.Crypto.Computational.PseudorandomGenerator
 public import CslibFrontier.Crypto.Computational.TwoStage
 public import CslibFrontier.Languages.Probabilistic.Repeat
+public import CslibFrontier.Languages.Probabilistic.UniformNat
 public import CslibFrontier.Probability.UniformNat
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Hybrid
@@ -228,6 +229,31 @@ noncomputable def pprfHopDistinguisher {σ : Type}
     pprfHopAt generator inLen idealLeaf adversary n depth challenge
   else
     pure false
+
+/-- Unfolding equation for `pprfHopDistinguisher`. -/
+theorem eval_pprfHopDistinguisher {σ : Type} (generator : List Bool → List Bool)
+    (inLen : ℕ → ℕ) (idealLeaf : Bool)
+    (adversary : ℕ → TwoStage Unit (List Bool) PuncturedChallenge Bool σ)
+    (n : ℕ) (challenge : List Bool) :
+    pprfHopDistinguisher generator inLen idealLeaf adversary n challenge = (do
+      let depth ← ProbComp.sampleDyadicIndex (inLen n)
+      if depth < inLen n then
+        let (xStar, state) ← (adversary n).choose ()
+        if xStar.length = inLen n then
+          let front ← OracleComp.replicate depth (BitString.sampleList n)
+          let bit := xStar.getD depth false
+          let sib := selectChild n challenge (!bit)
+          let next := selectChild n challenge bit
+          let back := ggmPunctureWord generator next (xStar.drop (depth + 1))
+          let pk : PuncturedKeyWord := ⟨xStar, front ++ sib :: back.copath⟩
+          let y ← if idealLeaf then BitString.sampleList n
+                  else pure (eval generator next (xStar.drop (depth + 1)))
+          (adversary n).guess state ⟨pk, y⟩
+        else
+          pure false
+      else
+        pure false) := by
+  simp only [pprfHopDistinguisher, pprfHopAt, pprfFromPair]
 
 /-- `pprfHopDistinguisher` is uniform strict PPT whenever `generator` and `inLen` are
 deterministic polynomial time and `adversary` is a uniform strict-PPT two-stage adversary. -/
@@ -548,7 +574,7 @@ distinguishing the GGM key punctured at `x*` from `x*` with uniform co-path seed
           (ProbComp.eval (pprfCopathIdealGame inLen adversary n))
 
 /-- The selective punctured-point adversary that ignores the challenge value. -/
-private noncomputable def ignoreValue {σ : Type}
+@[expose] noncomputable def ignoreValue {σ : Type}
     (adversary : ℕ → TwoStage Unit (List Bool) PuncturedKeyWord Bool σ) (n : ℕ) :
     TwoStage Unit (List Bool) PuncturedChallenge Bool σ where
   choose := (adversary n).choose
@@ -581,7 +607,7 @@ private theorem eval_pprfHybridGame_ignoreValue_self {σ : Type}
 source states asymptotically: the co-path advantage of any two-stage adversary equals
 `dyadicSize (inLen n)` times the PRG advantage of the hop distinguisher
 `pprfHopDistinguisher … false` run on the adversary that ignores the value. -/
-private theorem advantage_pprfCopath_eq {σ : Type}
+theorem advantage_pprfCopath_eq {σ : Type}
     (generator : List Bool → List Bool) (inLen : ℕ → ℕ)
     (adversary : ℕ → TwoStage Unit (List Bool) PuncturedKeyWord Bool σ) (n : ℕ) :
     Game.advantage
