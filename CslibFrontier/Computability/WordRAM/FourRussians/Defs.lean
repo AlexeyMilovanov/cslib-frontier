@@ -21,8 +21,11 @@ predicates or implicit `w = O(log n)` assumptions.
 ## Main definitions
 
 * `Cslib.WordRAM.FourRussians.BitOp`: width-indexed pure bit operation `(k : ℕ) → Fin (2 ^ k) → ℕ`.
-* `Cslib.WordRAM.FourRussians.extendBitOps`, `Cslib.WordRAM.FourRussians.capBitOps`: fixed-family
-  `BitOp` basis extension and runtime input-width cap morphism.
+* `Cslib.WordRAM.FourRussians.extendBitOps`, `Cslib.WordRAM.FourRussians.baseHomExtendBitOps`,
+  `Cslib.WordRAM.FourRussians.exactSimulatesExtendBitOps`,
+  `Cslib.WordRAM.FourRussians.capBitOps`: fixed-family `BitOp` basis extension, base-basis
+  inclusion homomorphism, canonical `Basis.exact` simulation into `extendBitOps .standard`, and
+  runtime input-width cap morphism.
 * `Cslib.WordRAM.FourRussians.CompatibleAt`, `Cslib.WordRAM.FourRussians.LookupTableCompatible`:
   `n`-free single-exponent compatibility predicate.
 * `Cslib.WordRAM.FourRussians.FriendlyAt`, `Cslib.WordRAM.FourRussians.LookupTableFriendly`,
@@ -87,12 +90,21 @@ operations reads the word size. -/
     | inl g => exact B.interp_mono_of_not_readsWidth g hf hw h hv
     | inr _ => exact h
 
-private def baseHomExtendBitOps (B : Basis) {q : ℕ} (ops : Fin q → BitOp)
+/-- Canonical inclusion homomorphism from `B` into `extendBitOps B ops caps?`. -/
+@[expose] def baseHomExtendBitOps (B : Basis) {q : ℕ} (ops : Fin q → BitOp)
     (caps? : Fin q → Option ℕ := fun _ => none) : B.Hom (extendBitOps B ops caps?) where
   toFun := Sum.inl
   arity_eq _ := rfl
   preserves _ _ _ := rfl
   readsWidth_of_map _ h := h
+
+/-- Canonical defined-evaluation simulation of `Basis.exact` into
+`extendBitOps .standard ops caps?`, composing `Basis.Simulates.exactStandard` with
+`baseHomExtendBitOps`. -/
+@[expose] def exactSimulatesExtendBitOps {q : ℕ} (ops : Fin q → BitOp)
+    (caps? : Fin q → Option ℕ := fun _ => none) :
+    Basis.Simulates .exact (extendBitOps .standard ops caps?) :=
+  (Basis.Simulates.ofHom (baseHomExtendBitOps .standard ops caps?)).comp .exactStandard
 
 private theorem code_map_comp_eq {I₁ I₂ I₃ C : Type} {f : I₁ → I₂} {g : I₂ → I₃}
     {h : I₁ → I₃} (hfg : ∀ o, g (f o) = h o) :

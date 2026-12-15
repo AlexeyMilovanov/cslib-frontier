@@ -5614,6 +5614,7 @@ public import CslibFrontier.Foundations.Algebra.Polynomial.Lorentzian.StrictClos
 public import CslibFrontier.Algorithms.Reachability.MinIsolation.Subdivision
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Composition
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.CommonNeighborhood
+public import CslibFrontier.Computability.WordRAM.FourRussians.RealizeWitness
 public import CslibFrontier.Logics.Propositional.Resolution.WidePigeonholeSpace
 public import CslibFrontier.Foundations.Analysis.ODE.PolytopicLyapunov
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastContractionShape
@@ -10506,6 +10507,7 @@ public import CslibFrontier.Computability.Complexity.Classes.BPP.Derandomization
 public import CslibFrontier.GameTheory.Mechanism.DigitalGoods.LowerBounds
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.UnrestrictedSubquad.BaseCaseBSearch
 public import CslibFrontier.Foundations.Analysis.Calculus.FDeriv.Partial
+public import CslibFrontier.Computability.WordRAM.FourRussians.Realize
 public import CslibFrontier.Computability.Complexity.Classes.DP
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.WeisfeilerLeman
