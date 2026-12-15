@@ -9,7 +9,7 @@ module
 
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
-import CslibFrontier.Crypto.Computational.ThresholdElGamal.Security
+import CslibFrontier.Crypto.Computational.ThresholdElGamal.Concrete
 import CslibFrontier.Crypto.Computational.ThresholdRSA.Concrete
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.ThresholdFormula
@@ -171,6 +171,50 @@ example :
       Protocols.Threshold.extendCorruptList 3 1 [] = [0] ∧
       Protocols.Threshold.extendCorruptList 5 2 [2] = [2, 0] := by
   decide
+
+section Concrete
+
+open Cslib Cslib.Probability Turing.MultiTapeTM
+open scoped NNReal
+
+-- Concrete `< 1` regime (`4 * 2 < 2 ^ 4` and `2 * (1 / 8) + 4 * 2 / 2 ^ 4 < 1`) and fixed-group
+-- `d23` (`order = 11`) `Game.IndistinguishableWithin` refutation at `n = 6`.
+example :
+    ThresholdElGamal.thresholdElGamalIdealSlack 2 4 < 1 ∧
+      ThresholdElGamal.thresholdElGamalConcreteSlack 2 4 < 1 ∧
+      ThresholdElGamal.thresholdElGamalConcreteError ((1 : ℝ≥0) / 8) 2 4 < 1 := by
+  refine ⟨ThresholdElGamal.thresholdElGamalIdealSlack_lt_one (by decide),
+    ThresholdElGamal.thresholdElGamalConcreteSlack_lt_one (by decide), ?_⟩
+  simp only [ThresholdElGamal.thresholdElGamalConcreteError,
+    ThresholdElGamal.thresholdElGamalConcreteSlack]
+  rw [← NNReal.coe_lt_coe]
+  push_cast
+  norm_num
+
+example :
+    ¬ Game.IndistinguishableWithin
+      (fun adversary m => ProbComp.eval (Encryption.game
+        (ThresholdElGamal.thresholdElGamalKeyGenProb schnorrGroups (fun _ => d23)
+          (fun _ => ⟨2, 3⟩) (fun _ => []))
+        (ThresholdElGamal.thresholdElGamalEncryptProb schnorrGroups
+          schnorrGroups.encodeBit (fun _ => d23)) adversary false m))
+      (fun adversary m => ProbComp.eval (Encryption.game
+        (ThresholdElGamal.thresholdElGamalKeyGenProb schnorrGroups (fun _ => d23)
+          (fun _ => ⟨2, 3⟩) (fun _ => []))
+        (ThresholdElGamal.thresholdElGamalEncryptProb schnorrGroups
+          schnorrGroups.encodeBit (fun _ => d23)) adversary true m))
+      (Encryption.WithinStageControl encBool) (fun _ _ => (1 / 32 : ℝ≥0)) := by
+  have hord : schnorrGroups.order d23 = 11 := by decide
+  obtain ⟨B, _, _, adv, hBA, hadv⟩ :=
+    ThresholdElGamal.exists_withinStageControl_const_advantage_ge schnorrGroups d23 ⟨2, 3⟩ []
+  refine Game.IndistinguishableWithin.not_of_lt 6 B adv (hBA 6) ?_
+  have h6 := hadv 6
+  rw [hord, ← NNReal.coe_le_coe] at h6
+  rw [← NNReal.coe_lt_coe]
+  push_cast at h6 ⊢
+  linarith
+
+end Concrete
 
 end CslibFrontierTests.Crypto.ThresholdElGamal
 
