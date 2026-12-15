@@ -62,6 +62,11 @@ end GateCode
 
 section ChangePos
 
+/-- Decode a port payload into its framed request word and the ordered list of unary wire
+addresses. Malformed inputs use the total pair and list decoders' defaults. -/
+noncomputable abbrev callDecoder : Decoder (encProd encBits (encList encUnary)) :=
+  Decoder.pair Decoder.bits Decoder.unary.list
+
 /-- Rewrite every wire position of one word request along `φ`: the wires of a gate code
 (`PhaseGateCode.relabel`), the wire of a measure request, and the lent positions of a port call.
 The device's oracle query carries no position. Decoding is total, using the decoders' defaults
@@ -74,7 +79,7 @@ noncomputable def remapWord {Ch : Type} (φ : ℕ → ℕ) :
   | (.inl .query, w) => w
   | (.inl .measure, w) => encUnary (φ (Decoder.unary.decode w))
   | (.inr _, w) =>
-      let call := (Decoder.pair Decoder.bits Decoder.unary.list).decode w
+      let call := callDecoder.decode w
       encProd encBits (encList encUnary) (call.1, call.2.map φ)
 
 -- Relocate two lent wires to odd addresses, keeping the lending order and request word.
@@ -110,7 +115,7 @@ theorem computable_remapWord {α Ch : Type} [Finite Ch]
   · polytime [remapWord]
   · have _ := Decoder.unary.computableInPolyTime
     polytime [remapWord]
-  · have _ := (Decoder.pair Decoder.bits Decoder.unary.list).computableInPolyTime
+  · have _ := callDecoder.computableInPolyTime
     polytime [remapWord]
 
 section Device

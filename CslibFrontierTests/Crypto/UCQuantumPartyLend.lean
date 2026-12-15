@@ -8,6 +8,7 @@ module
 -- upstream: local-only (test)
 
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Predicates
+import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.LinkSemantics
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.Circuit
 import CslibFrontierTests.Crypto.UCPPT
@@ -271,5 +272,60 @@ example (b : Bool) :
     have h : ComputableInPolyTime (fun e : EnvParam => e.aux.headD false) encEnvParam encBool := by
       polytime
     exact h.isOraclePPTOn
+
+/-! ### A reachable reply cap for two calls
+
+Each call lends a wire, returns the old word and saves the request. The last request is two
+bits long. Its value stays in the final state, so only the preceding one-bit word needs to fit.
+A third call would exceed the cap.
+-/
+
+private abbrev store : QMachine (Fin 1) (fun _ : Empty => Empty) OracleSpec.empty
+    (fun _ => Fin 1) (netSpec (List Bool) (List Bool)) where
+  State := List Bool
+  init := pure []
+  handle q s := pure (s, q)
+
+private abbrev StorePorts :=
+  QPorts (Fin 1) (fun _ => Fin 1) (netSpec (List Bool) (List Bool))
+
+private abbrev calls : ProbOracleComp StorePorts (List Bool) := do
+  let _ ← ProbOracleComp.query (spec := StorePorts) (.inr ⟨[true], Function.Embedding.refl _⟩)
+  ProbOracleComp.query (spec := StorePorts) (.inr ⟨[false, true], Function.Embedding.refl _⟩)
+
+variable {σ : Type} (world : σ)
+  (oracle : (DeviceOperation ⊕ WordInterface.empty.Channel) × List Bool → StateT σ PMF (List Bool))
+
+example :
+    ProbOracleComp.runWith oracle
+        ((OracleComp.interpret
+          (OracleComp.sumHandler
+            (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
+            (qLinkHandleWith (List.take 1) (fun _ _ => store) WordInterface.empty
+              (.net msgPort) (cardI := fun _ _ => 0) (fun _ i => i.elim)
+              (cardE := fun _ _ => 1) (fun _ _ => Equiv.refl _) (fun _ => Fin.valEmbedding)
+              (fun _ _ => bitsWordCodec) (⟨0, 0, ∅⟩ : PPTParam 1)))
+          (qLowerWith (.net msgPort) (lendCard := fun _ => 1) (fun _ => Equiv.refl _)
+            Fin.valEmbedding 1 calls)).run []) world =
+      PMF.pure (([true], [false, true]), world) := by
+  refine (runWith_qLinkHandleWith_of_repliesFit (List.take 1) (by simp)
+    (fun _ _ => store) WordInterface.empty (.net msgPort)
+    (cardI := fun _ _ => 0) (fun _ i => i.elim)
+    (cardE := fun _ _ => 1) (fun _ _ => Equiv.refl _) (fun _ => Fin.valEmbedding)
+    (fun _ _ => bitsWordCodec) (⟨0, 0, ∅⟩ : PPTParam 1) 1 Fin.valEmbedding calls
+    oracle [] world ?_).trans ?_
+  · refine .query ?_ fun x hx => ?_
+    · intro x hx
+      change x ∈ (PMF.pure (([], [true]), world)).support at hx
+      obtain rfl := (PMF.mem_support_pure_iff _ _).mp hx
+      exact Nat.zero_le _
+    change x ∈ (PMF.pure (([], [true]), world)).support at hx
+    obtain rfl := (PMF.mem_support_pure_iff _ _).mp hx
+    refine .query ?_ fun y _ => .pure _ _ _
+    intro y hy
+    change y ∈ (PMF.pure (([true], [false, true]), world)).support at hy
+    obtain rfl := (PMF.mem_support_pure_iff _ _).mp hy
+    exact Nat.le_refl 1
+  · exact PMF.pure_map _ _
 
 end Cslib.Crypto.Protocols.UC.Quantum
