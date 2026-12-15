@@ -295,7 +295,8 @@ private theorem stateAt_bounded {α : Type} (enc : α ↪ List Bool) {k r v : α
   change _ ≤ 2 * (enc x).length + 2 * n + 4 * t + 11 * codeBound ports gates + 9
   omega
 
-private theorem depth_uniform {α : Type} {enc : α ↪ List Bool} {d : α → ℕ}
+/-- Compute the sorter depth in unary from its unary row count. -/
+theorem depth_uniform {α : Type} {enc : α ↪ List Bool} {d : α → ℕ}
     (hn : ComputableInPolyTime (fun x => arity (d x)) enc encUnary) :
     ComputableInPolyTime d enc encUnary := by
   simpa only [Function.comp_def, arity_eq_two_pow, Nat.log_pow (by decide : 1 < 2)]

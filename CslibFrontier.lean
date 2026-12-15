@@ -8372,6 +8372,7 @@ public import CslibFrontier.Computability.DecisionTree.Restrict
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Williams
 public import CslibFrontier.Computability.WordRAM.WordSize.Standalone
 public import CslibFrontier.Foundations.Geometry.CAT0.ResidualPower
+public import CslibFrontier.Computability.WordRAM.Trace.RecordGeneration
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Reduction
 public import CslibFrontier.Computability.Streaming.FkEstimator
 public import CslibFrontier.Probability.PlantedClique.CommonNeighborSize

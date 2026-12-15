@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Vincent Liew
 -/
 
 module
@@ -32,6 +32,8 @@ from `CslibFrontier.Computability.Circuit.Encoding.Combinators` to De Morgan for
   `computableInPolyTime_code_and_toCircuit`, `computableInPolyTime_code_or_toCircuit`,
   `computableInPolyTime_code_ite_toCircuit`: typed polynomial-time code rules for De Morgan
   formulas.
+* `Cslib.Circuits.Boolean.andList_toCircuit_eq` identifies the balanced conjunction. The rule
+  `computableInPolyTime_code_andList_toCircuit` emits its code from a list of codes.
 -/
 
 public section
@@ -120,5 +122,47 @@ theorem computableInPolyTime_code_ite_toCircuit {α : Type} {enc : α ↪ List B
     (he : ComputableInPolyTime (fun a => (e a).toCircuit.code) enc encCode) :
     ComputableInPolyTime (fun a => (if p a then t a else e a).toCircuit.code) enc encCode :=
   Formula.computableInPolyTime_code_ite_toCircuit (σ := signature) (encOp := encOp) hp ht he
+
+private theorem and_toCircuit_eq {n : ℕ} (f g : Formula signature n) :
+    (f.and g).toCircuit =
+      (Circuit.oneGate (σ := signature) .and id).comp (f.toCircuit.append g.toCircuit) := by
+  apply Circuit.code_injective
+  simp only [Formula.and, Formula.toCircuit, Circuit.code_comp, Circuit.code_append,
+    Circuit.code_pi, List.ofFn_succ, Matrix.cons_val_zero, Matrix.cons_val_succ, List.ofFn_zero]
+  congr 1
+  have hs : Circuit.shiftCodeWire n 0 = id := by funext i; simp [Circuit.shiftCodeWire]
+  simp [Circuit.appendCodes, Circuit.appendCode, hs]
+
+/-- Compilation of a formula conjunction uses a balanced circuit of binary AND gates. -/
+theorem andList_toCircuit_eq {n : ℕ} (fs : List (Formula signature n)) :
+    (Formula.andList fs).toCircuit =
+      Circuit.balanced (Circuit.oneGate (σ := signature) .and id) (Formula.const true).toCircuit
+        (fs.map Formula.toCircuit) := by
+  unfold Formula.andList Formula.balanced Circuit.balanced
+  change (fs.balancedFold Formula.and (Formula.const true) id).toCircuit = _
+  rw [List.balancedFold_hom Formula.toCircuit
+    (op' := fun a b => (Circuit.oneGate (σ := signature) .and id).comp (a.append b))
+    and_toCircuit_eq]
+  induction fs using List.balancedFold.induct with
+  | case1 => simp only [List.map_nil, List.balancedFold_nil]
+  | case2 f => simp only [List.map_cons, List.map_nil, List.balancedFold_singleton,
+      Function.comp_apply, id_eq]
+  | case3 f g fs ihl ihr =>
+    rw [List.balancedFold_of_two_le (l := f :: g :: fs) (by simp),
+      List.balancedFold_of_two_le (l := (f :: g :: fs).map Formula.toCircuit) (by simp)]
+    simp only [List.length_map, ← List.map_take, ← List.map_drop]
+    rw [ihl, ihr]
+
+/-- Emit the exact balanced conjunction of a list of scalar formula codes. -/
+theorem computableInPolyTime_code_andList_toCircuit {α : Type} {enc : α ↪ List Bool}
+    {n : α → ℕ} {fs : (a : α) → List (Formula signature (n a))}
+    (hn : ComputableInPolyTime n enc encNat)
+    (hf : ComputableInPolyTime (fun a => (fs a).map (fun f => f.toCircuit.code))
+      enc (encList encCode)) :
+    ComputableInPolyTime (fun a => (Formula.andList (fs a)).toCircuit.code) enc encCode := by
+  simp only [andList_toCircuit_eq]
+  exact Circuit.computableInPolyTime_code_balanced hn (ComputableInPolyTime.const _)
+    (computableInPolyTime_code_const_toCircuit true hn)
+    (by simpa only [List.map_map, Function.comp_def] using hf)
 
 end Cslib.Circuits.Boolean
