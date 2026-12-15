@@ -16124,6 +16124,7 @@ public import CslibFrontier.Computability.Circuit.Fusion.Quadratic
 public import CslibFrontier.Computability.Circuit.Boolean.MarkovFischer.WindowedInverter
 public import CslibFrontier.Computability.Complexity.Problems.ThreeExactCoverRegular.Gadgets
 public import CslibFrontier.Computability.Complexity.Classes.Padding.NondeterministicPolynomial
+public import CslibFrontier.Computability.Interactive.GKR.DSPACE
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.CircuitCounting
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Coins
 public import CslibFrontier.Logics.Propositional.CNF.ExactOne.PolyTime
