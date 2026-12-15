@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Computability.Probabilistic.Sampling
+import CslibFrontier.Foundations.Data.BitString.List.AppendXor
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.Uniform
@@ -133,12 +134,6 @@ private theorem listXor_cons_pair {n : ℕ} (w : List Bool) (ws : List (List Boo
     BitString.listXor n [w, BitString.listXor n ws] = BitString.listXor n (w :: ws) := by
   rw [BitString.listXor_pair, ofList_listXor_eq_sum, listXor_eq_ofFn_sum_list,
     List.map_cons, List.sum_cons]
-
-private theorem listXor_append {n : ℕ} (xs ys : List (List Bool)) :
-    BitString.listXor n (xs ++ ys) =
-      BitString.listXor n [BitString.listXor n xs, BitString.listXor n ys] := by
-  rw [listXor_eq_ofFn_sum_list, BitString.listXor_pair, List.map_append, List.sum_append,
-    ofList_listXor_eq_sum, ofList_listXor_eq_sum]
 
 private theorem listXor_perm {n : ℕ} {xs ys : List (List Bool)} (hperm : xs.Perm ys) :
     BitString.listXor n xs = BitString.listXor n ys := by
@@ -487,7 +482,7 @@ private theorem eval_selectedWordRealGame_eq_prfMultiRealGame {Op : Type}
     refine Eq.trans (listXor_perm
       (((perm_ofFn_maxUnqual_append A B).filter fun T => pred op T).map
         fun T => prfOracle family n (List.ofFn (combineWordKeys A B keysVis keysHid T)) query)) ?_
-    simp only [List.filter_append, List.map_append, listXor_append,
+    simp only [List.filter_append, List.map_append, BitString.listXor_append,
       List.ofFn_eq_map (f := visibleSet A B), List.ofFn_eq_map (f := hiddenSet A B),
       List.filter_map, List.map_map]
     refine congrArg₂ (fun x y => BitString.listXor n [x, y]) ?_ ?_

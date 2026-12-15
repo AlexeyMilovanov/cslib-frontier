@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.RandomFunction
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Crypto.Computational.DualLPN.Concrete
 import CslibFrontier.Crypto.Computational.GGM.Concrete
 import CslibFrontier.Crypto.Computational.KeyDerivation.RandomOracle.Concrete
 import CslibFrontier.Crypto.Computational.KeyExchange.Concrete
@@ -22,8 +23,10 @@ import CslibFrontier.Crypto.Primitives.PRG.Game
 import CslibFrontier.Crypto.Primitives.PRG.Nisan.Concrete
 import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.Concrete
 import CslibFrontier.Crypto.Primitives.PRG.Parallel.Concrete
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontierTests.Crypto.PrimeFieldGroups
 import Mathlib.Tactic.NormNum
 
@@ -1318,3 +1321,228 @@ example :
 end CslibFrontierTests.Crypto.ConcreteWeakPRF
 
 end ConcreteWeakPRFSection
+
+/-! ## DualLPNConcrete -/
+
+section DualLPNConcreteSection
+
+namespace CslibFrontierTests.Crypto.DualLPNConcrete
+
+open Cslib Cslib.Crypto Cslib.Crypto.RegularCode Cslib.Probability
+open Cslib.Probability.ControlTime Turing.MultiTapeTM
+open scoped NNReal
+
+/-- 2-bit repetition regular code `x ↦ [x.headD false, x.headD false]`: non-trivial parity check
+`[true, true]`, stretches `1` offset bit into `2` syndrome bits (low-entropy sparse image), and
+truncating to `1` bit yields `uniformList 1`. -/
+private def evenWeightCode : RegularCode where
+  blocks _ := 1
+  blockDepth _ := 1
+  length _ := 2
+  column _ _ w := [w.headD false, w.headD false]
+
+/-- 1-bit all-zero regular code (`blocks = 1`, `blockDepth = 1`, `length = 1`). -/
+private def zero1Code : RegularCode where
+  blocks _ := 1
+  blockDepth _ := 1
+  length _ := 1
+  column _ _ _ := [false]
+
+private theorem isEfficient_evenWeightCode : evenWeightCode.IsEfficient where
+  blocks := by unfold RegularCode.blocks evenWeightCode; realize_ppt
+  blockDepth := by unfold RegularCode.blockDepth evenWeightCode; realize_ppt
+  length := by unfold RegularCode.length evenWeightCode; realize_ppt
+  column := by unfold RegularCode.column evenWeightCode; realize_ppt
+
+private theorem isEfficient_zero1Code : zero1Code.IsEfficient where
+  blocks := by unfold RegularCode.blocks zero1Code; realize_ppt
+  blockDepth := by unfold RegularCode.blockDepth zero1Code; realize_ppt
+  length := by unfold RegularCode.length zero1Code; realize_ppt
+  column := by unfold RegularCode.column zero1Code; realize_ppt
+
+private theorem eval_syndromeSample_evenWeight_truncate (n : ℕ) :
+    ProbComp.eval ((evenWeightCode.truncate (fun _ => 1)).syndromeSample n) =
+      BitString.uniformList 1 := by
+  have hsyn : ∀ x ∈ (BitString.uniformList 1).support,
+      (evenWeightCode.truncate (fun _ => 1)).syndrome n [x] = x := by
+    intro x hx
+    have hlen : x.length = 1 := BitString.length_of_mem_support_uniformList hx
+    rcases x with _ | ⟨b, _ | ⟨_, _⟩⟩
+    · simp at hlen
+    · cases b <;> rfl
+    · simp at hlen
+  have hrep : ProbComp.eval (OracleComp.replicate 1 (BitString.sampleList 1)) =
+      (BitString.uniformList 1).map (fun x => [x]) := by
+    simp [OracleComp.replicate_succ, OracleComp.replicate_zero, map_pure, bind_pure_comp,
+      ProbComp.eval_map, BitString.eval_sampleList]
+  change ProbComp.eval (do
+      let offsets ← OracleComp.replicate 1 (BitString.sampleList 1)
+      return (evenWeightCode.truncate (fun _ => 1)).syndrome n offsets) =
+    BitString.uniformList 1
+  rw [ProbComp.eval_bind, hrep, PMF.bind_map]
+  simp only [Function.comp_def, ProbComp.eval_pure]
+  change (BitString.uniformList 1).bind
+      (fun x => PMF.pure ((evenWeightCode.truncate (fun _ => 1)).syndrome n [x])) =
+    BitString.uniformList 1
+  calc
+    (BitString.uniformList 1).bind
+        (fun x => PMF.pure ((evenWeightCode.truncate (fun _ => 1)).syndrome n [x])) =
+        (BitString.uniformList 1).bind PMF.pure := by
+        refine PMF.bind_congr_on_support _ _ _ fun x hx => ?_
+        rw [hsyn x hx]
+    _ = BitString.uniformList 1 := PMF.bind_pure _
+
+private theorem dualLPN_evenWeight_truncate :
+    (evenWeightCode.truncate (fun _ => 1)).DualLPN := by
+  intro adversary _
+  have hzero : (fun n => Game.advantage
+      (distinguishingGame
+        (ProbComp.eval ((evenWeightCode.truncate (fun _ => 1)).syndromeSample n))
+        (adversary n))
+      (distinguishingGame
+        (BitString.uniformList ((evenWeightCode.truncate (fun _ => 1)).length n))
+        (adversary n))) = fun _ => 0 := by
+    funext n
+    rw [eval_syndromeSample_evenWeight_truncate n]
+    exact Game.advantage_self _
+  rw [hzero]
+  exact negligible_zero
+
+private theorem indistinguishableWithin_evenWeight_truncate (ε : ℕ → ControlProfile → ℝ≥0) :
+    Game.IndistinguishableWithin
+      (fun adversary n => distinguishingGame
+        (ProbComp.eval ((evenWeightCode.truncate (fun _ => 1)).syndromeSample n)) (adversary n))
+      (fun adversary n => distinguishingGame
+        (BitString.uniformList ((evenWeightCode.truncate (fun _ => 1)).length n)) (adversary n))
+      WithinDistinguisherControl ε := by
+  intro n B adversary _
+  dsimp only
+  rw [eval_syndromeSample_evenWeight_truncate n]
+  change Game.advantage
+      (distinguishingGame (BitString.uniformList 1) (adversary n))
+      (distinguishingGame (BitString.uniformList 1) (adversary n)) ≤ ε n B
+  rw [Game.advantage_self]
+  exact zero_le
+
+/-- Constant parity-check vector `[true, true]` orthogonal to `evenWeightCode`. -/
+private def evenCheck : ℕ → List Bool := fun _ => [true, true]
+
+/-- Positive concrete `DualLPN` closures under truncation, independent block appending, and
+polynomial-many (`k n = n + 1`) multi-sample direct sum. -/
+example : ((evenWeightCode.truncate (fun _ => 1)).truncate (fun _ => 0)).DualLPN :=
+  DualLPN.truncate dualLPN_evenWeight_truncate (by fun_prop)
+    (Filter.Eventually.of_forall fun _ => Nat.zero_le _)
+
+example : ((evenWeightCode.truncate (fun _ => 1)).appendBlocks zero1Code).DualLPN :=
+  DualLPN.appendBlocks dualLPN_evenWeight_truncate isEfficient_zero1Code
+    (Filter.Eventually.of_forall fun _ => rfl) (Filter.Eventually.of_forall fun _ => le_rfl)
+
+example : (evenWeightCode.truncate (fun _ => 1)).MultiDualLPN (fun n => n + 1) :=
+  DualLPN.multiDualLPN dualLPN_evenWeight_truncate
+    (isEfficient_evenWeightCode.truncate (by fun_prop)) (by fun_prop)
+
+/-- Non-vacuous `< 1` finite-control multi-sample `DualLPN` witness on the exact-uniform
+truncated code `evenWeightCode.truncate (fun _ => 1)` (`advantage = 0`, `t * d = m = 1`) via
+`exists_indistinguishableWithin_multiDualLPN` (`k _ = 2`, `dyadicSize 2 = 4`, concrete bound
+`≤ 4 * (1 / 16) = 1 / 4 < 1`). -/
+example :
+    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+      (let ε : ℕ → ControlProfile → ℝ≥0 := fun _ B =>
+        if B.tapes ≤ 1 then (1 / 32 : ℝ≥0) else (1 / 16 : ℝ≥0)
+      Game.IndistinguishableWithin
+        (fun adversary n => distinguishingGame
+          (ProbComp.eval
+            ((evenWeightCode.truncate (fun _ => 1)).multiSyndromeSample (fun _ => 2) n))
+          (adversary n))
+        (fun adversary n => distinguishingGame
+          (ProbComp.eval (multiUniformSample (evenWeightCode.truncate (fun _ => 1)).length
+            (fun _ => 2) n)) (adversary n))
+        WithinDistinguisherControl
+        (fun n B => (dyadicSize 2 : ℝ≥0) * ε n (oneCallControlProfile kGlue sGlue c d B)) ∧
+      ∀ B : ControlProfile,
+        (dyadicSize 2 : ℝ≥0) * ε 0 (oneCallControlProfile kGlue sGlue c d B) < 1) := by
+  let ε : ℕ → ControlProfile → ℝ≥0 := fun _ B =>
+    if B.tapes ≤ 1 then (1 / 32 : ℝ≥0) else (1 / 16 : ℝ≥0)
+  obtain ⟨kGlue, sGlue, c, d, hc, hd, hwrap⟩ := exists_indistinguishableWithin_multiDualLPN
+    (isEfficient_evenWeightCode.truncate (m' := fun _ => 1) (by fun_prop)) (k := fun _ => 2)
+    (by fun_prop)
+  have hlog : Nat.log 2 2 = 1 := by decide
+  refine ⟨kGlue, sGlue, c, d, hc, hd, hwrap (indistinguishableWithin_evenWeight_truncate ε),
+    fun B => ?_⟩
+  simp only [dyadicSize, hlog]
+  split_ifs <;> norm_num
+
+/-- Checked input-reading `WithinDistinguisherControl` witness and parity-check refutations
+(`1 / 2` advantage, concrete `ε = 1 / 3 < 1 / 2` and asymptotic `¬ DualLPN`) against
+`evenWeightCode`. -/
+example :
+    (∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+      (∀ n, WithinDistinguisherControl n B (parityCheckDistinguisher evenCheck)) ∧
+      ProbComp.eval (parityCheckDistinguisher evenCheck 0 [true, true]) true ≠
+        ProbComp.eval (parityCheckDistinguisher evenCheck 0 [true, false]) true ∧
+      ¬ Game.IndistinguishableWithin
+        (fun adversary n => distinguishingGame (ProbComp.eval (evenWeightCode.syndromeSample n))
+          (adversary n))
+        (fun adversary n => distinguishingGame (BitString.uniformList (evenWeightCode.length n))
+          (adversary n))
+        WithinDistinguisherControl (fun _ _ => (1 / 3 : ℝ≥0))) ∧
+    (∀ n, Game.advantage
+        (distinguishingGame (ProbComp.eval (evenWeightCode.syndromeSample n))
+          (parityCheckDistinguisher evenCheck n))
+        (distinguishingGame (BitString.uniformList (evenWeightCode.length n))
+          (parityCheckDistinguisher evenCheck n)) = 1 / 2) ∧
+    ¬ evenWeightCode.DualLPN := by
+  have hv : ComputableInPolyTime evenCheck encUnary encBits := by
+    unfold evenCheck
+    fun_prop
+  obtain ⟨B, hBpoly, hB⟩ := exists_withinDistinguisherControl_parityCheck hv
+  have hv_len : ∀ n, (evenCheck n).length ≤ evenWeightCode.length n := fun _ => by
+    simp [evenCheck, evenWeightCode]
+  have hv_ne : ∀ n, true ∈ evenCheck n := fun _ => by simp [evenCheck]
+  have horth : ∀ n, ∀ j < evenWeightCode.blocks n, ∀ x : List Bool,
+      x.length = evenWeightCode.blockDepth n →
+      BitString.listDot (evenCheck n) (evenWeightCode.column n j x) = false := by
+    intro _ _ _ x _
+    unfold evenCheck RegularCode.column evenWeightCode
+    cases x.headD false <;> simp [BitString.listDot]
+  refine ⟨⟨B, hBpoly, hB, ?_,
+      not_indistinguishableWithin_dualLPN_of_parityCheck (hv_len 0) (hv_ne 0) (horth 0) (hB 0)
+        (by norm_num)⟩,
+    fun n => advantage_parityCheckDistinguisher_eq_half evenWeightCode evenCheck n (hv_len n)
+      (hv_ne n) (horth n),
+    not_dualLPN_of_parityCheck hv
+      (Filter.Frequently.of_forall fun n => ⟨hv_len n, hv_ne n, horth n⟩)⟩
+  simp [parityCheckDistinguisher_apply, evenCheck, BitString.listDot]
+
+/-- Concrete finite-control and asymptotic low-entropy refutations (`1 * 1 + 1 ≤ 2`) against
+`evenWeightCode`. -/
+example :
+    (∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+      WithinDistinguisherControl 0 B (bruteForceDistinguisher evenWeightCode) ∧
+      ¬ Game.IndistinguishableWithin
+        (fun adversary n => distinguishingGame (ProbComp.eval (evenWeightCode.syndromeSample n))
+          (adversary n))
+        (fun adversary n => distinguishingGame (BitString.uniformList (evenWeightCode.length n))
+          (adversary n))
+        WithinDistinguisherControl (fun _ _ => (1 / 3 : ℝ≥0))) ∧
+    ¬ evenWeightCode.DualLPN := by
+  have hpoly : PolynomiallyBounded fun n =>
+      2 ^ (evenWeightCode.blocks n * evenWeightCode.blockDepth n) := by
+    simpa [evenWeightCode] using PolynomiallyBounded.const 2
+  obtain ⟨B, hBpoly, hB⟩ :=
+    exists_withinDistinguisherControl_bruteForce isEfficient_evenWeightCode hpoly
+  refine ⟨⟨B, hBpoly, hB 0, not_indistinguishableWithin_dualLPN_of_compression (hB 0) ?_⟩,
+    not_dualLPN_of_compression isEfficient_evenWeightCode hpoly
+      (Filter.Frequently.of_forall fun _ => by simp [evenWeightCode])⟩
+  have hhalf :
+      ((2 : ℝ≥0) ^ (evenWeightCode.blocks 0 * evenWeightCode.blockDepth 0)) /
+        ((2 : ℝ≥0) ^ (evenWeightCode.length 0)) ≤ 1 := by
+    simp only [evenWeightCode]
+    norm_num
+  rw [← NNReal.coe_lt_coe, NNReal.coe_sub hhalf]
+  simp only [evenWeightCode]
+  norm_num
+
+end CslibFrontierTests.Crypto.DualLPNConcrete
+
+end DualLPNConcreteSection
