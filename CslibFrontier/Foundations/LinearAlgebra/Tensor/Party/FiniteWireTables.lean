@@ -7,7 +7,8 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.WireCoverEntries
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.WirePower
+import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.WireCoverEntries
 public import Mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure
 public import Mathlib.FieldTheory.Finite.GaloisField
 
@@ -17,7 +18,8 @@ public import Mathlib.FieldTheory.Finite.GaloisField
 For a finite collection of base directions over the algebraic closure of a prime field,
 all entries of all local maps simultaneously lie in one finite extension. The literal
 entry equations can consequently be checked over one Galois field, including in
-characteristic two.
+characteristic two. The original equivalence `TableFields.wire_covers_iff` transfers covers
+in both directions without changing the multiplicities or widths.
 -/
 
 public section
@@ -94,28 +96,36 @@ attribute [instance] TableFields.field
 variable {I E S J : Type} [Fintype I] [DecidableEq I] [Fintype E] [DecidableEq E]
   [Fintype S] [DecidableEq S] [Finite J]
 
-/-- One coefficient field supplies the exact bit-indexed matrices for an entire finite
-family of wire covers. The extension degree may depend on that family. -/
-theorem exists_finite_wire_tables {𝕜 : Type} [Field 𝕜] (𝒯 : TableFields 𝕜)
-    (src dst : E → I) (a z : S → I) (b : J → E → ℕ)
-    {κ : J → Type} [∀ j, Fintype (κ j)] (w : (j : J) → κ j → S → ℕ)
-    (h : ∀ j, (binaryWireProduct 𝕜 src dst (b j)).CoveredBy
-      (fun k => binaryWireProduct _ a z (w j k))) :
-    ∃ d : ℕ, 0 < d ∧ ∃ L : (j : J) → (k : κ j) → (v : I) → WireEnds src dst (b j) v →
-        ((e : {e // a e = v ∨ z e = v}) → BitString (w j k e.val)) → 𝒯.carrier d,
-      ∀ j x, wireKernel src dst (b j) x =
-        ∑ k, ∑ y : (e : S) → BitString (w j k e), ∏ v, L j k v (x v) (fun e => y e.val) := by
+/-- A finite family of wire covers exists over the ambient field exactly when one
+coefficient field supports the whole family, preserving every width and summand.
+For `TableFields.galois p`, this is a single finite extension of the prime field, whose
+degree may depend on the family. -/
+theorem TableFields.wire_covers_iff {𝕜 : Type} [Field 𝕜] (𝒯 : TableFields 𝕜)
+    {src dst : E → I} {a z : S → I} {b : J → E → ℕ}
+    {κ : J → Type} [∀ j, Fintype (κ j)] {w : (j : J) → κ j → S → ℕ} :
+    (∀ j, (binaryWireProduct 𝕜 src dst (b j)).CoveredBy
+      (fun k => binaryWireProduct _ a z (w j k))) ↔
+    ∃ d : ℕ, 0 < d ∧ ∀ j, (binaryWireProduct (𝒯.carrier d) src dst (b j)).CoveredBy
+      (fun k => binaryWireProduct _ a z (w j k)) := by
   classical
-  choose tables ht using fun j => exists_entries_of_width_cover src dst a z (b j) (w j) (h j)
-  let Entries := Σ j, Σ k : κ j, Σ v : I, WireEnds src dst (b j) v ×
-    ((e : {e // a e = v ∨ z e = v}) → BitString (w j k e.val))
-  let raw := fun (⟨j, k, v, x, y⟩ : Entries) => tables j k v x y
-  obtain ⟨d, hd, _, φ, coeff, hφ⟩ := 𝒯.extend 1 raw
-  refine ⟨d, hd, fun j k v x y => coeff ⟨j, k, v, x, y⟩, fun j x => ?_⟩
-  have hc (j k v x y) : φ (coeff ⟨j, k, v, x, y⟩) = tables j k v x y :=
-    hφ ⟨j, k, v, x, y⟩
-  apply φ.injective
-  simp only [wireKernel, map_prod, map_sum, apply_ite φ, map_one, map_zero, hc]
-  exact ht j x
+  constructor
+  · intro h
+    choose tables ht using fun j => binaryWireProduct_coveredBy_iff.mp (h j)
+    let Entries := Σ j, Σ k : κ j, Σ v : I, WireEnds src dst (b j) v ×
+      ((e : {e // a e = v ∨ z e = v}) → BitString (w j k e.val))
+    let raw := fun (⟨j, k, v, x, y⟩ : Entries) => tables j k v x y
+    obtain ⟨d, hd, _, φ, coeff, hφ⟩ := 𝒯.extend 1 raw
+    refine ⟨d, hd, fun j => binaryWireProduct_coveredBy_iff.mpr
+      ⟨fun k v x y => coeff ⟨j, k, v, x, y⟩, fun x => ?_⟩⟩
+    have hc (j k v x y) : φ (coeff ⟨j, k, v, x, y⟩) = tables j k v x y :=
+      hφ ⟨j, k, v, x, y⟩
+    apply φ.injective
+    simp only [wireKernel, map_prod, map_sum, apply_ite φ, map_one, map_zero, hc]
+    exact ht j x
+  · rintro ⟨d, _, h⟩ j
+    -- Embed the coefficient field back into the ambient field.
+    obtain ⟨_, _, φ, ψ, _⟩ := 𝒯.extend d (fun _ : Empty => 0)
+    simpa only [binaryWireProduct, wires, mapEntries_prod, mapEntries_wire] using
+      (h j).mapEntries (ψ.comp φ)
 
 end Cslib.PartyTensor

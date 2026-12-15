@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PortRefreshSelectors
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SixPartyDemand
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.WireCoverEntries
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.WireCoverEntries
 
 /-!
 # Repetition and padding on a port graph

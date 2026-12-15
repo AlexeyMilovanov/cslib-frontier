@@ -190,6 +190,12 @@ variable {L : Type*} [CommSemiring L]
   mapEntries_eq φ (s * t) (mapEntries φ s * mapEntries φ t).entry
     fun x => φ.map_mul (s.entry fun p => (x p).1) (t.entry fun p => (x p).2)
 
+@[simp] theorem mapEntries_prod {κ : Type} [Fintype κ] [DecidableEq κ] (φ : K →+* L)
+    (b : κ → PartyTensor K I) :
+    mapEntries φ (prod b) = prod (fun k => (b k).mapEntries φ) :=
+  mapEntries_eq φ (prod b) (prod fun k => (b k).mapEntries φ).entry
+    fun x => map_prod φ (fun k => (b k).entry (fun p => x p k)) Finset.univ
+
 @[simp] theorem mapEntries_wire [DecidableEq I] (φ : K →+* L) (n : ℕ) (p q : I) :
     mapEntries φ (wire K n p q) = wire L n p q := by
   have hu : mapEntries φ (unit K (Fin 2) n) = unit L (Fin 2) n :=

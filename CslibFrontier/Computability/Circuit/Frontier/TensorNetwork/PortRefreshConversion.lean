@@ -194,7 +194,7 @@ theorem exists_uniform_binary_refresh {𝕜 : Type} [Field 𝕜] (𝒯 : TableFi
   let : Nonempty D := ⟨i₀⟩
   obtain ⟨rate, hr, hrH⟩ := exists_rat_btwn hH
   obtain ⟨h, hh, hhH⟩ := exists_between hr
-  obtain ⟨C, _, hc⟩ := eventually_exists_refresh_tables 𝒯 hγ hG hd hh
+  obtain ⟨C, _, hc⟩ := eventually_exists_refresh_cover 𝒯 hγ hG hd hh
   let q := (Fintype.card V : ℝ) / d₀
   have hq : 0 < q :=
     div_pos (by exact_mod_cast Fintype.card_pos) (by exact_mod_cast hd)
@@ -207,26 +207,25 @@ theorem exists_uniform_binary_refresh {𝕜 : Type} [Field 𝕜] (𝒯 : TableFi
     (fun _ : RefreshTie V => 1)
     (fun _ : V × D => 1 / q) (fun _ => by positivity) M
     (fun b e => le_sup (s := univ) (f := b) (mem_univ e)) hM hhH
-  let dirs := univ.image fun z : RefreshTie V → Fin (B + 1) => fun a => (z a).val
-  obtain ⟨n, hn, d, m, w, hd', hm, hw, L, hL⟩ :=
+  let dirs (z : RefreshTie V → Fin (B + 1)) (a : RefreshTie V) := (z a).val
+  obtain ⟨n, hn, d, m, w, hd', hm, hw, hcov⟩ :=
     ((eventually_ge_atTop 1).and (hc dirs 1 zero_lt_one)).exists
-  let ix (z : RefreshTie V → Fin (B + 1)) : dirs :=
-    ⟨fun a => (z a).val, mem_image.mpr ⟨z, mem_univ _, rfl⟩⟩
+  choose L hL using fun z => binaryWireProduct_coveredBy_iff.mp (hcov z)
   let S (z : RefreshTie V → Fin (B + 1)) :
       RefreshTable G (fun a => n * (z a).val) (𝒯.carrier d) :=
-    ⟨m (ix z), w (ix z), L (ix z)⟩
+    ⟨m z, w z, L z⟩
   have hcount (z) : (S z).count ≤ 2 ^ n := by
-    have he : (m (ix z) : ℝ) ≤ (2 : ℝ) ^ n := by simpa using hm (ix z)
+    have he : (m z : ℝ) ≤ (2 : ℝ) ^ n := by simpa using hm z
     exact_mod_cast he
   obtain ⟨A, _, ha⟩ := hg n hn
-  refine ⟨B, n, d, S, rate, ⌈A⌉₊, hB, hn, hd', hr, hrH, fun z => ⟨hcount z, hL (ix z)⟩,
+  refine ⟨B, n, d, S, rate, ⌈A⌉₊, hB, hn, hd', hr, hrH, fun z => ⟨hcount z, hL z⟩,
     fun old => ?_⟩
   let u := WireEnergyGrid.copies (M old) B n
   obtain ⟨hz, hfit, hbudget⟩ := ha old
   let z (a : RefreshTie V) : Fin (B + 1) :=
     ⟨WireEnergyGrid.direction (old a) (M old) B n, Nat.lt_succ_of_le (hz a)⟩
   have fits (a) : old a ≤ ∑ _ : Fin u, n * (z a).val := by simpa [z, u] using hfit a
-  refine ⟨z, fun _ => rfl, fits, fun x => (S z).grouped_admitted (hL (ix z)) conn i₀ old
+  refine ⟨z, fun _ => rfl, fits, fun x => (S z).grouped_admitted (hL z) conn i₀ old
     (hcount z) fits _ (fun seq => ?_) x⟩
   rw [admitsRefresh_iff]
   refine le_trans ?_ (add_le_add le_rfl (Nat.le_ceil A))
@@ -236,8 +235,8 @@ theorem exists_uniform_binary_refresh {𝕜 : Type} [Field 𝕜] (𝒯 : TableFi
   rw [← one_energy]
   apply hbudget
   have he := WireWidthCover.sum_width_energy (q := fun _ : V × D => q) (fun _ => hq)
-    (fun i e => (w (ix z) (seq i) e : ℝ)) (fun _ => 1) (fun _ => zero_le_one)
-    (fun i => hw (ix z) (seq i))
+    (fun i e => (w z (seq i) e : ℝ)) (fun _ => 1) (fun _ => zero_le_one)
+    (fun i => hw z (seq i))
   rw [energy_inv]
   simpa only [Nat.cast_one, one_mul, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul,
     mul_one, payloadWidth, Nat.cast_sum, WireEnergyGrid.energy, Nat.cast_mul, mul_pow, mul_assoc]

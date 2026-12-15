@@ -160,11 +160,9 @@ theorem exists_uniform_grouped_conversion (K : Type) [Field K] {H : ℝ} (hH : 3
   obtain ⟨h, hh, hhH⟩ := exists_between hr
   obtain ⟨C, _, hbase⟩ := eventually_exists_base_equations (K := K) hh
   obtain ⟨B, hB, hgrid⟩ := exists_grid_of_energy_slack (C := C) hhH
-  let directions := univ.image (fun z : Demand → Fin (B + 1) => fun e => (z e).val)
+  let directions (z : Demand → Fin (B + 1)) (e : Demand) := (z e).val
   obtain ⟨n, hn, hf⟩ := ((eventually_ge_atTop 1).and (hbase directions 1 zero_lt_one)).exists
-  have hdir (z : Demand → Fin (B + 1)) : (fun e => (z e).val) ∈ directions :=
-    mem_image.mpr ⟨z, mem_univ _, rfl⟩
-  choose m w s hm hw hs using fun z => hf _ (hdir z)
+  choose m w s hm hw hs using hf
   let shape (z : Demand → Fin (B + 1)) : BaseShape := ⟨m z, w z⟩
   have hcount (z) : (shape z).count ≤ 2 ^ n := by
     have he : (m z : ℝ) ≤ (2 : ℝ) ^ n := by simpa using hm z
@@ -181,8 +179,7 @@ theorem exists_uniform_grouped_conversion (K : Type) [Field K] {H : ℝ} (hH : 3
   apply grouped_budget (shape z) old base scalar _ (hcount z) hsolve hfits _ x layout
   intro seq
   refine (hbudget _ ?_).trans (add_le_add le_rfl (Nat.le_ceil A))
-  have he := energy_of_sequence (w z) seq (hw z)
-  change _ ≤ ((u * n : ℕ) : ℝ) ^ 2 * (h * demandEnergy (fun e => (z e).val) + C)
-  simpa only [Nat.cast_mul, mul_pow, mul_assoc, demandEnergy] using he
+  rw [Nat.cast_mul, mul_pow, mul_assoc]
+  exact energy_of_sequence (w z) seq (hw z)
 
 end Cslib.Circuits.Frontier.SixPartyLayout

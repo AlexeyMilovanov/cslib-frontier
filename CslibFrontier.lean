@@ -3358,7 +3358,6 @@ public import CslibFrontier.Algorithms.Lean.Simplex.LinearProgram
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyNetwork
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.RotationFromCycles
 public import CslibFrontier.Computability.Distributed.Byzantine.OralMessages
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FiniteWireTables
 public import CslibFrontier.Computability.BranchingProgram.Nondeterministic
 public import CslibFrontier.Computability.WordRAM.AddressSpace.Rename
 public import CslibFrontier.Computability.Complexity.AbiteboulVianu.Unordered.Pullback
@@ -12913,6 +12912,7 @@ public import CslibFrontier.Algorithms.MatrixMultiplication.Strassen.Correctness
 public import CslibFrontier.Foundations.Data.Code.TietavainenPerfectCodesAndGolay.Classification
 public import CslibFrontier.Computability.MCSP.PartialHardness.Seeded
 public import CslibFrontier.Computability.Distributed.ConcurrentObjects.Linearizability.Register
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.FiniteWireTables
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.BorderCover
 public import CslibFrontier.Crypto.Protocols.NybergRueppelSig
 public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.AllCharacteristics
@@ -16584,7 +16584,6 @@ public import CslibFrontier.Computability.Complexity.Classes.Advice
 public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Factorial
 public import CslibFrontier.Computability.WordRAM.ExactNotation
 public import CslibFrontier.Logics.Propositional.Algebraic.BitPigeonhole
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.WireCoverEntries
 public import CslibFrontier.Computability.Circuit.Iteration
 public import CslibFrontier.Tactic.Realize.Core
 public import CslibFrontier.Algorithms.WordRAM.Quicksort.PointerPivot
@@ -17480,6 +17479,7 @@ public import CslibFrontier.Computability.Communication.NOF.Grolmusz
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Product
 public import CslibFrontier.Probability.StatisticalDistance
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelStep.DeleteReloc
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.WireCoverEntries
 public import CslibFrontier.Foundations.GroupTheory.SLTower.Words
 public import CslibFrontier.Crypto.Computational.ElGamal.MultiUser.Batch
 public import CslibFrontier.Algorithms.WordRAM.Huffman

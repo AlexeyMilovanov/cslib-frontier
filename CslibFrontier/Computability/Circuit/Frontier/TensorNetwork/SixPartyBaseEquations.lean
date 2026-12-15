@@ -7,10 +7,10 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SixPartyEnergy
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SixPartyGrid
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SixPartyDemand
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SixPartyCover
-import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.WireCoverEntries
+import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.WireCoverEntries
 
 /-!
 # Local tables for the six-party base equations
@@ -61,29 +61,29 @@ physical base equations. Each matrix entry has a literal bit-string index, and t
 tables work for every target assignment. The term count and packed widths obey the spectral
 cover bounds. -/
 theorem eventually_exists_base_equations {H : ℝ} (hH : 31 / 16 < H) :
-    ∃ C : ℝ, 0 ≤ C ∧ ∀ (directions : Finset (Demand → ℕ)) (ε : ℝ), 0 < ε →
-      ∀ᶠ n : ℕ in atTop, ∀ b ∈ directions,
+    ∃ C : ℝ, 0 ≤ C ∧ ∀ {J : Type} [Finite J] (directions : J → Demand → ℕ) (ε : ℝ), 0 < ε →
+      ∀ᶠ n : ℕ in atTop, ∀ j, let b := directions j
         ∃ (m : ℕ) (w : Fin m → Supply → ℕ)
           (scalar : EntryIndex w (fun e => n * b e) → K),
           (m : ℝ) ≤ 2 ^ (ε * n) ∧
-          (∀ k, ∑ e, (w k e : ℝ) ^ 2 / (supplyMass e : ℝ) ≤
-            (n : ℝ) ^ 2 * (H * (3 * (b .ab : ℝ) ^ 2 + (b .cd : ℝ) ^ 2) + C)) ∧
+          (∀ k, supplyEnergy (w k) ≤ (n : ℝ) ^ 2 * (H * demandEnergy b + C)) ∧
           ∀ x, demandKernel (fun e => n * b e) x =
             ∑ k, contract (w k) (fun p y => scalar ⟨k, p, y, x p⟩) := by
   classical
   obtain ⟨C, hC, hcov⟩ := exists_supply_cover (K := K) hH
-  refine ⟨C, hC, fun directions ε hε => (eventually_all_finset _).mpr fun b _ => ?_⟩
+  refine ⟨C, hC, fun {_} _ directions ε hε => eventually_all.mpr fun j => ?_⟩
+  let b := directions j
   obtain ⟨W, _, hW⟩ := hcov b
   obtain ⟨N, hN⟩ := hW ε hε
   refine eventually_atTop.mpr ⟨N, fun n hn => ?_⟩
   obtain ⟨m, v, hm, _, hw, hc⟩ := hN n hn
   let target (e : Demand) := n * b e
-  obtain ⟨L, hL⟩ := exists_entries_of_width_cover demandSrc demandTgt supplySrc supplyTgt target _
+  obtain ⟨L, hL⟩ := binaryWireProduct_coveredBy_iff.mp
     (pack_width_cover demandSrc demandTgt supplySrc supplyTgt b (fun w : W => w.val) v hc)
   refine ⟨m, (fun i e => ∑ w : W, v i w * w.val e),
     fun t => L t.selector t.party (targetLeg target t.party t.output) t.source,
     hm, fun k => ?_, fun x => ?_⟩
-  · simpa only [Nat.cast_sum, Nat.cast_mul] using hw k
+  · simpa only [supplyEnergy, demandEnergy, Nat.cast_sum, Nat.cast_mul] using hw k
   · rw [← target_entry]
     exact hL _
 
