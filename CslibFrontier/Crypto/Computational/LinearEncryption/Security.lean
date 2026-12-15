@@ -147,7 +147,7 @@ variable (F : PrimeOrderGroupFamily)
 Boneh–Boyen–Shacham Linear Encryption: embeds the DLIN challenge `(u, v, h)` into the public key
 `encodeLinearPublicKey F d u v h` and the challenge tuple `(t₁, t₂, t₃)` into the challenge
 ciphertext `(encode t₁, encode t₂, encodeMsg d m + encode t₃)`. -/
-noncomputable def cpaToDLINDistinguisher {Msg : Type}
+@[expose] noncomputable def cpaToDLINDistinguisher {Msg : Type}
     (valid : ℕ → List Bool → Msg → Msg → Bool)
     (encodeMsg : F.Desc → Msg → List Bool)
     (adversary : Encryption.AdversaryOf Msg) (bit : Bool) : DLINDistinguisher F :=
