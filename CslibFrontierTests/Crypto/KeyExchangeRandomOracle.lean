@@ -14,6 +14,7 @@ public import CslibFrontier.Crypto.Computational.KeyExchange.RandomOracle.Model
 public import CslibFrontier.Crypto.Computational.KeyExchange.RandomOracle.OracleLog
 public import CslibFrontier.Crypto.Computational.KeyExchange.RandomOracle.TwoTurnAttack
 
+import CslibFrontier.Crypto.Computational.KeyExchange.RandomOracle.Concrete
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 
@@ -479,5 +480,79 @@ theorem concrete_eveTruncatedOracleComp_truncates (H : Fin 4 → Fin 2) (T : Fin
     · simp [PMF.pure_apply]
     · intro b hb
       simp [PMF.pure_apply, hb]
+
+section MerkleConcreteTests
+
+open Cslib Cslib.Crypto Cslib.Crypto.KeyExchange.RandomOracle
+open scoped NNReal
+
+example :
+    1 / 2 ≤ (merklePuzzles 4 2 (by omega) (Fin 64)).agreementProb ∧
+      Game.advantage
+          (merkleRealGame 4 2 (by omega) (Fin 64) (merkleKeyPrefixEve 4 2 1 (Fin 64)))
+          (merkleIdealGame 4 2 (by omega) (Fin 64) (merkleKeyPrefixEve 4 2 1 (Fin 64))) ≤
+        (1 : ℝ≥0) / 4 ∧
+      (1 - (merklePuzzles 4 2 (by omega) (Fin 64)).agreementProb) +
+        (Game.advantage
+          (merkleRealGame 4 2 (by omega) (Fin 64) (merkleKeyPrefixEve 4 2 1 (Fin 64)))
+          (merkleIdealGame 4 2 (by omega) (Fin 64) (merkleKeyPrefixEve 4 2 1 (Fin 64))) : ℝ) <
+        1 := by
+  have hhalf : 1 / 2 ≤ (merklePuzzles 4 2 (by omega) (Fin 64)).agreementProb :=
+    merklePuzzles_agreement_ge_half (N := 4) (q := 2) (by omega) (by norm_num)
+      (Digest := Fin 64) (by norm_num)
+  have hadv : Game.advantage
+      (merkleRealGame 4 2 (by omega) (Fin 64) (merkleKeyPrefixEve 4 2 1 (Fin 64)))
+      (merkleIdealGame 4 2 (by omega) (Fin 64) (merkleKeyPrefixEve 4 2 1 (Fin 64))) ≤
+      (1 : ℝ≥0) / 4 := by
+    simpa using merklePuzzles_eav_ror_within (fun _ => 4) (fun _ => 2) (fun _ => by omega)
+      (fun _ => Fin 64) 0 1 (fun _ => merkleKeyPrefixEve 4 2 1 (Fin 64))
+      (withinMerkleQueries_merkleKeyPrefixEve (fun _ => 4) (fun _ => 2) (fun _ => 1)
+        (fun _ => Fin 64) 0)
+  have hadvR : (Game.advantage
+      (merkleRealGame 4 2 (by omega) (Fin 64) (merkleKeyPrefixEve 4 2 1 (Fin 64)))
+      (merkleIdealGame 4 2 (by omega) (Fin 64) (merkleKeyPrefixEve 4 2 1 (Fin 64))) : ℝ) ≤
+      (1 : ℝ) / 4 := by
+    exact_mod_cast hadv
+  refine ⟨hhalf, hadv, ?_⟩
+  linarith
+
+example :
+    Game.IndistinguishableWithin
+      (fun eve n => merkleRealGame 4 2 (by omega) (Fin 64) (eve n))
+      (fun eve n => merkleIdealGame 4 2 (by omega) (Fin 64) (eve n))
+      (WithinMerkleQueries (fun _ => 4) (fun _ => 2) (fun _ => Fin 64))
+      (fun _ t => (t : ℝ≥0) / 4) ∧
+    WithinMerkleQueries (fun _ => 4) (fun _ => 2) (fun _ => Fin 64) 0 1
+      (fun _ => merkleKeyPrefixEve 4 2 1 (Fin 64)) ∧
+    ¬ Game.IndistinguishableWithin
+        (fun eve n => merkleRealGame 4 2 (by omega) (Fin 64) (eve n))
+        (fun eve n => merkleIdealGame 4 2 (by omega) (Fin 64) (eve n))
+        (WithinMerkleQueries (fun _ => 4) (fun _ => 2) (fun _ => Fin 64))
+        (fun _ t => (t : ℝ≥0) / 8) ∧
+    (15 : ℝ≥0) / 16 ≤
+      Game.advantage
+        (merkleRealGame 4 2 (by omega) (Fin 64) (merkleKeyPrefixEve 4 2 4 (Fin 64)))
+        (merkleIdealGame 4 2 (by omega) (Fin 64) (merkleKeyPrefixEve 4 2 4 (Fin 64))) ∧
+    ¬ Game.IndistinguishableWithin
+        (fun eve n => merkleRealGame 4 2 (by omega) (Fin 64) (eve n))
+        (fun eve n => merkleIdealGame 4 2 (by omega) (Fin 64) (eve n))
+        (WithinMerkleQueries (fun _ => 4) (fun _ => 2) (fun _ => Fin 64))
+        (fun _ _ => (7 : ℝ≥0) / 8) := by
+  refine ⟨merklePuzzles_eav_ror_within (fun _ => 4) (fun _ => 2) (fun _ => by omega)
+      (fun _ => Fin 64),
+    withinMerkleQueries_merkleKeyPrefixEve (fun _ => 4) (fun _ => 2) (fun _ => 1)
+      (fun _ => Fin 64) 0,
+    not_merklePuzzles_eav_ror_within_of_lt (fun _ => 4) (fun _ => 2) (fun _ => by omega)
+      (fun _ => Fin 64) (ε := fun _ t => (t : ℝ≥0) / 8) 0 1
+      (by rw [Fintype.card_fin, min_eq_left (by decide), pow_one, ← NNReal.coe_lt_coe,
+            NNReal.coe_mul, NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; norm_num)]
+          norm_num),
+    merklePuzzles_fullRead_advantage_ge (N := 4) (q := 2) (by omega)
+      (Digest := Fin 64) (by norm_num),
+    not_merklePuzzles_eav_ror_quad_break (fun _ => 4) (fun _ => 2) (fun _ => by omega)
+      (fun _ => Fin 64) (ε := fun _ _ => (7 : ℝ≥0) / 8) 0 (by norm_num) (by norm_num)
+      (by norm_num)⟩
+
+end MerkleConcreteTests
 
 end CslibFrontierTests.Crypto.KeyExchangeRandomOracle

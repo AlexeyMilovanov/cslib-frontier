@@ -17,6 +17,7 @@ import CslibFrontier.Languages.Probabilistic.RandomPermutation.TargetHit
 import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.EventBind
+import CslibFrontier.Probability.PMF.Symmetry
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.Product.Event
 import CslibFrontier.Tactic.ENNRealToReal
@@ -67,6 +68,10 @@ optimality follow-up for random-oracle key exchange.
   information `info : S → X`, whereas public puzzle tags `H (i, false)` correlate with `H` so Bob
   can detect matches in `q` queries; we therefore prove `≤ t / N` directly via
   `ProbOracleComp.identicalUntilBad_withBadFlag` and `Cslib.RandomPermutation.perm_hit_le`.
+* `Cslib.Crypto.KeyExchange.RandomOracle.merkleRealGame_eq_of_keyOnly`,
+  `Cslib.Crypto.KeyExchange.RandomOracle.merkleIdealGame_eq_of_keyOnly`: exact evaluation forms for
+  transcript- and tag-ignoring eavesdroppers (with `merklePuzzles_totalBudget` summarizing total
+  honest query cost `3 * q + 1`).
 
 ## References
 
@@ -245,6 +250,14 @@ noncomputable def merklePuzzles (N q : ℕ) [NeZero q] (hle : q ≤ N)
   simp only [ROMKeyAgreement.partyBudget, ROMKeyAgreement.partyTurnBound, merklePuzzles]
   erw [Fin.sum_univ_two]
   simp
+
+/-- Total query budget of `merklePuzzles N q hle Digest` equals `3 * q + 1`. -/
+@[simp] theorem merklePuzzles_totalBudget (N q : ℕ) [NeZero q] (hle : q ≤ N)
+    (Digest : Type) [DecidableEq Digest] [Nonempty Digest] :
+    (merklePuzzles N q hle Digest).totalBudget = 3 * q + 1 := by
+  have hsum := ROMKeyAgreement.partyBudget_add (merklePuzzles N q hle Digest)
+  rw [merklePuzzles_partyBudget_false, merklePuzzles_partyBudget_true] at hsum
+  omega
 
 /-- Alice's state space in `merklePuzzles` is finite. -/
 noncomputable instance (N q : ℕ) [NeZero q] (hle : q ≤ N) (Digest : Type) [Fintype Digest]
@@ -738,6 +751,14 @@ private theorem merkleIdealGame_eq_raw {N q : ℕ} [NeZero q] (hle : q ≤ N)
     (fun H T _ _ => (PMF.uniformOfFintype Digest).bind fun kRand =>
       ProbComp.eval ((eve T kRand).run fun q' => pure (H q')))
 
+private def permSampleTriEquiv (N q : ℕ) (Digest : Type) (π : Equiv.Perm (Fin N)) :
+    ((Fin q ↪ Fin N) × (Fin q → Fin N) × (Fin N → Digest)) ≃
+      ((Fin q ↪ Fin N) × (Fin q → Fin N) × (Fin N → Digest)) where
+  toFun | (a, b, hTag) => (a.trans π.symm.toEmbedding, π.symm ∘ b, hTag ∘ π)
+  invFun | (a, b, hTag) => (a.trans π.toEmbedding, π ∘ b, hTag ∘ π.symm)
+  left_inv | (_, _, _) => by ext <;> simp [Function.comp_def]
+  right_inv | (_, _, _) => by ext <;> simp [Function.comp_def]
+
 private def permSampleEquiv (N q : ℕ) (Digest : Type) (π : Equiv.Perm (Fin N)) :
     ((Fin q ↪ Fin N) × (Fin q → Fin N) × (Fin N → Digest) × (Fin N → Digest)) ≃
       ((Fin q ↪ Fin N) × (Fin q → Fin N) × (Fin N → Digest) × (Fin N → Digest)) where
@@ -745,6 +766,88 @@ private def permSampleEquiv (N q : ℕ) (Digest : Type) (π : Equiv.Perm (Fin N)
   invFun | (a, b, hTag, hKey) => (a.trans π.toEmbedding, π ∘ b, hTag ∘ π.symm, hKey ∘ π.symm)
   left_inv | (_, _, _, _) => by ext <;> simp [Function.comp_def]
   right_inv | (_, _, _, _) => by ext <;> simp [Function.comp_def]
+
+private theorem uniform_map_targetIdx {N q : ℕ} [NeZero q] (hle : q ≤ N)
+    {Digest : Type} [Fintype Digest] [DecidableEq Digest] [Nonempty Digest] :
+    let _ : Nonempty (Fin q ↪ Fin N) := ⟨Fin.castLEEmb hle⟩
+    let _ : NeZero N := ⟨Nat.ne_of_gt (lt_of_lt_of_le (NeZero.pos q) hle)⟩
+    ((PMF.uniformOfFintype ((Fin q ↪ Fin N) × (Fin q → Fin N) × (Fin N → Digest))).map
+        fun x => targetIdx x.2.2 x.1 x.2.1) =
+      PMF.uniformOfFintype (Fin N) := by
+  classical
+  dsimp only
+  let _ : Nonempty (Fin q ↪ Fin N) := ⟨Fin.castLEEmb hle⟩
+  let _ : NeZero N := ⟨Nat.ne_of_gt (lt_of_lt_of_le (NeZero.pos q) hle)⟩
+  change _ = PMF.uniformOfFinset Finset.univ Finset.univ_nonempty
+  refine Cslib.Probability.PMF.uniformOfFintype_map_eq_uniformOfFinset_of_equiv
+    (fun (x : (Fin q ↪ Fin N) × (Fin q → Fin N) × (Fin N → Digest)) =>
+      targetIdx x.2.2 x.1 x.2.1)
+    Finset.univ Finset.univ_nonempty (fun _ => Finset.mem_univ _) fun y₁ _ y₂ _ => ?_
+  refine ⟨permSampleTriEquiv N q Digest (Equiv.swap y₁ y₂), fun ⟨a, b, hTag⟩ => ?_⟩
+  change targetIdx (hTag ∘ Equiv.swap y₁ y₂)
+      (a.trans (Equiv.swap y₁ y₂).symm.toEmbedding) ((Equiv.swap y₁ y₂).symm ∘ b) = y₂ ↔
+    targetIdx hTag a b = y₁
+  rw [targetIdx_perm, (Equiv.swap y₁ y₂).symm_apply_eq, Equiv.swap_apply_right]
+
+/-- For any eavesdropper `eve` whose output law depends only on the key oracle
+`fun i => H (i, true)` and the challenge key `k` (ignoring the public transcript and tag queries
+`H (·, false)`), `merkleRealGame` samples a uniform slot `iStar : Fin N` and uniform key oracle
+`hKey : Fin N → Digest`, returning `evalKey hKey (hKey iStar)`. -/
+theorem merkleRealGame_eq_of_keyOnly {N q : ℕ} [NeZero q] (hle : q ≤ N)
+    {Digest : Type} [Fintype Digest] [DecidableEq Digest] [Nonempty Digest]
+    (eve : List (MerkleMsg q Digest) → Digest →
+      ProbOracleComp (ROSpec (Fin N × Bool) Digest) Bool)
+    (evalKey : (Fin N → Digest) → Digest → PMF Bool)
+    (heval : ∀ (H : Fin N × Bool → Digest) T k,
+      ProbComp.eval ((eve T k).run fun q' => pure (H q')) =
+        evalKey (fun i => H (i, true)) k) :
+    let _ : NeZero N := ⟨Nat.ne_of_gt (lt_of_lt_of_le (NeZero.pos q) hle)⟩
+    merkleRealGame N q hle Digest eve =
+      (PMF.uniformOfFintype (Fin N)).bind fun iStar =>
+        (PMF.uniformOfFintype (Fin N → Digest)).bind fun hKey =>
+          evalKey hKey (hKey iStar) := by
+  classical
+  let _ : Nonempty (Fin q ↪ Fin N) := ⟨Fin.castLEEmb hle⟩
+  let _ : NeZero N := ⟨Nat.ne_of_gt (lt_of_lt_of_le (NeZero.pos q) hle)⟩
+  rw [merkleRealGame_eq_raw]
+  have heq (a : Fin q ↪ Fin N) (b : Fin q → Fin N) (hTag hKey : Fin N → Digest) :
+      ProbComp.eval ((eve (merkleTranscript hTag a b) (hKey (targetIdx hTag a b))).run
+        fun q' => pure ((splitOracleEquiv N Digest).symm (hTag, hKey) q')) =
+        evalKey hKey (hKey (targetIdx hTag a b)) := by
+    simpa [splitOracleEquiv] using heval ((splitOracleEquiv N Digest).symm (hTag, hKey)) _ _
+  simp only [heq]
+  rw [show ((PMF.uniformOfFintype (Fin q ↪ Fin N)).bind fun a =>
+      (PMF.uniformOfFintype (Fin q → Fin N)).bind fun b =>
+        (PMF.uniformOfFintype (Fin N → Digest)).bind fun hTag =>
+          (PMF.uniformOfFintype (Fin N → Digest)).bind fun hKey =>
+            evalKey hKey (hKey (targetIdx hTag a b))) =
+      ((PMF.uniformOfFintype ((Fin q ↪ Fin N) × (Fin q → Fin N) × (Fin N → Digest))).map
+          fun (a, b, hTag) => targetIdx hTag a b).bind
+        fun iStar => (PMF.uniformOfFintype (Fin N → Digest)).bind fun hKey =>
+          evalKey hKey (hKey iStar) by
+      rw [PMF.bind_map]
+      simp only [← Cslib.Probability.PMF.uniformOfFintype_prod, pmf_norm, Function.comp_def],
+    uniform_map_targetIdx hle]
+
+/-- For any eavesdropper `eve` whose output law depends only on the key oracle
+`fun i => H (i, true)` and the challenge key `k`, `merkleIdealGame` samples a uniform key oracle
+`hKey : Fin N → Digest` and an independent uniform key `kRand : Digest`, returning
+`evalKey hKey kRand`. -/
+theorem merkleIdealGame_eq_of_keyOnly {N q : ℕ} [NeZero q] (hle : q ≤ N)
+    {Digest : Type} [Fintype Digest] [DecidableEq Digest] [Nonempty Digest]
+    (eve : List (MerkleMsg q Digest) → Digest →
+      ProbOracleComp (ROSpec (Fin N × Bool) Digest) Bool)
+    (evalKey : (Fin N → Digest) → Digest → PMF Bool)
+    (heval : ∀ (H : Fin N × Bool → Digest) T k,
+      ProbComp.eval ((eve T k).run fun q' => pure (H q')) =
+        evalKey (fun i => H (i, true)) k) :
+    merkleIdealGame N q hle Digest eve =
+      (PMF.uniformOfFintype (Fin N → Digest)).bind fun hKey =>
+        (PMF.uniformOfFintype Digest).bind fun kRand =>
+          evalKey hKey kRand := by
+  simp only [merkleIdealGame, heval, PMF.bind_const]
+  rw [uniform_splitOracle_bind]
+  simp only [splitOracleEquiv, Equiv.coe_fn_symm_mk, ↓reduceIte, PMF.bind_const]
 
 private theorem merkle_bad_hit_prob_le {N q : ℕ} [NeZero N] [NeZero q] (hle : q ≤ N)
     {Digest : Type} [Fintype Digest] [DecidableEq Digest] [Nonempty Digest]
