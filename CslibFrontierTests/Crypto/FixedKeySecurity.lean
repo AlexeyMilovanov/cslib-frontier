@@ -4,7 +4,8 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
-import CslibFrontier.Crypto.Computational.Homomorphic.FixedKey.Bootstrapping
+import CslibFrontier.Crypto.Computational.Homomorphic.FixedKey.Concrete
+import CslibFrontier.Crypto.Computational.Homomorphic.FixedKey.Security
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Tactic.PPT
 
@@ -189,5 +190,60 @@ example (bit : Bool) (n : ℕ) :
   simp [Encryption.circularPublicKey, FixedKey.publicKeyGame, forgetful, keyGen, stateful,
     FixedKey.encPublicKey, Encryption.encCircularPublicKey, encProd, encBits_apply, encList,
     delimit]
+
+-- Non-vacuity and concrete refutation witnesses for the finite-control transfer.
+private theorem forgetful_hcirc :
+    Game.IndistinguishableWithin
+      (fun D n => distinguishingGame ((ProbComp.eval
+        (Encryption.circularPublicKey forgetful.keyGen forgetful.encrypt true n)).map
+          Encryption.encCircularPublicKey) (D n))
+      (fun D n => distinguishingGame ((ProbComp.eval
+        (Encryption.circularPublicKey forgetful.keyGen forgetful.encrypt false n)).map
+          Encryption.encCircularPublicKey) (D n))
+      WithinDistinguisherControl (fun _ _ => 0) := by
+  intro n B D _
+  simp [distinguishingGame, Game.withSetup, Encryption.circularPublicKey, forgetful, keyGen]
+
+private theorem forgetful_hbase :
+    Game.IndistinguishableWithin
+      (fun adversary n => ProbComp.eval (Encryption.game forgetful.keyGen forgetful.encrypt
+        adversary false n))
+      (fun adversary n => ProbComp.eval (Encryption.game forgetful.keyGen forgetful.encrypt
+        adversary true n))
+      (Encryption.WithinStageControl encBool) (fun _ _ => 0) := by
+  intro n B adv _
+  simp [Encryption.game, Encryption.gameOn, forgetful]
+
+example :
+    ∃ _kCirc _sCirc cCirc dCirc _kZero _sZero cZero dZero : ℕ,
+      1 ≤ cCirc ∧ 1 ≤ dCirc ∧ 1 ≤ cZero ∧ 1 ≤ dZero ∧
+        Game.IndistinguishableWithin
+          (fun adversary n => ProbComp.eval (Encryption.game
+            (FixedKey.scheme forgetfulCircuits).keyGen
+            (FixedKey.scheme forgetfulCircuits).encrypt adversary false n))
+          (fun adversary n => ProbComp.eval (Encryption.game
+            (FixedKey.scheme forgetfulCircuits).keyGen
+            (FixedKey.scheme forgetfulCircuits).encrypt adversary true n))
+          (Encryption.WithinStageControl encBool)
+          fun _ _ => 2 * (0 : NNReal) + 0 := by
+  obtain ⟨kCirc, sCirc, cCirc, dCirc, kZero, sZero, cZero, dZero,
+      hcCirc, hdCirc, hcZero, hdZero, hconc⟩ :=
+    FixedKey.indistinguishableWithin_scheme keyGen_ppt encrypt_ppt secret_width forgetfulCircuits
+  exact ⟨kCirc, sCirc, cCirc, dCirc, kZero, sZero, cZero, dZero,
+    hcCirc, hdCirc, hcZero, hdZero, hconc forgetful_hcirc forgetful_hbase⟩
+
+example : Encryption.INDCPA (FixedKey.scheme forgetfulCircuits).keyGen
+    (FixedKey.scheme forgetfulCircuits).encrypt :=
+  FixedKey.indCPA_scheme_of_controlWithin keyGen_ppt encrypt_ppt secret_width forgetfulCircuits
+    forgetful_hcirc (fun _ _ => negligible_zero) forgetful_hbase (fun _ _ _ => negligible_zero)
+
+example :
+    ¬ Game.IndistinguishableWithin
+      (fun adversary n => ProbComp.eval (Encryption.game (FixedKey.keyGen FixedKey.baseLeakScheme)
+        (FixedKey.encrypt FixedKey.baseLeakScheme) adversary false n))
+      (fun adversary n => ProbComp.eval (Encryption.game (FixedKey.keyGen FixedKey.baseLeakScheme)
+        (FixedKey.encrypt FixedKey.baseLeakScheme) adversary true n))
+      (Encryption.WithinStageControl encBool) (fun _ _ => (1 / 2 : NNReal)) :=
+  FixedKey.not_indistinguishableWithin_baseLeakScheme fun _ _ _ => ⟨0, by norm_num⟩
 
 end CslibFrontierTests.Crypto.FixedKeySecurity
