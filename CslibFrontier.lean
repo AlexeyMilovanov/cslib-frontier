@@ -690,6 +690,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilisti
 public import CslibFrontier.Foundations.Topology.NonnegSumCompact
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.LocPoolArrays
 public import CslibFrontier.Foundations.Analysis.NewmanRational.AbsApprox
+public import CslibFrontier.Crypto.Computational.Falcon.Concrete
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.OutputContext
 public import CslibFrontier.Crypto.Protocols.DistanceAwareOT.Basic
 public import CslibFrontier.Computability.Circuit.Boolean.AC0

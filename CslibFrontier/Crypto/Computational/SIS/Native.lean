@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.SIS.Polynomial.Coefficients
 public import CslibFrontier.Computability.PolyTime.Int.Negacyclic
+public import Mathlib.Data.ZMod.ValMinAbs
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
 import CslibFrontier.Tactic.RealizePPT
 
@@ -27,16 +28,18 @@ representation algebra; it supplies neither a new encryption algorithm nor a sec
 
 * `Cslib.Crypto.polyResidues`, `Cslib.Crypto.polyVecResidues`: residue lists of a polynomial and of
   a vector of polynomials, and `Cslib.Crypto.encPolyVecResidues`, the words of the latter.
-* `Cslib.Crypto.addResidues`, `Cslib.Crypto.subResidues`, `Cslib.Crypto.negacyclicInnerResidues`:
-  coefficientwise addition and subtraction, and the inner product `∑ⱼ aⱼ · rⱼ`, on residue lists.
+* `Cslib.Crypto.addResidues`, `Cslib.Crypto.subResidues`, `Cslib.Crypto.negacyclicInnerResidues`,
+  `Cslib.Crypto.valMinAbsResidue`: coefficientwise addition, subtraction, inner product
+  `∑ⱼ aⱼ · rⱼ`, and centered representative on residue lists.
 
 ## Main results
 
 * `negacyclicMulResidues_ofFn`: exact canonical coefficients for positive moduli.
-* `addResidues_polyResidues`, `negacyclicInnerResidues_polyVecResidues`: the list operations
-  compute polynomial addition and `innerPoly`.
+* `addResidues_polyResidues`, `negacyclicInnerResidues_polyVecResidues`, `valMinAbsResidue_eq`,
+  `valMinAbsResidue_val`: the list and centered-residue operations match algebraic operations.
 * `Turing.MultiTapeTM.ComputableInPolyTime.addResidues`,
-  `Turing.MultiTapeTM.ComputableInPolyTime.negacyclicInnerResidues`: their certificates.
+  `Turing.MultiTapeTM.ComputableInPolyTime.negacyclicInnerResidues`,
+  `Turing.MultiTapeTM.ComputableInPolyTime.valMinAbsResidue`: their certificates.
 -/
 
 public section
@@ -100,6 +103,29 @@ abbrev encPolyVecResidues : List (List ℕ) ↪ List Bool :=
 /-- Coefficientwise subtraction modulo `q` of two residue lists, truncated to the shorter one. -/
 @[expose] def subResidues (q : ℕ) (a b : List ℕ) : List ℕ :=
   (a.zip b).map fun x => (((x.1 : ℤ) - x.2) % (q : ℤ)).toNat
+
+/-- Centered representative of a natural number `r` modulo `m`, returning `r` when `m = 0` and the
+unique value in `(-m/2, m/2]` congruent to `r` modulo `m` when `m > 0`. Matches `ZMod.valMinAbs`
+for every `m : ℕ` (`valMinAbsResidue_eq`). -/
+@[expose] def valMinAbsResidue (m r : ℕ) : ℤ :=
+  if m = 0 then (r : ℤ)
+  else
+    let x := r % m
+    if x ≤ m / 2 then (x : ℤ) else (x : ℤ) - (m : ℤ)
+
+/-- `valMinAbsResidue` computes `ZMod.valMinAbs` for every modulus `m` (including `m = 0`). -/
+theorem valMinAbsResidue_eq (m r : ℕ) :
+    valMinAbsResidue m r = ((r : ℤ) : ZMod m).valMinAbs := by
+  cases m with
+  | zero => rfl
+  | succ m =>
+    simp only [valMinAbsResidue, Nat.succ_ne_zero, ↓reduceIte, Int.cast_natCast,
+      ZMod.valMinAbs_def_pos, ZMod.val_natCast]
+
+/-- `valMinAbsResidue` computes `z.valMinAbs` from the canonical residue `z.val` when `q ≠ 0`. -/
+theorem valMinAbsResidue_val {q : ℕ} [NeZero q] (z : ZMod q) :
+    valMinAbsResidue q z.val = z.valMinAbs := by
+  rw [valMinAbsResidue_eq, Int.cast_natCast, ZMod.natCast_zmod_val]
 
 /-- The inner product `∑ⱼ aⱼ · rⱼ` in `ℤ_q[X] / (X^n + 1)` of two vectors of residue lists, with
 `n` output coefficients. Products are taken over the shorter vector. -/
@@ -178,5 +204,12 @@ theorem negacyclicInnerResidues {n q : α → ℕ} {a r : α → List (List ℕ)
     ComputableInPolyTime (fun x => Cslib.Crypto.negacyclicInnerResidues (n x) (q x) (a x) (r x))
       input (encList encNat) := by
   realize_ppt [Cslib.Crypto.negacyclicInnerResidues]
+
+/-- Centered reduction modulo a computed binary modulus is polynomial-time. -/
+@[fun_prop]
+theorem valMinAbsResidue {m r : α → ℕ} (hm : ComputableInPolyTime m input encNat)
+    (hr : ComputableInPolyTime r input encNat) :
+    ComputableInPolyTime (fun x => Cslib.Crypto.valMinAbsResidue (m x) (r x)) input encIntBin := by
+  realize_ppt [Cslib.Crypto.valMinAbsResidue]
 
 end Turing.MultiTapeTM.ComputableInPolyTime

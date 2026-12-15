@@ -289,15 +289,6 @@ end Interfaces
 
 /-! ### Total native operations on residue lists -/
 
-/-- Centered representative of a natural number `r` modulo `m`, returning `r` when `m = 0` and the
-unique value in `(-m/2, m/2]` congruent to `r` modulo `m` when `m > 0`. Matches `ZMod.valMinAbs`
-for every `m : ℕ` (`valMinAbsResidue_eq`). -/
-def valMinAbsResidue (m r : ℕ) : ℤ :=
-  if m = 0 then (r : ℤ)
-  else
-    let x := r % m
-    if x ≤ m / 2 then (x : ℤ) else (x : ℤ) - (m : ℤ)
-
 /-- Native `Decompose` on a canonical natural residue `r` modulo `q` with rounding parameter `γ₂`.
 Matches `decompose` for every `q, γ₂ : ℕ` (`decomposeResidue_eq`). -/
 def decomposeResidue (q γ₂ r : ℕ) : ℤ × ℤ :=
@@ -370,19 +361,6 @@ private def verifyWord (P : Params) (hWord : List (List ℤ) × List Bool → Li
   responseShortResidues P z && inBallResidues P c && (hWord (w₁, msg) == c)
 
 /-! ### Exact agreement with typed operations -/
-
-/-- `valMinAbsResidue` computes `ZMod.valMinAbs` for every modulus `m` (including `m = 0`). -/
-theorem valMinAbsResidue_eq (m r : ℕ) :
-    valMinAbsResidue m r = ((r : ℤ) : ZMod m).valMinAbs := by
-  cases m with
-  | zero => rfl
-  | succ m =>
-    simp only [valMinAbsResidue, Nat.succ_ne_zero, ↓reduceIte, Int.cast_natCast,
-      ZMod.valMinAbs_def_pos, ZMod.val_natCast]
-
-private theorem valMinAbsResidue_val {q : ℕ} [NeZero q] (z : ZMod q) :
-    valMinAbsResidue q z.val = z.valMinAbs := by
-  rw [valMinAbsResidue_eq, Int.cast_natCast, ZMod.natCast_zmod_val]
 
 /-- `decomposeResidue` computes `decompose` for every `q, γ₂ : ℕ`. -/
 theorem decomposeResidue_eq (q γ₂ : ℕ) (r : ZMod q) :
@@ -516,13 +494,6 @@ private theorem length_highBitsVec_commitment (P : Params) (A : List (List (List
 section PolyTime
 
 variable {α : Type} {input : α ↪ List Bool}
-
-/-- Centered reduction modulo a computed binary modulus is polynomial-time. -/
-@[fun_prop]
-theorem computableInPolyTime_valMinAbsResidue {m r : α → ℕ}
-    (hm : ComputableInPolyTime m input encNat) (hr : ComputableInPolyTime r input encNat) :
-    ComputableInPolyTime (fun x => valMinAbsResidue (m x) (r x)) input encIntBin := by
-  realize_ppt [valMinAbsResidue]
 
 /-- Native `Decompose` on computed binary residues is polynomial-time. -/
 @[fun_prop]
