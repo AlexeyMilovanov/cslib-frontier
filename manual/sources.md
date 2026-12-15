@@ -9625,7 +9625,7 @@ Irena Penev.
 *Combinatorics and Graph Theory 1 & 2*.
 Charles University lecture notes, September 2022. https://iuuk.mff.cuni.cz/~ipenev/KGLectureNotes.pdf . Read on 2026-12-05: §13.3.3, Lemma 13.3.6 (printed p. 216, PDF p. 224) and Lemma 13.3.9 with its proof (printed p. 218, PDF p. 226), on elimination-order cliques and optimal greedy coloring (`χ = ω`).
 Lean uses zero-based colors on finite input lists, including duplicate and empty inputs, in a possibly infinite ambient graph; adjacency agreement is required only on input pairs.
-No running-time bound is formalized.
+The cited result supplies functional correctness; original polynomial-time multi-tape certificates are proved in [ChordalColoring/PolyTime.lean](../CslibFrontier/Algorithms/Lean/ChordalColoring/PolyTime.lean).
 
 <a id="pennocksami07"></a>
 ## pennocksami07
@@ -10182,7 +10182,8 @@ Lean returns visiting order and reverses it for elimination; the PEO clique cond
 The executable finite PEO check requires decidable vertex equality and adjacency.
 `isChordal_iff_exists_isPerfectEliminationOrder` gives Theorem A's complete-order existence equivalence on finite vertex types, with distinctness and coverage explicit.
 Empty and disconnected graphs are included.
-The implementation uses Boolean-list labels and the proof uses the four-point property from [Brandstädt–Dragan–Nicolai](#brandstadtdragannicolai97), rather than the partition-refinement implementation; no time or space bound is claimed.
+The implementation recomputes Boolean-list labels and the proof uses the four-point property from [Brandstädt–Dragan–Nicolai](#brandstadtdragannicolai97), rather than partition refinement.
+Original polynomial-time multi-tape certificates are proved in [ChordalColoring/PolyTime.lean](../CslibFrontier/Algorithms/Lean/ChordalColoring/PolyTime.lean); the source's linear-time bound is not claimed.
 
 <a id="roth1982"></a>
 ## roth1982

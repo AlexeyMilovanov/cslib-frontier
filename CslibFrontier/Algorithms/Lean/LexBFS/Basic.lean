@@ -12,6 +12,7 @@ public import Mathlib.Combinatorics.SimpleGraph.Basic
 public import Mathlib.Data.List.Lex
 public import Mathlib.Data.List.MinMax
 public import Mathlib.Data.List.Perm.Basic
+public import Mathlib.Logic.Function.Iterate
 
 /-!
 # Lexicographic breadth-first search
@@ -111,6 +112,34 @@ private def lexBFSAux (adj : α → α → Bool) : ℕ → List α → List α �
 vertices in visiting order. -/
 def lexBFS (adj : α → α → Bool) (vs : List α) : List α :=
   lexBFSAux adj vs.length [] vs
+
+/-- Iterating the LexBFS update on distinct vertices computes the search and exhausts the input. -/
+theorem iterate_eq_lexBFS {σ : Type*} (adj : α → α → Bool)
+    (state : List α → List α → σ) (step : σ → σ)
+    (hcons : ∀ vis r rs, (r :: rs).Nodup →
+      step (state vis (r :: rs)) =
+        state (vis ++ [select adj vis r rs]) ((r :: rs).erase (select adj vis r rs)))
+    {vs : List α} (hvs : vs.Nodup) :
+    step^[vs.length] (state [] vs) = state (lexBFS adj vs) [] := by
+  have haux : ∀ fuel vis rem, rem.Nodup → rem.length = fuel →
+      step^[fuel] (state vis rem) = state (lexBFSAux adj fuel vis rem) [] := by
+    intro fuel
+    induction fuel with
+    | zero =>
+      intro vis rem _ hlen
+      obtain rfl : rem = [] := List.eq_nil_of_length_eq_zero (by omega)
+      rfl
+    | succ fuel ih =>
+      intro vis rem hnd hlen
+      cases rem with
+      | nil => simp at hlen
+      | cons r rs =>
+        rw [Function.iterate_succ_apply, hcons vis r rs hnd, lexBFSAux]
+        apply ih _ _ (hnd.erase _)
+        rw [List.length_erase_of_mem (select_mem adj vis r rs)]
+        simp only [List.length_cons] at hlen ⊢
+        omega
+  exact haux vs.length [] vs hvs rfl
 
 /-- The search extends the visited list by a permutation of the unvisited vertices. -/
 private theorem exists_lexBFSAux_eq (adj : α → α → Bool) (fuel : ℕ) (vis rem : List α)
