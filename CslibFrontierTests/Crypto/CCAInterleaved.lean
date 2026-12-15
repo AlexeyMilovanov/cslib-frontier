@@ -5,6 +5,7 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Crypto.Computational.Encryption.CCA.Interleaved
+import CslibFrontier.Crypto.Computational.Encryption.CCA.Interleaved.Concrete
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontierTests.Crypto.CCA
 
@@ -130,5 +131,64 @@ example (st : InterleavedLoopState) :
     encInterleavedLoopState st =
       encProd encBits (encProd encBits (encList encBits)) (st.state, st.lastReply, st.forbidden) :=
   rfl
+
+section Concrete
+
+open scoped NNReal
+
+/-! ### 3. Multi-round `leakyBitEncrypt` quantitative regime separation -/
+
+/-- Concrete multi-round amplification witness on the non-decryptable scheme
+`(leakyKeyGen, leakyBitEncrypt 2, fun _ _ _ => none)`: every unbounded `1CCA` adversary has
+advantage at most `1 / 4`, whereas strict-PPT `0`-decryption-query `4`-round
+`interleavedMultiLeakAdversary (fun _ => 4)` achieves exact `interleavedCca2Game` advantage
+`1 - (1 - 1 / 4) ^ 4 = 175 / 256 > 1 / 2`, refuting `Game.IndistinguishableWithin` against
+`InterleavedCCA2AdversaryOf.IsPPT encBool` at `ε = 1 / 2`. -/
+example :
+    (∀ adv : CCA2Adversary, ∀ n : ℕ,
+      Game.advantage
+        (ProbComp.eval
+          (cca2Game encBool leakyKeyGen (leakyBitEncrypt 2) (fun _ _ _ => none) adv false n))
+        (ProbComp.eval
+          (cca2Game encBool leakyKeyGen (leakyBitEncrypt 2) (fun _ _ _ => none) adv true n)) ≤
+        (1 / 4 : ℝ≥0)) ∧
+    (InterleavedCCA2AdversaryOf.IsPPT encBool (interleavedMultiLeakAdversary (fun _ => 4))) ∧
+    (interleavedMultiLeakAdversary (fun _ => 4)).IsQueryBounded
+      (fun _ => 4) (fun _ => 0) (fun _ => 0) ∧
+    Game.advantage
+        (ProbComp.eval (interleavedCca2Game encBool leakyKeyGen (leakyBitEncrypt 2)
+          (fun _ _ _ => none) (interleavedMultiLeakAdversary (fun _ => 4)) false 0))
+        (ProbComp.eval (interleavedCca2Game encBool leakyKeyGen (leakyBitEncrypt 2)
+          (fun _ _ _ => none) (interleavedMultiLeakAdversary (fun _ => 4)) true 0)) =
+      (175 / 256 : ℝ≥0) ∧
+    ¬ Game.IndistinguishableWithin
+      (fun adv n => ProbComp.eval
+        (interleavedCca2Game encBool leakyKeyGen (leakyBitEncrypt 2)
+          (fun _ _ _ => none) adv false n))
+      (fun adv n => ProbComp.eval
+        (interleavedCca2Game encBool leakyKeyGen (leakyBitEncrypt 2)
+          (fun _ _ _ => none) adv true n))
+      (fun _ (_ : Unit) adv => InterleavedCCA2AdversaryOf.IsPPT encBool adv)
+      (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  have hppt :
+      InterleavedCCA2AdversaryOf.IsPPT encBool (interleavedMultiLeakAdversary (fun _ => 4)) :=
+    isPPT_interleavedMultiLeakAdversary (ComputableInPolyTime.const 4)
+  have hadv :
+      Game.advantage
+        (ProbComp.eval (interleavedCca2Game encBool leakyKeyGen (leakyBitEncrypt 2)
+          (fun _ _ _ => none) (interleavedMultiLeakAdversary (fun _ => 4)) false 0))
+        (ProbComp.eval (interleavedCca2Game encBool leakyKeyGen (leakyBitEncrypt 2)
+          (fun _ _ _ => none) (interleavedMultiLeakAdversary (fun _ => 4)) true 0)) =
+      (175 / 256 : ℝ≥0) := by
+    rw [advantage_interleavedCca2GameOn_multiLeak_eq 2 (fun _ => 4) 0,
+      show (1 : ℝ≥0) - ((2 : ℝ≥0) ^ 2)⁻¹ = 3 / 4 from (eq_tsub_of_add_eq (by norm_num)).symm]
+    exact (eq_tsub_of_add_eq (by norm_num)).symm
+  refine ⟨fun adv n => ?_, hppt, isQueryBounded_interleavedMultiLeakAdversary (fun _ => 4), hadv,
+    Game.IndistinguishableWithin.not_of_lt 0 () (interleavedMultiLeakAdversary (fun _ => 4))
+      hppt (by rw [hadv]; norm_num)⟩
+  simpa [show ((2 : ℝ≥0) ^ 2)⁻¹ = (1 / 4 : ℝ≥0) by norm_num] using
+    advantage_cca2GameOn_leakyBitEncrypt_le 2 (fun _ _ _ _ => true) adv n
+
+end Concrete
 
 end CslibFrontierTests.Crypto.CCAInterleaved

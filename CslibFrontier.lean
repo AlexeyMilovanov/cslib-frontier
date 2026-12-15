@@ -3243,6 +3243,7 @@ public import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.LambdaCube
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedDispatchCode
 public import CslibFrontier.Computability.Complexity.Problems.QuantifiedSAT.Completeness
 public import CslibFrontier.Foundations.Data.MvPolynomial.Bihomogeneous
+public import CslibFrontier.Crypto.Computational.Encryption.CCA.Interleaved.Concrete
 public import CslibFrontier.Logics.Propositional.Algebraic.IPS.ExtendedFrege
 public import CslibFrontier.Crypto.Quantum.Microcrypt.DistToWeakCore.HashPuzzle
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.One9992
