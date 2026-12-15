@@ -134,6 +134,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.QuotientCo
 public import CslibFrontier.MachineLearning.StatisticalQuery.VStat.BadSet
 public import CslibFrontier.DataStructure.Dictionary.FeistelQuotient
 public import CslibFrontier.Foundations.BooleanAnalysis.Influence
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SeedSampleCheck
 public import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation
 public import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.ProductRank

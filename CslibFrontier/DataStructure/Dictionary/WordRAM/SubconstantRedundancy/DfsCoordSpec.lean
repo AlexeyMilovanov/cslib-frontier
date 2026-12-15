@@ -53,6 +53,8 @@ framed routing specs are original formalization infrastructure over `StepCoordPr
 * `unpackRelCoord_packRelCoord`: round-trip correctness for `packRelCoord` and `unpackRelCoord`.
 * `SeedEvalReady.congr_outside`: preservation of `SeedEvalReady` outside the `clmul` table slice.
 * `SeedEvalReady.dt_charBits_lt_w`: character bit width `< w` for double-tabled child routers.
+* `routerScratch_disjoint_of_ready`: router scratch disjointness from the bitstream, `clmul` table,
+  and below `scratchBase`.
 * `routerRoundCost_eq_bound`: agreement between `routerRoundCost` and `routerRoundCostBound`.
 * `routerRoundProg_spec`: framed `SeedEvalReady` specification for `routerRoundGenProg`.
 * `idCompressorProg_spec`: framed `SeedEvalReady` specification for `idCompressorGenProg`.
@@ -644,7 +646,8 @@ private theorem triScratch_disjoint_of_safe {w totalBits streamBase clmulBase sc
   obtain ⟨_, _, hdisj_cs, hdisj_ss⟩ := hsafe
   exact ⟨Set.Ico_disjoint_Ico.mpr (by omega), Set.Ico_disjoint_Ico.mpr (by omega), fun _ ha => ha.1⟩
 
-private theorem routerScratch_disjoint_of_ready {P : TreeSchedule}
+/-- Router scratch disjointness from the bitstream, `clmul` table, and below `scratchBase`. -/
+theorem routerScratch_disjoint_of_ready {P : TreeSchedule}
     {w totalBits streamBase seedBitOff clmulBase scratchBase n_clmul ℓ : ℕ} {s : Memory.State}
     (hr : SeedEvalReady P w totalBits streamBase clmulBase scratchBase n_clmul s)
     (hℓ : ℓ < P.depth) :
