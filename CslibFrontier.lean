@@ -1420,6 +1420,7 @@ public import CslibFrontier.Computability.PCP.Approximation.BinPacking
 public import CslibFrontier.Computability.Circuit.Arithmetic.EncodingSize
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Basic
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.NDivision
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochInitProg
 public import CslibFrontier.GameTheory.Graphical.ExchangeEconomy
 public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.DirectSum
 public import CslibFrontier.Computability.Machines.Turing.SingleTape.BoundedCrossings
