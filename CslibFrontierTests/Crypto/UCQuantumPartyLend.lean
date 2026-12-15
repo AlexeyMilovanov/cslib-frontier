@@ -12,6 +12,8 @@ import CslibFrontier.Crypto.Protocols.UC.Quantum.ComputationalClassical
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Link
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.DependentLiftCert
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Wrappers
+import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.HybridWrap
 import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.Circuit
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.ImportedCalls
 import CslibFrontierTests.Crypto.UCPPT
@@ -59,21 +61,25 @@ noncomputable abbrev hadamardFunc :
 
 /-- The forwarding party's ports: the device of the one wire it is lent (it has none of its own),
 and the subroutine's party port, which lends one wire. -/
-abbrev FwdPorts :=
-  QPorts (Empty ⊕ Fin 1) (fun _ : Fin 1 × Unit => Fin 1) (partySpec 1 Unit Unit)
+abbrev FwdPorts (In Out : Type) :=
+  QPorts (Empty ⊕ Fin 1) (fun _ : Fin 1 × In => Fin 1) (partySpec 1 In Out)
 
 /-- A hybrid protocol whose party port lends one wire: the party answers its input by calling the
 subroutine's party port with the same input, re-lending the wire. It has no register; its network
 port does nothing. -/
-abbrev forwarder : QHybridProtocol 1 Unit Unit Unit Unit Unit Unit (fun _ => Empty)
+abbrev forwarderOn (In Out : Type) :
+    QHybridProtocol 1 In Out Unit Unit In Out (fun _ => Empty)
     (fun _ _ => Fin 1) (fun _ _ => Fin 1) (fun _ _ => Empty) :=
   fun _ _ =>
     { State := Unit
       init := pure ()
       handle
         | .inl p => fun s => (fun r => (r, s)) <$>
-            ProbOracleComp.query (spec := FwdPorts) (.inr ⟨p, Function.Embedding.inr⟩)
+            ProbOracleComp.query (spec := FwdPorts In Out) (.inr ⟨p, Function.Embedding.inr⟩)
         | .inr () => fun s => pure ((), s) }
+
+/-- The one-wire forwarder used with the Hadamard subroutine. -/
+abbrev forwarder := forwarderOn Unit Unit
 
 /-- The protocol: the forwarder with the Hadamard functionality as its subroutine. -/
 noncomputable abbrev fwdProtocol := QProtocol.compose forwarder hadamardFunc
@@ -318,6 +324,81 @@ example :
         (encProd encUnary (encProd encBits encBits)) (encProd encBits encBits) := by polytime
     exact h.isOraclePPTOn
 
+/-! ### Exposing the subroutine network
+
+The same one-wire forwarder now accepts arbitrary words and sends each request to its
+subroutine. Wrapping it adds a network port that lends κ wires.
+-/
+
+section Wrapper
+
+open CslibFrontierTests.Crypto.UCQuantumPartyLend DepWordInterface
+
+private abbrev wordForwarder := forwarderOn (List Bool) (List Bool)
+private abbrev wordParty := WordPort.party (n := 1) msgPort
+private abbrev noWire (_ : ℕ) (_ : Unit) : Empty ≃ Fin 0 := Equiv.equivOfIsEmpty _ _
+private abbrev oneWire (_ : ℕ) (_ : Fin 1 × List Bool) : Fin 1 ≃ Fin 1 := Equiv.refl _
+
+private theorem forwarder_isQPT :
+    wordForwarder.IsQPT wordParty unitPort wordParty oneWire noWire oneWire := by
+  refine ⟨{
+    codec := fun _ _ => punitWordCodec
+    own := fun _ => Function.Embedding.ofIsEmpty
+    init := (ComputableInPolyTime.const (encIn := encPPTParam 1) (encOut := encBits) []).isPPTOn
+    handle := ?_
+    normalize := ComputableInPolyTime.const []
+    lendCard := HasLendCard.sum (iL := .const (WordInterface.net wordParty))
+      (iE := .const (WordInterface.net unitPort)) (ComputableInPolyTime.const 1)
+      (ComputableInPolyTime.const 0)
+    growth := fun _ _ => 0
+    growth_poly := PolyBounded.const 0
+    preserve := ?_
+    elementary := ?_ }⟩
+  · let enc := DepLift.inputEnc 1 (Unit ⊕ Unit)
+    refine IsOraclePPTOn.finite_cases (input := enc) (tagEncoding := encFinite (Unit ⊕ Unit))
+      (tag := fun x : DepLift.Input 1 (Unit ⊕ Unit) => x.2.1.1)
+      (branch := fun ch x => qWordHandleDep wordForwarder
+        (.const (WordInterface.net wordParty)) (.const (WordInterface.protocol wordParty unitPort))
+        oneWire (lendSum oneWire noWire) (fun _ => Function.Embedding.ofIsEmpty)
+        (fun _ _ => punitWordCodec) x.1 (ch, x.2.1.2) x.2.2)
+      (by unfold enc DepLift.inputEnc encHandlerCall; polytime) ?_
+    rintro (u | u)
+    · have hq := IsOraclePPTOn.query_take (.inr () : DeviceOperation ⊕ Unit)
+        (DepLift.passWord_ppt (n := 1) (cardL := fun _ _ => 1) (Unit ⊕ Unit)
+          (UniformNormalization.const (WordInterface.net wordParty))
+          (ComputableInPolyTime.const 1) ())
+        (limit := fun x => x.1.replyBound)
+        (by unfold DepLift.inputEnc encHandlerCall; polytime)
+      have hr := ((WordInterface.net wordParty).computable_replyNormalize.comp
+        ((ComputableInPolyTime.const (encIn := encBits) (encOut := encFinite Unit) ()).prod
+          ComputableInPolyTime.id')).prod (ComputableInPolyTime.const (encOut := encBits) [])
+      refine (hq.map hr).congr fun x _ oracle s =>
+        congrArg (fun prog => ProbOracleComp.runWith oracle prog s) ?_
+      rfl
+    · exact (ComputableInPolyTime.const (encIn := enc) (encOut := encProd encBits encBits)
+        (unitPort.reply (), ([] : List Bool))).isOraclePPTOn
+  · intro p request s result hresult
+    rw [qWordHandleDep, qWordHandle, OracleComp.mem_supportWith_map_iff] at hresult
+    obtain ⟨_, _, rfl⟩ := hresult
+    exact Nat.le_refl 0
+  · rintro κ C (q | ⟨⟩) s
+    · exact OracleComp.QueriesSatisfy.liftBind_iff.mpr
+        ⟨trivial, fun _ => OracleComp.QueriesSatisfy.pure _⟩
+    · exact OracleComp.QueriesSatisfy.pure _
+
+example :
+    QMachine.IsQPTFamily
+      (fun κ C => (wordForwarder κ C).hybridWrap
+        (LNQ := fun _ => Fin κ) (NQ := List Bool) (NR := List Bool))
+      (WordInterface.protocol wordParty msgPort)
+      (WordInterface.protocol wordParty (WordPort.sum unitPort msgPort))
+      (lendSum oneWire (fun _ _ => Equiv.refl _))
+      (lendSum oneWire (lendSum noWire (fun _ _ => Equiv.refl _))) := by
+  apply forwarder_isQPT.hybridWrap
+  polytime
+
+end Wrapper
+
 /-! The same program reads its first input bit with either initial state.
 Only the zero-initialized version meets the uniform certificate. -/
 
@@ -427,23 +508,43 @@ Its caller can still lend it `κ` wires. The coin store keeps its random growing
 allows the same width at both ports, including zero at `κ = 0`.
 -/
 
-example :
-    QMachine.IsQPTFamily (n := 1) (O := fun _ => Empty)
-      (fun κ _ => QMachine.ofMachine (fun _ => Fin 0) (fun _ => Fin κ)
-        (Machine.id (netSpec (List Bool) (List Bool))))
-      (WordInterface.net msgPort) (WordInterface.net msgPort)
+private abbrev wordRelay : QAdversary 1 (List Bool) (List Bool) (netSpec (List Bool) (List Bool))
+    (fun _ _ => Fin 0) (fun κ _ => Fin κ) where
+  Reg := fun _ => Empty
+  machine κ _ := QMachine.ofMachine (fun _ => Fin 0) (fun _ => Fin κ)
+    (Machine.id (netSpec (List Bool) (List Bool)))
+
+private theorem wordRelay_isQPT :
+    wordRelay.IsQPT (WordInterface.net msgPort) msgPort
       (cardI := fun _ _ => 0) (fun _ _ => Equiv.refl _)
-      (cardE := fun κ _ => κ) (fun _ _ => Equiv.refl _) := by
+      (cardA := fun κ _ => κ) (fun _ _ => Equiv.refl _) := by
   apply Machine.IsPPTFamily.toQ (Machine.isPPTFamily_id (WordInterface.net msgPort))
   unfold HasLendCard
   polytime
 
+open DepWordInterface in
 example :
+    QMachine.IsQPTFamily (O := wordRelay.Reg)
+      (fun κ C => (wordRelay κ C).liftRight (fun _ => Fin κ) (partySpec 1 Bool (List Bool)))
+      (WordInterface.protocol (WordPort.party coinInputPort) msgPort)
+      (WordInterface.exec (WordPort.party coinInputPort) msgPort)
+      (lendSum (fun _ _ => Equiv.refl _) (fun _ _ => Equiv.refl _))
+      (lendSum (fun _ _ => Equiv.refl _) (fun _ _ => Equiv.refl _)) := by
+  apply wordRelay_isQPT.liftAdversary
+  polytime
+
+private theorem coinStore_toQ_isQPT :
     (coinStore.toQ (LP := fun κ _ => Fin κ) (LB := fun κ _ => Fin κ)).IsQPT
       coinPartyPort unitPort (cardP := fun κ _ => κ) (fun _ _ => Equiv.refl _)
       (cardB := fun κ _ => κ) (fun _ _ => Equiv.refl _) :=
   coinStore_isPPT.toQ _ _ (ComputableInPolyTime.fst encUnary encBits)
     (ComputableInPolyTime.fst encUnary encBits)
+
+example :
+    (coinStore.toQ (LP := fun κ _ => Fin κ) (LB := fun κ _ => Fin κ)).toQProtocol.IsQPT
+      coinPartyPort unitPort (cardP := fun κ _ => κ) (fun _ _ => Equiv.refl _)
+      (cardN := fun κ _ => κ) (fun _ _ => Equiv.refl _) :=
+  coinStore_toQ_isQPT.toQProtocol
 
 /-! ### A reachable reply cap for two calls
 

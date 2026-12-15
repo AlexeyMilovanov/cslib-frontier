@@ -9079,6 +9079,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.B
 public import CslibFrontier.Crypto.Computational.SIS.MLKEM.Native
 public import CslibFrontier.DataStructure.WordRAM.FourRussians.ResizableReloc
 public import CslibFrontier.Crypto.Protocols.UC.ConcreteCallProfile
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Wrappers
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.SC.Main
 public import CslibFrontier.Foundations.Algebra.BigOperators.Selection
 public import CslibFrontier.Probability.IID.Marked
@@ -15687,6 +15688,7 @@ public import CslibFrontier.Logics.Propositional.PseudoBoolean.CompileCuttingPla
 public import CslibFrontier.Crypto.Computational.OneWay.CondEPPRG
 public import CslibFrontier.Crypto.Computational.Basic
 public import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.Formula
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.HybridWrap
 public import CslibFrontier.Crypto.Protocols.MPC.OTCombiner.Sender
 public import CslibFrontier.Foundations.BooleanAnalysis.Hypercontractivity.LpNorm
 public import CslibFrontier.Algorithms.WordRAM.TrimmedYates.Trie
