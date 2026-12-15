@@ -128,6 +128,11 @@ end SplittingRingSpec
     Fin n × Fin 64 → ℤ :=
   fun p => negacyclicMul c (fun k => v (p.1, k)) p.2
 
+/-- `liftIntVec` preserves addition. -/
+theorem liftIntVec_add (spec : SplittingRingSpec) {n : ℕ} (u v : Fin n × Fin 64 → ℤ) :
+    liftIntVec spec (u + v) = liftIntVec spec u + liftIntVec spec v :=
+  funext fun _ => spec.ofIntPoly_add _ _
+
 /-- `liftIntVec` distributes over finite sums. -/
 theorem liftIntVec_sum (spec : SplittingRingSpec) {n : ℕ} {ι : Type*} (s : Finset ι)
     (f : ι → Fin n × Fin 64 → ℤ) :
@@ -159,7 +164,8 @@ theorem abs_le_of_polyVecEll2Sq_le {n B : ℕ} {v : Fin n × Fin 64 → ℤ}
     (Finset.single_le_sum (fun q _ => sq_nonneg (v q)) (Finset.mem_univ p)).trans hv
   exact abs_le.mpr (abs_le_of_sq_le_sq' hsq (Int.natCast_nonneg B))
 
-private theorem polyVecEll2Sq_le_of_abs_le {n B : ℕ} {v : Fin n × Fin 64 → ℤ}
+/-- Coordinatewise `ℓ_∞` bound `|v p| ≤ B` implies `polyVecEll2Sq v ≤ n * 64 * B²`. -/
+theorem polyVecEll2Sq_le_of_abs_le {n B : ℕ} {v : Fin n × Fin 64 → ℤ}
     (hv : ∀ p, |v p| ≤ (B : ℤ)) :
     polyVecEll2Sq v ≤ ((n * 64 * B ^ 2 : ℕ) : ℤ) := by
   calc polyVecEll2Sq v
@@ -374,7 +380,8 @@ centeredness `2 * |s| ≤ Q`. -/
     (limbs : Fin (M * d) → spec.Ring) : Fin M → spec.Ring := fun m =>
   ∑ ℓ : Fin d, ((b ^ ℓ.val : ℕ) : spec.Ring) * limbs (finProdFinEquiv (m, ℓ))
 
-private theorem natCast_mul_coeffs {spec : SplittingRingSpec} (c : ℕ) (a : spec.Ring)
+/-- Scalar multiplication of a ring polynomial by a natural cast acts coefficientwise. -/
+theorem natCast_mul_coeffs {spec : SplittingRingSpec} (c : ℕ) (a : spec.Ring)
     (k : Fin 64) : ((c : spec.Ring) * a).coeffs k = (c : ZMod spec.modulus) * a.coeffs k := by
   have h : (c : spec.Ring) * a = (c : ZMod spec.modulus) • a := by
     rw [Algebra.smul_def, map_natCast]
@@ -861,9 +868,11 @@ theorem honest_zInt_bounds {r n β : ℕ} (c : Fin r → LabChallenge)
       _ ≤ (r : ℤ) * 59 ^ 2 * (β : ℤ) ^ 2 := mul_le_mul_of_nonneg_left hβ (by positivity)
   refine ⟨hsq, fun p => abs_le_of_polyVecEll2Sq_le (hsq.trans ?_) p⟩
   have hr : (r : ℤ) ≤ ((Nat.sqrt (r - 1) + 1 : ℕ) : ℤ) ^ 2 := by
-    have hlt := Nat.lt_succ_sqrt (r - 1)
-    rw [Nat.succ_eq_add_one] at hlt
-    exact_mod_cast (by rw [sq]; omega : r ≤ (Nat.sqrt (r - 1) + 1) ^ 2)
+    have hsq : r ≤ (Nat.sqrt (r - 1) + 1) ^ 2 := by
+      have hlt : r - 1 < (Nat.sqrt (r - 1) + 1) ^ 2 := by
+        simpa only [Nat.succ_eq_add_one] using Nat.lt_succ_sqrt' (r - 1)
+      omega
+    exact_mod_cast hsq
   calc (r : ℤ) * 59 ^ 2 * (β : ℤ) ^ 2
       ≤ ((Nat.sqrt (r - 1) + 1 : ℕ) : ℤ) ^ 2 * 59 ^ 2 * (β : ℤ) ^ 2 := by gcongr
     _ = ((59 * (Nat.sqrt (r - 1) + 1) * β : ℕ) : ℤ) ^ 2 := by push_cast; ring

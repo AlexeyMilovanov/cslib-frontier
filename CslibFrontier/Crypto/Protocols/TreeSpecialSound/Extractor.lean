@@ -33,8 +33,9 @@ compatibility relation in a follow-up layer.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.TreeSpecialSound.InteractiveProver`, `.run`: stateful multi-round
-  public-coin interactive prover and its execution law.
+* `Cslib.Crypto.Protocols.TreeSpecialSound.InteractiveProver`, `.run`, `.runOnChals`,
+  `Cslib.Crypto.Protocols.TreeSpecialSound.allChalsUniform`: stateful multi-round public-coin
+  interactive prover, its execution law, fixed-challenge execution, and uniform challenge law.
 * `Cslib.Crypto.Protocols.TreeSpecialSound.treeExtract`, `.maxExtractRuns`: recursive
   without-replacement multi-round tree-finder and its hard leaf-call ceiling `∏ |Chal_i|`.
 * `Cslib.Crypto.Protocols.TreeSpecialSound.summary`, `.detScan`, `.detExtract`: deterministic
@@ -44,6 +45,8 @@ compatibility relation in a follow-up layer.
 
 ## Main results
 
+* `InteractiveProver.run_eq_allChalsUniform_bind_runOnChals`: factoring `P.run` into uniform
+  challenges followed by `P.runOnChals`.
 * `Cslib.Crypto.Protocols.TreeSpecialSound.treeExtract_done`, `.treeExtract_zero`: `@[simp]`
   base-case and zero-branching equations for opaque `treeExtract`.
 * `Cslib.Crypto.Protocols.TreeSpecialSound.treeExtract_sound`: every returned `TranscriptTree`
@@ -92,6 +95,44 @@ inductive InteractiveProver (Resp : Type) : List RoundSpec → Type 1 where
     let c ← PMF.uniformOfFintype hd.Chal
     let (ms, cs, r) ← (next st c).run
     return ((msg, ms), (c, cs), r)
+
+/-- Independent uniform distribution over all round challenges `AllChals rs`. -/
+@[expose] noncomputable def allChalsUniform : (rs : List RoundSpec) → PMF (AllChals rs)
+  | [] => PMF.pure PUnit.unit
+  | hd :: tl =>
+    (PMF.uniformOfFintype hd.Chal).bind fun c => (allChalsUniform tl).map fun cs => (c, cs)
+
+/-- Execute a multi-round public-coin prover on a fixed challenge tuple `AllChals rs`, returning
+the conditional distribution over prover messages and final response `(AllMsgs rs × Resp)`. -/
+@[expose] noncomputable def InteractiveProver.runOnChals {Resp : Type} :
+    {rs : List RoundSpec} → InteractiveProver Resp rs → AllChals rs → PMF (AllMsgs rs × Resp)
+  | [], .done resp, _ => resp.map fun r => (PUnit.unit, r)
+  | _ :: _, .step _ first next, (c, cs) =>
+    first.bind fun (m, st) => ((next st c).runOnChals cs).map fun (ms, r) => ((m, ms), r)
+
+/-- `InteractiveProver.run` equals sampling uniform challenges `cs ← allChalsUniform rs` and
+running `P.runOnChals cs`. -/
+theorem InteractiveProver.run_eq_allChalsUniform_bind_runOnChals {Resp : Type} :
+    {rs : List RoundSpec} → (P : InteractiveProver Resp rs) →
+      P.run = (allChalsUniform rs).bind fun cs =>
+        (P.runOnChals cs).map fun (ms, r) => (ms, cs, r)
+  | [], .done resp => by
+    change resp.map (fun r => (PUnit.unit, PUnit.unit, r)) =
+      (PMF.pure PUnit.unit).bind fun cs =>
+        (resp.map fun r => (PUnit.unit, r)).map fun (ms, r) => (ms, cs, r)
+    rw [PMF.pure_bind, PMF.map_comp]
+    rfl
+  | hd :: tl, .step _ first next => by
+    have ih (st c) := run_eq_allChalsUniform_bind_runOnChals (next st c)
+    change (first.bind fun p => (PMF.uniformOfFintype hd.Chal).bind fun c =>
+        (next p.2 c).run.bind fun q => PMF.pure ((p.1, q.1), (c, q.2.1), q.2.2)) =
+      ((PMF.uniformOfFintype hd.Chal).bind fun c =>
+        (allChalsUniform tl).map fun cs => (c, cs)).bind fun ccs =>
+          (first.bind fun p => ((next p.2 ccs.1).runOnChals ccs.2).map
+            fun mr => ((p.1, mr.1), mr.2)).map fun mr => (mr.1, ccs, mr.2)
+    simp_rw [ih]
+    simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
+    pmf_swap
 
 /-! ## 2. Without-Replacement Tree-Finder (`treeExtract`) -/
 

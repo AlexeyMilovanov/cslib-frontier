@@ -823,6 +823,45 @@ theorem psi_bad_fraction_le {spec : SplittingRingSpec} {r n L K mJl : ℕ} (ℓ�
   if (∑ i : Fin r, polyVecEll2Sq (sInt i)) ≤ (βExt : ℤ) ^ 2 then .inl ⟨sInt⟩
   else .inr (.jlFail u₁ Ω bd sInt)
 
+/-- Core JL finalization dichotomy on a ring-level candidate vector `s : Fin r → Fin n → spec.Ring`
+satisfying all algebraic full-ring, constant-term, and JL equations: its centered integer lift
+`sInt` either satisfies `principalRelation` at bound `βExt` (when `‖sInt‖₂² ≤ βExt²`) or witnesses
+`IsJLFailure` under `Ω` (otherwise). -/
+theorem centerLift_principalRelation_or_isJLFailure {spec : SplittingRingSpec} {r n L K mJl : ℕ}
+    {stmt : PrincipalRelationStmt spec r n L K}
+    {Ω : JLSeed mJl (r * (n * 64))} {p : Fin mJl → ℤ} {bpSq : ℕ} (βExt : ℕ)
+    (hjl : jlCheckOk spec bpSq p) {s : Fin r → Fin n → spec.Ring}
+    (hfull : ∀ f : Fin L, evalConstraint (stmt.a f) (stmt.φ f) s = stmt.b f)
+    (hct : ∀ k : Fin K, (evalConstraint (stmt.a' k) (stmt.φ' k) s).coeffs 0 = stmt.b' k)
+    (hjlEq : ∀ row : Fin mJl,
+      (evalLin (jlRowPhi spec Ω row) s).coeffs 0 = (p row : ZMod spec.modulus)) :
+    let sInt : Fin r → Fin n × Fin 64 → ℤ := fun i => centerLiftVec spec (s i)
+    ((∑ i : Fin r, polyVecEll2Sq (sInt i)) ≤ (βExt : ℤ) ^ 2 →
+      principalRelation spec { stmt with β := βExt } ⟨sInt⟩) ∧
+    (¬ (∑ i : Fin r, polyVecEll2Sq (sInt i)) ≤ (βExt : ℤ) ^ 2 →
+      IsJLFailure spec bpSq βExt Ω sInt) := by
+  intro sInt
+  have hlift : (fun i => liftIntVec spec (sInt i)) = s :=
+    funext fun i => liftIntVec_centerLiftVec spec (s i)
+  have hcent : ∀ i q, 2 * |sInt i q| ≤ (spec.modulus : ℤ) :=
+    fun i q => centerLiftVec_centered spec (s i) q
+  refine ⟨fun hnorm => ⟨fun f => ?_, fun k => ?_, hnorm, hcent⟩, fun hnorm => ?_⟩
+  · change evalConstraint (stmt.a f) (stmt.φ f) (fun i => liftIntVec spec (sInt i)) = stmt.b f
+    rw [hlift]
+    exact hfull f
+  · change (evalConstraint (stmt.a' k) (stmt.φ' k)
+      (fun i => liftIntVec spec (sInt i))).coeffs 0 = stmt.b' k
+    rw [hlift]
+    exact hct k
+  · refine ⟨hcent, lt_of_not_ge hnorm, ?_⟩
+    have hpeq (row : Fin mJl) : jlProject spec Ω sInt row = p row := by
+      have hz := hjlEq row
+      rw [← hlift, constCoeff_jlRowPhi_eq] at hz
+      exact spec.valMinAbs_eq_of_zmod_eq hz (hjl.2 row)
+    change (∑ row : Fin mJl, (jlProject spec Ω sInt row) ^ 2) ≤ (bpSq : ℤ)
+    simp_rw [hpeq]
+    exact hjl.1
+
 /-- Soundness of `finalizeJL`: given a `FoldBundle` satisfying all `L` full-ring, `K`
 constant-term, and `mJl` JL row equations under a `p` passing `jlCheckOk`, produces either a valid
 `PrincipalRelationWit` at `βExt` or a `.jlFail` break pinned to `(u₁, Ω, bd)` whose centered
@@ -843,29 +882,11 @@ theorem finalizeJL_sound {spec : SplittingRingSpec} {r n L K : ℕ}
     | .inr brk => ∃ sInt, brk = .jlFail u₁ Ω bd sInt ∧
         sInt = (fun i => centerLiftVec spec (bd.sOps i).toVec) ∧
         IsJLFailure spec bpSq βExt Ω sInt := by
-  let sInt : Fin r → Fin n × Fin 64 → ℤ := fun i => centerLiftVec spec (bd.sOps i).toVec
-  have hlift : (fun i => liftIntVec spec (sInt i)) = bd.toVecs :=
-    funext fun i => liftIntVec_centerLiftVec spec (bd.sOps i).toVec
-  have hcent : ∀ i q, 2 * |sInt i q| ≤ (spec.modulus : ℤ) :=
-    fun i q => centerLiftVec_centered spec (bd.sOps i).toVec q
+  have hd := centerLift_principalRelation_or_isJLFailure βExt hjl hfull hct hjlEq
   dsimp only [finalizeJL]
   split_ifs with hnorm
-  · refine ⟨fun f => ?_, fun k => ?_, hnorm, hcent⟩
-    · change evalConstraint (stmt.a f) (stmt.φ f) (fun i => liftIntVec spec (sInt i)) = stmt.b f
-      rw [hlift]
-      exact hfull f
-    · change (evalConstraint (stmt.a' k) (stmt.φ' k)
-        (fun i => liftIntVec spec (sInt i))).coeffs 0 = stmt.b' k
-      rw [hlift]
-      exact hct k
-  · refine ⟨sInt, rfl, rfl, hcent, lt_of_not_ge hnorm, ?_⟩
-    have hpeq (row : Fin fp.mJl) : jlProject spec Ω sInt row = p row := by
-      have hz := hjlEq row
-      rw [← hlift, constCoeff_jlRowPhi_eq] at hz
-      exact spec.valMinAbs_eq_of_zmod_eq hz (hjl.2 row)
-    change (∑ row : Fin fp.mJl, (jlProject spec Ω sInt row) ^ 2) ≤ (bpSq : ℤ)
-    simp_rw [hpeq]
-    exact hjl.1
+  · exact hd.1 hnorm
+  · exact ⟨_, rfl, rfl, hd.2 hnorm⟩
 
 /-- Modular JL lower-tail bound for `IsJLFailure` over uniform `JLSeed` (derived from
 `modular_jl_lower_tail_all_centered`): for any witness `sInt`, the probability over

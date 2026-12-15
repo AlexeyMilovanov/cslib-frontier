@@ -9,11 +9,13 @@ module
 
 public import CslibFrontier.Crypto.Protocols.TreeSpecialSound.Extractor
 import CslibFrontier.Crypto.Protocols.TreeSpecialSound.ExpectedRuns
+import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Markov
 import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.Symmetry
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -62,8 +64,14 @@ Markov-truncated extraction bounds (`treeExtract_truncated_prob_ge`,
 * `Cslib.Crypto.Protocols.TreeSpecialSound.treeExtract_truncated_prob_ge`,
   `Cslib.Crypto.Protocols.TreeSpecialSound.treeExtract_truncated_half_loss`: worst-case
   Markov-truncated bounds (`≥ ε - κ_tree - K / maxRuns` and half-loss `≥ (ε - κ_tree) / 2`).
+* `Cslib.Crypto.Protocols.TreeSpecialSound.InteractiveProver.acceptProb_nonneg`,
+  `.acceptProb_step_pure`, `.acceptProb_mask_round_ge`: acceptance-probability nonnegativity,
+  deterministic-message unfolding, and single-round rejection-sampling lower bound.
 * `Cslib.Crypto.Protocols.TreeSpecialSound.treeExtractWith_sound`,
   `Cslib.Crypto.Protocols.TreeSpecialSound.treeExtractWith_prob_ge_exact`,
+  `Cslib.Crypto.Protocols.TreeSpecialSound.treeExtractWith_prob_ge_sum`,
+  `Cslib.Crypto.Protocols.TreeSpecialSound.treeExtractWith_cost_le`,
+  `Cslib.Crypto.Protocols.TreeSpecialSound.treeExtractWith_expected_runs_ennreal_le`,
   `Cslib.Crypto.Protocols.TreeSpecialSound.treeExtractWith_truncated_half_loss`: constructive
   `RelaxedSpecialSound` composition.
 
@@ -110,6 +118,92 @@ theorem InteractiveProver.acceptProb_step {Resp : Type} {hd : RoundSpec} {tl : L
   exact tsum_congr fun p => congrArg _ <|
     toReal_uniformOfFintype_bind_apply
       (fun c => (next p.2 c).run.map fun (ms, cs, r) => check (p.1, ms) (c, cs) r) true
+
+/-- `InteractiveProver.acceptProb` is always nonnegative. -/
+theorem InteractiveProver.acceptProb_nonneg {Resp : Type} {rs : List RoundSpec}
+    (P : InteractiveProver Resp rs) (check : AllMsgs rs → AllChals rs → Resp → Bool) :
+    0 ≤ P.acceptProb check := ENNReal.toReal_nonneg
+
+/-- `acceptProb` of a deterministic-message round equals the uniform expectation over challenges. -/
+theorem InteractiveProver.acceptProb_step_pure {Resp : Type} {hd : RoundSpec}
+    {tl : List RoundSpec} (msg : hd.Msg) (next : hd.Chal → InteractiveProver Resp tl)
+    (check : AllMsgs (hd :: tl) → AllChals (hd :: tl) → Resp → Bool) :
+    (InteractiveProver.step PUnit (PMF.pure (msg, PUnit.unit)) (fun _ c => next c)).acceptProb
+      check =
+      (∑ c : hd.Chal, (next c).acceptProb fun ms cs r => check (msg, ms) (c, cs) r) /
+        (Fintype.card hd.Chal : ℝ) := by
+  rw [InteractiveProver.acceptProb_step, tsum_eq_single (msg, PUnit.unit)]
+  · simp only [PMF.pure_apply_self, ENNReal.toReal_one, one_mul, Fintype.expect_eq_sum_div_card]
+  · intro p hp
+    rw [PMF.pure_apply, ite_eq_right hp, ENNReal.toReal_zero, zero_mul]
+
+private theorem mask_round_fixed_chal_ge {Y Z : Type} (maskDist : PMF Y)
+    (resp : Y → PMF (Option Z)) (ok : Y → Option Z → Bool) {εAbort : ℝ}
+    (hAcc : ∀ y z, some z ∈ (resp y).support → ok y (some z) = true)
+    (hAbort : ((maskDist.bind resp) none).toReal ≤ εAbort) :
+    1 - εAbort ≤ ((maskDist.bind fun y => (resp y).map (ok y)) true).toReal := by
+  let q := maskDist.bind resp
+  have hmap : (q.map Option.isSome) true ≤ (maskDist.bind fun y => (resp y).map (ok y)) true := by
+    simp only [q, PMF.map_bind, PMF.bind_apply]
+    refine tsum_le_tsum fun y => mul_le_mul_of_nonneg_left ?_ zero_le
+    simp only [PMF.map_apply]
+    refine tsum_le_tsum fun oz => ?_
+    by_cases hmem : oz ∈ (resp y).support
+    · cases oz with
+      | none => simp only [Option.isSome_none, Bool.true_eq_false, ↓reduceIte]; exact zero_le
+      | some z => simp only [Option.isSome_some, hAcc y z hmem, ↓reduceIte, le_refl]
+    · simp only [(PMF.apply_eq_zero_iff _ _).mpr hmem, ite_self, le_refl]
+  have hfalse : (q.map Option.isSome) false = q none := by
+    rw [PMF.map_apply, tsum_eq_single none]
+    · simp only [Option.isSome_none, ↓reduceIte]
+    · rintro (_ | z) hz
+      · exact absurd rfl hz
+      · simp only [Option.isSome_some, Bool.false_eq_true, ↓reduceIte]
+  have htot := Probability.PMF.apply_true_add_apply_false (q.map Option.isSome)
+  rw [hfalse] at htot
+  have hge : 1 - q none ≤ (maskDist.bind fun y => (resp y).map (ok y)) true :=
+    (ENNReal.eq_sub_of_add_eq (PMF.apply_ne_top _ _) htot).symm.trans_le hmap
+  have hqle : q none ≤ 1 := PMF.coe_le_one q none
+  have htr := ENNReal.toReal_mono (PMF.apply_ne_top _ _) hge
+  ennreal_to_real at htr
+  linarith [hAbort]
+
+/-- `acceptProb` for a single-round `Option`-valued rejection-sampling prover when every `some z`
+in the support of `resp y c` passes `check` and `Pr[none] ≤ εAbort` for every challenge `c`. -/
+theorem InteractiveProver.acceptProb_mask_round_ge {Msg C Z : Type}
+    [Fintype C] [Nonempty C] [DecidableEq C]
+    {Y : Type} (maskDist : PMF Y) (mkMsg : Y → Msg) (resp : Y → C → PMF (Option Z))
+    (check : AllMsgs [⟨Msg, C⟩] → AllChals [⟨Msg, C⟩] → Option Z → Bool) {εAbort : ℝ}
+    (hAcc : ∀ y c z, some z ∈ (resp y c).support →
+      check (mkMsg y, PUnit.unit) (c, PUnit.unit) (some z) = true)
+    (hAbort : ∀ c : C, ((maskDist.bind fun y => resp y c) none).toReal ≤ εAbort) :
+    max 0 (1 - εAbort) ≤
+      (InteractiveProver.step (hd := ⟨Msg, C⟩) Y (maskDist.map fun y => (mkMsg y, y))
+        (fun y c => .done (resp y c))).acceptProb check := by
+  let P : InteractiveProver (Option Z) [⟨Msg, C⟩] :=
+    .step Y (maskDist.map fun y => (mkMsg y, y)) (fun y c => .done (resp y c))
+  refine max_le (P.acceptProb_nonneg check) ?_
+  have hswap : (P.run.map fun (ms, cs, r) => check ms cs r) =
+      (PMF.uniformOfFintype C).bind fun c => maskDist.bind fun y =>
+        (resp y c).map fun oz => check (mkMsg y, PUnit.unit) (c, PUnit.unit) oz := by
+    rw [P.run_eq_allChalsUniform_bind_runOnChals]
+    change (((PMF.uniformOfFintype C).bind fun c =>
+        (PMF.pure PUnit.unit).map fun cs => (c, cs)).bind fun ccs =>
+          ((maskDist.map fun y => (mkMsg y, y)).bind fun my =>
+            ((resp my.2 ccs.1).map fun r => (PUnit.unit, r)).map fun mr => ((my.1, mr.1), mr.2)).map
+              fun mr => (mr.1, ccs, mr.2)).map (fun (ms, cs, r) => check ms cs r) = _
+    simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
+    rfl
+  rw [InteractiveProver.acceptProb, hswap, toReal_uniformOfFintype_bind_apply,
+    Fintype.expect_eq_sum_div_card]
+  have hC : (0 : ℝ) < Fintype.card C := Nat.cast_pos.mpr Fintype.card_pos
+  rw [le_div_iff₀ hC, mul_comm]
+  calc (Fintype.card C : ℝ) * (1 - εAbort) = ∑ _c : C, (1 - εAbort) := by
+        simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+    _ ≤ _ := Finset.sum_le_sum fun c _ =>
+        mask_round_fixed_chal_ge maskDist (fun y => resp y c)
+          (fun y oz => check (mkMsg y, PUnit.unit) (c, PUnit.unit) oz)
+          (fun y z hz => hAcc y c z hz) (hAbort c)
 
 /-- Multiplicative survival factor `∏ (1 - (k_i - 1) / |Chal_i|)`. -/
 @[expose] noncomputable def retainProb : (rs : List RoundSpec) → (ks : List ℕ) → ℝ
@@ -637,6 +731,16 @@ theorem treeExtractWith_sound {X W Bad : Type} {R : X → W → Prop} {B : X →
     | inl w => rw [hOpt] at h; exact h
     | inr b => rw [hOpt] at h; exact h
 
+private theorem treeExtractWith_map_isSome {X W Bad : Type}
+    (proto : MultiRoundProtocol X) {ks : List ℕ} (hLen : ks.length = proto.rounds.length)
+    (extract : (x : X) → TranscriptTree proto.Resp proto.rounds ks → W ⊕ Bad)
+    (x : X) (P : InteractiveProver proto.Resp proto.rounds) :
+    (treeExtractWith proto hLen extract x P).map (fun r => r.1.isSome) =
+      (treeExtract hLen P (proto.verify x)).map (fun r => r.1.isSome) := by
+  rw [treeExtractWith, PMF.map_comp]
+  exact congrArg (fun f => PMF.map f (treeExtract hLen P (proto.verify x)))
+    (funext fun ⟨ot, _⟩ => by cases ot <;> rfl)
+
 /-- **Exact advantage bound for `treeExtractWith`**: `treeExtractWith` succeeds with probability at
 least `(ε - κ_tree) / (1 - κ_tree)`. -/
 theorem treeExtractWith_prob_ge_exact {X W Bad : Type}
@@ -647,14 +751,44 @@ theorem treeExtractWith_prob_ge_exact {X W Bad : Type}
     (P.acceptProb (proto.verify x) - knowledgeErrorProd proto.rounds ks) /
       (1 - knowledgeErrorProd proto.rounds ks) ≤
       ((treeExtractWith proto hLen extract x P).map (fun r => r.1.isSome) true).toReal := by
-  have hMap : (treeExtractWith proto hLen extract x P).map (fun r => r.1.isSome) =
-      (treeExtract hLen P (proto.verify x)).map (fun r => r.1.isSome) := by
-    rw [treeExtractWith, PMF.map_comp]
-    refine congrArg (fun f => PMF.map f (treeExtract hLen P (proto.verify x)))
-      (funext fun ⟨ot, _⟩ => by cases ot <;> rfl)
-  rw [hMap, show 1 - knowledgeErrorProd proto.rounds ks = retainProb proto.rounds ks by
-    simp only [knowledgeErrorProd, sub_sub_cancel]]
+  rw [treeExtractWith_map_isSome, show 1 - knowledgeErrorProd proto.rounds ks =
+    retainProb proto.rounds ks by simp only [knowledgeErrorProd, sub_sub_cancel]]
   exact treeExtract_prob_ge_exact hLen hBounds P (proto.verify x)
+
+/-- **Unconditional additive union-bound advantage for `treeExtractWith`**: `treeExtractWith`
+succeeds with probability at least `ε - knowledgeErrorSum proto.rounds ks`. -/
+theorem treeExtractWith_prob_ge_sum {X W Bad : Type}
+    (proto : MultiRoundProtocol X) {ks : List ℕ} (hLen : ks.length = proto.rounds.length)
+    (extract : (x : X) → TranscriptTree proto.Resp proto.rounds ks → W ⊕ Bad)
+    (x : X) (P : InteractiveProver proto.Resp proto.rounds) :
+    P.acceptProb (proto.verify x) - knowledgeErrorSum proto.rounds ks ≤
+      ((treeExtractWith proto hLen extract x P).map (fun r => r.1.isSome) true).toReal := by
+  rw [treeExtractWith_map_isSome]
+  exact treeExtract_prob_ge_sum hLen P (proto.verify x)
+
+/-- Hard worst-case prover-call ceiling for `treeExtractWith`. -/
+theorem treeExtractWith_cost_le {X W Bad : Type}
+    (proto : MultiRoundProtocol X) {ks : List ℕ} (hLen : ks.length = proto.rounds.length)
+    (extract : (x : X) → TranscriptTree proto.Resp proto.rounds ks → W ⊕ Bad)
+    (x : X) (P : InteractiveProver proto.Resp proto.rounds)
+    {o : Option (W ⊕ Bad)} {cost : ℕ}
+    (hm : (o, cost) ∈ (treeExtractWith proto hLen extract x P).support) :
+    cost ≤ maxExtractRuns proto.rounds := by
+  simp only [treeExtractWith, PMF.mem_support_map_iff] at hm
+  obtain ⟨out, hout, heq⟩ := hm
+  rw [← (Prod.mk.inj heq).2]
+  exact treeExtract_cost_le hout
+
+/-- Unconditional `ℝ≥0∞`-valued expected run-count bound `𝔼[cost] ≤ ks.prod` for
+`treeExtractWith`. -/
+theorem treeExtractWith_expected_runs_ennreal_le {X W Bad : Type}
+    (proto : MultiRoundProtocol X) {ks : List ℕ} (hLen : ks.length = proto.rounds.length)
+    (extract : (x : X) → TranscriptTree proto.Resp proto.rounds ks → W ⊕ Bad)
+    (x : X) (P : InteractiveProver proto.Resp proto.rounds) :
+    ∑' out : Option (W ⊕ Bad) × ℕ,
+      treeExtractWith proto hLen extract x P out * (out.2 : ℝ≥0∞) ≤ (ks.prod : ℝ≥0∞) := by
+  rw [treeExtractWith, tsum_map_mul]
+  exact treeExtract_expected_runs_ennreal_le hLen P (proto.verify x)
 
 /-- **Markov-truncated half-loss extraction bound for `treeExtractWith`**. -/
 theorem treeExtractWith_truncated_half_loss {X W Bad : Type}
