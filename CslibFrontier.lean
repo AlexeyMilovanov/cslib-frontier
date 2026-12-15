@@ -11578,6 +11578,7 @@ public import CslibFrontier.Crypto.Computational.BonehBoyenSig.Concrete
 public import CslibFrontier.Computability.Complexity.Classes.ValiantVazirani
 public import CslibFrontier.DataStructure.FusionTree.WordRAM.LowerRank
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.FromPPT
+public import CslibFrontier.Computability.Circuit.Arithmetic.SignedHamiltonianTransfer
 public import CslibFrontier.Crypto.Primitives.Garbling.OneHot
 public import CslibFrontier.Crypto.Game.CloseTo.UntilBad
 public import CslibFrontier.Computability.DecisionTree.Separable
@@ -14550,6 +14551,7 @@ public import CslibFrontier.Computability.PostCorrespondence.Basic
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Product
 public import CslibFrontier.Crypto.Computational.IndexedSignature
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.DoubleCounting.SourceRound
+public import CslibFrontier.Computability.Circuit.Arithmetic.HamiltonianCycle.LowerBound
 public import CslibFrontier.Foundations.Geometry.NegativeOrthant
 public import CslibFrontier.Computability.WordRAM.Trace.StreamWriter
 public import CslibFrontier.Foundations.Data.Finset.CardFilter
