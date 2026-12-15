@@ -8493,6 +8493,7 @@ public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.CoeffNormBou
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.SliceSelfImprovement
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
 public import CslibFrontier.Computability.WordRAM.Trace.PairSweep
+public import CslibFrontier.Crypto.Computational.EqualPlaintextsProtocol.Concrete
 public import CslibFrontier.Crypto.Protocols.SSP.Hybrid
 public import CslibFrontier.Algorithms.WordRAM.MatroidIntersection.ExchangeRows
 public import CslibFrontier.Probability.EntropyConcentration
