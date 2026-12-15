@@ -295,6 +295,12 @@ noncomputable def reshareProtocol {R : Type} [AddCommGroup R] [Fintype R]
       | 1, (((((((x, c), _), _), r2), _), _), z2) => (loc 1 x + c - r2 rfl, z2 rfl)
       | 2, (((((((x, c), r0), _), _), z0), _), _) => (loc 2 x + c - r0 rfl, z0 rfl)
 
+/-- Each party's coin sampler in `reshareProtocol` is `ProbComp.uniform R`. -/
+@[simp] theorem sampleCoins_reshareProtocol {R : Type} [AddCommGroup R] [Fintype R]
+    {In : Fin 3 → Type} (loc : (i : Fin 3) → In i → R) (i : Fin 3) :
+    (reshareProtocol loc).sampleCoins i = ProbComp.uniform R := by
+  rfl
+
 /-- Received transcript of `reshareSchedule` for party `i` receiving `(cnext, znext)`. -/
 @[expose] def reshareRecv {R : Type} (i : Fin 3) (cnext znext : R) :
     (reshareSchedule R).Received i :=

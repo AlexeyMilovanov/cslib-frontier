@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.Basic
+public import CslibFrontier.Probability.StatisticalDistance.CloseTo
+import CslibFrontier.Crypto.Protocols.MPC.WorldPerturbation
 
 /-!
 # Concrete `Game.IndistinguishableWithin` wrappers for `m`-party MPC protocols
@@ -16,14 +18,15 @@ public import CslibFrontier.Crypto.Protocols.MPC.Basic
 This module connects `PerfectSemiHonestPrivate` and `PerfectSemiHonestPrivateProper` from
 `CslibFrontier/Crypto/Protocols/MPC/Basic.lean` to concrete `Game.IndistinguishableWithin`
 security statements over `jointIdealGame` and `jointRealGame`, keeping `Game.Concrete` out of
-`CslibFrontier/Crypto/Protocols/MPC/Advantage.lean`.
+`CslibFrontier/Crypto/Protocols/MPC/Advantage.lean` and
+`CslibFrontier/Crypto/Protocols/MPC/WorldPerturbation.lean`.
 
 ## Scope
 
 * **Ideal-world concrete lifts (`#5293`):** `jointIdealGame`, `jointRealGame`, and the theorems
-  below lift `PerfectSemiHonestPrivate` and `PerfectSemiHonestPrivateProper` for unrestricted
-  `noncomputable` `ProbComp` coalition simulators `S` without polynomial-time efficiency
-  certificates (`#5293`).
+  below lift `PerfectSemiHonestPrivate`, `PerfectSemiHonestPrivateProper`, pointwise ideal-vs-real
+  equalities, and per-party coin-sampler `CloseTo` perturbations for unrestricted `noncomputable`
+  `ProbComp` coalition simulators `S` without polynomial-time efficiency certificates (`#5293`).
 
 ## Main definitions
 
@@ -34,13 +37,17 @@ security statements over `jointIdealGame` and `jointRealGame`, keeping `Game.Con
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.MPC.perfectSemiHonestPrivate_indistinguishableWithin`,
+* `Cslib.Crypto.Protocols.MPC.indistinguishableWithin_of_idealJoint_eq`,
+  `Cslib.Crypto.Protocols.MPC.perfectSemiHonestPrivate_indistinguishableWithin`,
   `Cslib.Crypto.Protocols.MPC.perfectSemiHonestPrivateProper_indistinguishableWithin`,
   `Cslib.Crypto.Protocols.MPC.indistinguishableWithin_of_forall_idealJoint_eq`,
+  `Cslib.Crypto.Protocols.MPC.jointReal_eq_of_ideal_eq`,
   `Cslib.Crypto.Protocols.MPC.inputIndistinguishableWithin_of_perfectSemiHonestPrivate`,
   `Cslib.Crypto.Protocols.MPC.inputIndistinguishableWithin_of_perfectSemiHonestPrivateProper`:
   concrete `0`-error `Game.IndistinguishableWithin` lifts for joint simulation and real-vs-real
   input privacy.
+* `Cslib.Crypto.Protocols.MPC.perturbedCoins_indistinguishableWithin`: additive `∑ i, ε i`
+  `Game.IndistinguishableWithin` stability under per-party `CloseTo` coin-sampler perturbations.
 -/
 
 public section
@@ -48,7 +55,7 @@ public section
 namespace Cslib.Crypto.Protocols.MPC
 
 open Probability
-open scoped NNReal
+open scoped ENNReal NNReal
 
 variable {m : ℕ} {spec : MultiOracleSpec} {sc : Schedule m spec} {In Coins Out : Fin m → Type}
 
@@ -73,6 +80,22 @@ world `W`. -/
     (D : JointDistinguisher sc In Coins Out I) (_n : ℕ) : Game :=
   (proto.realJoint W I x).bind fun r => ProbComp.eval (D r)
 
+/-- Single-instance `0`-error `Game.IndistinguishableWithin` lift when `idealJoint` and
+`realJoint` distributions agree (`#5293`). -/
+theorem indistinguishableWithin_of_idealJoint_eq
+    {proto : Protocol m spec sc In Coins Out} {W : MultiOracleWorld spec}
+    {f : Functionality m In Out} {I : Finset (Fin m)}
+    {S : CoalitionSimulator sc In Coins Out I} {x : (i : Fin m) → In i}
+    (heq : ProbComp.eval (idealJoint f I S x) = proto.realJoint W I x)
+    {Resource : Type*}
+    (Within : ℕ → Resource → JointDistinguisher sc In Coins Out I → Prop) :
+    Game.IndistinguishableWithin (jointIdealGame f I S x) (jointRealGame proto W I x)
+      Within (fun _ _ => 0) :=
+  fun _ _ D _ => by
+    dsimp only [jointIdealGame, jointRealGame]
+    rw [ProbComp.eval_bind, heq]
+    exact (Game.advantage_self _).le
+
 /-- Any `PerfectSemiHonestPrivate` protocol satisfies `Game.IndistinguishableWithin` with concrete
 error `0` against arbitrary `Within` (`#5293`). -/
 theorem perfectSemiHonestPrivate_indistinguishableWithin
@@ -84,10 +107,7 @@ theorem perfectSemiHonestPrivate_indistinguishableWithin
     (x : (i : Fin m) → In i) :
     Game.IndistinguishableWithin (jointIdealGame f I (S I) x) (jointRealGame proto W I x)
       Within (fun _ _ => 0) :=
-  fun _ _ D _ => by
-    dsimp only [jointIdealGame, jointRealGame]
-    rw [ProbComp.eval_bind, hpriv I x]
-    exact (Game.advantage_self _).le
+  indistinguishableWithin_of_idealJoint_eq (hpriv I x) Within
 
 /-- Any `PerfectSemiHonestPrivateProper` protocol satisfies `Game.IndistinguishableWithin` with
 concrete error `0` against every proper coalition `I ≠ Finset.univ` (`#5293`). -/
@@ -100,12 +120,12 @@ theorem perfectSemiHonestPrivateProper_indistinguishableWithin
     (x : (i : Fin m) → In i) :
     Game.IndistinguishableWithin (jointIdealGame f I (S I) x) (jointRealGame proto W I x)
       Within (fun _ _ => 0) :=
-  fun _ _ D _ => by
-    dsimp only [jointIdealGame, jointRealGame]
-    rw [ProbComp.eval_bind, hpriv I hI x]
-    exact (Game.advantage_self _).le
+  indistinguishableWithin_of_idealJoint_eq (hpriv I hI x) Within
 
-private theorem jointReal_eq_of_ideal_eq
+/-- Pointwise `0`-error real-vs-real `Game.IndistinguishableWithin` input privacy from equal
+simulated ideal executions, equal coalition inputs `I.restrict x₀ = I.restrict x₁`, and equal
+functionality output distributions `ProbComp.eval (f x₀) = ProbComp.eval (f x₁)` (`#5293`). -/
+theorem jointReal_eq_of_ideal_eq
     {proto : Protocol m spec sc In Coins Out} {W : MultiOracleWorld spec}
     {f : Functionality m In Out} {I : Finset (Fin m)}
     {Resource : Type*} {Within : ℕ → Resource → JointDistinguisher sc In Coins Out I → Prop}
@@ -177,5 +197,27 @@ theorem indistinguishableWithin_of_forall_idealJoint_eq
     dsimp only [jointIdealGame, jointRealGame]
     rw [ProbComp.eval_bind, heq n]
     exact (Game.advantage_self _).le
+
+/-- Imperfect-randomness transfer for any `m`-party protocol: if each party `i`'s private-coin
+sampler `sampleCoins' i` is within `CloseTo` distance `ε i` of `proto.sampleCoins i`, then
+ideal-vs-real simulation advantage degrades by at most `∑ i, ε i` (`#5293`). -/
+theorem perturbedCoins_indistinguishableWithin
+    {proto : Protocol m spec sc In Coins Out} {W : MultiOracleWorld spec}
+    {f : Functionality m In Out} {I : Finset (Fin m)}
+    {S : CoalitionSimulator sc In Coins Out I} {x : (i : Fin m) → In i}
+    (heq : ProbComp.eval (idealJoint f I S x) = proto.realJoint W I x)
+    (sampleCoins' : (i : Fin m) → ProbComp (Coins i)) (ε : Fin m → ℝ≥0)
+    (hclose : ∀ i, CloseTo (ProbComp.eval (sampleCoins' i))
+      (ProbComp.eval (proto.sampleCoins i)) (ε i : ℝ≥0∞))
+    {Resource : Type*}
+    (Within : ℕ → Resource → JointDistinguisher sc In Coins Out I → Prop) :
+    Game.IndistinguishableWithin (jointIdealGame f I S x)
+      (jointRealGame { proto with sampleCoins := sampleCoins' } W I x)
+      Within (fun _ _ => ∑ i : Fin m, ε i) :=
+  fun _ _ D _ => by
+    have hle := semiHonestAdvantage_le_add_of_sampleCoinsCloseTo
+      proto sampleCoins' W f I S x D hclose
+    rw [(semiHonestAdvantage_eq_zero_iff proto W f I S x).mpr heq, zero_add] at hle
+    exact hle
 
 end Cslib.Crypto.Protocols.MPC
