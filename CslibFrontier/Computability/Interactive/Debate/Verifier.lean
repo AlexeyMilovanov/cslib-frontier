@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Computability.Interactive.Debate.Sampling
 public import CslibFrontier.Computability.Interactive.Debate.Machine
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
 import CslibFrontier.Computability.Probabilistic.Oracle.Time
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
@@ -319,16 +319,16 @@ theorem exists_computesOracleInTimeAndQueriesOn_verifier : ∃ c,
   obtain ⟨cp, hp, -⟩ := verifierPrep_inO
   obtain ⟨cd, hd, -⟩ := verifierInput_disputed_isSome_inO
   obtain ⟨cg, hg, -⟩ := verifierGuard_inO
-  obtain ⟨dn, en, hneg⟩ := Turing.MultiTapeTM.ComputableInPolyTime.bool_not.exists_degree
-  obtain ⟨cn, hn, -⟩ := hneg.inO
+  obtain ⟨cn, hn, -⟩ :=
+    Turing.MultiTapeTM.ComputableInO.not' (Turing.MultiTapeTM.ComputableInO.id' (encMid := encBool))
   have hY := ComputesOracleInTimeOn.preprocess hA.1 hp
-  have hnY := hY.map hn (tf' := fun _ => cn * (2 ^ dn + 1)) fun _ _ _ _ _ b _ => by
+  have hnY := hY.map hn (tf' := fun _ => cn * 2) fun _ _ _ _ _ b _ => by
     cases b <;> simp
   have h1 := ComputesOracleInTimeOn.condFalse hd hnY
-  have h2 := h1.map hn (tf' := fun _ => cn * (2 ^ dn + 1)) fun _ _ _ _ _ b _ => by
+  have h2 := h1.map hn (tf' := fun _ => cn * 2) fun _ _ _ _ _ b _ => by
     cases b <;> simp
   have h3 := ComputesOracleInTimeOn.condFalse hg h2
-  refine ⟨1000 * (cg + cd + cp + c₀ + cn * (2 ^ dn + 1) + 1),
+  refine ⟨1000 * (cg + cd + cp + c₀ + cn * 2 + 1),
     ⟨(h3.congr fun v State oracle s => ?_).mono fun v => ?_, fun v => ?_⟩⟩
   · congr 1
     obtain ⟨g, r, d, b, rs, (_ | w)⟩ := v
@@ -339,10 +339,10 @@ theorem exists_computesOracleInTimeAndQueriesOn_verifier : ∃ c,
   · dsimp only
     by_cases h : v.disputed.isSome
     · simp only [h, ite_true, verifierPrep_of_isSome h]
-      exact verifierClock_le cg cd cp c₀ (cn * (2 ^ dn + 1)) _ _
+      exact verifierClock_le cg cd cp c₀ (cn * 2) _ _
     · have hprep : verifierPrep v = ⟨[], 0, 0, 0, 0⟩ := by simp [verifierPrep, h]
       simp only [h, Bool.false_eq_true, ite_false, hprep]
-      exact verifierClock_le_of_le_two cg cd cp c₀ (cn * (2 ^ dn + 1)) _ _
+      exact verifierClock_le_of_le_two cg cd cp c₀ (cn * 2) _ _
         (by simp [AbortCheckInput.numLength])
   · by_cases h : v.disputed.isSome
     · simp only [verifier, h, ite_true]

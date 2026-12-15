@@ -13,16 +13,9 @@ public import CslibFrontier.Computability.Probabilistic.Oracle.Time.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Probabilistic.Oracle.Time.Countdown
 import CslibFrontier.Computability.Probabilistic.Oracle.Time
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryAddition
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DecoderPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 
 /-!
@@ -145,14 +138,15 @@ enc_structure encToleranceTestInput : ToleranceTestInput where
   (encNat w.claim).length + (encNat w.grid).length + (encNat w.samples).length +
     (encNat w.k).length
 
-/-- The state of the abort check's loop: the prefix, the increment `B`, the running sum and the
-number of samples left. -/
+/-- The state of the sampling loop shared by the tolerance test and the proposer's count: the
+prefix, the increment, the running sum and the number of samples left. -/
 private structure AbortLoopState where
   /-- The prefix after which the step is sampled. -/
   bits : List Bool
-  /-- The increment `B = 4 d N` added on each `true` reply. -/
+  /-- The increment added on each `true` reply: `k N` for the test at tolerance `1 / k`, `1` for
+  the proposer's count. -/
   inc : ℕ
-  /-- The running sum, `B` times the number of `true` replies so far. -/
+  /-- The running sum, the increment times the number of `true` replies so far. -/
   acc : ℕ
   /-- The number of samples left. -/
   remaining : ℕ
@@ -196,7 +190,7 @@ def toleranceTest (w : ToleranceTestInput) : FunctionOracleComp Unit Bool :=
 
 /-- The abort check: the test `toleranceTest` at `k = 4 d`, from the initial state (the prefix, the
 increment `4 d N`, an empty sum and `r` samples left), `r` rounds of `countdownStep` (query the step
-after `bits`, keep the first bit of the reply, update), then `abortPost`, the comparison
+after `bits`, keep the first bit of the reply, update), then the comparison
 `X < acc + Z ∧ acc < X + Z` with the pair `(X, Z) = (4 d claim r, N r)`. The products are computed
 by the machine. -/
 def abortCheck (v : AbortCheckInput) : FunctionOracleComp Unit Bool :=
@@ -521,7 +515,8 @@ private def abortLoopBound (a : AbortLoopState) : ℕ :=
 word, runs the loop of `abortUpdate` from the prepared state and computes its output runs within a
 constant times `read + (r + 1) (7 L + 3) + finish + 1` steps with at most `r` queries, where `r` is
 the prepared counter and `L = abortLoopBound` of the prepared state bounds every state the loop
-reaches. Both the abort check and the proposer's count are such programs. -/
+reaches. The tolerance test, and through it the abort check, and the proposer's count are such
+programs. -/
 private theorem exists_computesOracleInTimeAndQueriesOn_abortLoop {α κ δ : Type}
     {input : α ↪ List Bool} {frame : κ ↪ List Bool} {output : δ ↪ List Bool}
     {prepare : α → AbortLoopState} {keep : α → κ} {post : κ × AbortLoopState → δ}
@@ -849,13 +844,13 @@ theorem exists_computesOracleInTimeAndQueriesOn_challengerAbort : ∃ c,
         (w.numLength + 1) ^ 3))
       (fun w => w.samples) challengerAbort := by
   obtain ⟨c, h⟩ := exists_computesOracleInTimeAndQueriesOn_toleranceTest
-  obtain ⟨dn, en, hneg⟩ := Turing.MultiTapeTM.ComputableInPolyTime.bool_not.exists_degree
-  obtain ⟨cn, hn, -⟩ := hneg.inO
-  refine ⟨2 * c + cn * (2 ^ dn + 1) + 4,
-    (h.map hn (tf' := fun _ => cn * (2 ^ dn + 1)) fun _ _ _ _ _ b _ => by
+  obtain ⟨cn, hn, -⟩ :=
+    Turing.MultiTapeTM.ComputableInO.not' (Turing.MultiTapeTM.ComputableInO.id' (encMid := encBool))
+  refine ⟨2 * c + cn * 2 + 4,
+    (h.map hn (tf' := fun _ => cn * 2) fun _ _ _ _ _ b _ => by
       cases b <;> simp).mono (fun w => ?_) (fun w => le_rfl)⟩
   generalize hS : (w.samples + 1) * (w.bits.length + w.numLength + 1) + (w.numLength + 1) ^ 3 = S
   have h1 : 1 ≤ S := by rw [← hS]; exact le_add_of_le_right (Nat.one_le_pow _ _ (by omega))
-  nlinarith [Nat.mul_le_mul_left (cn * (2 ^ dn + 1)) h1]
+  nlinarith [Nat.mul_le_mul_left (cn * 2) h1]
 
 end Cslib.Interactive.Debate
