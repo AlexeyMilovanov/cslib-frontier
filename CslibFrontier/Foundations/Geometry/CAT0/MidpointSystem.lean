@@ -102,7 +102,8 @@ namespace MidpointGrid
 
 variable [Fintype A]
 
-private theorem uniform_sum {I : Type*} [Fintype I] [Nonempty I] :
+/-- Uniform weights on a nonempty finite set have total mass one. -/
+theorem uniform_sum {I : Type*} [Fintype I] [Nonempty I] :
     (∑ _ : I, (Fintype.card I : ℝ≥0)⁻¹) = 1 := by
   simp [nsmul_eq_mul, Fintype.card_ne_zero]
 

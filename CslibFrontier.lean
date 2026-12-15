@@ -1718,6 +1718,7 @@ public import CslibFrontier.Languages.Electrical.NetlistPrint.Value
 public import CslibFrontier.DataStructure.StateTransition.Module
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.PartialDerivativeEvaluation
 public import CslibFrontier.Tactic.CertificatePreparation
+public import CslibFrontier.Foundations.Geometry.CAT0.MidpointFlatness
 public import CslibFrontier.Crypto.Protocols.UC.DistributedConcrete
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DecoderPrimitives
 public import CslibFrontier.Computability.PolyTime.BooleanAnalysis.IncidenceSparseInput

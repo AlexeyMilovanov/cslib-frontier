@@ -21,7 +21,8 @@ public import Mathlib.MeasureTheory.Measure.ProbabilityMeasure
 ## Main results
 
 * `weightedImage_apply` computes event probabilities for almost everywhere measurable maps.
-* `randomImage_toMeasure` gives the weighted sum of the pushforward measures.
+* `weightedImage_toMeasure` and `randomImage_toMeasure` give the sum of pushforward measures.
+* `integral_weightedImage` averages continuous observables under measurable maps.
 * `randomImage_apply` computes the probability of a measurable event.
 * `integral_randomImage` averages continuous observables on a compact target.
 -/
@@ -53,6 +54,27 @@ theorem weightedImage_apply (w : I → ℝ≥0) (hw : ∑ i, w i = 1) (f : I →
   change (∑ i, w i • (μ.map (f i)).toFiniteMeasure) s = _
   simp [sum_apply, ProbabilityMeasure.map_apply _ (hf _) hs]
 
+/-- The underlying measure of a mixture is the weighted sum of the pushforwards. -/
+theorem weightedImage_toMeasure (w : I → ℝ≥0) (hw : ∑ i, w i = 1) (f : I → X → Y)
+    (μ : ProbabilityMeasure X) :
+    (weightedImage w hw f μ : Measure Y) = ∑ i, w i • (μ : Measure X).map (f i) := by
+  change ((∑ i, w i • (μ.map (f i)).toFiniteMeasure : FiniteMeasure Y) : Measure Y) = _
+  simp [FiniteMeasure.toMeasure_smul]
+
+/-- Integrate a continuous observable against a finite mixture of measurable maps. -/
+theorem integral_weightedImage [TopologicalSpace Y] [BorelSpace Y] [CompactSpace Y]
+    (w : I → ℝ≥0) (hw : ∑ i, w i = 1) (f : I → X → Y) (hf : ∀ i, Measurable (f i))
+    (μ : ProbabilityMeasure X) (g : C(Y, ℝ)) :
+    ∫ y, g y ∂(weightedImage w hw f μ : Measure Y) =
+      ∑ i, (w i : ℝ) * ∫ x, g (f i x) ∂(μ : Measure X) := by
+  rw [weightedImage_toMeasure, integral_finsetSum_measure (s := Finset.univ)
+    (μ := fun i => w i • (μ : Measure X).map (f i)) (fun i _ =>
+    (g.continuous.integrable_of_hasCompactSupport (μ := (μ : Measure X).map (f i))
+      (HasCompactSupport.of_compactSpace _)).smul_measure_nnreal)]
+  simp only [integral_smul_nnreal_measure,
+    integral_map_of_stronglyMeasurable (hf _) g.continuous.stronglyMeasurable,
+    NNReal.smul_def, smul_eq_mul]
+
 variable [TopologicalSpace X] [TopologicalSpace Y] [OpensMeasurableSpace X] [BorelSpace Y]
 
 /-- Push forward under a finite random choice of continuous map, with fixed probabilities. -/
@@ -70,9 +92,8 @@ variable [TopologicalSpace X] [TopologicalSpace Y] [OpensMeasurableSpace X] [Bor
 /-- The underlying measure of a finite random image. -/
 theorem randomImage_toMeasure (w : I → ℝ≥0) (hw : ∑ i, w i = 1) (f : I → C(X, Y))
     (μ : ProbabilityMeasure X) :
-    (randomImage w hw f μ : Measure Y) = ∑ i, w i • (μ : Measure X).map (f i) := by
-  change ((∑ i, w i • (μ.map (f i)).toFiniteMeasure : FiniteMeasure Y) : Measure Y) = _
-  simp [FiniteMeasure.toMeasure_smul]
+    (randomImage w hw f μ : Measure Y) = ∑ i, w i • (μ : Measure X).map (f i) :=
+  weightedImage_toMeasure w hw (fun i => f i) μ
 
 /-- On measurable events the random image is the weighted sum of the preimage probabilities. -/
 theorem randomImage_apply (w : I → ℝ≥0) (hw : ∑ i, w i = 1) (f : I → C(X, Y))
@@ -84,13 +105,7 @@ theorem randomImage_apply (w : I → ℝ≥0) (hw : ∑ i, w i = 1) (f : I → C
 theorem integral_randomImage [CompactSpace Y] (w : I → ℝ≥0) (hw : ∑ i, w i = 1)
     (f : I → C(X, Y)) (μ : ProbabilityMeasure X) (g : C(Y, ℝ)) :
     ∫ y, g y ∂(randomImage w hw f μ : Measure Y) =
-      ∑ i, (w i : ℝ) * ∫ x, g (f i x) ∂(μ : Measure X) := by
-  rw [randomImage_toMeasure, integral_finsetSum_measure (s := Finset.univ)
-    (μ := fun i => w i • (μ : Measure X).map (f i)) (fun i _ =>
-    (g.continuous.integrable_of_hasCompactSupport (μ := (μ : Measure X).map (f i))
-      (HasCompactSupport.of_compactSpace _)).smul_measure_nnreal)]
-  simp only [integral_smul_nnreal_measure,
-    integral_map_of_stronglyMeasurable (f _).continuous.measurable g.continuous.stronglyMeasurable,
-    NNReal.smul_def, smul_eq_mul]
+      ∑ i, (w i : ℝ) * ∫ x, g (f i x) ∂(μ : Measure X) :=
+  integral_weightedImage w hw (fun i => f i) (fun i => (f i).continuous.measurable) μ g
 
 end MeasureTheory.ProbabilityMeasure
