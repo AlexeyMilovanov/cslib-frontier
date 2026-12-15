@@ -149,6 +149,10 @@ def vertexCode : Code .exact 18 :=
 def vertexInitial (k : Kind) (base : ℕ) (m : ℕ → ℕ) : Data 18 :=
   ⟨Fin.append (CheckerPins.initial k m).regs (initial base 0 8 m).regs, m⟩
 
+/-- The initial cursor and truth table registers do not change the input memory. -/
+theorem vertexInitial_mem (k : Kind) (base : ℕ) (m : ℕ → ℕ) :
+    (vertexInitial k base m).mem = m := by rfl
+
 /-- The caller can retarget the output by updating just the cursor register. -/
 theorem vertexInitial_set (k : Kind) (base addr : ℕ) (m : ℕ → ℕ) :
     (vertexInitial k base m).set vertexCursor addr = vertexInitial k addr m := by

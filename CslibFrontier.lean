@@ -8487,6 +8487,7 @@ public import CslibFrontier.Languages.Electrical.PolarEnclosure
 public import CslibFrontier.Computability.TreeEval.Ary.IterativeEncoding
 public import CslibFrontier.Computability.WangTile.Robinson.Tiles
 public import CslibFrontier.Computability.PolyTime.CSP.SortMetadataGroup
+public import CslibFrontier.Computability.WordRAM.Trace.PackedPinRecord
 public import CslibFrontier.Foundations.Quantum.Algebra.FourierMeasurement
 public import CslibFrontier.Computability.Automata.Weighted.Derandomization
 public import CslibFrontier.Probability.HockeyStick
