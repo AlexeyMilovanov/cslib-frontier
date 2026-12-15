@@ -7042,6 +7042,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Formula.PatersonZwick.
 public import CslibFrontier.GameTheory.Mechanism.BudgetedAuction.Impossibility
 public import CslibFrontier.Computability.WordRAM.Randomized.LoopSegment
 public import CslibFrontier.Computability.MCSP.SuccinctNP.Words
+public import CslibFrontier.Crypto.Computational.LWE.NormalForm.Concrete
 public import CslibFrontier.Foundations.Combinatorics.Sperner.Simplex
 public import CslibFrontier.Crypto.Computational.ProgrammablePRF.ParallelHybrids
 public import CslibFrontier.Crypto.Computational.Encryption.Basic

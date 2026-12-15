@@ -1,4 +1,5 @@
 import CslibFrontier.Crypto.Computational.LWE.NormalForm
+import CslibFrontier.Crypto.Computational.LWE.NormalForm.Concrete
 import CslibFrontier.Crypto.Computational.LWE.SearchToDecision
 
 namespace CslibFrontierTests.Crypto.LWENormalSearchToDecisionAndLPN
@@ -162,5 +163,41 @@ example : reduceNormalDecision (n := 1) (m := 0) (q := 2) (fun _ => pure true)
   unfold reduceNormalDecision
   rw [decodeMatrix_encMatrix]
   simp [gaussInv?, topBlock]
+
+section ConcreteChecks
+
+open Probability.ControlTime Turing.MultiTapeTM
+open scoped NNReal
+
+example (n : ℕ → ℕ) :
+    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+      ¬ Game.IndistinguishableWithin
+        (fun (D : Distinguisher) k =>
+          distinguishingGame
+            (realEnsembleErrorSecret n (fun _ => 1) (fun _ => 2) (fun _ => PMF.pure 0) k) (D k))
+        (fun (D : Distinguisher) k =>
+          distinguishingGame (uniformEnsemble n (fun _ => 1) (fun _ => 2) k) (D k))
+        WithinDistinguisherControl (fun _ _ => (1 / 4 : ℝ≥0)) := by
+  have _ : ∀ _ : ℕ, Fact (Nat.Prime 2) := fun _ => ⟨Nat.prime_two⟩
+  obtain ⟨B, hB, hnot⟩ :=
+    exists_controlProfile_not_normalDecision_indistinguishableWithin_zeroNoise
+      n (fun _ => 1) (fun _ => 2)
+  refine ⟨B, hB, hnot 0 Nat.zero_lt_one ?_⟩
+  simp only [Nat.cast_ofNat]
+  have hle : (1 : ℝ≥0) / (2 : ℝ≥0) ≤ 1 := by
+    rw [← NNReal.coe_le_coe]; push_cast; norm_num
+  rw [← NNReal.coe_lt_coe, NNReal.coe_sub hle]
+  push_cast
+  norm_num
+
+example (n : ℕ → ℕ) :
+    ¬ ComputationallyIndistinguishable
+      (realEnsembleErrorSecret n (fun _ => 1) (fun _ => 2) (fun _ => PMF.pure 0))
+      (uniformEnsemble n (fun _ => 1) (fun _ => 2)) := by
+  have _ : ∀ _ : ℕ, Fact (Nat.Prime 2) := fun _ => ⟨Nat.prime_two⟩
+  exact not_computationallyIndistinguishable_normalDecision_zeroNoise n (fun _ => 1) (fun _ => 2)
+    (fun _ => Nat.zero_lt_one)
+
+end ConcreteChecks
 
 end CslibFrontierTests.Crypto.LWENormalSearchToDecisionAndLPN
