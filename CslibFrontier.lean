@@ -13385,6 +13385,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Carving.Subtr
 public import CslibFrontier.Computability.Circuit.Boolean.ProbabilisticPoly.SparsityLowerBounds.DisjCompLowerBounds
 public import CslibFrontier.Crypto.Primitives.PRG.WeightedRichardson.Basic
 public import CslibFrontier.Crypto.Protocols.MPC.ABY3.Truncation
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.GraphPoint
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.UnaryMachines
 public import CslibFrontier.Logics.Propositional.Frege.PHPSwitching
 public import CslibFrontier.DataStructure.SplayTree.Deque.Lifetime
