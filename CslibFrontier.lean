@@ -15770,6 +15770,7 @@ public import CslibFrontier.Computability.Complexity.Problems.OneInThreeSAT.Redu
 public import CslibFrontier.Computability.Complexity.Problems.TwoSAT.PolyTime
 public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Calculus
 public import CslibFrontier.Crypto.Protocols.SelectiveFailure.Concrete
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeRefreshScore
 public import CslibFrontier.Foundations.Data.Fintype.FiberEquiv
 public import CslibFrontier.Algorithms.WordRAM.TwoSAT.ImplDeg
 public import CslibFrontier.Algorithms.WordRAM.EditDistance
