@@ -4895,6 +4895,7 @@ public import CslibFrontier.Algorithms.Lean.TSP.HamiltonianCount
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.CriticalFeasibilityWitness
 public import CslibFrontier.Foundations.Combinatorics.PerfectHashFamily.LinearHash
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Tidy
+public import CslibFrontier.Crypto.Computational.PseudorandomFunction.NMAC.Concrete
 public import CslibFrontier.Algorithms.Lean.CSP.VariableElimination
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Derive
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.AndreevAverage
@@ -7507,6 +7508,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.XorPowerListSize
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.QuantumCross
 public import CslibFrontier.Crypto.Computational.Homomorphic.Basic
 public import CslibFrontier.GameTheory.Mechanism.SponsoredSearch.GSP
+public import CslibFrontier.Crypto.Computational.PseudorandomFunction.XorConcrete
 public import CslibFrontier.Algorithms.Lean.BinPacking.FirstFit
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.PrimStepCoordProg
 public import CslibFrontier.Crypto.Quantum.QROM.TwoChannelStability
