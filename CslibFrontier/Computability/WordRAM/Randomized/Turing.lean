@@ -32,7 +32,7 @@ faulted, halted, or still running. The fair-coin multi-tape Turing implementatio
 Two simulation regimes follow from this shared machine construction:
 
 * **Exact dyadic fair-coin simulation (`prec = 0`).** Whenever every `ProbComp.unifFin n` range
-  executed along `runRand` satisfies `IsDyadicBound n` (`∃ k, n + 1 = 2 ^ k`, e.g. `rand(0)` and
+  executed along `runRand` satisfies `IsDyadicDraw n` (`∃ k, n + 1 = 2 ^ k`, e.g. `rand(0)` and
   `rand(2 ^ k - 1)`), the fair-coin Turing simulator reproduces the exact output distribution of
   `WordRAM.runRand` with zero statistical error and `Tp = Sp = 0`.
 * **General `unifFin` approximate fair-coin simulation.** For arbitrary `ProbComp.unifFin n`
@@ -511,7 +511,7 @@ private theorem computesInTimeOn_of_dyadic_of_degree_aux
   exact (Nat.mul_le_mul_left C hle).trans_eq (by ring)
 
 /-- **Exact dyadic fair-coin simulation (`ComputesInTimeOn`).** When every `unifFin n` range
-executed along `runRand` satisfies `IsDyadicBound n` (`∃ k, n + 1 = 2 ^ k`), setting `prec = 0`
+executed along `runRand` satisfies `IsDyadicDraw n` (`∃ k, n + 1 = 2 ^ k`), setting `prec = 0`
 realizes `f <$> runRand ...` identically on a fair-coin Turing machine. -/
 theorem computesInTimeOn_of_dyadic_of_hasDegree
     {N : B.genericModel.NativePrimitives B.encoding} {d : ℕ} (hN : N.HasDegree d)

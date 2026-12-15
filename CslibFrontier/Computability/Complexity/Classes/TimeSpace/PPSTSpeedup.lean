@@ -22,9 +22,9 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Pol
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamFoldFinal
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Fin
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Tape
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Window
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
@@ -454,25 +454,6 @@ private theorem localIntervalStepData_shift_iff {k : ℕ} {State : Type}
 
 private instance : Nonempty OutputSummary := ⟨.empty⟩
 
-private noncomputable def decoderFinite (α : Type) [Finite α] [Nonempty α] :
-    Decoder (encFinite α) :=
-  letI : Fintype α := Fintype.ofFinite α
-  { decode := fun w =>
-      (Fintype.equivFin α).symm ⟨w.length % Fintype.card α, Nat.mod_lt _ Fintype.card_pos⟩
-    decode_enc := fun a => by
-      change (Fintype.equivFin α).symm
-        ⟨(encUnary ((Fintype.equivFin α a).val)).length % Fintype.card α, _⟩ = a
-      simp only [encUnary_apply, List.length_replicate,
-        Nat.mod_eq_of_lt (Fintype.equivFin α a).isLt, Fin.eta, Equiv.symm_apply_apply]
-    computable := by
-      have hmod : ComputableInPolyTime
-          (fun w : List Bool => (⟨w.length % Fintype.card α, Nat.mod_lt _ Fintype.card_pos⟩ :
-            Fin (Fintype.card α))) encBits (encFinite (Fin (Fintype.card α))) :=
-        (ComputableInPolyTime.unary_finMod Fintype.card_pos
-          (encFinite (Fin (Fintype.card α)))).comp ComputableInPolyTime.length_bits
-      exact ((ComputableInPolyTime.of_finite (encIn := encFinite (Fin (Fintype.card α)))
-        (encOut := encFinite α) (Fintype.equivFin α).symm).comp hmod).exists_degree }
-
 private noncomputable def decoderPi {Index Value : Type} [Fintype Index] {enc : Value ↪ List Bool}
     (D : Decoder enc) : Decoder (encPi (Index := Index) enc) where
   decode w i := D.decode ((frames w).getD (Fintype.equivFin Index i).val [])
@@ -510,8 +491,8 @@ private noncomputable def decoderEpochView (k : ℕ) (State : Type) [Finite Stat
     Decoder (encEpochView (k := k) (State := State)) :=
   let Dctrl : Decoder (encControlData (k := k) (State := State)) :=
     Decoder.map
-      (Decoder.pair (decoderFinite (Option State))
-        (Decoder.pair (decoderPi Decoder.unary) (decoderFinite OutputSummary)))
+      (Decoder.pair (Decoder.finite (Option State))
+        (Decoder.pair (decoderPi Decoder.unary) (Decoder.finite OutputSummary)))
       (fun p => ⟨p.1, p.2.1, p.2.2⟩) (fun c => (c.state, (c.offsets, c.track)))
       (fun _ => rfl) (fun _ => rfl)
   let Dwin : Decoder (encPi (Index := Fin k) (encList (encOption encBool))) :=
@@ -851,11 +832,11 @@ private def MoveVec.zero (k : ℕ) : MoveVec k := fun _ => 0
 private instance (k : ℕ) : Nonempty (MoveVec k) := ⟨MoveVec.zero k⟩
 
 private noncomputable def decodeMoveVec (k : ℕ) : List Bool → MoveVec k :=
-  (decoderFinite (MoveVec k)).decode
+  (Decoder.finite (MoveVec k)).decode
 
 private lemma decodeMoveVec_enc (k : ℕ) (m : MoveVec k) :
     decodeMoveVec k (encFinite (MoveVec k) m) = m :=
-  (decoderFinite (MoveVec k)).decode_enc m
+  (Decoder.finite (MoveVec k)).decode_enc m
 
 private structure ScanPosState (k : ℕ) where
   cur : ℕ
@@ -1056,7 +1037,7 @@ private lemma scanPosAt_inO (k : ℕ) :
     have hsm := encScanPosState_savedMove_polyTime k hfst
     have hm : ComputableInPolyTime (fun p : ScanPosState k × List Bool => decodeMoveVec k p.2)
         (encProd (encScanPosState k) encBits) (encFinite (MoveVec k)) :=
-      (decoderFinite (MoveVec k)).computableInPolyTime.comp (ComputableInPolyTime.snd _ _)
+      (Decoder.finite (MoveVec k)).computableInPolyTime.comp (ComputableInPolyTime.snd _ _)
     have heq := ComputableInPolyTime.decide_eq' hcur htgt
     exact encScanPosState_mk_polyTime k (by polytime) htgt
       (ComputableInPolyTime.pi fun head =>
@@ -1380,7 +1361,7 @@ private lemma scanPrevStep_polyTime (k : ℕ) :
   have hprev := encScanPrevState_prev_polyTime k hfst
   have hm : ComputableInPolyTime (fun p : ScanPrevState k × List Bool => decodeMoveVec k p.2)
       (encProd (encScanPrevState k) encBits) (encFinite (MoveVec k)) :=
-    (decoderFinite (MoveVec k)).computableInPolyTime.comp (by polytime)
+    (Decoder.finite (MoveVec k)).computableInPolyTime.comp (by polytime)
   have hport_fn : ComputableInPolyTime portOfDiff encIntBin (encFinite (Fin 3)) := by
     polytime [portOfDiff]
   have _ := ComputableInPolyTime.binary_lt' hcur htgt

@@ -1558,6 +1558,7 @@ public import CslibFrontier.Crypto.Computational.PCG
 public import CslibFrontier.Computability.PCP.Encoded.DegreeReduction
 public import CslibFrontier.Computability.Complexity.Classes.BooleanHierarchy
 public import CslibFrontier.Foundations.Probability.LevyDistance
+public import CslibFrontier.Computability.Probabilistic.Sampling.Dyadic
 public import CslibFrontier.Computability.Circuit.Quantum.Reversible.Resources
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.TranslatedPoint
 public import CslibFrontier.Logics.FirstOrder.Locality.Reachability
@@ -3959,6 +3960,7 @@ public import CslibFrontier.Probability.SmallBias.Code
 public import CslibFrontier.Foundations.Combinatorics.Words.DefectTheorem
 public import CslibFrontier.Computability.WordRAM.PackedFieldStream
 public import CslibFrontier.GameTheory.ResourceAllocation.WirelessScheduler
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Finite
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.ScalarActivity
 public import CslibFrontier.Crypto.Primitives.AggregateMAC
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Ramsey.Erdos
@@ -8658,6 +8660,7 @@ public import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder
 public import CslibFrontier.Computability.Circuit.Quantum.PoorMansCat
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.StepCoordProg
 public import CslibFrontier.Computability.GenericRAM.Simulation.Run
+public import CslibFrontier.Crypto.Protocols.UC.WordInterface.Finite
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.Nisan
 public import CslibFrontier.Crypto.Computational.OneWayToPRG
 public import CslibFrontier.Computability.Circuit.Boolean.BitBlastCompiler
@@ -9698,6 +9701,7 @@ public import CslibFrontier.Foundations.Computability.LowBasis
 public import CslibFrontier.Computability.Circuit.CompositionDepth
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.SpaceDiagonalBounds
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.InductiveCounting
+public import CslibFrontier.Languages.Probabilistic.Dyadic
 public import CslibFrontier.Computability.Complexity.Classes.Space.Randomized
 public import CslibFrontier.GameTheory.LoadBalancing.UtilitarianAndFMNE
 public import CslibFrontier.Computability.Complexity.Problems.TSP.Symmetric
@@ -12486,6 +12490,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.RotS
 public import CslibFrontier.Computability.PCP.TwoProverGame.GameAlgebra
 public import CslibFrontier.Computability.PolyTime.Int.Negacyclic
 public import CslibFrontier.Crypto.Computational.AuthenticatedKeyExchange.Static
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Dispatch
 public import CslibFrontier.Computability.Communication.Discrepancy.Xor
 public import CslibFrontier.Computability.WordRAM.Multiword.Mul
 public import CslibFrontier.Crypto.Protocols.MPC.OT1N
@@ -12929,6 +12934,7 @@ public import CslibFrontier.GameTheory.ResourceAllocation.NetworkUtilityMax.Dual
 public import CslibFrontier.Foundations.Combinatorics.Packing.DyadicSeats
 public import CslibFrontier.Probability.OptimalStopping.ProphetSample
 public import CslibFrontier.DataStructure.DynamicGraph.WordRAM.HolmConnectivity.EulerTourAVL.Queries
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.FiniteLower
 public import CslibFrontier.Computability.Complexity.Parameterized
 public import CslibFrontier.Computability.Complexity.Classes.PP.Oracle.Closure
 public import CslibFrontier.Computability.QueryComplexity.Quantum.XorOracle
@@ -13954,6 +13960,7 @@ public import CslibFrontier.DataStructure.Online.KuhnAndYao
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.Straddle
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Expansion
 public import CslibFrontier.DataStructure.BTree.Height
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Finite
 public import CslibFrontier.Foundations.Quantum.PauliTwirl
 public import CslibFrontier.Algorithms.Reachability.MinIsolation.Weights
 public import CslibFrontier.Computability.Machines.Turing.TM2.Reverse.TapeSpace
