@@ -7598,6 +7598,7 @@ public import CslibFrontier.Computability.Complexity.Problems.XorChoice.Two
 public import CslibFrontier.Crypto.Protocols.MPC.Composition.HybridIndex
 public import CslibFrontier.Crypto.Computational.MLDSA.QuantumSigningPrefix
 public import CslibFrontier.Crypto.Protocols.Plonk
+public import CslibFrontier.Crypto.Protocols.MPC.DPF.Concrete
 public import CslibFrontier.Computability.Circuit.Boolean.Crown
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.ReferenceStar
 public import CslibFrontier.Computability.PCP.LocalTest.DecisionTree
