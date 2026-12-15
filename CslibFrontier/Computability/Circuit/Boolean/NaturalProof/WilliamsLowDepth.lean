@@ -627,7 +627,8 @@ theorem not_NEXP_subset_TC0_iff_exists_useful_nonLarge :
     ⟨c, adv, hadv_len, {p | v' p = true}, ⟨v', by polytime [v'], fun _ => Iff.rfl⟩, fun T => ?_⟩,
     hnotLarge', fun ⟨D, hDC, hlarge, _⟩ => hnotLarge' (hlarge.mono hDC)⟩
   change T ∈ truthTableLanguage C' ↔ v' (adv T.length, T) = true
-  simp only [v', Bool.and_eq_true, decide_eq_true_eq, ← hvA, ← hmem T]
+  have hmemT : T ∈ truthTableLanguage C ↔ (adv T.length, T) ∈ A := hmem T
+  simp only [v', Bool.and_eq_true, decide_eq_true_eq, ← hvA, ← hmemT]
   refine ⟨fun ⟨n, hlen, hf⟩ => ?_, fun ⟨⟨n, hlen, hf⟩, hlog_mod⟩ => ?_⟩
   · dsimp only [C'] at hf
     split_ifs at hf with hmod

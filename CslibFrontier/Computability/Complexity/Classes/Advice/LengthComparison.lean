@@ -122,7 +122,7 @@ theorem PWithAdvice_subset_of_lt {lower upper : ℕ → ℕ} (hlt : ∀ n, lower
     change x ∈ L ↔ v (trim (advice x.length ++ [true] ++
       List.replicate (upper x.length - lower x.length - 1) false, x)) = true
     rw [hL x, hvA]
-    simp only [trim, htrim]
+    simp only [trim, htrim, encBits_apply]
 
 /-- One extra advice bit preserves the class without requiring the length bound to be
 computable. This is the zero-padding case of delimiter padding. -/
@@ -196,8 +196,8 @@ theorem exists_nonmonotone_advice_bounds :
       have hc := decodePattern_code (color j) (List.replicate n c)
       rw [← hadvice, show (List.replicate n c).headD false = c from rfl] at hc
       rw [← hc, Bool.eq_iff_iff]
-      simpa only [L, Set.mem_ofPred_eq, List.length_replicate, hb, ← hj, decide_eq_true_eq]
-        using hLA (List.replicate n c)
+      simpa only [L, Set.mem_ofPred_eq, encBits_apply, List.length_replicate, hb, ← hj,
+        decide_eq_true_eq] using hLA (List.replicate n c)
     exact hcolor j b (Prod.ext (hrep false) (hrep true))
   refine ⟨lower, gap, L, hlowPoly, hgapPoly, hcap, ?_, hunbounded, hL, hsum ▸ hnot⟩
   intro n

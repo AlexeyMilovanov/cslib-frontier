@@ -247,7 +247,8 @@ theorem PPoly_subset_of_P_subset_of_advice {𝒞 : Set (Language Bool)}
   let M : Language Bool := {z | g z = true}
   have hM : M ∈ 𝒞 := hP ⟨g, hg, fun _ => Iff.rfl⟩
   refine hadv hM α hα fun x => ?_
-  rw [hLA x, hAf (α x.length, x)]
+  have hLAx : x ∈ L ↔ (α x.length, x) ∈ A := hLA x
+  rw [hLAx, hAf (α x.length, x)]
   change f (α x.length, x) = true ↔
     f (undelimit (delimit (α x.length) ++ x), dropDelimited (delimit (α x.length) ++ x)) = true
   rw [undelimit_delimit_append, dropDelimited_delimit_append]

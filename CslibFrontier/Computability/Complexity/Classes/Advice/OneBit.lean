@@ -46,7 +46,8 @@ theorem length_preimage_mem_PWithAdvice_one (A : Set ℕ) :
     {p | p.1.headD false = true}, ?_, ?_⟩
   · exact ⟨fun p => p.1.headD false, by fun_prop, fun _ => Iff.rfl⟩
   · intro x
-    simp
+    change x.length ∈ A ↔ decide (x.length ∈ A) = true
+    simp only [decide_eq_true_eq]
 
 private theorem exists_not_isDecidable_length_preimage :
     ∃ A : Set ℕ, ¬ IsDecidable (List.length ⁻¹' A : Set (List Bool)) encBits := by

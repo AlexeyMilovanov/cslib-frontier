@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.PPoly
+public import CslibFrontier.Computability.Complexity.Classes.Advice
 public import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 import CslibFrontier.Computability.Circuit.Boolean.Advice
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
@@ -50,7 +51,8 @@ theorem that it collapses the polynomial hierarchy to its third level [Yap][Yap1
 
 ## Main results
 
-* `Cslib.Complexity.NP_subset_NPPoly`, `Cslib.Complexity.coNP_subset_coNPPoly`.
+* `Cslib.Complexity.NP_subset_WithAdvice`, `Cslib.Complexity.NP_subset_NPPoly`,
+  `Cslib.Complexity.coNP_subset_coNPPoly`.
 * `Cslib.Complexity.PPolyOn_subset_NPPoly`, `Cslib.Complexity.PPolyOn_subset_coNPPoly`:
   `P/poly ⊆ NP/poly` and `P/poly ⊆ coNP/poly`.
 * `Cslib.Complexity.PolyTimeReducible.mem_NPPoly`,
@@ -76,22 +78,25 @@ variable {α β : Type} {enc : α ↪ List Bool} {encB : β ↪ List Bool} {A : 
 
 /-- **NP with polynomial advice** [Karp and Lipton][KarpLipton1980]: the problems `A` with advice
 `adv` of polynomial length and a problem `B ∈ NP` of pairs, for the encoding `delimit u ++ enc a` of
-`(u, a)`, such that `a ∈ A` exactly when `(adv (enc a).length, a) ∈ B`. -/
+`(u, a)`, such that `a ∈ A` exactly when `(adv (enc a).length, a) ∈ B` (`WithPolyAdvice NP enc`). -/
 def NPPoly (enc : α ↪ List Bool) : Set (Set α) :=
-  {A | ∃ adv : ℕ → List Bool, PolynomiallyBounded (fun n => (adv n).length) ∧
-    ∃ B ∈ NP (encProd encBits enc), ∀ a, a ∈ A ↔ (adv (enc a).length, a) ∈ B}
+  WithPolyAdvice NP enc
 
 /-- The problems whose complements are in `NP/poly`. -/
 def coNPPoly (enc : α ↪ List Bool) : Set (Set α) := {A | Aᶜ ∈ NPPoly enc}
 
 theorem mem_coNPPoly : A ∈ coNPPoly enc ↔ Aᶜ ∈ NPPoly enc := Iff.rfl
 
+/-- **`NP` ignores advice of any specified length.** -/
+theorem NP_subset_WithAdvice (enc : α ↪ List Bool) (length : ℕ → ℕ) :
+    NP enc ⊆ WithAdvice NP enc length :=
+  subset_WithAdvice length fun _ hA =>
+    PolyTimeReducible.mem_NP ⟨Prod.snd, snd encBits enc, fun _ => Iff.rfl⟩ hA
+
 /-- **`NP ⊆ NP/poly`**: an `NP` verifier ignores empty advice. -/
-theorem NP_subset_NPPoly : NP enc ⊆ NPPoly enc := by
-  intro A hA
-  refine ⟨fun _ => [], by simpa using PolynomiallyBounded.const 0, Prod.snd ⁻¹' A, ?_,
-    fun a => Iff.rfl⟩
-  exact PolyTimeReducible.mem_NP ⟨Prod.snd, snd encBits enc, fun _ => Iff.rfl⟩ hA
+theorem NP_subset_NPPoly : NP enc ⊆ NPPoly enc :=
+  (NP_subset_WithAdvice enc (fun _ => 0)).trans
+    (WithAdvice_subset_WithPolyAdvice (PolynomiallyBounded.const 0))
 
 /-- **`coNP ⊆ coNP/poly`**. -/
 theorem coNP_subset_coNPPoly : coNP enc ⊆ coNPPoly enc := fun _ hA => NP_subset_NPPoly hA

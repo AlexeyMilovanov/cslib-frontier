@@ -12,8 +12,6 @@ public import CslibFrontier.Computability.Complexity.Classes.Advice
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin
 public import CslibFrontier.Computability.Complexity.Classes.Promise.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.BoundedPrefix
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.PrefixLocality
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.PolyTime
 
@@ -48,6 +46,7 @@ for superpolynomial `length` it collapses to `MA/poly` rather than random-access
 * `Cslib.Complexity.ofSet_mem_PromiseMA`,
   `Cslib.Complexity.promiseClass_MA_subset_PromiseMA`: embeddings of total `MA` into `PromiseMA`.
 * `Cslib.Complexity.MA_subset_MAWithAdvice`, `Cslib.Complexity.MAWithAdvice_zero_eq_MA`,
+  `Cslib.Complexity.PWithInputClockedAdvice_subset_MAWithAdvice`,
   `Cslib.Complexity.PWithAdvice_subset_MAWithAdvice`: basic inclusions and zero-advice recovery.
 * `Cslib.Complexity.mem_MA_of_zeroAdvice_superpoly`,
   `Cslib.Complexity.mem_P_of_det_zeroAdvice_superpoly`: superpolynomial zero-information dummy
@@ -150,70 +149,6 @@ cannot inflate `MA`, as witnessed by `mem_MA_of_zeroAdvice_superpoly`). -/
         (fun z => s (encProd encBits encBits z.1).length) ∧
       IsMerlinArthurAdviceVerifier adv q p V L}
 
-/-- Composing an advice verifier clocked in `|(x, yr)|` with a polynomial-time advice generator
-`g : List Bool × List Bool → List Bool` produces a polynomial-time verifier on `(x, yr)`. -/
-private theorem computableInPolyTime_of_advice_comp
-    {V : (List Bool × List Bool) × List Bool → Bool} {t s : ℕ → ℕ}
-    (ht : PolynomiallyBounded t) (hs : PolynomiallyBounded s)
-    (hV : ComputableInTimeAndSpace V encMAWithAdviceInput encBool
-      (fun z => t (encProd encBits encBits z.1).length)
-      (fun z => s (encProd encBits encBits z.1).length))
-    {g : List Bool × List Bool → List Bool}
-    (hg : ComputableInPolyTime g (encProd encBits encBits) encBits) :
-    ComputableInPolyTime (fun z => V (z, g z)) (encProd encBits encBits) encBool := by
-  have hpair : ComputableInPolyTime (fun z => (z, g z))
-      (encProd encBits encBits) encMAWithAdviceInput :=
-    ComputableInPolyTime.id'.prod hg
-  obtain ⟨Tg, Sg, hTg, hSg, hO_g⟩ := hpair.exists_computableInO
-  have hO_V : ComputableInO V encMAWithAdviceInput encBool
-      (fun z => t (encProd encBits encBits z.1).length)
-      (fun z => s (encProd encBits encBits z.1).length) :=
-    ⟨1, hV.mono (fun _ => by dsimp only; omega) (fun _ => by dsimp only; omega), fun _ => by simp⟩
-  obtain ⟨c, hcomp, -⟩ := hO_V.comp hO_g
-  obtain ⟨cTg, dTg, hTg_le⟩ := hTg.exists_le
-  obtain ⟨cSg, dSg, hSg_le⟩ := hSg.exists_le
-  obtain ⟨ct, dt, ht_le⟩ := polynomiallyBounded_iff_le.mp ht
-  obtain ⟨cs, ds, hs_le⟩ := polynomiallyBounded_iff_le.mp hs
-  refine ⟨fun n => c * (cTg * (n + 1) ^ dTg + ct * (n + 1) ^ dt + 1),
-    fun n => c * (cSg * (n + 1) ^ dSg + cs * (n + 1) ^ ds + 1),
-    by fun_prop, by fun_prop, hcomp.mono (fun z => ?_) (fun z => ?_)⟩
-  · dsimp only
-    exact Nat.mul_le_mul_left c (by
-      have h1 := hTg_le z
-      have h2 := ht_le (encProd encBits encBits z).length
-      omega)
-  · dsimp only
-    exact Nat.mul_le_mul_left c (by
-      have h1 := hSg_le z
-      have h2 := hs_le (encProd encBits encBits z).length
-      omega)
-
-/-- Prefix locality for a deterministic advice verifier clocked in `|(x, yr)|`: if the machine
-halts within `T` steps on `encMAWithAdviceInput (z, a)` and `T ≤ m`, then
-`V (z, a.take m) = V (z, a)`. -/
-private theorem adviceVerifier_eq_take_of_time_le
-    {V : (List Bool × List Bool) × List Bool → Bool} {t s : ℕ → ℕ}
-    (hV : ComputableInTimeAndSpace V encMAWithAdviceInput encBool
-      (fun z => t (encProd encBits encBits z.1).length)
-      (fun z => s (encProd encBits encBits z.1).length))
-    (z : List Bool × List Bool) (a : List Bool) {m : ℕ}
-    (hm : t (encProd encBits encBits z).length ≤ m) :
-    V (z, a.take m) = V (z, a) := by
-  obtain ⟨k, State, _, tm, htm⟩ := hV
-  let M : _root_.Turing.MultiTapePTM k Bool State := _root_.Turing.MultiTapePTM.ofDeterministic tm
-  set T := t (encProd encBits encBits z).length
-  have h1 := (htm (z, a)).runFrom_of_le (le_refl T)
-  have h2 := (htm (z, a.take m)).runFrom_of_le (le_refl T)
-  have heq := M.runClosed_append_take_of_le hm (delimit (encProd encBits encBits z)) a
-  have heval := congrArg Cslib.ProbComp.eval heq
-  change Cslib.ProbComp.eval (M.runClosed T (encMAWithAdviceInput (z, a.take m))) =
-    Cslib.ProbComp.eval (M.runClosed T (encMAWithAdviceInput (z, a))) at heval
-  rw [_root_.Turing.MultiTapePTM.eval_runClosed_ofDeterministic, h2.2,
-    _root_.Turing.MultiTapePTM.eval_runClosed_ofDeterministic, h1.2] at heval
-  have hsupp := congrArg PMF.support heval
-  simp only [PMF.support_pure, Set.singleton_eq_singleton_iff] at hsupp
-  exact encBool.injective hsupp
-
 /-- Overriding a unary polynomial-time function on finitely many inputs `< N` remains unary
 polynomial-time. -/
 private theorem computableInPolyTime_override_lt (f g : ℕ → ℕ)
@@ -253,9 +188,9 @@ theorem MA_subset_MAWithAdvice (length : ℕ → ℕ) : MA encBits ⊆ MAWithAdv
 theorem MAWithAdvice_zero_eq_MA : MAWithAdvice (fun _ => 0) = MA encBits := by
   ext L
   refine ⟨?_, fun hL => MA_subset_MAWithAdvice (fun _ => 0) hL⟩
-  rintro ⟨adv, hadv, q, p, V, t, s, ht, hs, hV, hMA⟩
-  refine ⟨q, p, fun z => V (z, []),
-    computableInPolyTime_of_advice_comp ht hs hV (.const []), fun w => ?_⟩
+  rintro ⟨adv, hadv, q, p, V, t, _, ht, _, hV, hMA⟩
+  have hV_poly := computableInPolyTime_of_inputClocked ht hV
+  refine ⟨q, p, fun z => V (z, []), by polytime, fun w => ?_⟩
   have hnil : adv w.length = [] := List.length_eq_zero_iff.mp (hadv w.length)
   obtain ⟨hyes, hno⟩ := hMA w
   refine ⟨fun hw => ?_, fun hw y => ?_⟩
@@ -263,46 +198,51 @@ theorem MAWithAdvice_zero_eq_MA : MAWithAdvice (fun _ => 0) = MA encBits := by
     exact ⟨y, hy.congr fun _ => by simp only [hnil]; rfl⟩
   · exact (hno hw y).congr fun _ => by simp only [hnil]; rfl
 
+/-- Input-length-clocked deterministic polynomial time with exact-length advice lies in
+`MAWithAdvice` unconditionally for every advice length `length : ℕ → ℕ` (including superpolynomial
+schedules). -/
+theorem PWithInputClockedAdvice_subset_MAWithAdvice (length : ℕ → ℕ) :
+    PWithInputClockedAdvice encBits length ⊆ MAWithAdvice length := by
+  rintro L ⟨adv, hadv, v, t, _, ht, _, hv, hL⟩
+  obtain ⟨ct, dt, ht_le⟩ := polynomiallyBounded_iff_le.mp ht
+  have hv_poly := computableInPolyTime_of_inputClocked ht hv
+  let cap : List Bool × List Bool → ℕ := fun z => ct * (z.1.length + 1) ^ dt
+  have hcap : ComputableInPolyTime cap (encProd encBits encBits) encUnary := by
+    polytime [cap]
+  let V' : (List Bool × List Bool) × List Bool → Bool :=
+    fun (xyr, a) => v (xyr.1, a.take (cap xyr + 1))
+  have hV'_poly : ComputableInPolyTime V' encMAWithAdviceInput encBool := by
+    polytime [V']
+  obtain ⟨k, State, hfin, tm, t', s', ht', hs', htm'⟩ :=
+    computableInTimeAndSpace_boundedPrefix (encA := encProd encBits encBits) (encB := encBool)
+      hcap hV'_poly fun z raw => by
+        simp only [V', List.take_take, Nat.min_self]
+  refine ⟨adv, hadv, 0, 0, V', t', s', ht', hs', ⟨k, State, hfin, tm, htm'⟩, fun x => ?_⟩
+  have hLx : x ∈ L ↔ v (x, adv x.length) = true := by simpa only [encBits_apply] using hL x
+  have hV'_eval : V' ((x, []), adv x.length) = v (x, adv x.length) :=
+    inputClocked_eq_take_of_le hv x (adv x.length) ((ht_le x.length).trans (Nat.le_succ _))
+  constructor
+  · intro hxL
+    refine ⟨fun _ => false, ?_⟩
+    simp only [BoundedErrorAt, Polynomial.eval_zero, pow_zero, mul_one, List.ofFn_zero,
+      List.append_nil, hV'_eval, hLx.1 hxL, Finset.filter_true,
+      Finset.card_univ, Fintype.card_fun, Fintype.card_fin]
+    omega
+  · intro hxL y
+    have hvfalse : v (x, adv x.length) = false :=
+      Bool.eq_false_iff.2 fun h => hxL (hLx.2 h)
+    simp only [BoundedErrorAt, Polynomial.eval_zero, pow_zero, mul_one, List.ofFn_zero,
+      List.append_nil, hV'_eval, hvfalse, Finset.filter_true, Finset.card_univ, Fintype.card_fun,
+      Fintype.card_fin]
+    omega
+
 /-- Deterministic polynomial time with polynomially bounded exact-length advice lies in
 `MAWithAdvice`. The `PolynomiallyBounded length` hypothesis is necessary because `PWithAdvice`
 clocks in the complete encoded pair length `poly(|x| + length |x|)`, whereas `MAWithAdvice` clocks
 strictly in `poly(|x|)`. -/
 theorem PWithAdvice_subset_MAWithAdvice {length : ℕ → ℕ} (hlen : PolynomiallyBounded length) :
-    PWithAdvice length ⊆ MAWithAdvice length := by
-  rintro L ⟨adv, hadv, A, ⟨v, hv, hvA⟩, hL⟩
-  obtain ⟨c, d, hcd⟩ := polynomiallyBounded_iff_le.mp hlen
-  let cap : List Bool × List Bool → ℕ := fun z => c * (z.1.length + 1) ^ d
-  have hcap : ComputableInPolyTime cap (encProd encBits encBits) encUnary := by
-    polytime [cap]
-  let V' : (List Bool × List Bool) × List Bool → Bool :=
-    fun (xyr, a) => v (a.take (cap xyr + 1), xyr.1)
-  have hV'_poly : ComputableInPolyTime V' encMAWithAdviceInput encBool := by
-    polytime [V']
-  obtain ⟨k, State, hfin, tm, t, s, ht, hs, htm⟩ :=
-    computableInTimeAndSpace_boundedPrefix (encA := encProd encBits encBits) (encB := encBool)
-      hcap hV'_poly fun z raw => by
-        simp only [V', List.take_take, Nat.min_self]
-  refine ⟨adv, hadv, 0, 0, V', t, s, ht, hs, ⟨k, State, hfin, tm, htm⟩, fun x => ?_⟩
-  have htake_eq : (adv x.length).take (cap (x, []) + 1) = adv x.length := by
-    apply List.take_of_length_le
-    rw [hadv x.length]
-    exact (hcd x.length).trans (Nat.le_succ _)
-  have hV'_eval : V' ((x, []), adv x.length) = v (adv x.length, x) := by
-    simp only [V', htake_eq]
-  constructor
-  · intro hxL
-    refine ⟨fun _ => false, ?_⟩
-    simp only [BoundedErrorAt, Polynomial.eval_zero, pow_zero, mul_one, List.ofFn_zero,
-      List.append_nil, hV'_eval, (hvA (adv x.length, x)).1 ((hL x).1 hxL), Finset.filter_true,
-      Finset.card_univ, Fintype.card_fun, Fintype.card_fin]
-    omega
-  · intro hxL y
-    have hvfalse : v (adv x.length, x) = false :=
-      Bool.eq_false_iff.2 fun h => hxL ((hL x).2 ((hvA (adv x.length, x)).2 h))
-    simp only [BoundedErrorAt, Polynomial.eval_zero, pow_zero, mul_one, List.ofFn_zero,
-      List.append_nil, hV'_eval, hvfalse, Finset.filter_true, Finset.card_univ, Fintype.card_fun,
-      Fintype.card_fin]
-    omega
+    PWithAdvice length ⊆ MAWithAdvice length :=
+  PWithAdvice_eq_PWithInputClockedAdvice hlen ▸ PWithInputClockedAdvice_subset_MAWithAdvice length
 
 /-- Given an advice verifier `V` clocked in polynomial time `t(|(x, yr)|)` and a superpolynomial
 advice length `length`, produces a polynomial-time advice generator `g` whose output agrees with
@@ -311,7 +251,7 @@ private theorem exists_polyTime_zeroAdvice_cap {length : ℕ → ℕ}
     (hsuper : ∀ P : ℕ → ℕ, PolynomiallyBounded P → ∃ N, ∀ n ≥ N, P n ≤ length n)
     (bound : Polynomial ℕ)
     {V : (List Bool × List Bool) × List Bool → Bool} {t s : ℕ → ℕ}
-    (ht : PolynomiallyBounded t) (hs : PolynomiallyBounded s)
+    (ht : PolynomiallyBounded t)
     (hV : ComputableInTimeAndSpace V encMAWithAdviceInput encBool
       (fun z => t (encProd encBits encBits z.1).length)
       (fun z => s (encProd encBits encBits z.1).length)) :
@@ -334,7 +274,8 @@ private theorem exists_polyTime_zeroAdvice_cap {length : ℕ → ℕ}
         (encProd encBits encBits) encUnary :=
       hcapLen.comp (by polytime)
     polytime [g]
-  refine ⟨g, computableInPolyTime_of_advice_comp ht hs hV hg, fun x yr hyr => ?_⟩
+  have hV_poly := computableInPolyTime_of_inputClocked ht hV
+  refine ⟨g, by polytime, fun x yr hyr => ?_⟩
   dsimp only [g, capLen]
   split_ifs with hxlt
   · rfl
@@ -343,7 +284,7 @@ private theorem exists_polyTime_zeroAdvice_cap {length : ℕ → ℕ}
         List.replicate (Bpoly.eval x.length) false := by
       rw [List.take_replicate, Nat.min_eq_left hge]
     rw [← htake]
-    refine (adviceVerifier_eq_take_of_time_le hV (x, yr) _ ?_).symm
+    refine (inputClocked_eq_take_of_le hV (x, yr) _ ?_).symm
     have hlen : (encProd encBits encBits (x, yr)).length =
         2 * x.length + 1 + bound.eval x.length := by
       simp only [length_encProd, encBits_apply, hyr]
@@ -358,13 +299,13 @@ advice would inflate `MA` to `MAQP ⊇ DTIME(2^{O(log² n)})`. -/
 theorem mem_MA_of_zeroAdvice_superpoly {length : ℕ → ℕ} {L : Set (List Bool)}
     (hsuper : ∀ P : ℕ → ℕ, PolynomiallyBounded P → ∃ N, ∀ n ≥ N, P n ≤ length n)
     (q p : Polynomial ℕ) (V : (List Bool × List Bool) × List Bool → Bool)
-    (t s : ℕ → ℕ) (ht : PolynomiallyBounded t) (hs : PolynomiallyBounded s)
+    (t s : ℕ → ℕ) (ht : PolynomiallyBounded t)
     (hV : ComputableInTimeAndSpace V encMAWithAdviceInput encBool
       (fun z => t (encProd encBits encBits z.1).length)
       (fun z => s (encProd encBits encBits z.1).length))
     (hMA : IsMerlinArthurAdviceVerifier (fun n => List.replicate (length n) false) q p V L) :
     L ∈ MA encBits := by
-  obtain ⟨g, hVg, hagree⟩ := exists_polyTime_zeroAdvice_cap hsuper (q + p) ht hs hV
+  obtain ⟨g, hVg, hagree⟩ := exists_polyTime_zeroAdvice_cap hsuper (q + p) ht hV
   refine ⟨q, p, fun z => V (z, g z), hVg, fun x => ?_⟩
   constructor
   · intro hxL
@@ -381,13 +322,13 @@ superpolynomial dummy advice lies in `P encBits`. -/
 theorem mem_P_of_det_zeroAdvice_superpoly {length : ℕ → ℕ} {L : Set (List Bool)}
     (hsuper : ∀ P : ℕ → ℕ, PolynomiallyBounded P → ∃ N, ∀ n ≥ N, P n ≤ length n)
     (V : (List Bool × List Bool) × List Bool → Bool)
-    (t s : ℕ → ℕ) (ht : PolynomiallyBounded t) (hs : PolynomiallyBounded s)
+    (t s : ℕ → ℕ) (ht : PolynomiallyBounded t)
     (hV : ComputableInTimeAndSpace V encMAWithAdviceInput encBool
       (fun z => t (encProd encBits encBits z.1).length)
       (fun z => s (encProd encBits encBits z.1).length))
     (hMA : IsMerlinArthurAdviceVerifier (fun n => List.replicate (length n) false) 0 0 V L) :
     L ∈ P encBits := by
-  obtain ⟨g, hVg, hagree⟩ := exists_polyTime_zeroAdvice_cap hsuper 0 ht hs hV
+  obtain ⟨g, hVg, hagree⟩ := exists_polyTime_zeroAdvice_cap hsuper 0 ht hV
   have hV0 : ComputableInPolyTime (fun x : List Bool => V ((x, []), g (x, []))) encBits encBool :=
     hVg.comp (ComputableInPolyTime.id'.prod (.const []))
   refine ⟨fun x => V ((x, []), g (x, [])), hV0, fun x => ?_⟩

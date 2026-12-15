@@ -5,6 +5,8 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Computability.Circuit.Boolean.Advice
+import CslibFrontier.Computability.Complexity.Classes.Advice.LogSpace
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat
 
 /-!
 # Polynomial advice clients
@@ -54,5 +56,21 @@ example :
     PPoly_eq_PAdvice ▸ PPoly.of_advice PPoly.top_mem (fun _ => [])
       (by change PolynomiallyBounded fun _ : ℕ => 0; fun_prop) (fun _ => Iff.rfl),
     PPoly_subset_PAdvice PPoly.zero_mem⟩
+
+/-! ### Generic `enc`-indexed `WithAdvice` zero-advice `simp` check -/
+
+section GenericOperator
+
+open Cslib.Complexity
+
+-- Zero advice simplifies back to each base class on arbitrary `enc : α ↪ List Bool` (`encNat`).
+example :
+    WithAdvice P encNat (fun _ => 0) = P encNat ∧
+    PWithInputClockedAdvice encNat (fun _ => 0) = P encNat ∧
+    WithAdvice L encNat (fun _ => 0) = L encNat ∧
+    WithAdvice NL encNat (fun _ => 0) = NL encNat := by
+  simp
+
+end GenericOperator
 
 end CslibFrontierTests.Advice

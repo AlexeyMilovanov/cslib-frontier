@@ -1102,6 +1102,7 @@ polynomial-length Universal Traversal Sequences and a deterministic log-space tr
 `BPL` are tracked in #459). -/
 theorem USTCON_image_mem_LPoly_of_universalTraversal :
     encUSTCON '' USTCON ∈ LPoly :=
-  ⟨utsAdviceLen, polynomiallyBounded_utsAdviceLen, USTCON_mem_LWithAdvice_of_universalTraversal⟩
+  WithAdvice_subset_WithPolyAdvice polynomiallyBounded_utsAdviceLen
+    USTCON_mem_LWithAdvice_of_universalTraversal
 
 end Cslib.Complexity

@@ -645,7 +645,7 @@ theorem exists_useful_PWithAdvice_log_of_not_NEXP_subset_PPolyOn
       · obtain ⟨d, hd⟩ := hex
         have hunf : undelimit (adv (2 ^ r' (xSeq d))).tail = xSeq d := by
           rw [hadv_at d, List.tail_cons, undelimit_delimit_append]
-        dsimp only [Set.mem_ofPred_eq, decider]
+        simp only [Set.mem_ofPred_eq, encBits_apply, decider]
         rw [← hd, hunf, hadv_at d, List.getD_cons_zero, decide_eq_true rfl, Bool.true_and,
           Bool.true_and, Nat.log_pow one_lt_two, min_eq_left (hqr' (xSeq d)),
           all_clauseSatPad_iff (le_max_left _ _) (D (xSeq d)) T,
@@ -657,7 +657,8 @@ theorem exists_useful_PWithAdvice_log_of_not_NEXP_subset_PPolyOn
           rw [Function.extend_apply' _ _ _ hex, List.getD_eq_getElem?_getD,
             List.getElem?_replicate]
           split_ifs <;> rfl
-        simp only [Set.mem_ofPred_eq, decider, hhead, Bool.false_and, Bool.false_eq_true, iff_false]
+        simp only [Set.mem_ofPred_eq, encBits_apply, decider, hhead, Bool.false_and,
+          Bool.false_eq_true, iff_false]
         rintro ⟨m, hm, d, rfl, -⟩
         exact hex ⟨d, hm.symm⟩
   · obtain ⟨C, hne, huseful, hcons, -⟩ :=
@@ -813,7 +814,7 @@ theorem not_NEXP_subset_PPolyOn_of_useful_PWithAdvice_log
     dsimp only [checkWord]
     rw [show (left₀ ++ T₀).length / 2 = left₀.length by omega, List.drop_left]
     simp only [left₀, List.append_assoc, prefOf, hα_u, undelimit_delimit_append]
-    rw [← hVCA, show 2 ^ m = T₀.length from List.length_ofFn.symm, ← hmem_C]
+    rw [← hVCA, show 2 ^ m = (encBits T₀).length from List.length_ofFn.symm, ← hmem_C]
     exact ofFn_mem_truthTableLanguage.2 (by simpa only [Equiv.symm_apply_apply] using hf₀)
   obtain ⟨σ, hσ_sat, hσ_comp⟩ := hs u hu_sat
   obtain ⟨hy_len, hpref_y, hout_y⟩ :=
@@ -830,7 +831,7 @@ theorem not_NEXP_subset_PPolyOn_of_useful_PWithAdvice_log
     obtain ⟨rest, hrest⟩ := hpref_y
     have hunf : undelimit y = adv (2 ^ m) := by
       simpa only [← hrest, prefOf, hα_u] using undelimit_delimit_append (adv (2 ^ m)) rest
-    rw [hT_len, ← hunf]
+    rw [encBits_apply, hT_len, ← hunf]
     simpa only [checkWord, show y.length / 2 = 2 ^ m by omega, T] using hcheck_y
   obtain ⟨m', hm', hf'⟩ := hT_mem
   obtain rfl := Nat.pow_right_injective le_rfl (hT_len.symm.trans hm')

@@ -176,10 +176,9 @@ theorem computableInPolyTime_evalAdvice_eval {γ : Type} {encIn : γ ↪ List Bo
 /-- **Polynomial time with polynomial advice** [Arora and Barak, Section 6.3][AroraBarak09]:
 the languages `L` with advice `α` of polynomial length and a problem `A` of pairs, decidable in
 polynomial time for the encoding `delimit u ++ x` of `(u, x)`, such that `x ∈ L` exactly when
-`(α |x|, x) ∈ A`. -/
+`(α |x|, x) ∈ A` (`Complexity.WithPolyAdvice Complexity.P encBits`). -/
 def PAdvice : Set (Language Bool) :=
-  {L | ∃ α : ℕ → List Bool, PolynomiallyBounded (fun n => (α n).length) ∧
-    ∃ A ∈ Complexity.P (encProd encBits encBits), ∀ x, x ∈ L ↔ (α x.length, x) ∈ A}
+  Complexity.WithPolyAdvice Complexity.P encBits
 
 /-- **P/advice ⊆ P/poly** [Arora and Barak, Theorem 6.18][AroraBarak09]: a language decided in
 polynomial time with polynomial advice has circuits of polynomial size. -/
@@ -192,15 +191,12 @@ theorem PAdvice_subset_PPoly : PAdvice ⊆ PPoly := by
 theorem mem_PAdvice_iff_exists_mem_PWithAdvice {L : Language Bool} :
     L ∈ PAdvice ↔ ∃ length : ℕ → ℕ, PolynomiallyBounded length ∧
       L ∈ Complexity.PWithAdvice length :=
-  ⟨fun ⟨advice, hpoly, A, hA, hL⟩ =>
-    ⟨fun n => (advice n).length, hpoly, advice, fun _ => rfl, A, hA, hL⟩,
-    fun ⟨_, hpoly, advice, hlen, A, hA, hL⟩ =>
-      ⟨advice, by simpa only [hlen] using hpoly, A, hA, hL⟩⟩
+  Complexity.mem_WithPolyAdvice_iff_exists_mem_WithAdvice
 
 /-- A specified polynomially bounded advice length is polynomial advice. -/
 theorem PWithAdvice_subset_PAdvice {length : ℕ → ℕ} (h : PolynomiallyBounded length) :
     Complexity.PWithAdvice length ⊆ PAdvice :=
-  fun _ hL => mem_PAdvice_iff_exists_mem_PWithAdvice.mpr ⟨length, h, hL⟩
+  Complexity.WithAdvice_subset_WithPolyAdvice h
 
 /-- An exact polynomially bounded advice length gives polynomial-size circuits. -/
 theorem PWithAdvice_subset_PPoly {length : ℕ → ℕ} (h : PolynomiallyBounded length) :
