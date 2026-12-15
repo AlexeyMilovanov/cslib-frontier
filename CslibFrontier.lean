@@ -15465,6 +15465,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesni
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.DegreeEstimates
 public import CslibFrontier.Foundations.Data.MvPolynomial.SplitRank
 public import CslibFrontier.Computability.Circuit.Boolean.SparseSynthesisConstruction
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkSeparateSites
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.SafeSeparators
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW.Protocol
 public import CslibFrontier.Algorithms.WordRAM.AKS.Congruence
