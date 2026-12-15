@@ -336,12 +336,15 @@ private theorem roundSampleWord_encodeSample {m d n q p : ℕ} (hq : 0 < q) (hp 
   obtain ⟨⟨i, j⟩, rfl⟩ := finProdFinEquiv.surjective c
   simp [flattenPolyVec_apply, roundPolyVec, ZMod.modulusSwitchResidue_eq_val hq hp]
 
-/-- `roundedDistinguisher` preserves uniform strict PPT. -/
-theorem isPPT_roundedDistinguisher {m d n q p : ℕ → ℕ}
+/-- Binary polynomial-time input-rounding preparation mapping `ModuleLWE.Input` to
+`ModuleLWR.Input`. -/
+theorem computableInPolyTime_roundInput {m d n q p : ℕ → ℕ}
     [∀ κ, NeZero (q κ)] [∀ κ, NeZero (p κ)]
-    (hq : ComputableInPolyTime q encUnary encNat) (hp : ComputableInPolyTime p encUnary encNat)
-    {D : Distinguisher m d n q p} (hD : D.IsPPT) :
-    ModuleLWE.Distinguisher.IsPPT (fun κ => roundedDistinguisher (p κ) (D κ)) := by
+    (hq : ComputableInPolyTime q encUnary encNat) (hp : ComputableInPolyTime p encUnary encNat) :
+    ComputableInPolyTime
+      (fun x : ModuleLWE.Input m d n q =>
+        (⟨x.secParam, x.matrix, roundPolyVec (p x.secParam) x.target⟩ : Input m d n q p))
+      (ModuleLWE.encInput m d n q) (encInput m d n q p) := by
   have hκ := ModuleLWE.Input.computableInPolyTime_secParam
     (ComputableInPolyTime.id' (encIn := ModuleLWE.encInput m d n q))
   have hpair := ModuleLWE.Input.computableInPolyTime_sampleDecoded
@@ -357,15 +360,20 @@ theorem isPPT_roundedDistinguisher {m d n q p : ℕ → ℕ}
       (x.secParam, roundSampleWord (q x.secParam) (p x.secParam)
         (ModuleLWE.encodeSample (x.matrix, x.target))))
       (ModuleLWE.encInput m d n q) (encProd encUnary encBits) := hκ.prod hround
-  refine IsPPTOn.preprocess hD (ComputableInPolyTime.of_enc_eq (encD := encInput m d n q p)
-    (g := fun x : ModuleLWE.Input m d n q =>
-      (⟨x.secParam, x.matrix, roundPolyVec (p x.secParam) x.target⟩ : Input m d n q p))
-    hprep fun x => ?_)
+  refine ComputableInPolyTime.of_enc_eq hprep fun x => ?_
   simp only [encInput, Function.Embedding.trans_apply, Function.Embedding.coeFn_mk]
   congr 1
   simp only [Input.words, Prod.mk.injEq, true_and]
   exact (roundSampleWord_encodeSample (NeZero.pos (q x.secParam))
     (NeZero.pos (p x.secParam)) x.matrix x.target).symm
+
+/-- `roundedDistinguisher` preserves uniform strict PPT. -/
+theorem isPPT_roundedDistinguisher {m d n q p : ℕ → ℕ}
+    [∀ κ, NeZero (q κ)] [∀ κ, NeZero (p κ)]
+    (hq : ComputableInPolyTime q encUnary encNat) (hp : ComputableInPolyTime p encUnary encNat)
+    {D : Distinguisher m d n q p} (hD : D.IsPPT) :
+    ModuleLWE.Distinguisher.IsPPT (fun κ => roundedDistinguisher (p κ) (D κ)) :=
+  IsPPTOn.preprocess hD (computableInPolyTime_roundInput hq hp)
 
 /-- `borderDistinguisher` is uniform strict PPT when `q, p, B` are binary polynomial-time. -/
 theorem isPPT_borderDistinguisher {m d n q p B : ℕ → ℕ} [∀ κ, NeZero (q κ)]
