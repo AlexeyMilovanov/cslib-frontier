@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Probabilistic.ControlTime.Composition
 public import CslibFrontier.Crypto.Computational.CollisionResistant.Concrete
+public import CslibFrontier.Crypto.Computational.OneWay.Control
 public import CslibFrontier.Crypto.Computational.SecondPreimageResistant.Relations
 public import CslibFrontier.Crypto.Computational.SecondPreimageResistant.XorTarget
 public import CslibFrontier.Crypto.Game.Concrete
@@ -44,9 +45,9 @@ Exercise 8.23(c) SPR preservation, `< 1` and `< 2⁻ᵏ` break/sharpness witness
 
 ## Main definitions
 
-* `Cslib.Crypto.WithinSecondPreimageControl`, `Cslib.Crypto.WithinInversionControl`,
-  `Cslib.Crypto.WithinTargetCollisionControl`: finite-control `ControlProfile` predicates for
-  second-preimage finders, inverters, and two-stage target-collision finders.
+* `Cslib.Crypto.WithinSecondPreimageControl`, `Cslib.Crypto.WithinTargetCollisionControl`:
+  finite-control `ControlProfile` predicates for second-preimage finders and two-stage
+  target-collision finders (`Cslib.Crypto.WithinInversionControl` lives in `OneWay.Control`).
 * `Cslib.Crypto.preparePostControlProfile`, `Cslib.Crypto.twoStageControlProfile`,
   `Cslib.Crypto.xorTargetControlProfile`: explicit finite-control resource transformations for
   preprocessing, postprocessing, and two-stage reduction wrappers.
@@ -60,9 +61,9 @@ Exercise 8.23(c) SPR preservation, `< 1` and `< 2⁻ᵏ` break/sharpness witness
 ## Main results
 
 * `Cslib.Crypto.secondPreimageResistantOn_of_controlWithin`,
-  `Cslib.Crypto.oneWayOn_of_controlWithin`,
   `Cslib.Crypto.targetCollisionResistantOn_of_controlWithin`: recover asymptotic uniform strict-PPT
-  assumptions from negligible finite-control bounds.
+  assumptions from negligible finite-control bounds (`Cslib.Crypto.oneWayOn_of_controlWithin` lives
+  in `OneWay.Control`).
 * `Cslib.Crypto.secondPreimage_keyDigest_controlWithin`,
   `Cslib.Crypto.oneWayOn_controlWithin_of_secondPreimage`,
   `Cslib.Crypto.targetCollision_xorTargetHash_controlWithin`,
@@ -100,12 +101,6 @@ abbrev WithinSecondPreimageControl (n : ℕ) (B : ControlProfile)
     (finder : SecondPreimageFinder) : Prop :=
   WithinControlProfile (encProd encUnary encBits) encBits n B fun p => finder p.1 p.2
 
-/-- An `Inverter` runs within finite-control profile `B` (`B.tapes`, `B.states`, `B.profile`) on
-`encProd encUnary encBits (n, digest)`. -/
-abbrev WithinInversionControl (n : ℕ) (B : ControlProfile)
-    (adversary : Inverter) : Prop :=
-  WithinControlProfile (encProd encUnary encBits) encBits n B fun p => adversary p.1 p.2
-
 /-- A two-stage `TargetCollisionFinder` runs within `(B.1, B.2)` when stage `choose` satisfies
 `WithinControlProfile` at `B.1` on `encUnary` and stage `find` satisfies `WithinControlProfile` at
 `B.2` on `encProd encUnary (encProd encBits encBits)`. -/
@@ -127,19 +122,6 @@ theorem secondPreimageResistantOn_of_controlWithin {f : List Bool → List Bool}
   refine SecondPreimageResistantOn.of_negligible hf fun finder hF => ?_
   obtain ⟨B, hb, hw⟩ := exists_withinControlProfile_of_isPPTOn hF
   exact negligible_of_le (hneg B hb) fun n => hSPR n B finder (hw n)
-
-/-- Recover asymptotic `OneWayOn` from finite-control `WithinInversionControl` bounds whose error
-surface is negligible for every polynomially bounded step profile (`#11120`). -/
-theorem oneWayOn_of_controlWithin {f : List Bool → List Bool}
-    {valid : ℕ → List Bool → Bool} {ε : ℕ → ControlProfile → ℝ≥0}
-    (hf : ComputableInPolyTime f encBits encBits)
-    (hOWF : Game.SuccWithin (fun A n => ProbComp.eval (inversionGameOn f valid A n))
-      WithinInversionControl ε)
-    (hneg : ∀ B : ControlProfile, PolynomiallyBounded B.profile → Negligible fun n => ε n B) :
-    OneWayOn f valid := by
-  refine OneWayOn.of_negligible hf fun adversary hA => ?_
-  obtain ⟨B, hb, hw⟩ := exists_withinControlProfile_of_isPPTOn hA
-  exact negligible_of_le (hneg B hb) fun n => hOWF n B adversary (hw n)
 
 /-- Recover asymptotic `TargetCollisionResistantOn` from finite-control
 `WithinTargetCollisionControl` bounds whose error surface is negligible for every pair of

@@ -14487,6 +14487,7 @@ public import CslibFrontier.GameTheory.PerfectInformation
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.ConnectedEuler
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.EdgeContraction
 public import CslibFrontier.Computability.Complexity.FineGrained.CountingParameterBounds
+public import CslibFrontier.Crypto.Computational.OneWay.Control
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.TraceExponential
 public import CslibFrontier.Computability.Complexity.Problems.CSP.Constant
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.Encoding.WidthSpace
@@ -17425,6 +17426,7 @@ public import CslibFrontier.Algorithms.Lean.GraphIsomorphism.Nonuniform
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Sampling
 public import CslibFrontier.Computability.MCSP.PartialHardness.Knowledge
 public import CslibFrontier.Computability.Complexity.Classes.PH.Image
+public import CslibFrontier.Crypto.Computational.HardCore.Concrete
 public import CslibFrontier.Computability.Complexity.Problems.HornSAT
 public import CslibFrontier.Computability.Complexity.Fagin.Verifier
 public import CslibFrontier.DataStructure.FusionTree.WordRAM.Node

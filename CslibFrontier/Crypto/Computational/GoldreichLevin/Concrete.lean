@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.GoldreichLevin.HardCore
 public import CslibFrontier.Crypto.Computational.GoldreichLevin.WordListDecoder
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Crypto.Computational.HardCore.Concrete
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
 
@@ -21,10 +22,12 @@ steps and closed-form oracle list-decoding query and simultaneous failure bounds
 Goldreich–Levin.
 
 The concrete transfer theorems here are **conditional reduction steps**, not end-to-end concrete
-security endpoints: the hybrid lemmas assume the caller's resource class admits both constructed
-`hardCorePredictor` programs, and the seeded Goldreich–Levin steps assume the caller supplies a
-seeded evaluator whose `wordInverter` is admitted to the source inversion budget. Deriving explicit
-concrete machine runtime and overhead budgets for those reductions remains open in `#4088`.
+security endpoints: the seeded Goldreich–Levin steps assume the caller supplies a seeded
+evaluator whose `wordInverter` is admitted to the source inversion budget. Deriving explicit
+concrete machine runtime and overhead budgets for `paddedPredictor` and `wordInverter` remains open
+in `#4088`, whereas `CslibFrontier/Crypto/Computational/HardCore/Concrete.lean` provides the
+shared conditional uniform step (`indistinguishableWithin_uniform_of_predictor_within`) and
+finite-control accounting for `hardCorePredictor`.
 
 ## Main definitions
 
@@ -35,9 +38,6 @@ concrete machine runtime and overhead budgets for those reductions remains open 
 
 ## Main results
 
-* `indistinguishableWithin_hardCoreIdeal_of_predictor_within`,
-  `indistinguishableWithin_uniform_of_predictor_within`: conditional resource-parametric hybrid
-  steps from concrete prediction security to `hardCoreIdeal` / `BitString.uniformList`.
 * `parityPrediction_indistinguishableWithin_of_wordInverter_within`,
   `paddedPrediction_indistinguishableWithin_of_wordInverter_within`,
   `generator_indistinguishableWithin_of_wordInverter_within`: conditional resource-parametric
@@ -66,83 +66,7 @@ namespace Cslib.Crypto.GoldreichLevin
 open Probability BitString Turing.MultiTapeTM
 open scoped NNReal ENNReal
 
-/-! ### 1. Conditional hard-core ideal hybrid and PRG transfer steps -/
-
-/-- **Conditional hard-core ideal-hybrid step:** given `(SourceWithin, ε)` unpredictability of
-`predictionGame f predicate`, this step transfers the concrete bound `n r ↦ ε n (mapRes n r)` to
-`Game.IndistinguishableWithin` against `hardCoreIdeal f` under the explicit premise `hmap` that
-`TargetWithin n r D` admits both constructed fixed-trial predictors `hardCorePredictor D false` and
-`hardCorePredictor D true` in `SourceWithin n (mapRes n r)`. Concrete machine-overhead accounting
-for `hardCorePredictor` is not proved here and remains open in `#4088`. -/
-theorem indistinguishableWithin_hardCoreIdeal_of_predictor_within
-    {SourceResource TargetResource : Type*}
-    {f : List Bool → List Bool} {predicate : List Bool → Bool}
-    {SourceWithin : ℕ → SourceResource → Distinguisher → Prop}
-    {TargetWithin : ℕ → TargetResource → Distinguisher → Prop}
-    {ε : ℕ → SourceResource → ℝ≥0}
-    (hpred : Game.IndistinguishableWithin
-      (fun P n => ProbComp.eval (predictionGame f predicate P n))
-      (fun _ _ => PMF.uniformOfFintype Bool) SourceWithin ε)
-    (mapRes : ℕ → TargetResource → SourceResource)
-    (hmap : ∀ n r (D : Distinguisher), TargetWithin n r D →
-      SourceWithin n (mapRes n r) (hardCorePredictor D false) ∧
-      SourceWithin n (mapRes n r) (hardCorePredictor D true)) :
-    Game.IndistinguishableWithin
-      (fun D n => ProbComp.eval (prgRealGame (fun seed => f seed ++ [predicate seed]) D n))
-      (fun D n => distinguishingGame (hardCoreIdeal f n) (D n))
-      TargetWithin (fun n r => ε n (mapRes n r)) := by
-  intro n r D hD
-  obtain ⟨h0, h1⟩ := hmap n r D hD
-  have hadv0 : predictionAdvantage f predicate (hardCorePredictor D false) n ≤ ε n (mapRes n r) :=
-    by simpa only [predictionAdvantage, Game.guessingAdvantage] using hpred n (mapRes n r) _ h0
-  have hadv1 : predictionAdvantage f predicate (hardCorePredictor D true) n ≤ ε n (mapRes n r) :=
-    by simpa only [predictionAdvantage, Game.guessingAdvantage] using hpred n (mapRes n r) _ h1
-  refine (hardCore_advantage_le f predicate D n).trans ?_
-  calc
-    (predictionAdvantage f predicate (hardCorePredictor D false) n +
-        predictionAdvantage f predicate (hardCorePredictor D true) n) / 2
-      ≤ (ε n (mapRes n r) + ε n (mapRes n r)) / 2 :=
-        div_le_div_of_nonneg_right (add_le_add hadv0 hadv1) (by positivity)
-    _ = ε n (mapRes n r) := by
-        apply NNReal.coe_injective
-        push_cast
-        ring
-
-/-- For uniform-preserving `f`, `hardCoreIdeal f n` equals `BitString.uniformList (n + 1)`. -/
-private theorem hardCoreIdeal_eq_uniformList {f : List Bool → List Bool}
-    (huniform : ∀ n, (BitString.uniformList n).map f = BitString.uniformList n) (n : ℕ) :
-    hardCoreIdeal f n = BitString.uniformList (n + 1) := by
-  change (BitString.uniformList n).bind
-    ((fun word => (PMF.uniformOfFintype Bool).map (fun bit => word ++ [bit])) ∘ f) = _
-  rw [← PMF.bind_map, huniform]
-  exact (BitString.uniformList_snoc n).symm
-
-/-- **Conditional PRG step from unpredictability:** when `f` preserves the uniform distribution at
-every seed length, this step specializes `indistinguishableWithin_hardCoreIdeal_of_predictor_within`
-against `BitString.uniformList (n + 1)` under the same `hmap` admission premise for both
-constructed `hardCorePredictor` programs. Concrete overhead accounting remains open in `#4088`. -/
-theorem indistinguishableWithin_uniform_of_predictor_within
-    {SourceResource TargetResource : Type*}
-    {f : List Bool → List Bool} {predicate : List Bool → Bool}
-    (huniform : ∀ n, (BitString.uniformList n).map f = BitString.uniformList n)
-    {SourceWithin : ℕ → SourceResource → Distinguisher → Prop}
-    {TargetWithin : ℕ → TargetResource → Distinguisher → Prop}
-    {ε : ℕ → SourceResource → ℝ≥0}
-    (hpred : Game.IndistinguishableWithin
-      (fun P n => ProbComp.eval (predictionGame f predicate P n))
-      (fun _ _ => PMF.uniformOfFintype Bool) SourceWithin ε)
-    (mapRes : ℕ → TargetResource → SourceResource)
-    (hmap : ∀ n r (D : Distinguisher), TargetWithin n r D →
-      SourceWithin n (mapRes n r) (hardCorePredictor D false) ∧
-      SourceWithin n (mapRes n r) (hardCorePredictor D true)) :
-    Game.IndistinguishableWithin
-      (fun D n => ProbComp.eval (prgRealGame (fun seed => f seed ++ [predicate seed]) D n))
-      (fun D n => distinguishingGame (BitString.uniformList (n + 1)) (D n))
-      TargetWithin (fun n r => ε n (mapRes n r)) := by
-  have h := indistinguishableWithin_hardCoreIdeal_of_predictor_within hpred mapRes hmap
-  simpa only [hardCoreIdeal_eq_uniformList huniform] using h
-
-/-! ### 2. Conditional seeded Goldreich–Levin reduction steps -/
+/-! ### 1. Conditional seeded Goldreich–Levin reduction steps -/
 
 /-- Exact nonnegative `Game.advantage` formulation of `word_prediction_advantage_le`. -/
 private theorem parityPrediction_advantage_le_of_seeded (f : List Bool → List Bool)
@@ -250,12 +174,12 @@ theorem paddedPrediction_indistinguishableWithin_of_wordInverter_within
 distributions (for instance any length-preserving permutation via
 `BitString.uniformList_map_of_bijective`), this step composes
 `paddedPrediction_indistinguishableWithin_of_wordInverter_within` with
-`indistinguishableWithin_uniform_of_predictor_within` to bound distinguishing advantage against
-`generator f` vs `BitString.uniformList (n + 1)` under the explicit premise `hrealize` supplying,
-for both fixed trials `trial : Bool`, a seeded evaluator for
+`Cslib.Crypto.indistinguishableWithin_uniform_of_predictor_within` (`HardCore.Concrete`) to bound
+distinguishing advantage against `generator f` vs `BitString.uniformList (n + 1)` under the
+explicit premise `hrealize` supplying, for both fixed trials `trial : Bool`, a seeded evaluator for
 `paddedPredictor (hardCorePredictor D trial) (n % 2)` whose `wordInverter` is admitted to
-`SourceWithin (n / 2) (mapRes n r)`. Concrete runtime/overhead accounting remains open in
-`#4088`. -/
+`SourceWithin (n / 2) (mapRes n r)`. Concrete runtime/overhead accounting for `paddedPredictor`
+and `wordInverter` remains open in `#4088`. -/
 theorem generator_indistinguishableWithin_of_wordInverter_within
     {SourceResource TargetResource : Type*} {f : List Bool → List Bool}
     (huniform : ∀ n, (BitString.uniformList n).map f = BitString.uniformList n)
@@ -294,7 +218,7 @@ theorem generator_indistinguishableWithin_of_wordInverter_within
   intro n r D hD
   exact ⟨⟨D, hD, Or.inl rfl⟩, ⟨D, hD, Or.inr rfl⟩⟩
 
-/-! ### 3. Closed-form oracle list-decoding budgets and simultaneous failure bounds -/
+/-! ### 2. Closed-form oracle list-decoding budgets and simultaneous failure bounds -/
 
 private theorem length_listSingles (dimension : ℕ) :
     (listSingles dimension).length = dimension := by
