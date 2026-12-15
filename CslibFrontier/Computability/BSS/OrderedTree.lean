@@ -79,11 +79,7 @@ open Cslib.Circuits Cslib.Circuits.Arithmetic MvPolynomial Finset
 
 universe u
 
-/-! ### Section 1: Ordered specializations of `AlgTree` and `BSSMachine` -/
-
-/-- Ordered algebraic computation tree over `R` with strict positivity tests `0 < v` vs `v ≤ 0`
-(specialization of `AlgTree R σ α PosBranch`). -/
-abbrev OrdAlgTree (R : Type u) (σ : Type*) (α : Type*) := AlgTree R σ α PosBranch
+/-! ### Section 1: Ordered specialization of `BSSMachine` -/
 
 /-- Uniform ordered Blum–Shub–Smale machine over `R` with strict positivity branching
 (specialization of `BSSMachine R PosBranch`). -/
@@ -315,38 +311,41 @@ end LexSignCauchy
 
 /-- Result of tracing an `OrdAlgTree` symbolically along its unique lexicographic-sign path modulo
 a ring homomorphism `φ : MvPolynomial σ R →+* MvPolynomial (Fin k) R`. -/
-structure OrdLexTrace (R : Type u) (σ α : Type*) [CommSemiring R] where
+structure OrdLexTrace (R : Type u) (σ : Type*) (α : ℕ → Type*) [CommSemiring R] where
+  /-- Number of symbolic values computed along the traced path. -/
+  len : ℕ
   /-- Leaf outcome reached along the lex-sign path (`none` indicates generic division by zero). -/
-  outcome : Option α
+  outcome : Option (α len)
   /-- Symbolic rational fractions computed along the path. -/
-  vals : List (SymRat R σ)
+  vals : Fin len → SymRat R σ
   /-- Guard polynomials `g` with `isLexPos (φ g)` forcing execution along the traced path. -/
   posGuards : List (MvPolynomial σ R)
   /-- Numerators satisfying `φ E = 0` encountered along the path. -/
   zeroTests : List (MvPolynomial σ R)
 
-/-- Trace `T : OrdAlgTree R σ α` symbolically along its lexicographic-sign path modulo `φ`. -/
+/-- Trace `T : OrdAlgTree R σ α m` symbolically along its lexicographic-sign path modulo `φ`. -/
 noncomputable def AlgTree.lexTraceModFrom {R : Type u} [Field R] [LinearOrder R]
-    [IsStrictOrderedRing R] {σ α : Type*} {k : ℕ}
-    (φ : MvPolynomial σ R →+* MvPolynomial (Fin k) R)
-    (vals : List (SymRat R σ)) (gs : List (MvPolynomial σ R)) (Es : List (MvPolynomial σ R)) :
-    OrdAlgTree R σ α → OrdLexTrace R σ α
-  | .leaf out => ⟨some out, vals, gs, Es⟩
-  | .comp .add a b next =>
-      next.lexTraceModFrom φ (vals ++ [AlgOp.add.symRat (a.symRat vals) (b.symRat vals)]) gs Es
-  | .comp .sub a b next =>
-      next.lexTraceModFrom φ (vals ++ [AlgOp.sub.symRat (a.symRat vals) (b.symRat vals)]) gs Es
-  | .comp .mul a b next =>
-      next.lexTraceModFrom φ (vals ++ [AlgOp.mul.symRat (a.symRat vals) (b.symRat vals)]) gs Es
-  | .comp .div a b next =>
+    [IsStrictOrderedRing R] {σ : Type*} {α : ℕ → Type*} {k : ℕ}
+    (φ : MvPolynomial σ R →+* MvPolynomial (Fin k) R) :
+    {m : ℕ} → (Fin m → SymRat R σ) → List (MvPolynomial σ R) → List (MvPolynomial σ R) →
+      OrdAlgTree R σ α m → OrdLexTrace R σ α
+  | m, vals, gs, Es, .leaf out => ⟨m, some out, vals, gs, Es⟩
+  | _, vals, gs, Es, .comp .add a b next =>
+      next.lexTraceModFrom φ (SymRat.appendOpStep vals .add a b) gs Es
+  | _, vals, gs, Es, .comp .sub a b next =>
+      next.lexTraceModFrom φ (SymRat.appendOpStep vals .sub a b) gs Es
+  | _, vals, gs, Es, .comp .mul a b next =>
+      next.lexTraceModFrom φ (SymRat.appendOpStep vals .mul a b) gs Es
+  | m, vals, gs, Es, .comp .div a b next =>
       let fb := b.symRat vals
       let sb := φ fb.num
-      @ite _ (sb = 0) (Classical.propDecidable _) ⟨none, vals, gs, fb.num :: Es⟩
+      @ite _ (sb = 0) (Classical.propDecidable _) ⟨m, none, vals, gs, fb.num :: Es⟩
         (@ite _ (isLexPos sb) (Classical.propDecidable _)
-          (next.lexTraceModFrom φ (vals ++ [AlgOp.div.symRat (a.symRat vals) fb]) (fb.num :: gs) Es)
-          (next.lexTraceModFrom φ (vals ++ [AlgOp.div.symRat (a.symRat vals) fb])
+          (next.lexTraceModFrom φ (Fin.snoc vals (AlgOp.div.symRat (a.symRat vals) fb))
+            (fb.num :: gs) Es)
+          (next.lexTraceModFrom φ (Fin.snoc vals (AlgOp.div.symRat (a.symRat vals) fb))
             ((-fb.num) :: gs) Es))
-  | .branch .pos v pos nonpos =>
+  | _, vals, gs, Es, .branch .pos v pos nonpos =>
       let fv := v.symRat vals
       let s := fv.num * fv.den
       @ite _ (isLexPos (φ s)) (Classical.propDecidable _)
@@ -357,14 +356,14 @@ noncomputable def AlgTree.lexTraceModFrom {R : Type u} [Field R] [LinearOrder R]
 
 /-- Trace `T : OrdAlgTree R σ α` from the root along its lexicographic-sign path modulo `φ`. -/
 @[expose] noncomputable def AlgTree.lexTraceMod {R : Type u} [Field R] [LinearOrder R]
-    [IsStrictOrderedRing R] {σ α : Type*} {k : ℕ}
+    [IsStrictOrderedRing R] {σ : Type*} {α : ℕ → Type*} {k : ℕ}
     (φ : MvPolynomial σ R →+* MvPolynomial (Fin k) R) (T : OrdAlgTree R σ α) :
     OrdLexTrace R σ α :=
-  T.lexTraceModFrom φ [] [] []
+  T.lexTraceModFrom φ Fin.elim0 [] []
 
 /-- Trace `T : OrdAlgTree R (Fin k) α` from the root along its full-space lex-sign path. -/
 @[expose] noncomputable def AlgTree.lexTrace {R : Type u} [Field R] [LinearOrder R]
-    [IsStrictOrderedRing R] {k : ℕ} {α : Type*} (T : OrdAlgTree R (Fin k) α) :
+    [IsStrictOrderedRing R] {k : ℕ} {α : ℕ → Type*} (T : OrdAlgTree R (Fin k) α) :
     OrdLexTrace R (Fin k) α :=
   T.lexTraceMod (RingHom.id _)
 
@@ -372,34 +371,96 @@ section OrdTraceProps
 
 variable {R : Type u} [Field R] [LinearOrder R] [IsStrictOrderedRing R]
 
-private theorem symRat_div_den_ne_zero {σ : Type*} {k : ℕ}
+private theorem symRat_div_den_ne_zero {σ : Type*} {k m : ℕ}
     (φ : MvPolynomial σ R →+* MvPolynomial (Fin k) R)
-    {vals : List (SymRat R σ)} (hvals : ∀ fr ∈ vals, φ fr.den ≠ 0)
-    (a b : AlgArg R σ) (h0 : φ (b.symRat vals).num ≠ 0) :
-    ∀ fr ∈ vals ++ [AlgOp.div.symRat (a.symRat vals) (b.symRat vals)], φ fr.den ≠ 0 := by
+    {vals : Fin m → SymRat R σ} (hvals : ∀ j, φ (vals j).den ≠ 0)
+    (a b : AlgArg R σ m) (h0 : φ (b.symRat vals).num ≠ 0) :
+    ∀ j, φ (SymRat.appendOpStep vals .div a b j).den ≠ 0 := by
   have hP1 : ¬ (φ 1 = 0) := by
     rw [map_one]
     exact one_ne_zero
-  intro fr hfr
-  rcases List.mem_append.mp hfr with hfr | hfr
-  · exact hvals fr hfr
-  · rw [List.mem_singleton.mp hfr, AlgOp.symRat, map_mul]
-    exact mul_ne_zero (algArg_symRat_den_not_P (P := fun p => φ p = 0) hP1 hvals a) h0
+  refine Fin.lastCases ?_ (fun j => by simpa [SymRat.appendOpStep] using hvals j)
+  simp only [SymRat.appendOpStep, Fin.snoc_last, AlgOp.symRat, map_mul]
+  exact mul_ne_zero (algArg_symRat_den_not_P (P := fun p => φ p = 0) hP1 hvals a) h0
+
+private theorem lexTraceModFrom_comp_div_zero {σ : Type*} {α : ℕ → Type*} {k m : ℕ}
+    (φ : MvPolynomial σ R →+* MvPolynomial (Fin k) R)
+    {vals : Fin m → SymRat R σ} {gs Es : List (MvPolynomial σ R)}
+    {a b : AlgArg R σ m} {next : OrdAlgTree R σ α (m + 1)}
+    (h0 : φ (b.symRat vals).num = 0) :
+    (AlgTree.comp .div a b next).lexTraceModFrom φ vals gs Es =
+      ⟨m, none, vals, gs, (b.symRat vals).num :: Es⟩ := by
+  dsimp only [AlgTree.lexTraceModFrom]
+  simp only [h0, ↓reduceIte]
+
+private theorem lexTraceModFrom_comp_div_pos {σ : Type*} {α : ℕ → Type*} {k m : ℕ}
+    (φ : MvPolynomial σ R →+* MvPolynomial (Fin k) R)
+    {vals : Fin m → SymRat R σ} {gs Es : List (MvPolynomial σ R)}
+    {a b : AlgArg R σ m} {next : OrdAlgTree R σ α (m + 1)}
+    (h0 : φ (b.symRat vals).num ≠ 0) (hlp : isLexPos (φ (b.symRat vals).num)) :
+    (AlgTree.comp .div a b next).lexTraceModFrom φ vals gs Es =
+      next.lexTraceModFrom φ (SymRat.appendOpStep vals .div a b)
+        ((b.symRat vals).num :: gs) Es := by
+  dsimp only [AlgTree.lexTraceModFrom]
+  simp only [h0, hlp, ↓reduceIte]
+
+private theorem lexTraceModFrom_comp_div_neg {σ : Type*} {α : ℕ → Type*} {k m : ℕ}
+    (φ : MvPolynomial σ R →+* MvPolynomial (Fin k) R)
+    {vals : Fin m → SymRat R σ} {gs Es : List (MvPolynomial σ R)}
+    {a b : AlgArg R σ m} {next : OrdAlgTree R σ α (m + 1)}
+    (h0 : φ (b.symRat vals).num ≠ 0) (hlp : ¬ isLexPos (φ (b.symRat vals).num)) :
+    (AlgTree.comp .div a b next).lexTraceModFrom φ vals gs Es =
+      next.lexTraceModFrom φ (SymRat.appendOpStep vals .div a b)
+        ((-(b.symRat vals).num) :: gs) Es := by
+  dsimp only [AlgTree.lexTraceModFrom]
+  simp only [h0, hlp, ↓reduceIte]
+
+private theorem lexTraceModFrom_branch_pos {σ : Type*} {α : ℕ → Type*} {k m : ℕ}
+    (φ : MvPolynomial σ R →+* MvPolynomial (Fin k) R)
+    {vals : Fin m → SymRat R σ} {gs Es : List (MvPolynomial σ R)}
+    {v : AlgArg R σ m} {pos nonpos : OrdAlgTree R σ α m}
+    (hlp : isLexPos (φ ((v.symRat vals).num * (v.symRat vals).den))) :
+    (AlgTree.branch .pos v pos nonpos).lexTraceModFrom φ vals gs Es =
+      pos.lexTraceModFrom φ vals (((v.symRat vals).num * (v.symRat vals).den) :: gs) Es := by
+  dsimp only [AlgTree.lexTraceModFrom]
+  simp only [hlp, ↓reduceIte]
+
+private theorem lexTraceModFrom_branch_zero {σ : Type*} {α : ℕ → Type*} {k m : ℕ}
+    (φ : MvPolynomial σ R →+* MvPolynomial (Fin k) R)
+    {vals : Fin m → SymRat R σ} {gs Es : List (MvPolynomial σ R)}
+    {v : AlgArg R σ m} {pos nonpos : OrdAlgTree R σ α m}
+    (hlp : ¬ isLexPos (φ ((v.symRat vals).num * (v.symRat vals).den)))
+    (h0 : φ (v.symRat vals).num = 0) :
+    (AlgTree.branch .pos v pos nonpos).lexTraceModFrom φ vals gs Es =
+      nonpos.lexTraceModFrom φ vals gs ((v.symRat vals).num :: Es) := by
+  dsimp only [AlgTree.lexTraceModFrom]
+  simp only [hlp, h0, ↓reduceIte]
+
+private theorem lexTraceModFrom_branch_neg {σ : Type*} {α : ℕ → Type*} {k m : ℕ}
+    (φ : MvPolynomial σ R →+* MvPolynomial (Fin k) R)
+    {vals : Fin m → SymRat R σ} {gs Es : List (MvPolynomial σ R)}
+    {v : AlgArg R σ m} {pos nonpos : OrdAlgTree R σ α m}
+    (hlp : ¬ isLexPos (φ ((v.symRat vals).num * (v.symRat vals).den)))
+    (h0 : φ (v.symRat vals).num ≠ 0) :
+    (AlgTree.branch .pos v pos nonpos).lexTraceModFrom φ vals gs Es =
+      nonpos.lexTraceModFrom φ vals ((-((v.symRat vals).num * (v.symRat vals).den)) :: gs) Es := by
+  dsimp only [AlgTree.lexTraceModFrom]
+  simp only [hlp, h0, ↓reduceIte]
 
 /-- Unified invariants of `AlgTree.lexTraceModFrom` for any ring hom `φ`. -/
-theorem AlgTree.lexTraceModFrom_invariants {σ α : Type*} {k : ℕ}
+theorem AlgTree.lexTraceModFrom_invariants {σ : Type*} {α : ℕ → Type*} {k : ℕ}
     (φ : MvPolynomial σ R →+* MvPolynomial (Fin k) R) :
-    ∀ (T : OrdAlgTree R σ α) (vals : List (SymRat R σ))
+    ∀ {m : ℕ} (T : OrdAlgTree R σ α m) (vals : Fin m → SymRat R σ)
       (gs : List (MvPolynomial σ R)) (Es : List (MvPolynomial σ R)),
-      (∀ g ∈ gs, isLexPos (φ g)) → (∀ E ∈ Es, φ E = 0) → (∀ fr ∈ vals, φ fr.den ≠ 0) →
+      (∀ g ∈ gs, isLexPos (φ g)) → (∀ E ∈ Es, φ E = 0) → (∀ j, φ (vals j).den ≠ 0) →
       let res := T.lexTraceModFrom φ vals gs Es
       (∀ g ∈ res.posGuards, isLexPos (φ g)) ∧
       (∀ g ∈ gs, g ∈ res.posGuards) ∧
       (∀ E ∈ res.zeroTests, φ E = 0) ∧
       (∀ E ∈ Es, E ∈ res.zeroTests) ∧
-      (∀ fr ∈ res.vals, φ fr.den ≠ 0)
-  | .leaf _, _, _, _, hgs, hEs, hvals => ⟨hgs, fun _ h => h, hEs, fun _ h => h, hvals⟩
-  | .comp op a b next, vals, gs, Es, hgs, hEs, hvals => by
+      (∀ j, φ (res.vals j).den ≠ 0)
+  | _, .leaf _, _, _, _, hgs, hEs, hvals => ⟨hgs, fun _ h => h, hEs, fun _ h => h, hvals⟩
+  | _, .comp op a b next, vals, gs, Es, hgs, hEs, hvals => by
       let P : MvPolynomial σ R → Prop := fun p => φ p = 0
       have hP1 : ¬ P 1 := by
         simp only [P, map_one]
@@ -409,50 +470,56 @@ theorem AlgTree.lexTraceModFrom_invariants {σ α : Type*} {k : ℕ}
         exact mul_eq_zero.mp h
       cases op with
       | add | sub | mul =>
+        dsimp only [AlgTree.lexTraceModFrom]
         exact AlgTree.lexTraceModFrom_invariants φ next _ gs Es hgs hEs
           (symRat_nondiv_den_not_P (P := P) hP1 hPmul hvals _ (by decide) a b)
       | div =>
-        classical
-        dsimp only [AlgTree.lexTraceModFrom]
-        split_ifs with h0 hlp
-        · refine ⟨hgs, fun _ h => h, ?_, fun E hE => List.mem_cons_of_mem _ hE, hvals⟩
+        by_cases h0 : φ (b.symRat vals).num = 0
+        · rw [lexTraceModFrom_comp_div_zero φ h0]
+          refine ⟨hgs, fun _ h => h, ?_, fun E hE => List.mem_cons_of_mem _ hE, hvals⟩
           exact fun E hE => (List.mem_cons.mp hE).elim (· ▸ h0) (hEs E)
-        all_goals
-          have hvals' := symRat_div_den_ne_zero φ hvals a b h0
-          obtain ⟨h1, h2, h3, h4, h5⟩ :=
-            AlgTree.lexTraceModFrom_invariants φ next _ _ Es (fun g hg => by
-              rcases List.mem_cons.mp hg with rfl | hg'
-              · first
-                | exact hlp
-                | (rw [map_neg]; exact isLexPos_neg_of_not h0 hlp)
-              · exact hgs g hg') hEs hvals'
-          exact ⟨h1, fun g hg => h2 g (List.mem_cons_of_mem _ hg), h3, h4, h5⟩
-  | .branch .pos v pos nonpos, vals, gs, Es, hgs, hEs, hvals => by
-      classical
+        · have hvals' := symRat_div_den_ne_zero φ hvals a b h0
+          by_cases hlp : isLexPos (φ (b.symRat vals).num)
+          · rw [lexTraceModFrom_comp_div_pos φ h0 hlp]
+            obtain ⟨h1, h2, h3, h4, h5⟩ :=
+              AlgTree.lexTraceModFrom_invariants φ next _ _ Es (fun g hg =>
+                (List.mem_cons.mp hg).elim (· ▸ hlp) (hgs g)) hEs hvals'
+            exact ⟨h1, fun g hg => h2 g (List.mem_cons_of_mem _ hg), h3, h4, h5⟩
+          · rw [lexTraceModFrom_comp_div_neg φ h0 hlp]
+            obtain ⟨h1, h2, h3, h4, h5⟩ :=
+              AlgTree.lexTraceModFrom_invariants φ next _ _ Es (fun g hg =>
+                (List.mem_cons.mp hg).elim
+                  (fun h => h ▸ by rw [map_neg]; exact isLexPos_neg_of_not h0 hlp) (hgs g))
+                hEs hvals'
+            exact ⟨h1, fun g hg => h2 g (List.mem_cons_of_mem _ hg), h3, h4, h5⟩
+  | _, .branch .pos v pos nonpos, vals, gs, Es, hgs, hEs, hvals => by
       let P : MvPolynomial σ R → Prop := fun p => φ p = 0
       have hP1 : ¬ P 1 := by
         simp only [P, map_one]
         exact one_ne_zero
-      dsimp only [AlgTree.lexTraceModFrom]
-      split_ifs with hlp h0
-      · obtain ⟨h1, h2, h3, h4, h5⟩ :=
+      by_cases hlp : isLexPos (φ ((v.symRat vals).num * (v.symRat vals).den))
+      · rw [lexTraceModFrom_branch_pos φ hlp]
+        obtain ⟨h1, h2, h3, h4, h5⟩ :=
           AlgTree.lexTraceModFrom_invariants φ pos vals _ Es
             (fun g hg => (List.mem_cons.mp hg).elim (· ▸ hlp) (hgs g)) hEs hvals
         exact ⟨h1, fun g hg => h2 g (List.mem_cons_of_mem _ hg), h3, h4, h5⟩
-      · obtain ⟨h1, h2, h3, h4, h5⟩ :=
-          AlgTree.lexTraceModFrom_invariants φ nonpos vals gs _ hgs
-            (fun E hE => (List.mem_cons.mp hE).elim (· ▸ h0) (hEs E)) hvals
-        exact ⟨h1, h2, h3, fun E hE => h4 E (List.mem_cons_of_mem _ hE), h5⟩
-      · have hsne : φ ((v.symRat vals).num * (v.symRat vals).den) ≠ 0 := by
-          rw [map_mul]
-          exact mul_ne_zero h0 (algArg_symRat_den_not_P (P := P) hP1 hvals v)
-        obtain ⟨h1, h2, h3, h4, h5⟩ :=
-          AlgTree.lexTraceModFrom_invariants φ nonpos vals _ Es (fun g hg => by
-            rcases List.mem_cons.mp hg with rfl | hg'
-            · rw [map_neg]
-              exact isLexPos_neg_of_not hsne hlp
-            · exact hgs g hg') hEs hvals
-        exact ⟨h1, fun g hg => h2 g (List.mem_cons_of_mem _ hg), h3, h4, h5⟩
+      · by_cases h0 : φ (v.symRat vals).num = 0
+        · rw [lexTraceModFrom_branch_zero φ hlp h0]
+          obtain ⟨h1, h2, h3, h4, h5⟩ :=
+            AlgTree.lexTraceModFrom_invariants φ nonpos vals gs _ hgs
+              (fun E hE => (List.mem_cons.mp hE).elim (· ▸ h0) (hEs E)) hvals
+          exact ⟨h1, h2, h3, fun E hE => h4 E (List.mem_cons_of_mem _ hE), h5⟩
+        · rw [lexTraceModFrom_branch_neg φ hlp h0]
+          have hsne : φ ((v.symRat vals).num * (v.symRat vals).den) ≠ 0 := by
+            rw [map_mul]
+            exact mul_ne_zero h0 (algArg_symRat_den_not_P (P := P) hP1 hvals v)
+          obtain ⟨h1, h2, h3, h4, h5⟩ :=
+            AlgTree.lexTraceModFrom_invariants φ nonpos vals _ Es (fun g hg => by
+              rcases List.mem_cons.mp hg with rfl | hg'
+              · rw [map_neg]
+                exact isLexPos_neg_of_not hsne hlp
+              · exact hgs g hg') hEs hvals
+          exact ⟨h1, fun g hg => h2 g (List.mem_cons_of_mem _ hg), h3, h4, h5⟩
 
 open scoped Classical in
 private theorem lexTraceModFrom_div_guard {σ : Type*} {k : ℕ}
@@ -473,21 +540,21 @@ private theorem lexTraceModFrom_div_guard {σ : Type*} {k : ℕ}
       linarith
 
 /-- Unified semantic soundness of `AlgTree.lexTraceModFrom` for any ring hom `φ`. -/
-theorem AlgTree.lexTraceModFrom_sound {σ α : Type*} {k : ℕ}
+theorem AlgTree.lexTraceModFrom_sound {σ : Type*} {α : ℕ → Type*} {k : ℕ}
     (φ : MvPolynomial σ R →+* MvPolynomial (Fin k) R) :
-    ∀ (T : OrdAlgTree R σ α) (vals : List (SymRat R σ)) (cvals : List R)
+    ∀ {m : ℕ} (T : OrdAlgTree R σ α m) (vals : Fin m → SymRat R σ) (cvals : Fin m → R)
       (gs : List (MvPolynomial σ R)) (Es : List (MvPolynomial σ R)) (x : σ → R),
-      (∀ g ∈ gs, isLexPos (φ g)) → (∀ E ∈ Es, φ E = 0) → (∀ fr ∈ vals, φ fr.den ≠ 0) →
+      (∀ g ∈ gs, isLexPos (φ g)) → (∀ E ∈ Es, φ E = 0) → (∀ j, φ (vals j).den ≠ 0) →
       RatValsMatch x vals cvals →
       let res := T.lexTraceModFrom φ vals gs Es
       (∀ g ∈ res.posGuards, 0 < MvPolynomial.eval x g) →
       (∀ E ∈ res.zeroTests, MvPolynomial.eval x E = 0) →
       match res.outcome with
       | none => T.runFrom x cvals = none
-      | some out => ∃ cvals', T.runFrom x cvals = some (out, cvals') ∧
+      | some out => ∃ cvals' : Fin res.len → R, T.runFrom x cvals = some ⟨res.len, out, cvals'⟩ ∧
           RatValsMatch x res.vals cvals'
-  | .leaf out, _, cvals, _, _, _, _, _, _, hm, _, _ => ⟨cvals, AlgTree.runFrom_leaf .., hm⟩
-  | .comp op a b next, vals, cvals, gs, Es, x, hgs, hEs, hvals, hm, hpos, hzero => by
+  | _, .leaf out, _, cvals, _, _, _, _, _, _, hm, _, _ => ⟨cvals, AlgTree.runFrom_leaf .., hm⟩
+  | _, .comp op a b next, vals, cvals, gs, Es, x, hgs, hEs, hvals, hm, hpos, hzero => by
       let P : MvPolynomial σ R → Prop := fun p => φ p = 0
       have hP1 : ¬ P 1 := by simp [P]
       have hPmul : ∀ p q, P (p * q) → P p ∨ P q := fun _ _ h =>
@@ -502,29 +569,27 @@ theorem AlgTree.lexTraceModFrom_sound {σ α : Type*} {k : ℕ}
           (symRat_nondiv_den_not_P (P := P) hP1 hPmul hvals _ (by decide) a b)
           (ratValsMatch_step_nondiv hm _ (by decide) a b) hpos hzero
       | div =>
-        classical
-        dsimp only [AlgTree.lexTraceModFrom] at hpos hzero ⊢
         rw [AlgTree.runFrom_comp_div]
         by_cases h0 : φ (b.symRat vals).num = 0
-        · simp only [h0, ↓reduceIte] at hpos hzero ⊢
+        · rw [lexTraceModFrom_comp_div_zero φ h0] at hpos hzero ⊢
           have hbeval : b.eval x cvals = 0 := by
             rw [(eval_algArg_of_ratValsMatch hm b).2, hzero _ (List.mem_cons_self ..), zero_div]
           simp only [hbeval, ↓reduceIte]
-        · simp only [h0, ↓reduceIte] at hpos hzero ⊢
-          have hvals' := symRat_div_den_ne_zero φ hvals a b h0
-          let vals' := vals ++ [AlgOp.div.symRat (a.symRat vals) (b.symRat vals)]
+        · have hvals' := symRat_div_den_ne_zero φ hvals a b h0
+          let vals' := SymRat.appendOpStep vals .div a b
           let g₀ : MvPolynomial σ R :=
+            open scoped Classical in
             if isLexPos (φ (b.symRat vals).num) then (b.symRat vals).num else -(b.symRat vals).num
           obtain ⟨hg₀, hne_of_pos⟩ := lexTraceModFrom_div_guard φ (b.symRat vals).num h0
           have hgs' : ∀ g ∈ g₀ :: gs, isLexPos (φ g) :=
             fun g hg => (List.mem_cons.mp hg).elim (· ▸ hg₀) (hgs g)
-          have hres_eq :
-              (if isLexPos (φ (b.symRat vals).num) then
-                next.lexTraceModFrom φ vals' ((b.symRat vals).num :: gs) Es
-              else next.lexTraceModFrom φ vals' ((-(b.symRat vals).num) :: gs) Es) =
-                next.lexTraceModFrom φ vals' (g₀ :: gs) Es := by
-            dsimp only [g₀]
-            split_ifs <;> rfl
+          have hres_eq : (AlgTree.comp .div a b next).lexTraceModFrom φ vals gs Es =
+              next.lexTraceModFrom φ vals' (g₀ :: gs) Es := by
+            by_cases hlp : isLexPos (φ (b.symRat vals).num)
+            · rw [lexTraceModFrom_comp_div_pos φ h0 hlp]
+              simp only [g₀, hlp, ↓reduceIte, vals']
+            · rw [lexTraceModFrom_comp_div_neg φ h0 hlp]
+              simp only [g₀, hlp, ↓reduceIte, vals']
           rw [hres_eq] at hpos hzero ⊢
           have hmem := (AlgTree.lexTraceModFrom_invariants φ next vals' (g₀ :: gs) Es hgs' hEs
             hvals').2.1 g₀ (List.mem_cons_self ..)
@@ -532,15 +597,14 @@ theorem AlgTree.lexTraceModFrom_sound {σ α : Type*} {k : ℕ}
           simp only [hbeval_ne, ↓reduceIte]
           exact AlgTree.lexTraceModFrom_sound φ next vals' _ (g₀ :: gs) Es x hgs' hEs hvals'
             hm' hpos hzero
-  | .branch .pos v pos nonpos, vals, cvals, gs, Es, x, hgs, hEs, hvals, hm, hpos, hzero => by
+  | _, .branch .pos v pos nonpos, vals, cvals, gs, Es, x, hgs, hEs, hvals, hm, hpos, hzero => by
       classical
       have hP1 : ¬ (φ 1 = 0) := by simp
       obtain ⟨_, hv⟩ := eval_algArg_of_ratValsMatch hm v
-      dsimp only [AlgTree.lexTraceModFrom] at hpos hzero ⊢
       rw [AlgTree.runFrom_branch]
       simp only [branchPred_pos]
       by_cases hlp : isLexPos (φ ((v.symRat vals).num * (v.symRat vals).den))
-      · simp only [hlp, ↓reduceIte] at hpos hzero ⊢
+      · rw [lexTraceModFrom_branch_pos φ hlp] at hpos hzero ⊢
         have hgs' : ∀ g ∈ ((v.symRat vals).num * (v.symRat vals).den) :: gs, isLexPos (φ g) :=
           fun g hg => (List.mem_cons.mp hg).elim (· ▸ hlp) (hgs g)
         have hmem := (AlgTree.lexTraceModFrom_invariants φ pos vals _ Es hgs' hEs hvals).2.1
@@ -550,9 +614,8 @@ theorem AlgTree.lexTraceModFrom_sound {σ α : Type*} {k : ℕ}
           exact mul_pos_iff.mp (by simpa only [map_mul] using hpos _ hmem)
         simp only [hv_pos, ↓reduceIte]
         exact AlgTree.lexTraceModFrom_sound φ pos vals cvals _ Es x hgs' hEs hvals hm hpos hzero
-      · simp only [hlp, ↓reduceIte] at hpos hzero ⊢
-        by_cases h0 : φ (v.symRat vals).num = 0
-        · simp only [h0, ↓reduceIte] at hpos hzero ⊢
+      · by_cases h0 : φ (v.symRat vals).num = 0
+        · rw [lexTraceModFrom_branch_zero φ hlp h0] at hpos hzero ⊢
           have hEs' : ∀ E ∈ (v.symRat vals).num :: Es, φ E = 0 :=
             fun E hE => (List.mem_cons.mp hE).elim (· ▸ h0) (hEs E)
           have hmem := (AlgTree.lexTraceModFrom_invariants φ nonpos vals gs _ hgs hEs'
@@ -563,7 +626,7 @@ theorem AlgTree.lexTraceModFrom_sound {σ α : Type*} {k : ℕ}
           simp only [hnotpos, ↓reduceIte]
           exact AlgTree.lexTraceModFrom_sound φ nonpos vals cvals gs _ x hgs hEs' hvals hm hpos
             hzero
-        · simp only [h0, ↓reduceIte] at hpos hzero ⊢
+        · rw [lexTraceModFrom_branch_neg φ hlp h0] at hpos hzero ⊢
           have hsne : φ ((v.symRat vals).num * (v.symRat vals).den) ≠ 0 := by
             rw [map_mul]
             exact mul_ne_zero h0 (algArg_symRat_den_not_P (P := fun p => φ p = 0) hP1 hvals v)
@@ -582,93 +645,107 @@ theorem AlgTree.lexTraceModFrom_sound {σ α : Type*} {k : ℕ}
             hzero
 
 /-- Root-level evaluation soundness of `T.lexTraceMod φ`. -/
-theorem AlgTree.lexTraceMod_eval_sound {σ α : Type*} {k : ℕ}
-    (φ : MvPolynomial σ R →+* MvPolynomial (Fin k) R) (T : OrdAlgTree R σ α) (x : σ → R)
+theorem AlgTree.lexTraceMod_eval_sound {σ γ : Type*} {k : ℕ}
+    (φ : MvPolynomial σ R →+* MvPolynomial (Fin k) R) (T : OrdAlgTree R σ (fun _ => γ))
+    (x : σ → R)
     (hpos : ∀ g ∈ (T.lexTraceMod φ).posGuards, 0 < MvPolynomial.eval x g)
     (hzero : ∀ E ∈ (T.lexTraceMod φ).zeroTests, MvPolynomial.eval x E = 0) :
     T.eval x = (T.lexTraceMod φ).outcome := by
-  have hs := AlgTree.lexTraceModFrom_sound φ T [] [] [] [] x
+  have hs := AlgTree.lexTraceModFrom_sound φ T Fin.elim0 Fin.elim0 [] [] x
     (fun _ h => absurd h List.not_mem_nil) (fun _ h => absurd h List.not_mem_nil)
-    (fun _ h => absurd h List.not_mem_nil) (ratValsMatch_nil x) hpos hzero
+    (fun j => j.elim0) (ratValsMatch_nil x) hpos hzero
   cases hout : (T.lexTraceMod φ).outcome with
   | none =>
-    rw [show T.lexTraceModFrom φ [] [] [] = T.lexTraceMod φ from rfl, hout] at hs
+    rw [show T.lexTraceModFrom φ Fin.elim0 [] [] = T.lexTraceMod φ from rfl, hout] at hs
     simp only [AlgTree.eval, AlgTree.evalFrom, hs, Option.map_none]
   | some out =>
-    rw [show T.lexTraceModFrom φ [] [] [] = T.lexTraceMod φ from rfl, hout] at hs
+    rw [show T.lexTraceModFrom φ Fin.elim0 [] [] = T.lexTraceMod φ from rfl, hout] at hs
     rcases hs with ⟨cvals', hrun, _⟩
     simp only [AlgTree.eval, AlgTree.evalFrom, hrun, Option.map_some]
 
 /-- Simultaneous circuit synthesis bound along `lexTraceModFrom` (yielding `HasCircuit` bounds for
 both all computed fractions `res.vals` and all zero-test polynomials `res.zeroTests`). -/
-theorem AlgTree.synthesis_lexTraceModFrom {σ α : Type*} {k n : ℕ} (e : σ ≃ Fin n)
+theorem AlgTree.synthesis_lexTraceModFrom {σ : Type*} {α : ℕ → Type*} {k n : ℕ} (e : σ ≃ Fin n)
     (φ : MvPolynomial σ R →+* MvPolynomial (Fin k) R) :
-    ∀ (T : OrdAlgTree R σ α) (vals : List (SymRat R σ))
+    ∀ {m : ℕ} (T : OrdAlgTree R σ α m) (vals : Fin m → SymRat R σ)
       (gs : List (MvPolynomial σ R)) (Es : List (MvPolynomial σ R)),
       let res := T.lexTraceModFrom φ vals gs Es
       Synthesis (arithInterpretationWith R (C : R → MvPolynomial (Fin n) R))
         (bssTraceStateSet e vals 1 Es) (bssTraceStateSet e res.vals 1 res.zeroTests) (5 * T.depth)
-  | .leaf _, _, _, _ => Synthesis.of_subset Set.Subset.rfl
-  | .comp op a b next, vals, gs, Es => by
+  | _, .leaf _, _, _, _ => Synthesis.of_subset Set.Subset.rfl
+  | _, .comp op a b next, vals, gs, Es => by
       cases op with
       | add | sub | mul =>
         exact (synthesis_bssTraceCompOp e vals 1 Es _ a b
           (AlgTree.synthesis_lexTraceModFrom e φ next _ gs Es)).mono
-          Set.Subset.rfl Set.Subset.rfl (by simp only [AlgTree.depth]; omega)
+          Set.Subset.rfl Set.Subset.rfl (by simp only [AlgTree.depth_comp]; omega)
       | div =>
-        classical
-        dsimp only [AlgTree.lexTraceModFrom]
-        split_ifs
-        · exact (synthesis_bssTraceStep_cons_Es e vals 1 Es b).mono
-            Set.Subset.rfl Set.Subset.rfl (by simp only [AlgTree.depth]; omega)
-        all_goals
-          exact (synthesis_bssTraceCompOp e vals 1 Es .div a b
-            (AlgTree.synthesis_lexTraceModFrom e φ next _ _ Es)).mono
-            Set.Subset.rfl Set.Subset.rfl (by simp only [AlgTree.depth]; omega)
-  | .branch .pos v pos nonpos, vals, gs, Es => by
-      classical
-      dsimp only [AlgTree.lexTraceModFrom]
-      split_ifs
-      · exact (AlgTree.synthesis_lexTraceModFrom e φ pos vals _ Es).mono
-          Set.Subset.rfl Set.Subset.rfl (by simp only [AlgTree.depth]; omega)
-      · have hstep := synthesis_bssTraceStep_cons_Es e vals 1 Es v
-        have ih := AlgTree.synthesis_lexTraceModFrom e φ nonpos vals gs
-          ((v.symRat vals).num :: Es)
-        exact (hstep.trans (ih.mono Set.subset_union_right Set.Subset.rfl le_rfl)).mono
-          Set.Subset.rfl Set.Subset.rfl (by simp only [AlgTree.depth]; omega)
-      · exact (AlgTree.synthesis_lexTraceModFrom e φ nonpos vals _ Es).mono
-          Set.Subset.rfl Set.Subset.rfl (by simp only [AlgTree.depth]; omega)
+        by_cases h0 : φ (b.symRat vals).num = 0
+        · rw [lexTraceModFrom_comp_div_zero φ h0]
+          exact (synthesis_bssTraceStep_cons_Es e vals 1 Es b).mono
+            Set.Subset.rfl Set.Subset.rfl (by simp only [AlgTree.depth_comp]; omega)
+        · by_cases hlp : isLexPos (φ (b.symRat vals).num)
+          · rw [lexTraceModFrom_comp_div_pos φ h0 hlp]
+            exact (synthesis_bssTraceCompOp e vals 1 Es .div a b
+              (AlgTree.synthesis_lexTraceModFrom e φ next _ _ Es)).mono
+              Set.Subset.rfl Set.Subset.rfl (by simp only [AlgTree.depth_comp]; omega)
+          · rw [lexTraceModFrom_comp_div_neg φ h0 hlp]
+            exact (synthesis_bssTraceCompOp e vals 1 Es .div a b
+              (AlgTree.synthesis_lexTraceModFrom e φ next _ _ Es)).mono
+              Set.Subset.rfl Set.Subset.rfl (by simp only [AlgTree.depth_comp]; omega)
+  | _, .branch .pos v pos nonpos, vals, gs, Es => by
+      by_cases hlp : isLexPos (φ ((v.symRat vals).num * (v.symRat vals).den))
+      · rw [lexTraceModFrom_branch_pos φ hlp]
+        exact (AlgTree.synthesis_lexTraceModFrom e φ pos vals _ Es).mono
+          Set.Subset.rfl Set.Subset.rfl (by simp only [AlgTree.depth_branch]; omega)
+      · by_cases h0 : φ (v.symRat vals).num = 0
+        · rw [lexTraceModFrom_branch_zero φ hlp h0]
+          have hstep := synthesis_bssTraceStep_cons_Es e vals 1 Es v
+          have ih := AlgTree.synthesis_lexTraceModFrom e φ nonpos vals gs
+            ((v.symRat vals).num :: Es)
+          exact (hstep.trans (ih.mono Set.subset_union_right Set.Subset.rfl le_rfl)).mono
+            Set.Subset.rfl Set.Subset.rfl (by simp only [AlgTree.depth_branch]; omega)
+        · rw [lexTraceModFrom_branch_neg φ hlp h0]
+          exact (AlgTree.synthesis_lexTraceModFrom e φ nonpos vals _ Es).mono
+            Set.Subset.rfl Set.Subset.rfl (by simp only [AlgTree.depth_branch]; omega)
 
 /-- Division-free total-degree bound on all `zeroTests` of `T.lexTraceModFrom φ`. -/
-theorem AlgTree.lexTraceModFrom_divFree_totalDegree_le {σ α : Type*} {k : ℕ}
+theorem AlgTree.lexTraceModFrom_divFree_totalDegree_le {σ : Type*} {α : ℕ → Type*} {k : ℕ}
     (φ : MvPolynomial σ R →+* MvPolynomial (Fin k) R) :
-    ∀ (T : OrdAlgTree R σ α) (vals : List (SymRat R σ))
+    ∀ {m : ℕ} (T : OrdAlgTree R σ α m) (vals : Fin m → SymRat R σ)
       (gs : List (MvPolynomial σ R)) (Es : List (MvPolynomial σ R)) (d : ℕ),
       T.IsDivFree →
-      (∀ fr ∈ vals, fr.den = 1 ∧ fr.num.totalDegree ≤ 2 ^ d) →
+      (∀ j, (vals j).den = 1 ∧ (vals j).num.totalDegree ≤ 2 ^ d) →
       (∀ E ∈ Es, E.totalDegree ≤ 2 ^ d) →
       ∀ E ∈ (T.lexTraceModFrom φ vals gs Es).zeroTests, E.totalDegree ≤ 2 ^ (d + T.mulDepth)
-  | .leaf _, _, _, _, _, _, _, hEs, E, hE =>
+  | _, .leaf _, _, _, _, _, _, _, hEs, E, hE =>
       (hEs E hE).trans (Nat.pow_le_pow_right (by decide) (Nat.le_add_right _ _))
-  | .comp op a b next, vals, gs, Es, d, ⟨hndiv, hnext⟩, hvals, hEs, E, hE =>
-      AlgTree.divFree_comp_degree_bound (op := op) (a := a) (b := b) (next := next) hndiv hvals hEs
-        fun hv' hEs' => by
+  | _, .comp op a b next, vals, gs, Es, d, hdf, hvals, hEs, E, hE => by
+      rcases (AlgTree.isDivFree_comp op a b next).mp hdf with ⟨hndiv, hnext⟩
+      exact AlgTree.divFree_comp_degree_bound (op := op) (a := a) (b := b) (next := next) hndiv
+        hvals hEs fun hv' hEs' => by
           cases op with
           | add | sub | mul =>
             exact AlgTree.lexTraceModFrom_divFree_totalDegree_le φ next _ gs Es _ hnext hv' hEs'
               E hE
           | div => exact absurd rfl hndiv
-  | .branch .pos v pos nonpos, vals, gs, Es, d, ⟨hp, hn⟩, hvals, hEs, E, hE => by
+  | _, .branch .pos v pos nonpos, vals, gs, Es, d, hdf, hvals, hEs, E, hE => by
       classical
+      rcases (AlgTree.isDivFree_branch .pos v pos nonpos).mp hdf with ⟨hp, hn⟩
       dsimp only [AlgTree.lexTraceModFrom] at hE
-      split_ifs at hE with hlp h0
-      · exact AlgTree.divFree_branch_le <| Or.inl <|
+      by_cases hlp : isLexPos (φ ((v.symRat vals).num * (v.symRat vals).den))
+      · simp only [hlp, ↓reduceIte] at hE
+        exact AlgTree.divFree_branch_le <| Or.inl <|
           AlgTree.lexTraceModFrom_divFree_totalDegree_le φ pos vals _ Es d hp hvals hEs E hE
-      · exact AlgTree.divFree_branch_le <| Or.inr <|
-          AlgTree.lexTraceModFrom_divFree_totalDegree_le φ nonpos vals gs _ d hn hvals
-            (AlgTree.divFree_zeroTests_cons hvals hEs v) E hE
-      · exact AlgTree.divFree_branch_le <| Or.inr <|
-          AlgTree.lexTraceModFrom_divFree_totalDegree_le φ nonpos vals _ Es d hn hvals hEs E hE
+      · simp only [hlp, ↓reduceIte] at hE
+        by_cases h0 : φ (v.symRat vals).num = 0
+        · simp only [h0, ↓reduceIte] at hE
+          exact AlgTree.divFree_branch_le <| Or.inr <|
+            AlgTree.lexTraceModFrom_divFree_totalDegree_le φ nonpos vals gs _ d hn hvals
+              (AlgTree.divFree_zeroTests_cons hvals hEs v) E hE
+        · simp only [h0, ↓reduceIte] at hE
+          exact AlgTree.divFree_branch_le <| Or.inr <|
+            AlgTree.lexTraceModFrom_divFree_totalDegree_le φ nonpos vals _ Es d hn hvals hEs E hE
 
 /-- **Lexicographic-sign rational extraction for `OrdAlgTree` over every linearly ordered field
 `R`:** if `T : OrdAlgTree R (Fin k) (AlgArg R (Fin k))` computes `eval · f` everywhere on `R ^ k`,
@@ -681,20 +758,20 @@ theorem OrdAlgTree.exists_rational_repr {k : ℕ} {f : MvPolynomial (Fin k) R}
       D ≠ 0 ∧ f * D = N ∧
       HasCircuit N (5 * T.depth + 3) ∧ HasCircuit D (5 * T.depth + 3) := by
   have hinv := AlgTree.lexTraceModFrom_invariants (RingHom.id (MvPolynomial (Fin k) R)) T
-    [] [] [] (fun _ h => absurd h List.not_mem_nil) (fun _ h => absurd h List.not_mem_nil)
-    (fun _ h => absurd h List.not_mem_nil)
+    Fin.elim0 [] [] (fun _ h => absurd h List.not_mem_nil) (fun _ h => absurd h List.not_mem_nil)
+    (fun j => j.elim0)
   have hsound := fun x hx =>
-    AlgTree.lexTraceModFrom_sound (RingHom.id (MvPolynomial (Fin k) R)) T [] [] [] [] x
-      (fun _ h => absurd h List.not_mem_nil) (fun _ h => absurd h List.not_mem_nil)
-      (fun _ h => absurd h List.not_mem_nil) (ratValsMatch_nil x) hx
+    AlgTree.lexTraceModFrom_sound (RingHom.id (MvPolynomial (Fin k) R)) T Fin.elim0 Fin.elim0 [] []
+      x (fun _ h => absurd h List.not_mem_nil) (fun _ h => absurd h List.not_mem_nil)
+      (fun j => j.elim0) (ratValsMatch_nil x) hx
       (fun E hE => by have hE0 : E = 0 := hinv.2.2.1 E hE; rw [hE0, map_zero])
   cases hout : T.lexTrace.outcome with
   | none =>
     obtain ⟨x₀, hx₀_pos, _⟩ := exists_eval_pos_and_ne_zero T.lexTrace.posGuards
       (1 : MvPolynomial (Fin k) R) hinv.1 one_ne_zero
     have hs := hsound x₀ hx₀_pos
-    rw [show T.lexTraceModFrom (RingHom.id _) [] [] [] = T.lexTrace from rfl, hout] at hs
-    have h2 := hcomp x₀; simp only [AlgTree.evalArg, hs, Option.map_none] at h2
+    rw [show T.lexTraceModFrom (RingHom.id _) Fin.elim0 [] [] = T.lexTrace from rfl, hout] at hs
+    have h2 := hcomp x₀; simp only [AlgTree.evalArg, AlgTree.evalArgFrom, hs, Option.map_none] at h2
     exact nomatch h2
   | some out =>
     set fr := out.symRat T.lexTrace.vals
@@ -704,7 +781,8 @@ theorem OrdAlgTree.exists_rational_repr {k : ℕ} {f : MvPolynomial (Fin k) R}
         (bssTraceStateSet (Equiv.refl (Fin k)) T.lexTrace.vals 1 T.lexTrace.zeroTests)
         (2 + 5 * T.depth) :=
       (synthesis_initial_bssTraceStateSet (Equiv.refl (Fin k))).trans
-        ((AlgTree.synthesis_lexTraceModFrom (Equiv.refl (Fin k)) (RingHom.id _) T [] [] []).mono
+        ((AlgTree.synthesis_lexTraceModFrom (Equiv.refl (Fin k)) (RingHom.id _) T
+          Fin.elim0 [] []).mono
           Set.subset_union_right Set.Subset.rfl le_rfl)
     obtain ⟨hN, hD⟩ := hasCircuit_symRat_of_synthesis_traceStateSet hsyn out
     refine ⟨fr.num, fr.den, hD0, ?_, hN.mono (by omega), hD.mono (by omega)⟩
@@ -713,11 +791,12 @@ theorem OrdAlgTree.exists_rational_repr {k : ℕ} {f : MvPolynomial (Fin k) R}
       exists_eval_pos_and_ne_zero T.lexTrace.posGuards (f * fr.den - fr.num) hinv.1
         (sub_ne_zero.mpr hne)
     have hs := hsound x₀ hx₀_pos
-    rw [show T.lexTraceModFrom (RingHom.id _) [] [] [] = T.lexTrace from rfl, hout] at hs
+    rw [show T.lexTraceModFrom (RingHom.id _) Fin.elim0 [] [] = T.lexTrace from rfl, hout] at hs
     obtain ⟨cvals', hrun, hm⟩ := hs
     obtain ⟨hDx, hEv⟩ := eval_algArg_of_ratValsMatch hm out
     have heq : MvPolynomial.eval x₀ fr.num / MvPolynomial.eval x₀ fr.den = MvPolynomial.eval x₀ f :=
-      Option.some.inj ((by simp only [AlgTree.evalArg, hrun, Option.map_some, hEv, fr] :
+      Option.some.inj ((by simp only [AlgTree.evalArg, AlgTree.evalArgFrom, hrun, Option.map_some,
+        hEv, fr] :
         T.evalArg x₀ = some (MvPolynomial.eval x₀ fr.num / MvPolynomial.eval x₀ fr.den)).symm.trans
         (hcomp x₀))
     exact hx₀_diff (by rw [map_sub, map_mul, ← heq, div_mul_cancel₀ _ hDx, sub_self])

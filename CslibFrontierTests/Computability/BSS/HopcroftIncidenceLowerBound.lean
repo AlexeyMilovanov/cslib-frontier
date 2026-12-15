@@ -93,11 +93,11 @@ theorem signCoverCertifiedOrdAlgTree_one_one_witness :
       ∀ (P : Fin 1 → Fin 2 → ℝ) (H : Fin 1 → AffineHyperplane 2),
         ¬ HasIncidence P H →
         ∃ π : List Bool,
-          ordTreeLeafPath (hopcroftInput P H) [] A.tree = some (false, π) ∧
+          ordTreeLeafPath (hopcroftInput P H) Fin.elim0 A.tree = some (false, π) ∧
           A.leafWork π = 2 := by
   -- Compute `v0 = n0 * p0`, `v1 = n1 * p1`, `v2 = v0 + v1`, `v3 = v2 - rhs`, branch `0 < v3`;
   -- else `v4 = rhs - v2`, branch `0 < v4`; else incidence (`true`).
-  let T : Cslib.BSS.OrdAlgTree ℝ (HopcroftCoord 2 1 1) Bool :=
+  let T : Cslib.BSS.OrdAlgTree ℝ (HopcroftCoord 2 1 1) (fun _ => Bool) :=
     .comp .mul (.input (.normal 0 0)) (.input (.pt 0 0))
       (.comp .mul (.input (.normal 0 1)) (.input (.pt 0 1))
         (.comp .add (.val 0) (.val 1)
@@ -111,23 +111,45 @@ theorem signCoverCertifiedOrdAlgTree_one_one_witness :
   have htrace : ∀ (P : Fin 1 → Fin 2 → ℝ) (H : Fin 1 → AffineHyperplane 2),
       let s := (H 0).normal 0 * P 0 0 + (H 0).normal 1 * P 0 1
       let r := (H 0).rhs
-      ordTreeLeafPath (hopcroftInput P H) [] T =
+      ordTreeLeafPath (hopcroftInput P H) Fin.elim0 T =
         if r < s then some (false, [true])
         else if s < r then some (false, [false, true])
         else some (true, [false, false]) := by
     intro P H
     classical
-    simp only [T, ordTreeLeafPath, Cslib.BSS.AlgArg.eval, hopcroftInput,
-      Cslib.BSS.branchPred_pos, List.nil_append, List.cons_append, List.getD_cons_zero,
-      List.getD_cons_succ, sub_pos, Option.map_some]
+    let s0 := (H 0).normal 0 * P 0 0
+    let s1 := (H 0).normal 1 * P 0 1
+    let s := s0 + s1
+    let r := (H 0).rhs
+    let v1 : Fin 1 → ℝ := Fin.snoc Fin.elim0 s0
+    let v2 : Fin 2 → ℝ := Fin.snoc v1 s1
+    let v3 : Fin 3 → ℝ := Fin.snoc v2 s
+    let v4 : Fin 4 → ℝ := Fin.snoc v3 (s - r)
+    let v5 : Fin 5 → ℝ := Fin.snoc v4 (r - s)
+    have hv42 : v4 2 = s := rfl
+    have hv43 : v4 3 = s - r := rfl
+    have hv54 : v5 4 = r - s := rfl
+    simp only [T, ordTreeLeafPath, Cslib.BSS.AlgArg.eval_input, Cslib.BSS.AlgArg.eval_val,
+      hopcroftInput, Cslib.BSS.branchPred_pos]
+    change (if 0 < v4 3 then some (false, [true])
+      else Option.map (fun p => (p.1, false :: p.2))
+        (if 0 < (Fin.snoc v4 (r - v4 2) : Fin 5 → ℝ) 4 then some (false, [true])
+        else some (true, [false]))) = _
+    rw [hv43, hv42]
+    change (if 0 < s - r then some (false, [true])
+      else Option.map (fun p => (p.1, false :: p.2))
+        (if 0 < v5 4 then some (false, [true])
+        else some (true, [false]))) = _
+    rw [hv54]
+    simp only [sub_pos]
     split_ifs <;> rfl
   let singleRect : List (IndexRect 1 1) := [⟨Finset.univ, Finset.univ⟩]
   let A : SignCoverCertifiedOrdAlgTree 2 1 1 :=
     { tree := T
       decides := fun P H => by
         classical
-        have hfst := ordTreeLeafPath_fst_eq_evalFrom T (hopcroftInput P H) []
-        change (ordTreeLeafPath (hopcroftInput P H) [] T).map Prod.fst =
+        have hfst := ordTreeLeafPath_fst_eq_evalFrom T (hopcroftInput P H) Fin.elim0
+        change (ordTreeLeafPath (hopcroftInput P H) Fin.elim0 T).map Prod.fst =
           T.eval (hopcroftInput P H) at hfst
         rw [← hfst, htrace P H]
         have hinc_iff : HasIncidence P H ↔
@@ -175,7 +197,7 @@ theorem signCoverCertifiedOrdAlgTree_one_one_witness :
 every `k : ℕ`, combining `nonempty_signCoverCertifiedOrdAlgTree` with the `k ^ 4` lower bound. -/
 theorem signCoverCertifiedOrdAlgTree_elekes_nonvacuous (k : ℕ) :
     ∃ (A : SignCoverCertifiedOrdAlgTree 2 (2 * k ^ 3) (k ^ 3)) (π : List Bool),
-      ordTreeLeafPath (hopcroftInput (shiftedElekesPts k) (shiftedElekesHyps k)) [] A.tree =
+      ordTreeLeafPath (hopcroftInput (shiftedElekesPts k) (shiftedElekesHyps k)) Fin.elim0 A.tree =
         some (false, π) ∧
       k ^ 4 ≤ A.leafWork π := by
   obtain ⟨A⟩ := nonempty_signCoverCertifiedOrdAlgTree 2 (2 * k ^ 3) (k ^ 3)
@@ -186,7 +208,7 @@ theorem signCoverCertifiedOrdAlgTree_elekes_nonvacuous (k : ℕ) :
 `signCoverCertifiedOrdAlgTree_leafWork_ge_elekes`. -/
 theorem signCoverCertifiedOrdAlgTree_elekes_two_witness :
     ∃ (A : SignCoverCertifiedOrdAlgTree 2 16 8) (π : List Bool),
-      ordTreeLeafPath (hopcroftInput (shiftedElekesPts 2) (shiftedElekesHyps 2)) [] A.tree =
+      ordTreeLeafPath (hopcroftInput (shiftedElekesPts 2) (shiftedElekesHyps 2)) Fin.elim0 A.tree =
         some (false, π) ∧
       16 ≤ A.leafWork π :=
   signCoverCertifiedOrdAlgTree_elekes_nonvacuous 2

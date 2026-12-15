@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.BSS.OrderedTree
+public import CslibFrontier.Computability.BSS.Defs
 public import CslibFrontier.Computability.BSS.HopcroftIncidenceLowerBound.SignCover
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
@@ -99,69 +99,61 @@ private theorem pairwise_midpoint_split {α : Type*} {R : α → α → Prop}
   · intro b hb
     exact h1.right.right piv (List.mem_append_right _ (List.mem_singleton.mpr rfl)) b hb
 
-/-- Replace every `.leaf false` in `T` with `k offset`, tracking the number of appended `vals`
-from starting length `offset`. -/
-private def bindFalse (k : ℕ → OrdAlgTree ℝ σ Bool) :
-    ℕ → OrdAlgTree ℝ σ Bool → OrdAlgTree ℝ σ Bool
+/-- Replace every `.leaf false` in `T` with `k`, preserving scope indexing. -/
+private def bindFalse (k : ∀ {m : ℕ}, OrdAlgTree ℝ σ (fun _ => Bool) m) :
+    {m : ℕ} → OrdAlgTree ℝ σ (fun _ => Bool) m → OrdAlgTree ℝ σ (fun _ => Bool) m
   | _, .leaf true => .leaf true
-  | offset, .leaf false => k offset
-  | offset, .comp op a b next => .comp op a b (bindFalse k (offset + 1) next)
-  | offset, .branch kind v yes no =>
-      .branch kind v (bindFalse k offset yes) (bindFalse k offset no)
+  | _, .leaf false => k
+  | _, .comp op a b next => .comp op a b (bindFalse k next)
+  | _, .branch kind v yes no => .branch kind v (bindFalse k yes) (bindFalse k no)
 
-private theorem depth_bindFalse_le (k : ℕ → OrdAlgTree ℝ σ Bool)
-    {d : ℕ} (hk : ∀ offset, (k offset).depth ≤ d) :
-    ∀ (offset : ℕ) (T : OrdAlgTree ℝ σ Bool),
-      (bindFalse k offset T).depth ≤ T.depth + d
-  | _, .leaf true => by simp [bindFalse, AlgTree.depth]
-  | offset, .leaf false => by
-      simpa [bindFalse, AlgTree.depth] using hk offset
-  | offset, .comp op a b next => by
-      simp only [bindFalse, AlgTree.depth]
-      have ih := depth_bindFalse_le k hk (offset + 1) next
+private theorem depth_bindFalse_le (k : ∀ {m : ℕ}, OrdAlgTree ℝ σ (fun _ => Bool) m)
+    {d : ℕ} (hk : ∀ m, (k (m := m)).depth ≤ d) :
+    ∀ {m : ℕ} (T : OrdAlgTree ℝ σ (fun _ => Bool) m),
+      (bindFalse k T).depth ≤ T.depth + d
+  | _, .leaf true => by simp [bindFalse]
+  | m, .leaf false => by
+      simpa [bindFalse] using hk m
+  | _, .comp op a b next => by
+      simp only [bindFalse, AlgTree.depth_comp]
+      have ih := depth_bindFalse_le k hk next
       omega
-  | offset, .branch kind v yes no => by
-      simp only [bindFalse, AlgTree.depth]
-      have ih1 := depth_bindFalse_le k hk offset yes
-      have ih2 := depth_bindFalse_le k hk offset no
+  | _, .branch kind v yes no => by
+      simp only [bindFalse, AlgTree.depth_branch]
+      have ih1 := depth_bindFalse_le k hk yes
+      have ih2 := depth_bindFalse_le k hk no
       omega
 
-private theorem evalFrom_bindFalse (k : ℕ → OrdAlgTree ℝ σ Bool)
+private theorem evalFrom_bindFalse (k : ∀ {m : ℕ}, OrdAlgTree ℝ σ (fun _ => Bool) m)
     (x : σ → ℝ) (b₂ : Bool)
-    (hk : ∀ vals : List ℝ, (k vals.length).evalFrom x vals = some b₂) :
-    ∀ (T : OrdAlgTree ℝ σ Bool) (vals : List ℝ) (b₁ : Bool),
+    (hk : ∀ {m : ℕ} (vals : Fin m → ℝ), (k (m := m)).evalFrom x vals = some b₂) :
+    ∀ {m : ℕ} (T : OrdAlgTree ℝ σ (fun _ => Bool) m) (vals : Fin m → ℝ) (b₁ : Bool),
       T.evalFrom x vals = some b₁ →
-      (bindFalse k vals.length T).evalFrom x vals = some (b₁ || b₂)
-  | .leaf true, vals, b₁, h => by
+      (bindFalse k T).evalFrom x vals = some (b₁ || b₂)
+  | _, .leaf true, vals, b₁, h => by
       rw [AlgTree.evalFrom_leaf] at h
       have hb : true = b₁ := Option.some.inj h
       subst hb
       rw [bindFalse, AlgTree.evalFrom_leaf]
       rfl
-  | .leaf false, vals, b₁, h => by
+  | _, .leaf false, vals, b₁, h => by
       rw [AlgTree.evalFrom_leaf] at h
       have hb : false = b₁ := Option.some.inj h
       subst hb
       simpa only [bindFalse, Bool.false_or] using hk vals
-  | .comp op a b next, vals, b₁, h => by
+  | _, .comp op a b next, vals, b₁, h => by
       cases op with
       | add =>
         rw [AlgTree.evalFrom_comp_add] at h
         rw [bindFalse, AlgTree.evalFrom_comp_add]
-        have hlen : (vals ++ [a.eval x vals + b.eval x vals]).length = vals.length + 1 := by simp
-        rw [← hlen]
         exact evalFrom_bindFalse k x b₂ hk next _ b₁ h
       | sub =>
         rw [AlgTree.evalFrom_comp_sub] at h
         rw [bindFalse, AlgTree.evalFrom_comp_sub]
-        have hlen : (vals ++ [a.eval x vals - b.eval x vals]).length = vals.length + 1 := by simp
-        rw [← hlen]
         exact evalFrom_bindFalse k x b₂ hk next _ b₁ h
       | mul =>
         rw [AlgTree.evalFrom_comp_mul] at h
         rw [bindFalse, AlgTree.evalFrom_comp_mul]
-        have hlen : (vals ++ [a.eval x vals * b.eval x vals]).length = vals.length + 1 := by simp
-        rw [← hlen]
         exact evalFrom_bindFalse k x b₂ hk next _ b₁ h
       | div =>
         classical
@@ -171,10 +163,8 @@ private theorem evalFrom_bindFalse (k : ℕ → OrdAlgTree ℝ σ Bool)
         · simp only [h0, ↓reduceIte] at h
           cases h
         · simp only [h0, ↓reduceIte] at h ⊢
-          have hlen : (vals ++ [a.eval x vals / b.eval x vals]).length = vals.length + 1 := by simp
-          rw [← hlen]
           exact evalFrom_bindFalse k x b₂ hk next _ b₁ h
-  | .branch kind v yes no, vals, b₁, h => by
+  | _, .branch kind v yes no, vals, b₁, h => by
       classical
       rw [AlgTree.evalFrom_branch] at h
       rw [bindFalse, AlgTree.evalFrom_branch]
@@ -182,29 +172,30 @@ private theorem evalFrom_bindFalse (k : ℕ → OrdAlgTree ℝ σ Bool)
       · exact evalFrom_bindFalse k x b₂ hk yes vals b₁ h
       · exact evalFrom_bindFalse k x b₂ hk no vals b₁ h
 
-/-- Binary search tree comparing `y` against a sorted list of lines `(slope, intercept)` at point
-coordinates `(xArg, yArg)`, assuming the line values `m * x + c` are nondecreasing along `ls`. -/
-private def binSearchLines (xArg yArg : AlgArg ℝ σ) :
-    List (ℝ × ℝ) → ℕ → OrdAlgTree ℝ σ Bool
+/-- Binary search tree comparing `y` against a sorted list of lines `(slope, intercept)` at input
+coordinates `(xCoord, yCoord)`, assuming the line values `m * x + c` are nondecreasing along
+`ls`. -/
+private def binSearchLines (xCoord yCoord : σ) :
+    List (ℝ × ℝ) → {m : ℕ} → OrdAlgTree ℝ σ (fun _ => Bool) m
   | [], _ => .leaf false
-  | hd :: tl, offset =>
+  | hd :: tl, m =>
       let ls := hd :: tl
       let mid := ls.length / 2
       let piv := ls.getD mid (0, 0)
       let left := ls.take mid
       let right := ls.drop (mid + 1)
-      -- vals[offset]     = piv.fst * x
-      -- vals[offset + 1] = piv.fst * x + piv.snd
-      -- vals[offset + 2] = y - (piv.fst * x + piv.snd)
-      -- vals[offset + 3] = (piv.fst * x + piv.snd) - y
-      .comp .mul (.const piv.fst) xArg
-        (.comp .add (.val offset) (.const piv.snd)
-          (.comp .sub yArg (.val (offset + 1))
-            (.branch .pos (.val (offset + 2))
-              (binSearchLines xArg yArg right (offset + 3))
-              (.comp .sub (.val (offset + 1)) yArg
-                (.branch .pos (.val (offset + 3))
-                  (binSearchLines xArg yArg left (offset + 4))
+      -- vals[m]     = piv.fst * x
+      -- vals[m + 1] = piv.fst * x + piv.snd
+      -- vals[m + 2] = y - (piv.fst * x + piv.snd)
+      -- vals[m + 3] = (piv.fst * x + piv.snd) - y
+      .comp .mul (.const piv.fst) (.input xCoord)
+        (.comp .add (.val (Fin.last m)) (.const piv.snd)
+          (.comp .sub (.input yCoord) (.val (Fin.last (m + 1)))
+            (.branch .pos (.val (Fin.last (m + 2)))
+              (binSearchLines xCoord yCoord right)
+              (.comp .sub (.val (Fin.last (m + 1)).castSucc) (.input yCoord)
+                (.branch .pos (.val (Fin.last (m + 3)))
+                  (binSearchLines xCoord yCoord left)
                   (.leaf true))))))
 termination_by ls _ => ls.length
 decreasing_by
@@ -213,19 +204,19 @@ decreasing_by
   · simp only [List.length_take, List.length_cons]
     omega
 
-private theorem depth_binSearchLines_le (xArg yArg : AlgArg ℝ σ) :
-    ∀ (ls : List (ℝ × ℝ)) (offset : ℕ),
-      (binSearchLines xArg yArg ls offset).depth ≤ 6 * (Nat.log 2 ls.length + 1) := by
+private theorem depth_binSearchLines_le (xCoord yCoord : σ) :
+    ∀ (ls : List (ℝ × ℝ)) (m : ℕ),
+      (binSearchLines xCoord yCoord ls (m := m)).depth ≤ 6 * (Nat.log 2 ls.length + 1) := by
   intro ls
   induction hlen : ls.length using Nat.strong_induction_on generalizing ls with
   | ind len ih =>
-    intro offset
+    intro m
     cases ls with
-    | nil => simp [binSearchLines, AlgTree.depth]
+    | nil => simp [binSearchLines]
     | cons hd tl =>
       have hpos : 0 < (hd :: tl).length := List.length_pos_of_ne_nil (List.cons_ne_nil _ _)
       rw [binSearchLines.eq_def]
-      simp only [AlgTree.depth]
+      simp only [AlgTree.depth_comp, AlgTree.depth_branch, AlgTree.depth_leaf]
       set mid := (hd :: tl).length / 2
       set left := (hd :: tl).take mid
       set right := (hd :: tl).drop (mid + 1)
@@ -235,28 +226,26 @@ private theorem depth_binSearchLines_le (xArg yArg : AlgArg ℝ σ) :
       have hright_len : right.length ≤ len / 2 := by
         simp only [right, List.length_drop, mid, hlen]
         omega
-      have ihL := ih left.length (by omega) left rfl (offset + 4)
-      have ihR := ih right.length (by omega) right rfl (offset + 3)
+      have ihL := ih left.length (by omega) left rfl (m + 4)
+      have ihR := ih right.length (by omega) right rfl (m + 3)
       by_cases hlen1 : len = 1
       · have hL0 : left = [] := List.eq_nil_of_length_eq_zero (by omega)
         have hR0 : right = [] := List.eq_nil_of_length_eq_zero (by omega)
-        simp [hL0, hR0, binSearchLines, AlgTree.depth, hlen1]
+        simp [hL0, hR0, binSearchLines, hlen1]
       · have hL_log := log_two_le_of_le_div_two (by omega) hleft_len
         have hR_log := log_two_le_of_le_div_two (by omega) hright_len
         omega
 
-private theorem evalFrom_binSearchLines (xArg yArg : AlgArg ℝ σ)
-    (x : σ → ℝ) (hx : ∀ vals, xArg.eval x vals = xArg.eval x [])
-    (hy : ∀ vals, yArg.eval x vals = yArg.eval x []) :
-    ∀ (ls : List (ℝ × ℝ)) (vals : List ℝ),
-      ls.Pairwise (fun a b => a.fst * xArg.eval x [] + a.snd ≤ b.fst * xArg.eval x [] + b.snd) →
-      (binSearchLines xArg yArg ls vals.length).evalFrom x vals =
+private theorem evalFrom_binSearchLines (xCoord yCoord : σ) (x : σ → ℝ) :
+    ∀ (ls : List (ℝ × ℝ)) {m : ℕ} (vals : Fin m → ℝ),
+      ls.Pairwise (fun a b => a.fst * x xCoord + a.snd ≤ b.fst * x xCoord + b.snd) →
+      (binSearchLines xCoord yCoord ls).evalFrom x vals =
         some (open scoped Classical in
-          decide (∃ ab ∈ ls, yArg.eval x [] = ab.fst * xArg.eval x [] + ab.snd)) := by
+          decide (∃ ab ∈ ls, x yCoord = ab.fst * x xCoord + ab.snd)) := by
   intro ls
   induction hlen : ls.length using Nat.strong_induction_on generalizing ls with
   | ind len ih =>
-    intro vals hpair
+    intro m vals hpair
     classical
     cases ls with
     | nil =>
@@ -273,40 +262,24 @@ private theorem evalFrom_binSearchLines (xArg yArg : AlgArg ℝ σ)
         pairwise_midpoint_split hd tl (0, 0) hpair
       change L = left ++ [piv] ++ right at hsplit
       change piv ∈ L at hpiv_mem
-      change ∀ a ∈ left,
-        a.fst * xArg.eval x [] + a.snd ≤ piv.fst * xArg.eval x [] + piv.snd at hleft_le
-      change ∀ b ∈ right,
-        piv.fst * xArg.eval x [] + piv.snd ≤ b.fst * xArg.eval x [] + b.snd at hright_ge
-      set xv := xArg.eval x []
-      set yv := yArg.eval x []
+      change ∀ a ∈ left, a.fst * x xCoord + a.snd ≤ piv.fst * x xCoord + piv.snd at hleft_le
+      change ∀ b ∈ right, piv.fst * x xCoord + piv.snd ≤ b.fst * x xCoord + b.snd at hright_ge
+      set xv := x xCoord
+      set yv := x yCoord
       set pv := piv.fst * xv + piv.snd
       -- Unfold arithmetic nodes computing `yv - pv`
       rw [binSearchLines.eq_def]
       dsimp only
       rw [AlgTree.evalFrom_comp_mul, AlgTree.evalFrom_comp_add,
         AlgTree.evalFrom_comp_sub, AlgTree.evalFrom_branch]
-      simp only [hx, hy]
-      simp only [AlgArg.eval, Cslib.BSS.branchPred_pos]
-      have hget0 : (vals ++ [piv.fst * xv]).getD vals.length 0 = piv.fst * xv := by simp
-      rw [hget0]
-      have hget1 : (vals ++ [piv.fst * xv] ++ [piv.fst * xv + piv.snd]).getD (vals.length + 1) 0 =
-          pv := by
-        rw [List.append_assoc]
-        simp [pv]
-      rw [hget1]
-      have hget2 : (vals ++ [piv.fst * xv] ++ [piv.fst * xv + piv.snd] ++ [yv - pv]).getD
-          (vals.length + 2) 0 = yv - pv := by
-        rw [List.append_assoc, List.append_assoc]
-        simp
-      rw [hget2]
+      simp only [AlgArg.eval_input, AlgArg.eval_const, AlgArg.eval_val, Cslib.BSS.branchPred_pos,
+        Fin.snoc_last]
       split_ifs with hgt
       · -- `yv > pv`: only `right` can contain a match
-        have hlenR : (vals ++ [piv.fst * xv] ++ [piv.fst * xv + piv.snd] ++ [yv - pv]).length =
-            vals.length + 3 := by simp
         have hright_lt : right.length < len := by
           simp only [right, List.length_drop, mid, hlen]
           omega
-        rw [← hlenR, ih right.length hright_lt right rfl _ hpair.drop]
+        rw [ih right.length hright_lt right rfl _ hpair.drop]
         congr 1
         refine decide_eq_decide.mpr ⟨?_, ?_⟩
         · rintro ⟨ab, hab, heq⟩
@@ -321,26 +294,14 @@ private theorem evalFrom_binSearchLines (xArg yArg : AlgArg ℝ σ)
               linarith
           · exact ⟨ab, hr, heq⟩
       · rw [AlgTree.evalFrom_comp_sub, AlgTree.evalFrom_branch]
-        simp only [hy]
-        simp only [AlgArg.eval, Cslib.BSS.branchPred_pos]
-        have hget1' : (vals ++ [piv.fst * xv] ++ [piv.fst * xv + piv.snd] ++ [yv - pv]).getD
-            (vals.length + 1) 0 = pv := by
-          rw [List.append_assoc, List.append_assoc]
-          simp [pv]
-        rw [hget1']
-        have hget3 : (vals ++ [piv.fst * xv] ++ [piv.fst * xv + piv.snd] ++ [yv - pv] ++
-            [pv - yv]).getD (vals.length + 3) 0 = pv - yv := by
-          rw [List.append_assoc, List.append_assoc, List.append_assoc]
-          simp
-        rw [hget3]
+        simp only [AlgArg.eval_input, AlgArg.eval_val, Cslib.BSS.branchPred_pos,
+          Fin.snoc_last, Fin.snoc_castSucc]
         split_ifs with hlt
         · -- `yv < pv`: only `left` can contain a match
-          have hlenL : (vals ++ [piv.fst * xv] ++ [piv.fst * xv + piv.snd] ++ [yv - pv] ++
-              [pv - yv]).length = vals.length + 4 := by simp
           have hleft_lt : left.length < len := by
             simp only [left, List.length_take, mid, hlen]
             omega
-          rw [← hlenL, ih left.length hleft_lt left rfl _ hpair.take]
+          rw [ih left.length hleft_lt left rfl _ hpair.take]
           congr 1
           refine decide_eq_decide.mpr ⟨?_, ?_⟩
           · rintro ⟨ab, hab, heq⟩
@@ -361,26 +322,26 @@ private theorem evalFrom_binSearchLines (xArg yArg : AlgArg ℝ σ)
           rw [decide_eq_true_iff]
           exact ⟨piv, hpiv_mem, by linarith⟩
 
-/-- Binary search tree on sorted critical `x`-coordinates `xs`, invoking `onEq c offset` when
-`x = c` and `onSlab lo hi offset` when `x` falls in the open interval `(lo, hi)`. -/
-private def binSearchX (xArg : AlgArg ℝ σ)
-    (onEq : ℝ → ℕ → OrdAlgTree ℝ σ Bool)
-    (onSlab : Option ℝ → Option ℝ → ℕ → OrdAlgTree ℝ σ Bool) :
-    List ℝ → Option ℝ → Option ℝ → ℕ → OrdAlgTree ℝ σ Bool
-  | [], lo, hi, offset => onSlab lo hi offset
-  | hd :: tl, lo, hi, offset =>
+/-- Binary search tree on sorted critical `x`-coordinates `xs`, invoking `onEq c` when `x = c`
+and `onSlab lo hi` when `x` falls in the open interval `(lo, hi)`. -/
+private def binSearchX (xCoord : σ)
+    (onEq : ℝ → ∀ {m : ℕ}, OrdAlgTree ℝ σ (fun _ => Bool) m)
+    (onSlab : Option ℝ → Option ℝ → ∀ {m : ℕ}, OrdAlgTree ℝ σ (fun _ => Bool) m) :
+    List ℝ → Option ℝ → Option ℝ → {m : ℕ} → OrdAlgTree ℝ σ (fun _ => Bool) m
+  | [], lo, hi, _ => onSlab lo hi
+  | hd :: tl, lo, hi, m =>
       let xs := hd :: tl
       let mid := xs.length / 2
       let piv := xs.getD mid 0
       let left := xs.take mid
       let right := xs.drop (mid + 1)
-      .comp .sub xArg (.const piv)
-        (.branch .pos (.val offset)
-          (binSearchX xArg onEq onSlab right (some piv) hi (offset + 1))
-          (.comp .sub (.const piv) xArg
-            (.branch .pos (.val (offset + 1))
-              (binSearchX xArg onEq onSlab left lo (some piv) (offset + 2))
-              (onEq piv (offset + 2)))))
+      .comp .sub (.input xCoord) (.const piv)
+        (.branch .pos (.val (Fin.last m))
+          (binSearchX xCoord onEq onSlab right (some piv) hi)
+          (.comp .sub (.const piv) (.input xCoord)
+            (.branch .pos (.val (Fin.last (m + 1)))
+              (binSearchX xCoord onEq onSlab left lo (some piv))
+              (onEq piv))))
 termination_by xs _ _ _ => xs.length
 decreasing_by
   · simp only [List.length_drop, List.length_cons]
@@ -388,29 +349,29 @@ decreasing_by
   · simp only [List.length_take, List.length_cons]
     omega
 
-private theorem depth_binSearchX_le (xArg : AlgArg ℝ σ)
-    (onEq : ℝ → ℕ → OrdAlgTree ℝ σ Bool)
-    (onSlab : Option ℝ → Option ℝ → ℕ → OrdAlgTree ℝ σ Bool)
-    {dLeaf : ℕ} (hEq : ∀ c o, (onEq c o).depth ≤ dLeaf)
-    (hSlab : ∀ lo hi o, (onSlab lo hi o).depth ≤ dLeaf) :
-    ∀ (xs : List ℝ) (lo hi : Option ℝ) (offset : ℕ),
-      (binSearchX xArg onEq onSlab xs lo hi offset).depth ≤
+private theorem depth_binSearchX_le (xCoord : σ)
+    (onEq : ℝ → ∀ {m : ℕ}, OrdAlgTree ℝ σ (fun _ => Bool) m)
+    (onSlab : Option ℝ → Option ℝ → ∀ {m : ℕ}, OrdAlgTree ℝ σ (fun _ => Bool) m)
+    {dLeaf : ℕ} (hEq : ∀ c m, (onEq c (m := m)).depth ≤ dLeaf)
+    (hSlab : ∀ lo hi m, (onSlab lo hi (m := m)).depth ≤ dLeaf) :
+    ∀ (xs : List ℝ) (lo hi : Option ℝ) (m : ℕ),
+      (binSearchX xCoord onEq onSlab xs lo hi (m := m)).depth ≤
         4 * (Nat.log 2 xs.length + 1) + dLeaf := by
   intro xs
   induction hlen : xs.length using Nat.strong_induction_on generalizing xs with
   | ind len ih =>
-    intro lo hi offset
+    intro lo hi m
     cases xs with
     | nil =>
       simp only [binSearchX]
-      have := hSlab lo hi offset
+      have := hSlab lo hi m
       omega
     | cons hd tl =>
       have hpos : 0 < len := by
         rw [← hlen]
         simp
       rw [binSearchX.eq_def]
-      simp only [AlgTree.depth]
+      simp only [AlgTree.depth_comp, AlgTree.depth_branch]
       set mid := (hd :: tl).length / 2
       set left := (hd :: tl).take mid
       set right := (hd :: tl).drop (mid + 1)
@@ -421,43 +382,43 @@ private theorem depth_binSearchX_le (xArg : AlgArg ℝ σ)
         simp only [right, List.length_drop, mid, hlen]
         omega
       set piv := (hd :: tl).getD mid 0
-      have ihL := ih left.length (by omega) left rfl lo (some piv) (offset + 2)
-      have ihR := ih right.length (by omega) right rfl (some piv) hi (offset + 1)
-      have hE := hEq piv (offset + 2)
+      have ihL := ih left.length (by omega) left rfl lo (some piv) (m + 2)
+      have ihR := ih right.length (by omega) right rfl (some piv) hi (m + 1)
+      have hE := hEq piv (m + 2)
       by_cases hlen1 : len = 1
       · have hL0 : left = [] := List.eq_nil_of_length_eq_zero (by omega)
         have hR0 : right = [] := List.eq_nil_of_length_eq_zero (by omega)
         simp only [hL0, hR0, binSearchX]
-        have hSL := hSlab lo (some piv) (offset + 2)
-        have hSR := hSlab (some piv) hi (offset + 1)
+        have hSL := hSlab lo (some piv) (m + 2)
+        have hSR := hSlab (some piv) hi (m + 1)
         omega
       · have hL_log := log_two_le_of_le_div_two (by omega) hleft_len
         have hR_log := log_two_le_of_le_div_two (by omega) hright_len
         omega
 
-private theorem evalFrom_binSearchX (xArg : AlgArg ℝ σ)
-    (onEq : ℝ → ℕ → OrdAlgTree ℝ σ Bool)
-    (onSlab : Option ℝ → Option ℝ → ℕ → OrdAlgTree ℝ σ Bool)
-    (x : σ → ℝ) (hx : ∀ vals, xArg.eval x vals = xArg.eval x [])
-    (ans : Bool) (allCrit : Finset ℝ)
-    (hEq : ∀ c vals, xArg.eval x [] = c → (onEq c vals.length).evalFrom x vals = some ans)
-    (hSlab : ∀ lo hi vals,
-      (∀ a, lo = some a → a < xArg.eval x []) →
-      (∀ b, hi = some b → xArg.eval x [] < b) →
+private theorem evalFrom_binSearchX (xCoord : σ)
+    (onEq : ℝ → ∀ {m : ℕ}, OrdAlgTree ℝ σ (fun _ => Bool) m)
+    (onSlab : Option ℝ → Option ℝ → ∀ {m : ℕ}, OrdAlgTree ℝ σ (fun _ => Bool) m)
+    (x : σ → ℝ) (ans : Bool) (allCrit : Finset ℝ)
+    (hEq : ∀ c {m : ℕ} (vals : Fin m → ℝ),
+      x xCoord = c → (onEq c (m := m)).evalFrom x vals = some ans)
+    (hSlab : ∀ lo hi {m : ℕ} (vals : Fin m → ℝ),
+      (∀ a, lo = some a → a < x xCoord) →
+      (∀ b, hi = some b → x xCoord < b) →
       (∀ c ∈ allCrit, (∀ a, lo = some a → a < c) → (∀ b, hi = some b → c < b) → False) →
-      (onSlab lo hi vals.length).evalFrom x vals = some ans) :
-    ∀ (xs : List ℝ) (lo hi : Option ℝ) (vals : List ℝ),
+      (onSlab lo hi (m := m)).evalFrom x vals = some ans) :
+    ∀ (xs : List ℝ) (lo hi : Option ℝ) {m : ℕ} (vals : Fin m → ℝ),
       xs.Pairwise (· < ·) →
-      (∀ a, lo = some a → a < xArg.eval x []) →
-      (∀ b, hi = some b → xArg.eval x [] < b) →
+      (∀ a, lo = some a → a < x xCoord) →
+      (∀ b, hi = some b → x xCoord < b) →
       (∀ a, lo = some a → ∀ y ∈ xs, a < y) →
       (∀ b, hi = some b → ∀ y ∈ xs, y < b) →
       (∀ c ∈ allCrit, (∀ a, lo = some a → a < c) → (∀ b, hi = some b → c < b) → c ∈ xs) →
-      (binSearchX xArg onEq onSlab xs lo hi vals.length).evalFrom x vals = some ans := by
+      (binSearchX xCoord onEq onSlab xs lo hi).evalFrom x vals = some ans := by
   intro xs
   induction hlen : xs.length using Nat.strong_induction_on generalizing xs with
   | ind len ih =>
-    intro lo hi vals hpair hlo hhi hlo_xs hhi_xs hcov
+    intro lo hi m vals hpair hlo hhi hlo_xs hhi_xs hcov
     classical
     cases xs with
     | nil =>
@@ -473,21 +434,17 @@ private theorem evalFrom_binSearchX (xArg : AlgArg ℝ σ)
       obtain ⟨hsplit, hpiv_mem, hleft_lt, hright_gt⟩ :=
         pairwise_midpoint_split hd tl 0 hpair
       have hsplit : L = left ++ [piv] ++ right := hsplit
-      set xv := xArg.eval x []
+      set xv := x xCoord
       rw [binSearchX.eq_def]
       dsimp only
       rw [AlgTree.evalFrom_comp_sub, AlgTree.evalFrom_branch]
-      simp only [hx]
-      simp only [AlgArg.eval, Cslib.BSS.branchPred_pos]
-      have hget0 : (vals ++ [xv - piv]).getD vals.length 0 = xv - piv := by simp
-      rw [hget0]
+      simp only [AlgArg.eval_input, AlgArg.eval_const, AlgArg.eval_val, Cslib.BSS.branchPred_pos,
+        Fin.snoc_last]
       split_ifs with hgt
       · -- `xv > piv`: descend into `right` with lower bound `some piv`
-        have hlenR : (vals ++ [xv - piv]).length = vals.length + 1 := by simp
         have hright_lt : right.length < len := by
           simp only [right, List.length_drop, mid, hlen]
           omega
-        rw [← hlenR]
         refine ih right.length hright_lt
           right rfl (some piv) hi _ hpair.drop
           (fun _ h => Option.some.inj h ▸ sub_pos.mp hgt) hhi
@@ -507,19 +464,13 @@ private theorem evalFrom_binSearchX (xArg : AlgArg ℝ σ)
           linarith
         · exact hr
       · rw [AlgTree.evalFrom_comp_sub, AlgTree.evalFrom_branch]
-        simp only [hx]
-        simp only [AlgArg.eval, Cslib.BSS.branchPred_pos]
-        have hget1 : (vals ++ [xv - piv] ++ [piv - xv]).getD (vals.length + 1) 0 = piv - xv := by
-          rw [List.append_assoc]
-          simp
-        rw [hget1]
+        simp only [AlgArg.eval_input, AlgArg.eval_const, AlgArg.eval_val, Cslib.BSS.branchPred_pos,
+          Fin.snoc_last]
         split_ifs with hlt
         · -- `xv < piv`: descend into `left` with upper bound `some piv`
-          have hlenL : (vals ++ [xv - piv] ++ [piv - xv]).length = vals.length + 2 := by simp
           have hleft_len_lt : left.length < len := by
             simp only [left, List.length_take, mid, hlen]
             omega
-          rw [← hlenL]
           refine ih left.length hleft_len_lt
             left rfl lo (some piv) _ hpair.take
             hlo (fun _ h => Option.some.inj h ▸ sub_pos.mp hlt)
@@ -542,8 +493,6 @@ private theorem evalFrom_binSearchX (xArg : AlgArg ℝ σ)
             have hgt_piv := hright_gt c hr
             linarith
         · -- `xv = piv`: invoke `onEq piv`
-          have hlen2 : (vals ++ [xv - piv] ++ [piv - xv]).length = vals.length + 2 := by simp
-          rw [← hlen2]
           exact hEq piv _ (by linarith)
 
 /-- Representative point inside the open interval `(lo, hi)` (where `a < b` whenever both bounds
@@ -584,39 +533,41 @@ private theorem slabMidpoint_in_slab {lo hi : Option ℝ}
 
 /-- Sequentially combine `k ≤ n` single-point decision trees with `bindFalse`. -/
 private def combinePointTrees {n : ℕ}
-    (singleTree : Fin n → ℕ → OrdAlgTree ℝ σ Bool) :
-    ∀ k : ℕ, k ≤ n → ℕ → OrdAlgTree ℝ σ Bool
+    (singleTree : Fin n → ∀ {m : ℕ}, OrdAlgTree ℝ σ (fun _ => Bool) m) :
+    ∀ k : ℕ, k ≤ n → {m : ℕ} → OrdAlgTree ℝ σ (fun _ => Bool) m
   | 0, _, _ => .leaf false
-  | k + 1, hk, offset =>
-      bindFalse (fun o => combinePointTrees singleTree k (Nat.le_of_succ_le hk) o) offset
-        (singleTree ⟨k, hk⟩ offset)
+  | k + 1, hk, _ =>
+      bindFalse (combinePointTrees singleTree k (Nat.le_of_succ_le hk)) (singleTree ⟨k, hk⟩)
 
 private theorem depth_combinePointTrees_le {n d : ℕ}
-    (singleTree : Fin n → ℕ → OrdAlgTree ℝ σ Bool)
-    (hsingle : ∀ i offset, (singleTree i offset).depth ≤ d) :
-    ∀ (k : ℕ) (hk : k ≤ n) (offset : ℕ),
-      (combinePointTrees singleTree k hk offset).depth ≤ k * d
-  | 0, _, _ => by simp [combinePointTrees, AlgTree.depth]
-  | k + 1, hk, offset => by
+    (singleTree : Fin n → ∀ {m : ℕ}, OrdAlgTree ℝ σ (fun _ => Bool) m)
+    (hsingle : ∀ i m, (singleTree i (m := m)).depth ≤ d) :
+    ∀ (k : ℕ) (hk : k ≤ n) (m : ℕ),
+      (combinePointTrees singleTree k hk (m := m)).depth ≤ k * d
+  | 0, _, _ => by simp [combinePointTrees]
+  | k + 1, hk, m => by
     simp only [combinePointTrees]
     have ih := depth_combinePointTrees_le singleTree hsingle k (Nat.le_of_succ_le hk)
     have h1 := depth_bindFalse_le
-      (fun o => combinePointTrees singleTree k (Nat.le_of_succ_le hk) o)
-      ih offset (singleTree ⟨k, hk⟩ offset)
-    have h2 := hsingle ⟨k, hk⟩ offset
+      (combinePointTrees singleTree k (Nat.le_of_succ_le hk))
+      ih (singleTree ⟨k, hk⟩ (m := m))
+    have h2 := hsingle ⟨k, hk⟩ m
     have hmul : (k + 1) * d = d + k * d := by ring
     omega
 
 private theorem evalFrom_combinePointTrees {n : ℕ}
-    (singleTree : Fin n → ℕ → OrdAlgTree ℝ σ Bool)
+    (singleTree : Fin n → ∀ {m : ℕ}, OrdAlgTree ℝ σ (fun _ => Bool) m)
     (x : σ → ℝ) (p : Fin n → Bool)
-    (hsingle : ∀ i vals, (singleTree i vals.length).evalFrom x vals = some (p i)) :
-    ∀ (k : ℕ) (hk : k ≤ n) (vals : List ℝ),
-      (combinePointTrees singleTree k hk vals.length).evalFrom x vals =
+    (hsingle : ∀ i {m : ℕ} (vals : Fin m → ℝ), (singleTree i).evalFrom x vals = some (p i)) :
+    ∀ (k : ℕ) (hk : k ≤ n) {m : ℕ} (vals : Fin m → ℝ),
+      (combinePointTrees singleTree k hk).evalFrom x vals =
         some (decide (∃ i : Fin n, i.val < k ∧ p i = true))
-  | 0, _, vals => by simp [combinePointTrees, AlgTree.evalFrom_leaf]
-  | k + 1, hk, vals => by
-    have ih := evalFrom_combinePointTrees singleTree x p hsingle k (Nat.le_of_succ_le hk)
+  | 0, _, _, vals => by simp [combinePointTrees]
+  | k + 1, hk, _, vals => by
+    have ih : ∀ {m' : ℕ} (vals' : Fin m' → ℝ),
+        (combinePointTrees singleTree k (Nat.le_of_succ_le hk)).evalFrom x vals' =
+          some (decide (∃ i : Fin n, i.val < k ∧ p i = true)) :=
+      fun vals' => evalFrom_combinePointTrees singleTree x p hsingle k (Nat.le_of_succ_le hk) vals'
     rw [combinePointTrees, evalFrom_bindFalse _ x _ ih _ vals _ (hsingle ⟨k, hk⟩ vals)]
     congr 1
     apply Bool.eq_iff_iff.mpr
@@ -631,13 +582,13 @@ end Combinators
 
 /-- **Fixed-Line `O(n log m)` `OrdAlgTree.depth` Upper Bound:**
 for any fixed family of `m` affine lines `L : Fin m → AffineLineR2` in `ℝ²` and any `n : ℕ`, there
-exists a canonical `Cslib.BSS.OrdAlgTree ℝ (HopcroftCoord 2 n m) Bool` that decides Hopcroft
-incidence against `L` on every `P : Fin n → Fin 2 → ℝ` with depth at most
+exists a canonical `Cslib.BSS.OrdAlgTree ℝ (HopcroftCoord 2 n m) (fun _ => Bool)` that decides
+Hopcroft incidence against `L` on every `P : Fin n → Fin 2 → ℝ` with depth at most
 `n * (10 * (Nat.log 2 (m ^ 2 + m) + 1))`. Thus `Ω(n^(4/3))` governs monochromatic sign-cover work
 (`MonochromaticSignCover.work` / `SignCoverCertifiedOrdAlgTree.leafWork`) rather than fixed-line
 non-uniform `OrdAlgTree.depth`. -/
 theorem exists_fixedLines_ordAlgTree_depth_le (n m : ℕ) (L : Fin m → AffineLineR2) :
-    ∃ T : OrdAlgTree ℝ (HopcroftCoord 2 n m) Bool,
+    ∃ T : OrdAlgTree ℝ (HopcroftCoord 2 n m) (fun _ => Bool),
       T.depth ≤ n * (10 * (Nat.log 2 (m ^ 2 + m) + 1)) ∧
       ∀ P : Fin n → Fin 2 → ℝ,
         T.eval (hopcroftInput P (fun j => (L j).toHyperplane)) =
@@ -765,24 +716,24 @@ theorem exists_fixedLines_ordAlgTree_depth_le (n m : ℕ) (L : Fin m → AffineL
       have h2 := hhi b hb'
       rcases hxc_between with ⟨_, h⟩ | ⟨_, h⟩ <;> linarith
   -- Phase 3: Build single-point binary-search tree and prove its depth and correctness
-  let singleTree (i : Fin n) (offset : ℕ) : OrdAlgTree ℝ (HopcroftCoord 2 n m) Bool :=
-    binSearchX (.input (.pt i 0))
-      (fun c o =>
+  let singleTree (i : Fin n) {s : ℕ} : OrdAlgTree ℝ (HopcroftCoord 2 n m) (fun _ => Bool) s :=
+    binSearchX (.pt i 0)
+      (fun c =>
         if c ∈ vertXs then .leaf true
-        else binSearchLines (.input (.pt i 0)) (.input (.pt i 1)) (sortedAt c) o)
-      (fun lo hi o =>
-        binSearchLines (.input (.pt i 0)) (.input (.pt i 1)) (sortedAt (slabMidpoint lo hi)) o)
-      xs none none offset
-  have hsingle_depth : ∀ i offset,
-      (singleTree i offset).depth ≤ 10 * (Nat.log 2 (m ^ 2 + m) + 1) := by
-    intro i offset
+        else binSearchLines (.pt i 0) (.pt i 1) (sortedAt c))
+      (fun lo hi =>
+        binSearchLines (.pt i 0) (.pt i 1) (sortedAt (slabMidpoint lo hi)))
+      xs none none
+  have hsingle_depth : ∀ i s,
+      (singleTree i (s := s)).depth ≤ 10 * (Nat.log 2 (m ^ 2 + m) + 1) := by
+    intro i s
     have hlog_m : Nat.log 2 m ≤ Nat.log 2 (m ^ 2 + m) := Nat.log_mono_right (by omega)
     have hlog_xs : Nat.log 2 xs.length ≤ Nat.log 2 (m ^ 2 + m) := Nat.log_mono_right hxs_len
     refine (depth_binSearchX_le _ _ _ (dLeaf := 6 * (Nat.log 2 m + 1)) ?_ ?_
-      xs none none offset).trans ?_
+      xs none none s).trans ?_
     · intro c o
       split_ifs
-      · simp [AlgTree.depth]
+      · simp
       · refine (depth_binSearchLines_le _ _ (sortedAt c) o).trans ?_
         have := Nat.log_mono_right (b := 2) (hsortedAt_len c)
         omega
@@ -791,10 +742,10 @@ theorem exists_fixedLines_ordAlgTree_depth_le (n m : ℕ) (L : Fin m → AffineL
       have := Nat.log_mono_right (b := 2) (hsortedAt_len (slabMidpoint lo hi))
       omega
     · omega
-  have hsingle_eval : ∀ (P : Fin n → Fin 2 → ℝ) (i : Fin n) (vals : List ℝ),
-      (singleTree i vals.length).evalFrom (hopcroftInput P (fun j => (L j).toHyperplane)) vals =
+  have hsingle_eval : ∀ (P : Fin n → Fin 2 → ℝ) (i : Fin n) {s : ℕ} (vals : Fin s → ℝ),
+      (singleTree i).evalFrom (hopcroftInput P (fun j => (L j).toHyperplane)) vals =
         some (decide (∃ j : Fin m, (L j).toHyperplane.Contains (P i))) := by
-    intro P i vals
+    intro P i s vals
     set x := hopcroftInput P (fun j => (L j).toHyperplane)
     have hp : toR2Vec (P i 0, P i 1) = P i := by
       ext c
@@ -827,13 +778,13 @@ theorem exists_fixedLines_ordAlgTree_depth_le (n m : ℕ) (L : Fin m → AffineL
       intro x₀ hnotv
       rw [hinc_iff, or_iff_right hnotv]
       exact exists_congr fun ab => and_congr_left' (hsortedAt_mem x₀ ab)
-    refine evalFrom_binSearchX (.input (.pt i 0)) _ _ x (fun _ => rfl)
+    refine evalFrom_binSearchX (.pt i 0) _ _ x
       (decide (∃ j : Fin m, (L j).toHyperplane.Contains (P i))) critSet ?_ ?_
       xs none none vals hxs_sorted
       (fun _ h => by cases h) (fun _ h => by cases h)
       (fun _ h => by cases h) (fun _ h => by cases h)
       (fun c hc _ _ => (Finset.mem_sort (· ≤ ·)).mpr hc)
-    · intro c v hx_eq
+    · intro c _ v hx_eq
       change P i 0 = c at hx_eq
       split_ifs with hcv
       · rw [AlgTree.evalFrom_leaf]
@@ -842,33 +793,27 @@ theorem exists_fixedLines_ordAlgTree_depth_le (n m : ℕ) (L : Fin m → AffineL
         rw [decide_eq_true_iff, hinc_iff]
         exact Or.inl (hx_eq ▸ hcv)
       · have hpw : (sortedAt c).Pairwise (fun a b =>
-            a.fst * ((.input (.pt i 0) : AlgArg ℝ _).eval x []) + a.snd ≤
-            b.fst * ((.input (.pt i 0) : AlgArg ℝ _).eval x []) + b.snd) := by
-          simpa [AlgArg.eval, x, hopcroftInput, hx_eq] using hsortedAt_pair c
-        rw [evalFrom_binSearchLines (.input (.pt i 0)) (.input (.pt i 1)) x
-          (fun _ => rfl) (fun _ => rfl) (sortedAt c) v hpw]
+            a.fst * x (.pt i 0) + a.snd ≤ b.fst * x (.pt i 0) + b.snd) := by
+          simpa [x, hopcroftInput, hx_eq] using hsortedAt_pair c
+        rw [evalFrom_binSearchLines (.pt i 0) (.pt i 1) x (sortedAt c) v hpw]
         congr 1
         exact decide_eq_decide.mpr (hmatch_sorted c (hx_eq ▸ hcv))
-    · intro lo hi v hlo hhi hnocrit
+    · intro lo hi _ v hlo hhi hnocrit
       have hpw : (sortedAt (slabMidpoint lo hi)).Pairwise (fun a b =>
-          a.fst * ((.input (.pt i 0) : AlgArg ℝ _).eval x []) + a.snd ≤
-          b.fst * ((.input (.pt i 0) : AlgArg ℝ _).eval x []) + b.snd) :=
+          a.fst * x (.pt i 0) + a.snd ≤ b.fst * x (.pt i 0) + b.snd) :=
         horder_transfer lo hi (P i 0) hlo hhi hnocrit
-      rw [evalFrom_binSearchLines (.input (.pt i 0)) (.input (.pt i 1)) x
-        (fun _ => rfl) (fun _ => rfl) (sortedAt (slabMidpoint lo hi)) v hpw]
+      rw [evalFrom_binSearchLines (.pt i 0) (.pt i 1) x (sortedAt (slabMidpoint lo hi)) v hpw]
       congr 1
       have hnotv : P i 0 ∉ vertXs := fun hv =>
         hnocrit (P i 0) (Finset.mem_union_right _ hv) hlo hhi
       exact decide_eq_decide.mpr (hmatch_sorted (slabMidpoint lo hi) hnotv)
   -- Phase 4: Combine all `n` points sequentially via `combinePointTrees`
-  refine ⟨combinePointTrees singleTree n le_rfl 0,
+  refine ⟨combinePointTrees singleTree n le_rfl,
     depth_combinePointTrees_le singleTree hsingle_depth n le_rfl 0, fun P => ?_⟩
   have he := evalFrom_combinePointTrees singleTree
     (hopcroftInput P (fun j => (L j).toHyperplane))
     (fun i => decide (∃ j : Fin m, (L j).toHyperplane.Contains (P i)))
-    (fun i vals => hsingle_eval P i vals) n le_rfl []
-  change (combinePointTrees singleTree n le_rfl 0).evalFrom
-      (hopcroftInput P (fun j => (L j).toHyperplane)) [] = _ at he
+    (fun i _ vals => hsingle_eval P i vals) n le_rfl Fin.elim0
   rw [AlgTree.eval, he]
   congr 1
   refine decide_eq_decide.mpr ?_

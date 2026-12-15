@@ -24,15 +24,15 @@ open Cslib.BSS MvPolynomial
 
 /-- Depth and evaluation of a depth-2 `AlgTree` over `ℚ` computing `(x₀ + x₁) * x₀`. -/
 example :
-    let T : AlgTree ℚ (Fin 2) (AlgArg ℚ (Fin 2)) :=
+    let T : AlgTree ℚ (Fin 2) (AlgArg ℚ (Fin 2)) EqBranch 0 :=
       .comp .add (.input 0) (.input 1) <|
         .comp .mul (.val 0) (.input 0) <|
           .leaf (.val 1)
     T.depth = 2 ∧ T.evalArg ![3, 4] = some 21 := by
   intro T
   refine ⟨rfl, ?_⟩
-  simp only [T, AlgTree.evalArg, AlgTree.runFrom_comp_add, AlgTree.runFrom_comp_mul,
-    AlgTree.runFrom_leaf, AlgArg.eval, List.getD_eq_getElem?_getD, Option.map_some]
+  simp only [T, AlgTree.evalArg, AlgTree.evalArgFrom_comp_add, AlgTree.evalArgFrom_comp_mul,
+    AlgTree.evalArgFrom_leaf, AlgArg.eval_input, AlgArg.eval_val, Fin.snoc]
   norm_num
 
 /-- Generic-path rational extraction produces a rational representation for `(x₀ + x₁) * x₀`. -/
@@ -40,13 +40,12 @@ example :
     ∃ N D : MvPolynomial (Fin 2) ℚ,
       D ≠ 0 ∧ ((X 0 + X 1) * X 0 : MvPolynomial (Fin 2) ℚ) * D = N ∧
       Cslib.Circuits.Arithmetic.HasCircuit N 13 ∧ Cslib.Circuits.Arithmetic.HasCircuit D 13 := by
-  let T : AlgTree ℚ (Fin 2) (AlgArg ℚ (Fin 2)) :=
+  let T : AlgTree ℚ (Fin 2) (AlgArg ℚ (Fin 2)) EqBranch 0 :=
     .comp .add (.input 0) (.input 1) <|
       .comp .mul (.val 0) (.input 0) <|
         .leaf (.val 1)
   refine T.exists_rational_repr_of_infinite fun x => ?_
-  simp [T, AlgTree.evalArg, AlgTree.runFrom_comp_add, AlgTree.runFrom_comp_mul,
-    AlgTree.runFrom_leaf, AlgArg.eval]
+  simp [T, AlgTree.evalArg, Fin.snoc]
 
 /-- A concrete uniform BSS machine that loads `x₀`, adds `1`, and halts unrolls soundly. -/
 example :
@@ -77,17 +76,17 @@ example :
     (Cslib.PolynomiallyBounded.const 3).mul Cslib.PolynomiallyBounded.id, fun N => ?_⟩
   have hbuild : ∀ (m k : ℕ) (hk : k ≤ N) (_ : m = N - k)
       (pref : (i : Fin N) → i.val < k → Bool) (nextVal : ℕ),
-      ∃ T : AlgTree ℚ (Fin N) Bool, T.depth ≤ 3 * m ∧
-        ∀ (x : Fin N → ℚ) (vals : List ℚ), vals.length = nextVal →
+      ∃ T : AlgTree ℚ (Fin N) (fun _ => Bool) EqBranch nextVal, T.depth ≤ 3 * m ∧
+        ∀ (x : Fin N → ℚ) (vals : Fin nextVal → ℚ),
           (∀ i (hi : i.val < k), x i = if pref i hi then 1 else 0) →
           T.evalFrom x vals = some (decide (∃ b : Fin N → Bool, x = boolToField b ∧ S N b)) := by
     intro m
     induction m with
     | zero =>
-      intro k hk hm pref _
+      intro k hk hm pref nextVal
       have hk_eq : k = N := by omega
       let b₀ : Fin N → Bool := fun i => pref i (hk_eq ▸ i.isLt)
-      refine ⟨.leaf (decide (S N b₀)), by simp [AlgTree.depth], fun x vals _ hpref => ?_⟩
+      refine ⟨.leaf (decide (S N b₀)), by simp, fun x vals hpref => ?_⟩
       have hx_eq : x = boolToField b₀ := funext fun i => hpref i (hk_eq ▸ i.isLt)
       have heq_prop : (∃ b : Fin N → Bool, x = boolToField b ∧ S N b) ↔ S N b₀ := by
         refine ⟨?_, fun hS => ⟨b₀, hx_eq, hS⟩⟩
@@ -96,7 +95,7 @@ example :
           have hcomp := congrFun (hb.symm.trans hx_eq) i
           cases h1 : b i <;> cases h2 : b₀ i <;> simp [boolToField, h1, h2] at hcomp <;> rfl
         exact hb_eq ▸ hSb
-      simp [AlgTree.evalFrom_leaf, heq_prop]
+      simp [heq_prop]
     | succ m ih =>
       intro k hk hm pref nextVal
       have hlt : k < N := by omega
@@ -105,9 +104,10 @@ example :
       obtain ⟨T0, h0d, h0ev⟩ := ih (k + 1) hlt (by omega) (extPref false) nextVal
       obtain ⟨T1, h1d, h1ev⟩ := ih (k + 1) hlt (by omega) (extPref true) (nextVal + 1)
       refine ⟨.branch .zero (.input ⟨k, hlt⟩) T0
-        (.comp .sub (.input ⟨k, hlt⟩) (.const 1) (.branch .zero (.val nextVal) T1 (.leaf false))),
-        ?_, fun x vals hlen hpref => ?_⟩
-      · simp only [AlgTree.depth]; omega
+        (.comp .sub (.input ⟨k, hlt⟩) (.const 1)
+          (.branch .zero (.val (Fin.last nextVal)) T1 (.leaf false))),
+        ?_, fun x vals hpref => ?_⟩
+      · simp only [AlgTree.depth_branch, AlgTree.depth_comp, AlgTree.depth_leaf]; omega
       · have hstep (b : Bool) (hxb : x ⟨k, hlt⟩ = if b then 1 else 0) :
             ∀ i (hi : i.val < k + 1), x i = if extPref b i hi then 1 else 0 := fun i hi => by
           by_cases heq : i.val = k
@@ -116,16 +116,16 @@ example :
           · simp [extPref, heq, hpref i (by omega)]
         rw [AlgTree.evalFrom_branch]
         split_ifs with hxk
-        · simp only [BranchSem.branchPred, AlgArg.eval] at hxk
-          exact h0ev x vals hlen (hstep false (by simpa using hxk))
-        · simp only [BranchSem.branchPred, AlgArg.eval] at hxk
-          subst hlen
-          have hval : (vals ++ [x ⟨k, hlt⟩ - 1])[vals.length]?.getD 0 = x ⟨k, hlt⟩ - 1 := by simp
+        · simp only [branchPred_zero, AlgArg.eval_input] at hxk
+          exact h0ev x vals (hstep false (by simpa using hxk))
+        · simp only [branchPred_zero, AlgArg.eval_input] at hxk
           rw [AlgTree.evalFrom_comp_sub, AlgTree.evalFrom_branch]
           split_ifs with hxk1
-          · simp only [BranchSem.branchPred, AlgArg.eval, List.getD_eq_getElem?_getD, hval] at hxk1
-            exact h1ev x _ (by simp) (hstep true (by simpa using sub_eq_zero.mp hxk1))
-          · simp only [BranchSem.branchPred, AlgArg.eval, List.getD_eq_getElem?_getD, hval] at hxk1
+          · simp only [branchPred_zero, AlgArg.eval_val, AlgArg.eval_input, AlgArg.eval_const,
+              Fin.snoc_last] at hxk1
+            exact h1ev x _ (hstep true (by simpa using sub_eq_zero.mp hxk1))
+          · simp only [branchPred_zero, AlgArg.eval_val, AlgArg.eval_input, AlgArg.eval_const,
+              Fin.snoc_last] at hxk1
             rw [AlgTree.evalFrom_leaf]
             congr 1; symm; rw [decide_eq_false_iff_not]
             rintro ⟨b, rfl, _⟩
@@ -133,7 +133,8 @@ example :
   obtain ⟨T, hTd, hTev⟩ :=
     hbuild N 0 (Nat.zero_le N) (Nat.sub_zero N) (fun _ h => absurd h (Nat.not_lt_zero _)) 0
   refine ⟨T, hTd, fun x => ?_⟩
-  simp only [AlgTree.Accepts, AlgTree.eval, hTev x [] rfl (fun _ h => absurd h (Nat.not_lt_zero _))]
+  simp only [AlgTree.Accepts, AlgTree.eval,
+    hTev x Fin.elim0 (fun _ h => absurd h (Nat.not_lt_zero _))]
   simp
 
 /-- Non-trivial input-reading witness for `FP_BSS ℚ` and `FP_OrdBSS ℚ`: a 6-instruction uniform
@@ -203,30 +204,24 @@ example :
   exact ⟨hmem, FP_BSS_subset_FP_OrdBSS ℚ hmem⟩
 
 private def sqTree {m : ℕ} :
-    ℕ → ℕ → AlgArg ℚ (Fin m) → AlgTree ℚ (Fin m) (AlgArg ℚ (Fin m))
+    (steps : ℕ) → {j : ℕ} → AlgArg ℚ (Fin m) j → AlgTree ℚ (Fin m) (AlgArg ℚ (Fin m)) EqBranch j
   | 0, _, cur => .leaf cur
-  | k + 1, j, cur => .comp .mul cur cur (sqTree k (j + 1) (.val j))
+  | steps + 1, j, cur => .comp .mul cur cur (sqTree steps (.val (Fin.last j)))
 
-private theorem sqTree_depth {m : ℕ} (k j : ℕ) (cur : AlgArg ℚ (Fin m)) :
-    (sqTree k j cur).depth = k := by
-  induction k generalizing j cur with
+private theorem sqTree_depth {m : ℕ} (steps : ℕ) {j : ℕ} (cur : AlgArg ℚ (Fin m) j) :
+    (sqTree steps cur).depth = steps := by
+  induction steps generalizing j cur with
   | zero => rfl
-  | succ k ih => simp [sqTree, AlgTree.depth, ih]
+  | succ steps ih => simp [sqTree, ih]
 
-private theorem sqTree_evalArgFrom {m : ℕ} (k : ℕ) (x : Fin m → ℚ) (vals : List ℚ)
-    (cur : AlgArg ℚ (Fin m)) :
-    ((sqTree k vals.length cur).runFrom x vals).map (fun p => p.1.eval x p.2) =
-      some ((cur.eval x vals) ^ (2 ^ k)) := by
-  induction k generalizing vals cur with
-  | zero => simp [sqTree, AlgTree.runFrom_leaf]
-  | succ k ih =>
-    simp only [sqTree, AlgTree.runFrom_comp_mul]
-    have hlen : (vals ++ [cur.eval x vals * cur.eval x vals]).length = vals.length + 1 := by simp
-    rw [← hlen, ih (vals ++ [cur.eval x vals * cur.eval x vals]) (.val vals.length)]
-    have hval : (AlgArg.val vals.length).eval x (vals ++ [cur.eval x vals * cur.eval x vals]) =
-        cur.eval x vals * cur.eval x vals := by
-      simp [AlgArg.eval, List.getD_eq_getElem?_getD]
-    rw [hval, ← sq, ← pow_mul, ← pow_succ']
+private theorem sqTree_evalArgFrom {m : ℕ} (steps : ℕ) (x : Fin m → ℚ) {j : ℕ}
+    (vals : Fin j → ℚ) (cur : AlgArg ℚ (Fin m) j) :
+    (sqTree steps cur).evalArgFrom x vals = some ((cur.eval x vals) ^ (2 ^ steps)) := by
+  induction steps generalizing j vals cur with
+  | zero => simp [sqTree]
+  | succ steps ih =>
+    simp only [sqTree, AlgTree.evalArgFrom_comp_mul]
+    rw [ih, AlgArg.eval_val, Fin.snoc_last, ← sq, ← pow_mul, ← pow_succ']
 
 private theorem program_eval_totalDegree_le {n s : ℕ}
     (p : Cslib.Circuits.Program (Cslib.Circuits.arithSignature ℚ) n s) :
@@ -299,11 +294,11 @@ example :
   have hadt : f ∈ FP_ADT_poly ℚ := by
     refine ⟨hdim, fun n => n + 1,
       Cslib.PolynomiallyBounded.id.add (Cslib.PolynomiallyBounded.const 1),
-      fun n => ⟨sqTree (2 ^ Nat.log2 (n + 1)) 0 (.input 0), ?_, fun x => ?_⟩⟩
+      fun n => ⟨sqTree (2 ^ Nat.log2 (n + 1)) (.input 0), ?_, fun x => ?_⟩⟩
     · rw [sqTree_depth]
       simpa only [Nat.log2_eq_log_two] using Nat.pow_log_le_self 2 (Nat.succ_ne_zero n)
-    · simpa [AlgTree.evalArg, AlgArg.eval] using
-        sqTree_evalArgFrom (2 ^ Nat.log2 (n + 1)) x [] (.input 0)
+    · simpa [AlgTree.evalArg] using
+        sqTree_evalArgFrom (2 ^ Nat.log2 (n + 1)) x Fin.elim0 (.input 0)
   have hnot_ord : f ∉ FP_OrdBSS ℚ := by
     rintro ⟨_, M, T, hT, hrun⟩
     have hpb : Cslib.PolynomiallyBounded fun m => 5 * T (m + 1) + 3 :=
@@ -358,9 +353,8 @@ example :
     T.evalArg ![2] = some 1 ∧ T.evalArg ![-3] = some (-1) := by
   intro T
   refine ⟨?_, ?_⟩
-  · simp [T, AlgTree.evalArg, AlgTree.runFrom_branch, AlgTree.runFrom_leaf, AlgArg.eval]
-  · simp [T, AlgTree.evalArg, AlgTree.runFrom_branch, AlgTree.runFrom_leaf, AlgArg.eval]
-    norm_num
+  · simp [T, AlgTree.evalArg, AlgTree.evalArgFrom_branch]
+  · simp [T, AlgTree.evalArg, AlgTree.evalArgFrom_branch]
 
 /-- Univariate positivity above `cauchyBound` on `X - 2 ∈ ℚ[X]`. -/
 example :
@@ -385,7 +379,7 @@ example :
   let T : OrdAlgTree ℚ (Fin 1) (AlgArg ℚ (Fin 1)) :=
     .comp .add (.input 0) (.const 1) (.leaf (.val 0))
   refine T.exists_rational_repr fun x => ?_
-  simp [T, AlgTree.evalArg, AlgTree.runFrom_comp_add, AlgTree.runFrom_leaf, AlgArg.eval]
+  simp [T, AlgTree.evalArg, Fin.snoc]
 
 /-- Concrete 5-slot compilation of a halting equality-branching BSS machine into `OrdBSSMachine`. -/
 example :
@@ -396,5 +390,13 @@ example :
   dsimp [M, BSSMachine.run, BSSMachine.runFrom, BSSMachine.step, BSSMachine.initState,
     BSSInstr.exec]
   simp [Function.update]
+
+/-- Scope weakening (`AlgArg.castSucc`), `mulDepth_le_depth`, and `scoped grind` automation on
+intrinsically scoped `AlgArg`/`AlgTree`. -/
+example (x : Fin 2 → ℚ) (vals : Fin 1 → ℚ) (v : ℚ) (a : AlgArg ℚ (Fin 2) 1)
+    (T : AlgTree ℚ (Fin 2) (fun _ => Bool) EqBranch 0) :
+    a.castSucc.eval x (Fin.snoc vals v) = a.eval x vals ∧ T.mulDepth ≤ T.depth := by
+  open scoped Cslib.BSS Cslib.BSS.AlgArg Cslib.BSS.AlgTree in
+  exact ⟨by grind, by grind⟩
 
 end CslibTests.BSS.OrderedTree

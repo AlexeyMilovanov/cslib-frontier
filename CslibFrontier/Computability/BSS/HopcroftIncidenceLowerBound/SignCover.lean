@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.BSS.OrderedTree
+public import CslibFrontier.Computability.BSS.Defs
 public import CslibFrontier.Computability.BSS.HopcroftIncidenceLowerBound.IncidenceGeometry
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Logic.Equiv.Fin.Basic
@@ -110,32 +110,32 @@ inductive HopcroftCoord (d n m : ℕ) : Type
 
 /-- Execute a canonical `Cslib.BSS.OrdAlgTree` from computed values `vals`, returning both its
 leaf output and the root-to-leaf branch path `List Bool` identifying the reached leaf. -/
-@[expose] noncomputable def ordTreeLeafPath {σ α : Type*} (x : σ → ℝ) (vals : List ℝ) :
-    OrdAlgTree ℝ σ α → Option (α × List Bool)
+@[expose] noncomputable def ordTreeLeafPath {σ γ : Type*} {k : ℕ} (x : σ → ℝ) (vals : Fin k → ℝ) :
+    OrdAlgTree ℝ σ (fun _ => γ) k → Option (γ × List Bool)
   | .leaf out => some (out, [])
   | .comp .add a b next =>
-      ordTreeLeafPath x (vals ++ [a.eval x vals + b.eval x vals]) next
+      ordTreeLeafPath x (Fin.snoc vals (a.eval x vals + b.eval x vals)) next
   | .comp .sub a b next =>
-      ordTreeLeafPath x (vals ++ [a.eval x vals - b.eval x vals]) next
+      ordTreeLeafPath x (Fin.snoc vals (a.eval x vals - b.eval x vals)) next
   | .comp .mul a b next =>
-      ordTreeLeafPath x (vals ++ [a.eval x vals * b.eval x vals]) next
+      ordTreeLeafPath x (Fin.snoc vals (a.eval x vals * b.eval x vals)) next
   | .comp .div a b next =>
       open scoped Classical in
       let bv := b.eval x vals
       if bv = 0 then none
-      else ordTreeLeafPath x (vals ++ [a.eval x vals / bv]) next
-  | .branch k v yes no =>
+      else ordTreeLeafPath x (Fin.snoc vals (a.eval x vals / bv)) next
+  | .branch kind v yes no =>
       open scoped Classical in
-      if BranchSem.branchPred k (v.eval x vals) then
+      if BranchSem.branchPred kind (v.eval x vals) then
         (ordTreeLeafPath x vals yes).map fun p => (p.fst, true :: p.snd)
       else
         (ordTreeLeafPath x vals no).map fun p => (p.fst, false :: p.snd)
 
 /-- The output projected from `ordTreeLeafPath` agrees with `Cslib.BSS.AlgTree.evalFrom`. -/
-theorem ordTreeLeafPath_fst_eq_evalFrom {σ α : Type*} (T : OrdAlgTree ℝ σ α)
-    (x : σ → ℝ) (vals : List ℝ) :
+theorem ordTreeLeafPath_fst_eq_evalFrom {σ γ : Type*} {k : ℕ} (T : OrdAlgTree ℝ σ (fun _ => γ) k)
+    (x : σ → ℝ) (vals : Fin k → ℝ) :
     (ordTreeLeafPath x vals T).map Prod.fst = T.evalFrom x vals := by
-  induction T generalizing vals with
+  induction T with
   | leaf out =>
     rw [ordTreeLeafPath, AlgTree.evalFrom_leaf]
     rfl
@@ -157,7 +157,7 @@ theorem ordTreeLeafPath_fst_eq_evalFrom {σ α : Type*} (T : OrdAlgTree ℝ σ �
       split_ifs with h0
       · rfl
       · exact ih _
-  | branch k v yes no ihY ihN =>
+  | branch kind v yes no ihY ihN =>
     classical
     rw [ordTreeLeafPath, AlgTree.evalFrom_branch]
     split_ifs with hb
@@ -204,7 +204,7 @@ Theorem 4.2 / Corollary 4.3 runtime extraction (`T_A = Ω(Φ)`), which remains a
 formalization step. -/
 structure SignCoverCertifiedOrdAlgTree (d n m : ℕ) where
   /-- Underlying canonical ordered algebraic decision tree. -/
-  tree : OrdAlgTree ℝ (HopcroftCoord d n m) Bool
+  tree : OrdAlgTree ℝ (HopcroftCoord d n m) (fun _ => Bool)
   /-- `tree` decides Hopcroft's incidence problem on all `(P, H)`. -/
   decides : ∀ (P : Fin n → Fin d → ℝ) (H : Fin m → AffineHyperplane d),
     tree.eval (hopcroftInput P H) =
@@ -213,12 +213,12 @@ structure SignCoverCertifiedOrdAlgTree (d n m : ℕ) where
   leafRects : List Bool → List (IndexRect n m)
   /-- On every non-incident input reaching leaf path `π`, `leafRects π` covers `Fin n × Fin m`. -/
   leaf_covers : ∀ (P : Fin n → Fin d → ℝ) (H : Fin m → AffineHyperplane d) (π : List Bool),
-    ordTreeLeafPath (hopcroftInput P H) [] tree = some (false, π) →
+    ordTreeLeafPath (hopcroftInput P H) Fin.elim0 tree = some (false, π) →
     ∀ i : Fin n, ∀ j : Fin m, ∃ r ∈ leafRects π, i ∈ r.pts ∧ j ∈ r.hyps
   /-- On every non-incident input reaching leaf path `π`, each rectangle in `leafRects π` is
   strictly sign-monochromatic. -/
   leaf_monochromatic : ∀ (P : Fin n → Fin d → ℝ) (H : Fin m → AffineHyperplane d) (π : List Bool),
-    ordTreeLeafPath (hopcroftInput P H) [] tree = some (false, π) →
+    ordTreeLeafPath (hopcroftInput P H) Fin.elim0 tree = some (false, π) →
     ∀ r ∈ leafRects π,
       (∀ i ∈ r.pts, ∀ j ∈ r.hyps, (H j).rhs < ∑ c, (H j).normal c * P i c) ∨
       (∀ i ∈ r.pts, ∀ j ∈ r.hyps, ∑ c, (H j).normal c * P i c < (H j).rhs)
@@ -236,18 +236,18 @@ theorem SignCoverCertifiedOrdAlgTree.extract_signCover
     {P : Fin n → Fin d → ℝ} {H : Fin m → AffineHyperplane d}
     (hno : ¬ HasIncidence P H) :
     ∃ (π : List Bool) (C : MonochromaticSignCover P H),
-      ordTreeLeafPath (hopcroftInput P H) [] A.tree = some (false, π) ∧
+      ordTreeLeafPath (hopcroftInput P H) Fin.elim0 A.tree = some (false, π) ∧
       C.work = A.leafWork π := by
   classical
   have heval := A.decides P H
   have hdec : (open scoped Classical in decide (HasIncidence P H)) = false := by
     simp [hno]
   rw [hdec] at heval
-  have hfst := ordTreeLeafPath_fst_eq_evalFrom A.tree (hopcroftInput P H) []
-  change (ordTreeLeafPath (hopcroftInput P H) [] A.tree).map Prod.fst =
+  have hfst := ordTreeLeafPath_fst_eq_evalFrom A.tree (hopcroftInput P H) Fin.elim0
+  change (ordTreeLeafPath (hopcroftInput P H) Fin.elim0 A.tree).map Prod.fst =
     A.tree.eval (hopcroftInput P H) at hfst
   rw [heval] at hfst
-  cases hpath : ordTreeLeafPath (hopcroftInput P H) [] A.tree with
+  cases hpath : ordTreeLeafPath (hopcroftInput P H) Fin.elim0 A.tree with
   | none =>
     rw [hpath] at hfst
     cases hfst
@@ -622,7 +622,7 @@ partition-graph runtime extraction (`T_A = Ω(Φ)`), which remains open. -/
 theorem signCoverCertifiedOrdAlgTree_leafWork_ge_elekes (k : ℕ)
     (A : SignCoverCertifiedOrdAlgTree 2 (2 * k ^ 3) (k ^ 3)) :
     ∃ π : List Bool,
-      ordTreeLeafPath (hopcroftInput (shiftedElekesPts k) (shiftedElekesHyps k)) [] A.tree =
+      ordTreeLeafPath (hopcroftInput (shiftedElekesPts k) (shiftedElekesHyps k)) Fin.elim0 A.tree =
         some (false, π) ∧
       k ^ 4 ≤ A.leafWork π := by
   obtain ⟨π, C, hpath, hwork⟩ :=
@@ -636,194 +636,153 @@ section NonVacuityWitness
 variable {d n m : ℕ}
 
 /-- Helper tree accumulating `∑ c : Fin k, (H j).normal c * P i c` into an `AlgArg` and passing it
-with the updated value-list length to `cont`. -/
+at the updated scope to `cont`. -/
 private def dotPrefixTree (i : Fin n) (j : Fin m) :
-    (k : ℕ) → k ≤ d → AlgArg ℝ (HopcroftCoord d n m) → ℕ →
-    (AlgArg ℝ (HopcroftCoord d n m) → ℕ → OrdAlgTree ℝ (HopcroftCoord d n m) Bool) →
-    OrdAlgTree ℝ (HopcroftCoord d n m) Bool
-  | 0, _, acc, offset, cont => cont acc offset
-  | k + 1, hk, acc, offset, cont =>
+    (k : ℕ) → k ≤ d → {off : ℕ} → AlgArg ℝ (HopcroftCoord d n m) off →
+    (∀ {off' : ℕ}, AlgArg ℝ (HopcroftCoord d n m) off' →
+      OrdAlgTree ℝ (HopcroftCoord d n m) (fun _ => Bool) off') →
+    OrdAlgTree ℝ (HopcroftCoord d n m) (fun _ => Bool) off
+  | 0, _, _, acc, cont => cont acc
+  | k + 1, hk, off, acc, cont =>
       .comp .mul (.input (.normal j ⟨k, hk⟩)) (.input (.pt i ⟨k, hk⟩))
-        (.comp .add acc (.val offset)
-          (dotPrefixTree i j k (Nat.le_of_succ_le hk) (.val (offset + 1)) (offset + 2) cont))
+        (.comp .add acc.castSucc (.val (Fin.last off))
+          (dotPrefixTree i j k (Nat.le_of_succ_le hk) (.val (Fin.last (off + 1))) cont))
 
 private theorem ordTreeLeafPath_dotPrefixTree
     (P : Fin n → Fin d → ℝ) (H : Fin m → AffineHyperplane d)
     (i : Fin n) (j : Fin m)
-    (cont : AlgArg ℝ (HopcroftCoord d n m) → ℕ → OrdAlgTree ℝ (HopcroftCoord d n m) Bool) :
-    ∀ (k : ℕ) (hk : k ≤ d) (acc : AlgArg ℝ (HopcroftCoord d n m))
-      (vals : List ℝ),
-      (∀ extra : List ℝ, acc.eval (hopcroftInput P H) (vals ++ extra) =
-        acc.eval (hopcroftInput P H) vals) →
-      ∃ (acc' : AlgArg ℝ (HopcroftCoord d n m)) (vals' : List ℝ),
-        (∀ extra : List ℝ, acc'.eval (hopcroftInput P H) (vals' ++ extra) =
-          acc'.eval (hopcroftInput P H) vals') ∧
+    (cont : ∀ {off' : ℕ}, AlgArg ℝ (HopcroftCoord d n m) off' →
+      OrdAlgTree ℝ (HopcroftCoord d n m) (fun _ => Bool) off') :
+    ∀ (k : ℕ) (hk : k ≤ d) {off : ℕ} (acc : AlgArg ℝ (HopcroftCoord d n m) off)
+      (vals : Fin off → ℝ),
+      ∃ (off' : ℕ) (acc' : AlgArg ℝ (HopcroftCoord d n m) off') (vals' : Fin off' → ℝ),
         acc'.eval (hopcroftInput P H) vals' =
           acc.eval (hopcroftInput P H) vals +
             ∑ c : Fin k, (H j).normal ⟨c.val, lt_of_lt_of_le c.isLt hk⟩ *
               P i ⟨c.val, lt_of_lt_of_le c.isLt hk⟩ ∧
-        ordTreeLeafPath (hopcroftInput P H) vals
-            (dotPrefixTree i j k hk acc vals.length cont) =
-          ordTreeLeafPath (hopcroftInput P H) vals' (cont acc' vals'.length) := by
+        ordTreeLeafPath (hopcroftInput P H) vals (dotPrefixTree i j k hk acc cont) =
+          ordTreeLeafPath (hopcroftInput P H) vals' (cont acc') := by
   intro k
   induction k with
   | zero =>
-    intro hk acc vals hacc
-    exact ⟨acc, vals, hacc, by simp, rfl⟩
+    intro hk off acc vals
+    exact ⟨off, acc, vals, by simp, rfl⟩
   | succ k ih =>
-    intro hk acc vals hacc
+    intro hk off acc vals
     let x := hopcroftInput P H
     let prodVal : ℝ := (H j).normal ⟨k, hk⟩ * P i ⟨k, hk⟩
-    let vals1 : List ℝ := vals ++ [prodVal]
+    let vals1 : Fin (off + 1) → ℝ := Fin.snoc vals prodVal
     let sumVal : ℝ := acc.eval x vals + prodVal
-    let vals2 : List ℝ := vals1 ++ [sumVal]
-    have hacc1 : acc.eval x vals1 = acc.eval x vals := hacc [prodVal]
-    have hget0 : vals1.getD vals.length 0 = prodVal := by simp [vals1]
-    have hlen2 : vals2.length = vals.length + 2 := by simp [vals2, vals1]
-    have hget1 : ∀ extra : List ℝ, (vals2 ++ extra).getD (vals.length + 1) 0 = sumVal := by
-      intro extra
-      have hsplit : vals2 ++ extra = (vals ++ [prodVal]) ++ (sumVal :: extra) := by
-        simp [vals2, vals1, List.append_assoc]
-      rw [hsplit]
-      have hlen1 : (vals ++ [prodVal]).length = vals.length + 1 := by simp
-      rw [← hlen1]
-      simp
-    have hacc2 : ∀ extra : List ℝ,
-        (AlgArg.val (vals.length + 1)).eval x (vals2 ++ extra) =
-          (AlgArg.val (vals.length + 1)).eval x vals2 := by
-      intro extra
-      simp only [AlgArg.eval]
-      rw [hget1 extra]
-      simpa using (hget1 []).symm
-    obtain ⟨acc', vals', hacc', heval', hpath⟩ :=
-      ih (Nat.le_of_succ_le hk) (.val (vals.length + 1)) vals2 hacc2
-    refine ⟨acc', vals', hacc', ?_, ?_⟩
-    · have hv2 : (AlgArg.val (vals.length + 1)).eval x vals2 = sumVal := by
-        simpa [AlgArg.eval] using hget1 []
-      rw [heval', hv2, Fin.sum_univ_castSucc]
-      simp only [Fin.val_castSucc, Fin.val_last]
+    let vals2 : Fin (off + 2) → ℝ := Fin.snoc vals1 sumVal
+    obtain ⟨off', acc', vals', heval', hpath⟩ :=
+      ih (Nat.le_of_succ_le hk) (.val (Fin.last (off + 1))) vals2
+    refine ⟨off', acc', vals', ?_, ?_⟩
+    · rw [heval', AlgArg.eval_val]
+      simp only [vals2, Fin.snoc_last, Fin.sum_univ_castSucc, Fin.val_castSucc, Fin.val_last]
       dsimp only [sumVal, prodVal, x]
       ring
     · rw [dotPrefixTree, ordTreeLeafPath, ordTreeLeafPath]
-      simp only [AlgArg.eval, hopcroftInput]
-      change ordTreeLeafPath x (vals1 ++ [acc.eval x vals1 + vals1.getD vals.length 0])
-          (dotPrefixTree i j k (Nat.le_of_succ_le hk) (.val (vals.length + 1)) (vals.length + 2)
-            cont) = _
-      rw [hacc1, hget0, ← hlen2]
-      exact hpath
+      simp only [AlgArg.eval_input, AlgArg.eval_val, AlgArg.eval_castSucc, hopcroftInput]
+      change ordTreeLeafPath x (Fin.snoc vals1 (acc.eval x vals + vals1 (Fin.last off)))
+          (dotPrefixTree i j k (Nat.le_of_succ_le hk) (.val (Fin.last (off + 1))) cont) = _
+      simpa only [vals1, Fin.snoc_last] using hpath
 
 /-- Decision tree testing every `(i, j) ∈ pairs` for strict inequality (`>` vs `<` vs `=`). -/
 private def pairwiseSignTree :
-    List (Fin n × Fin m) → ℕ → OrdAlgTree ℝ (HopcroftCoord d n m) Bool
+    List (Fin n × Fin m) → {off : ℕ} → OrdAlgTree ℝ (HopcroftCoord d n m) (fun _ => Bool) off
   | [], _ => .leaf false
-  | (i, j) :: rest, offset =>
-      dotPrefixTree i j d le_rfl (.const 0) offset fun dotArg off' =>
+  | (i, j) :: rest, _ =>
+      dotPrefixTree i j d le_rfl (.const 0) fun {off'} dotArg =>
         .comp .sub dotArg (.input (.rhs j))
-          (.branch .pos (.val off')
-            (pairwiseSignTree rest (off' + 1))
-            (.comp .sub (.input (.rhs j)) dotArg
-              (.branch .pos (.val (off' + 1))
-                (pairwiseSignTree rest (off' + 2))
+          (.branch .pos (.val (Fin.last off'))
+            (pairwiseSignTree rest)
+            (.comp .sub (.input (.rhs j)) dotArg.castSucc
+              (.branch .pos (.val (Fin.last (off' + 1)))
+                (pairwiseSignTree rest)
                 (.leaf true))))
 
 private theorem ordTreeLeafPath_pairwiseSignTree
     (P : Fin n → Fin d → ℝ) (H : Fin m → AffineHyperplane d) :
-    ∀ (pairs : List (Fin n × Fin m)) (vals : List ℝ),
+    ∀ (pairs : List (Fin n × Fin m)) {off : ℕ} (vals : Fin off → ℝ),
       ∃ π : List Bool,
-        ordTreeLeafPath (hopcroftInput P H) vals (pairwiseSignTree pairs vals.length) =
+        ordTreeLeafPath (hopcroftInput P H) vals (pairwiseSignTree pairs) =
           some (open scoped Classical in
             decide (∃ ij ∈ pairs, (H ij.snd).Contains (P ij.fst)), π) := by
   classical
   intro pairs
   induction pairs with
   | nil =>
-    intro vals
+    intro off vals
     exact ⟨[], by simp [pairwiseSignTree, ordTreeLeafPath]⟩
   | cons ij rest ih =>
     rcases ij with ⟨i, j⟩
-    intro vals
+    intro off vals
     let x := hopcroftInput P H
-    obtain ⟨dotArg, vals', hdot_ext, hdot_eval, hdot_path⟩ :=
+    obtain ⟨off', dotArg, vals', hdot_eval, hdot_path⟩ :=
       ordTreeLeafPath_dotPrefixTree P H i j
-        (fun dotArg off' =>
+        (fun {off'} dotArg =>
           .comp .sub dotArg (.input (.rhs j))
-            (.branch .pos (.val off')
-              (pairwiseSignTree rest (off' + 1))
-              (.comp .sub (.input (.rhs j)) dotArg
-                (.branch .pos (.val (off' + 1))
-                  (pairwiseSignTree rest (off' + 2))
+            (.branch .pos (.val (Fin.last off'))
+              (pairwiseSignTree rest)
+              (.comp .sub (.input (.rhs j)) dotArg.castSucc
+                (.branch .pos (.val (Fin.last (off' + 1)))
+                  (pairwiseSignTree rest)
                   (.leaf true)))))
-        d le_rfl (.const 0) vals (fun _ => rfl)
+        d le_rfl (.const 0) vals
     have hs : dotArg.eval x vals' = ∑ c : Fin d, (H j).normal c * P i c := by
-      simpa [AlgArg.eval] using hdot_eval
+      simpa using hdot_eval
     let s := ∑ c : Fin d, (H j).normal c * P i c
     let r := (H j).rhs
-    let vals1 := vals' ++ [s - r]
-    let vals2 := vals1 ++ [r - s]
-    have hlen1 : vals1.length = vals'.length + 1 := by simp [vals1]
-    have hlen2 : vals2.length = vals'.length + 2 := by simp [vals2, vals1]
-    have hget0 : vals1.getD vals'.length 0 = s - r := by simp [vals1]
-    have hget1 : vals2.getD (vals'.length + 1) 0 = r - s := by
-      change (vals1 ++ [r - s]).getD (vals'.length + 1) 0 = r - s
-      rw [← hlen1]
-      simp
-    have hdot1 : dotArg.eval x vals1 = s := by
-      rw [hdot_ext [s - r], hs]
+    let vals1 : Fin (off' + 1) → ℝ := Fin.snoc vals' (s - r)
+    let vals2 : Fin (off' + 2) → ℝ := Fin.snoc vals1 (r - s)
     -- Unfold the two sign branches comparing `s` against `r`
-    have hstep : ordTreeLeafPath x vals (pairwiseSignTree ((i, j) :: rest) vals.length) =
+    have hstep : ordTreeLeafPath x vals (pairwiseSignTree ((i, j) :: rest)) =
         if 0 < s - r then
-          (ordTreeLeafPath x vals1 (pairwiseSignTree rest vals1.length)).map
+          (ordTreeLeafPath x vals1 (pairwiseSignTree rest)).map
             fun p => (p.fst, true :: p.snd)
         else if 0 < r - s then
-          ((ordTreeLeafPath x vals2 (pairwiseSignTree rest vals2.length)).map
+          ((ordTreeLeafPath x vals2 (pairwiseSignTree rest)).map
             fun p => (p.fst, true :: p.snd)).map fun p => (p.fst, false :: p.snd)
         else
           some (true, [false, false]) := by
       rw [pairwiseSignTree, hdot_path, ordTreeLeafPath, ordTreeLeafPath]
-      have hsub1 : dotArg.eval (hopcroftInput P H) vals' -
-          (AlgArg.input (HopcroftCoord.rhs j)).eval (hopcroftInput P H) vals' = s - r := by
-        change dotArg.eval x vals' - (AlgArg.input (HopcroftCoord.rhs j)).eval x vals' = s - r
+      simp only [AlgArg.eval_input, AlgArg.eval_val, Cslib.BSS.branchPred_pos, hopcroftInput]
+      have hsub1 : dotArg.eval (hopcroftInput P H) vals' - (H j).rhs = s - r := by
+        change dotArg.eval x vals' - r = s - r
         rw [hs]
-        rfl
       rw [hsub1]
-      simp only [AlgArg.eval, Cslib.BSS.branchPred_pos]
-      change (if 0 < vals1.getD vals'.length 0 then
-          (ordTreeLeafPath x vals1 (pairwiseSignTree rest (vals'.length + 1))).map
+      change (if 0 < vals1 (Fin.last off') then
+          (ordTreeLeafPath x vals1 (pairwiseSignTree rest)).map
             fun p => (p.fst, true :: p.snd)
         else
           (ordTreeLeafPath x vals1
-            (.comp .sub (.input (.rhs j)) dotArg
-              (.branch .pos (.val (vals'.length + 1))
-                (pairwiseSignTree rest (vals'.length + 2))
+            (.comp .sub (.input (.rhs j)) dotArg.castSucc
+              (.branch .pos (.val (Fin.last (off' + 1)))
+                (pairwiseSignTree rest)
                 (.leaf true)))).map fun p => (p.fst, false :: p.snd)) = _
-      rw [hget0]
-      have hsub2 : (AlgArg.input (HopcroftCoord.rhs j)).eval x vals1 - dotArg.eval x vals1 =
-          r - s := by
-        rw [hdot1]
-        rfl
+      simp only [vals1, Fin.snoc_last]
       split_ifs with hgt hlt
-      · rw [hlen1]
-      · rw [ordTreeLeafPath, ordTreeLeafPath, hsub2]
-        simp only [AlgArg.eval, Cslib.BSS.branchPred_pos]
-        change ((if 0 < vals2.getD (vals'.length + 1) 0 then
-            (ordTreeLeafPath x vals2 (pairwiseSignTree rest (vals'.length + 2))).map
-              fun p => (p.fst, true :: p.snd)
-          else
-            (ordTreeLeafPath x vals2 (.leaf true)).map
-              fun p => (p.fst, false :: p.snd)).map fun p => (p.fst, false :: p.snd)) = _
-        rw [hget1]
-        simp only [hlt, ↓reduceIte, hlen2]
-      · rw [ordTreeLeafPath, ordTreeLeafPath, hsub2]
-        simp only [AlgArg.eval, Cslib.BSS.branchPred_pos]
-        change ((if 0 < vals2.getD (vals'.length + 1) 0 then
-            (ordTreeLeafPath x vals2 (pairwiseSignTree rest (vals'.length + 2))).map
-              fun p => (p.fst, true :: p.snd)
-          else
-            (ordTreeLeafPath x vals2 (.leaf true)).map
-              fun p => (p.fst, false :: p.snd)).map fun p => (p.fst, false :: p.snd)) = _
-        rw [hget1]
+      · rfl
+      · rw [ordTreeLeafPath, ordTreeLeafPath]
+        simp only [AlgArg.eval_input, AlgArg.eval_val, AlgArg.eval_castSucc,
+          Cslib.BSS.branchPred_pos, x, hopcroftInput, hs, Fin.snoc_last]
+        change Option.map (fun p => (p.1, false :: p.2))
+            (if 0 < r - s then
+              (ordTreeLeafPath x vals2 (pairwiseSignTree rest)).map fun p => (p.1, true :: p.2)
+            else
+              (ordTreeLeafPath x vals2 (.leaf true)).map fun p => (p.1, false :: p.2)) = _
+        simp only [hlt, ↓reduceIte]
+        rfl
+      · rw [ordTreeLeafPath, ordTreeLeafPath]
+        simp only [AlgArg.eval_input, AlgArg.eval_val, AlgArg.eval_castSucc,
+          Cslib.BSS.branchPred_pos, x, hopcroftInput, hs, Fin.snoc_last]
+        change Option.map (fun p => (p.1, false :: p.2))
+            (if 0 < r - s then
+              (ordTreeLeafPath x vals2 (pairwiseSignTree rest)).map fun p => (p.1, true :: p.2)
+            else
+              (ordTreeLeafPath x vals2 (.leaf true)).map fun p => (p.1, false :: p.2)) = _
         simp only [hlt, ↓reduceIte, ordTreeLeafPath, Option.map_some]
-    change ∃ π, ordTreeLeafPath x vals (pairwiseSignTree ((i, j) :: rest) vals.length) = _
+    change ∃ π, ordTreeLeafPath x vals (pairwiseSignTree ((i, j) :: rest)) = _
     rw [hstep]
     split_ifs with hgt hlt
     · obtain ⟨π', hπ'⟩ := ih vals1
@@ -861,14 +820,14 @@ theorem nonempty_signCoverCertifiedOrdAlgTree (d n m : ℕ) :
     (List.finRange n).flatMap fun i => (List.finRange m).map fun j => (i, j)
   have hall_mem : ∀ (i : Fin n) (j : Fin m), (i, j) ∈ allPairs := fun i j => by
     simp [allPairs, List.mem_finRange]
-  let T : OrdAlgTree ℝ (HopcroftCoord d n m) Bool := pairwiseSignTree allPairs 0
+  let T : OrdAlgTree ℝ (HopcroftCoord d n m) (fun _ => Bool) := pairwiseSignTree allPairs
   let rects : List (IndexRect n m) := allPairs.map fun ij => ⟨{ij.fst}, {ij.snd}⟩
   have hdec : ∀ (P : Fin n → Fin d → ℝ) (H : Fin m → AffineHyperplane d),
       ∃ π : List Bool,
-        ordTreeLeafPath (hopcroftInput P H) [] T =
+        ordTreeLeafPath (hopcroftInput P H) Fin.elim0 T =
           some (open scoped Classical in decide (HasIncidence P H), π) := by
     intro P H
-    obtain ⟨π, hπ⟩ := ordTreeLeafPath_pairwiseSignTree P H allPairs []
+    obtain ⟨π, hπ⟩ := ordTreeLeafPath_pairwiseSignTree P H allPairs Fin.elim0
     have hiff : (∃ ij ∈ allPairs, (H ij.snd).Contains (P ij.fst)) ↔ HasIncidence P H := by
       constructor
       · rintro ⟨⟨i, j⟩, _, h⟩
@@ -881,8 +840,8 @@ theorem nonempty_signCoverCertifiedOrdAlgTree (d n m : ℕ) :
     tree := T
     decides := fun P H => by
       obtain ⟨π, hπ⟩ := hdec P H
-      have hfst := ordTreeLeafPath_fst_eq_evalFrom T (hopcroftInput P H) []
-      change (ordTreeLeafPath (hopcroftInput P H) [] T).map Prod.fst =
+      have hfst := ordTreeLeafPath_fst_eq_evalFrom T (hopcroftInput P H) Fin.elim0
+      change (ordTreeLeafPath (hopcroftInput P H) Fin.elim0 T).map Prod.fst =
         T.eval (hopcroftInput P H) at hfst
       rw [← hfst, hπ, Option.map_some]
     leafRects := fun _ => rects
