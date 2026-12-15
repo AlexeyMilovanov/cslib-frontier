@@ -6957,6 +6957,7 @@ public import CslibFrontier.Crypto.Protocols.FAEST.VoleHashExt
 public import CslibFrontier.Crypto.Protocols.BCS.HeapMerkle.Base
 public import CslibFrontier.Computability.Communication.Lifting.DagLifting.CuttingPlanes
 public import CslibFrontier.DataStructure.StateTransition.Amortized
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochBufOpsProg
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.Equivalence
 public import CslibFrontier.Foundations.Data.BitString.FiniteEncoding
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Rt

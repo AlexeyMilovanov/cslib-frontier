@@ -125,10 +125,6 @@ private theorem param_eq {fl : FastEpochLayout} {w : ℕ} {s : Memory.State}
     (hv : fl.paramWord k = v := by rfl) : s.mem (fl.pBase + k) = v :=
   (hr.2.1 k hk).trans hv
 
-private theorem pow_w_ge_2048 {fl : FastEpochLayout} {w fr : ℕ} (hv : fl.Valid w fr) :
-    2048 ≤ 2 ^ w :=
-  (by decide : 2048 = 2 ^ 11) ▸ Nat.pow_le_pow_right (by decide) hv.w_ge_eleven
-
 private theorem fastPre_param_lt {fl : FastEpochLayout} {w k : ℕ} {s : Memory.State}
     (hr : FastLayoutReady w fl s) (hk : k < 64) : fl.pBase + k < s.frontier :=
   lt_of_lt_of_le (by omega) (fastPre_param_le_frontier hr)
@@ -360,7 +356,7 @@ theorem realizesBounded_loadHashStaticCtx :
   all_goals
     rcases d with ⟨pBase, isFp⟩
     obtain ⟨fl, rfl, hr⟩ := h
-    have h2048 := pow_w_ge_2048 hr.1
+    have h2048 := hr.1.two_pow_ge_2048
     dsimp only [Fits] at *
     first
     | exact fastPre_param_fits_addr hr hmem (by decide)
@@ -428,7 +424,7 @@ theorem realizesBounded_loadTrieRt :
     obtain ⟨_, _, hbc_w, _⟩ := hr.1.hash_bounds
     have hpow_bc : 2 ^ bCharWhp fl.N < 2 ^ w := Nat.pow_lt_pow_right (by decide) hbc_w
     have h1_bc : 1 ≤ 2 ^ bCharWhp fl.N := Nat.one_le_two_pow
-    have h2048 := pow_w_ge_2048 hr.1
+    have h2048 := hr.1.two_pow_ge_2048
     dsimp only [Fits] at *
     first
     | exact fastPre_param_fits_addr hr hmem (by decide)
@@ -515,7 +511,7 @@ theorem realizesBounded_loadBTreeSliceRef :
     rcases d with ⟨pBase, b, role⟩
     obtain ⟨fl, rfl, hr⟩ := h
     have hv := hr.1
-    have h2048 := pow_w_ge_2048 hv
+    have h2048 := hv.two_pow_ge_2048
     dsimp only [Fits] at *
     first
     | exact fastPre_param_fits_addr hr hmem (by decide)
@@ -841,7 +837,7 @@ theorem realizesBounded_fastRKey :
   all_goals
     rcases d with ⟨pBase, u_val⟩
     obtain ⟨fl, rfl, hr⟩ := h
-    have h2048 := pow_w_ge_2048 hr.1
+    have h2048 := hr.1.two_pow_ge_2048
     obtain ⟨hw0, hw0_le, _⟩ := hr.1.hash_bounds
     have h2_w0 : 2 ≤ w0Whp fl.U :=
       (by decide : 2 ≤ Nat.clog 2 4).trans
@@ -931,7 +927,7 @@ theorem realizesBounded_fastFpHash :
     obtain ⟨fl, rfl, hr⟩ := h
     obtain ⟨_, _, _, hl_res, hl_st⟩ :=
       framedTriple_iff_realization.mp (loadHashStaticCtxProg_framedTriple (isFp := 1) hr)
-    have h2048 := pow_w_ge_2048 hr.1
+    have h2048 := hr.1.two_pow_ge_2048
     dsimp only [Fits] at *
     try rw [param_eq hr 46 (fl.U - 1)] at *
     try rw [param_eq hr 24 (sMaxWhp fl.c fl.N)] at *
@@ -1093,7 +1089,7 @@ theorem realizesBounded_fastReadBktLane :
     rcases d with ⟨pBase, b, lane⟩
     obtain ⟨fl, rfl, hr⟩ := h
     have h16M := hr.1.mp_valid.hfitBktMeta
-    have h2048 := pow_w_ge_2048 hr.1
+    have h2048 := hr.1.two_pow_ge_2048
     dsimp only [FastEpochLayout.mp, epochBpMetaLayout, Fits] at h16M ⊢
     dsimp only at *
     try rw [param_eq hr 11 (numBucketsWhp fl.N)] at *
@@ -1192,7 +1188,7 @@ theorem realizesBounded_fastWriteBktLane :
     rcases d with ⟨pBase, b, lane, val⟩
     obtain ⟨fl, rfl, hr⟩ := h
     have h16M := hr.1.mp_valid.hfitBktMeta
-    have h2048 := pow_w_ge_2048 hr.1
+    have h2048 := hr.1.two_pow_ge_2048
     dsimp only [FastEpochLayout.mp, epochBpMetaLayout, Fits] at h16M ⊢
     dsimp only at *
     try rw [param_eq hr 11 (numBucketsWhp fl.N)] at *
@@ -1434,7 +1430,7 @@ private example :
     framedTriple_iff_realization.mp (loadBlockPoolSysCtxProg_framedTriple hr₀)
   obtain ⟨_, _, _, htr_res, _⟩ :=
     framedTriple_iff_realization.mp (loadTrieRtProg_framedTriple (role := 0) hr₀)
-  have h7 : Fits w 7 := (by decide : 7 < 2 ^ 11).trans_le (pow_w_ge_2048 hr₀.1)
+  have h7 : Fits w 7 := hr₀.1.fits_of_lt_2048 (by decide)
   obtain ⟨_, _, _, _, hwr_st, hr₁⟩ := framedTriple_iff_realization.mp
     (fastWriteMetaProg_framedTriple hr₀ (off := 2) (val := 7) (by omega) h7)
   set s₁ := (Memory.spec 0).clientState s₀ (fastWriteMetaProg ((fl.pBase, 2), 7))

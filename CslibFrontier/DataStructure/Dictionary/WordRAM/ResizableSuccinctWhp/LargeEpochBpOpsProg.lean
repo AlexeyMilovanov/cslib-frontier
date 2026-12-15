@@ -169,8 +169,7 @@ theorem fastBpInitProg_framedTriple {fl : FastEpochLayout} {w : ℕ} {s₀ : Mem
     omega
   have hp_lt : fl.pBase + 1 < s₀.frontier := lt_of_lt_of_le (by omega)
     (hv.pBase_lt_meta.trans (le_trans (Nat.le_add_right _ _) hv.meta_frontier))
-  have h1_fit : Fits w 1 :=
-    (by decide : 1 < 2 ^ 11).trans_le (Nat.pow_le_pow_right (by decide) hv.w_ge_eleven)
+  have h1_fit : Fits w 1 := hv.fits_of_lt_2048 (by decide)
   have hbase : Memory.FramedTriple w s₀ (fastBpInitProg fl.pBase) 2 {fl.metaBase + 12} fun _ t =>
       t.frontier = s₀.frontier ∧ t.mem = Function.update s₀.mem (fl.metaBase + 12) 1 := by
     unfold fastBpInitProg
