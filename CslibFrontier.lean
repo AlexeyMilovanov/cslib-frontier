@@ -6469,6 +6469,7 @@ public import CslibFrontier.Computability.Circuit.Quantum.QAC0Depth2Parity
 public import CslibFrontier.Computability.Complexity.Classes.RecursivelyPresentable.Classes
 public import CslibFrontier.Computability.Circuit.Arithmetic.Factorization.ParameterizedRootPoly
 public import CslibFrontier.Computability.PointerMachine.Blocks
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootStorage.Init
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Strassen.State
 public import CslibFrontier.Crypto.Primitives.Garbling.LabelWord
 public import CslibFrontier.Logics.Propositional.CSP.RandomizedAssignment

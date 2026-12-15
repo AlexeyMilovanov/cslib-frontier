@@ -51,6 +51,14 @@ Extends `CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ro
   exact in-place payload overwrite certificates (`cost ≤ 274`, preserving `rootForestPot`,
   `RootStorageRep`, and disjoint bitstream reads).
 
+## Implementation notes
+
+* Exports `RootStorage.rootCount_le_tc`, `RootStorage.rootForestEnvValid_arith`,
+  `RootStorage.rootForest_subterms_lt_pow`, `RootStorage.mkRootSliceEnvGenProg`, and
+  `RootStorage.mkRootPoolEnvGenProg` (with `MkRootSliceEnvPre`, `MkRootPoolEnvPre`,
+  `realizes_mkRootSliceEnvGen`, `realizes_mkRootPoolEnvGen`, and equation/`clientState`/
+  `clientResult` lemmas) for reuse across sibling `RootStorage` modules.
+
 ## References
 
 * [T. Li, J. Liang, H. Yu, and R. Zhou,
@@ -74,7 +82,8 @@ open Finset
 
 /-! ## Section 1: Congruence and Domain-Cardinality Laws -/
 
-private theorem rootCount_le_tc {U V n R p_min q_min p_max q_max : ℕ}
+/-- Bound `readRootCount fe mem u` by `fe.tableCap1` from `RootForestCoreRep`. -/
+theorem rootCount_le_tc {U V n R p_min q_min p_max q_max : ℕ}
     {h : ValidRegime U V n R p_min q_min p_max q_max} {fe : RootForestEnv}
     {vals : ℕ → ℕ → ℕ} {mem : ℕ → ℕ} {u : ℕ}
     (hcore : RootForestCoreRep h fe vals mem) (hu : u < fe.numRoots) :
@@ -365,7 +374,8 @@ word_enc_structure encRootOverwriteArgs : RootOverwriteArgs where
 
 instance : WordEncoding RootOverwriteArgs := ⟨4, encRootOverwriteArgs⟩
 
-private theorem rootForestEnvValid_arith {w totalBits V : ℕ} {fe : RootForestEnv}
+/-- Core word-width arithmetic bounds derived from `RootForestEnvValid`. -/
+theorem rootForestEnvValid_arith {w totalBits V : ℕ} {fe : RootForestEnv}
     {s : Memory.State} (hv : RootForestEnvValid w totalBits V fe s) :
     fe.w < 2 ^ fe.w ∧
     oneSliceBits fe < 2 ^ fe.w ∧
@@ -398,7 +408,8 @@ private theorem rootForestEnvValid_arith {w totalBits V : ℕ} {fe : RootForestE
     Nat.pow_le_pow_right Nat.two_pos hvl_w,
     hv.valBits_eq ▸ Nat.le_pow_clog Nat.one_lt_two V⟩
 
-private theorem rootForest_subterms_lt_pow {w totalBits V : ℕ} {fe : RootForestEnv}
+/-- Subterm word-width bounds `< 2 ^ fe.w` derived from `RootForestEnvValid`. -/
+theorem rootForest_subterms_lt_pow {w totalBits V : ℕ} {fe : RootForestEnv}
     {s : Memory.State} (hv : RootForestEnvValid w totalBits V fe s) :
     fe.forestBitOff + 2 * fe.numRoots * fe.ptrBits + fe.numRoots * oneSliceBits fe +
       fe.numRoots * fe.tableCap1 * fe.fpBits + fe.numRoots * fe.tableCap1 * fe.quot1Bits +
@@ -441,7 +452,8 @@ private theorem rootForest_subterms_lt_pow {w totalBits V : ℕ} {fe : RootFores
     hv.tailDirCap_lt_pow.trans_le hptr_le, hv.ptrBits_le.trans_lt hw_lt,
     hv.quot1Bits_le.trans_lt hw_lt, hv.nSlice_lt_pow.trans_le hvl_le⟩
 
-private def mkRootSliceEnvGenProg : RootForestEnv × ℕ → Memory.Prog BTreeSliceEnv
+/-- Construct the `BTreeSliceEnv` record for root `u₁` inside `fe` in pure Word-RAM code. -/
+def mkRootSliceEnvGenProg : RootForestEnv × ℕ → Memory.Prog BTreeSliceEnv
   | (fe, u₁) => do
     let sliceOff ← pure (rootSliceOff fe u₁)
     pure {
@@ -449,10 +461,12 @@ private def mkRootSliceEnvGenProg : RootForestEnv × ℕ → Memory.Prog BTreeSl
       fpBits := fe.fpBits, valLaneBits := fe.valLaneBits,
       nodeMetaBits := fe.fpBits + 8, tMin := fe.tMin }
 
-private def MkRootSliceEnvPre (w : ℕ) : RootForestEnv × ℕ → Memory.State → Prop
+/-- Admissibility domain for `mkRootSliceEnvGenProg`. -/
+@[expose] def MkRootSliceEnvPre (w : ℕ) : RootForestEnv × ℕ → Memory.State → Prop
   | (fe, u₁), s => ∃ totalBits V, RootForestEnvValid w totalBits V fe s ∧ u₁ < fe.numRoots
 
-private theorem realizes_mkRootSliceEnvGen :
+/-- Uniform `Realizes .exact` certificate (`work = 0`) for `mkRootSliceEnvGenProg`. -/
+theorem realizes_mkRootSliceEnvGen :
     Realizes .exact mkRootSliceEnvGenProg encode encode MkRootSliceEnvPre (fun _ _ => 0) := by
   realize
   all_goals
@@ -466,14 +480,21 @@ private theorem realizes_mkRootSliceEnvGen :
       Fits] at *
     omega
 
-private theorem clientState_mkRootSliceEnvGenProg (d : RootForestEnv × ℕ) (s : Memory.State) :
-    (Memory.spec 0).clientState s (mkRootSliceEnvGenProg d) = s := rfl
+/-- `mkRootSliceEnvGenProg` is pure, returning `rootSliceEnv fe u₁` with unchanged state. -/
+theorem mkRootSliceEnvGenProg_eq (fe : RootForestEnv) (u₁ : ℕ) :
+    mkRootSliceEnvGenProg (fe, u₁) = pure (rootSliceEnv fe u₁) := by rfl
 
-private theorem clientResult_mkRootSliceEnvGenProg (fe : RootForestEnv) (u₁ : ℕ)
+/-- `mkRootSliceEnvGenProg` leaves the client state unchanged. -/
+theorem clientState_mkRootSliceEnvGenProg (d : RootForestEnv × ℕ) (s : Memory.State) :
+    (Memory.spec 0).clientState s (mkRootSliceEnvGenProg d) = s := by rfl
+
+/-- `mkRootSliceEnvGenProg` returns `rootSliceEnv fe u₁`. -/
+theorem clientResult_mkRootSliceEnvGenProg (fe : RootForestEnv) (u₁ : ℕ)
     (s : Memory.State) :
-    (Memory.spec 0).clientResult s (mkRootSliceEnvGenProg (fe, u₁)) = rootSliceEnv fe u₁ := rfl
+    (Memory.spec 0).clientResult s (mkRootSliceEnvGenProg (fe, u₁)) = rootSliceEnv fe u₁ := by rfl
 
-private def mkRootPoolEnvGenProg : RootForestEnv → Memory.Prog RootPoolEnv
+/-- Construct the shared `RootPoolEnv` record inside `fe` in pure Word-RAM code. -/
+def mkRootPoolEnvGenProg : RootForestEnv → Memory.Prog RootPoolEnv
   | fe => do
     let poolOff ← pure (rootPoolOff fe)
     let valOff ← pure (rootPoolValOff fe)
@@ -482,10 +503,12 @@ private def mkRootPoolEnvGenProg : RootForestEnv → Memory.Prog RootPoolEnv
       numRoots := fe.numRoots, tableCap1 := fe.tableCap1, poolCap := fe.poolCap,
       slabSize := fe.slabSize, ptrBits := fe.ptrBits, valBits := fe.valBits }
 
-private def MkRootPoolEnvPre (w : ℕ) : RootForestEnv → Memory.State → Prop
+/-- Admissibility domain for `mkRootPoolEnvGenProg`. -/
+@[expose] def MkRootPoolEnvPre (w : ℕ) : RootForestEnv → Memory.State → Prop
   | fe, s => ∃ totalBits V, RootForestEnvValid w totalBits V fe s
 
-private theorem realizes_mkRootPoolEnvGen :
+/-- Uniform `Realizes .exact` certificate (`work = 0`) for `mkRootPoolEnvGenProg`. -/
+theorem realizes_mkRootPoolEnvGen :
     Realizes .exact mkRootPoolEnvGenProg encode encode MkRootPoolEnvPre (fun _ _ => 0) := by
   realize
   all_goals
@@ -498,11 +521,17 @@ private theorem realizes_mkRootPoolEnvGen :
       rootKeyArrOff, rootSlicesOff, rootHdrBits, Fits] at *
     omega
 
-private theorem clientState_mkRootPoolEnvGenProg (fe : RootForestEnv) (s : Memory.State) :
-    (Memory.spec 0).clientState s (mkRootPoolEnvGenProg fe) = s := rfl
+/-- `mkRootPoolEnvGenProg` is pure, returning `rootPoolEnv fe` with unchanged state. -/
+theorem mkRootPoolEnvGenProg_eq (fe : RootForestEnv) :
+    mkRootPoolEnvGenProg fe = pure (rootPoolEnv fe) := by rfl
 
-private theorem clientResult_mkRootPoolEnvGenProg (fe : RootForestEnv) (s : Memory.State) :
-    (Memory.spec 0).clientResult s (mkRootPoolEnvGenProg fe) = rootPoolEnv fe := rfl
+/-- `mkRootPoolEnvGenProg` leaves the client state unchanged. -/
+theorem clientState_mkRootPoolEnvGenProg (fe : RootForestEnv) (s : Memory.State) :
+    (Memory.spec 0).clientState s (mkRootPoolEnvGenProg fe) = s := by rfl
+
+/-- `mkRootPoolEnvGenProg` returns `rootPoolEnv fe`. -/
+theorem clientResult_mkRootPoolEnvGenProg (fe : RootForestEnv) (s : Memory.State) :
+    (Memory.spec 0).clientResult s (mkRootPoolEnvGenProg fe) = rootPoolEnv fe := by rfl
 
 private def readRootQuotGenProg : RootForestEnv × (ℕ × ℕ) → Memory.Prog ℕ
   | (fe, (u₁, idx)) =>
