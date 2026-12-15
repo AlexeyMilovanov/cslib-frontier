@@ -10283,6 +10283,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Functionality.AuthenticatedEncry
 public import CslibFrontier.Crypto.Computational.HigherResiduosity
 public import CslibFrontier.Computability.Circuit.Boolean.Sorting.LayerWireExpr
 public import CslibFrontier.Computability.MCSP.SharpMagnification.HighGirthDetector
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.VarBitArrayWriteBase
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Composition
 public import CslibFrontier.Probability.BilinearFingerprint
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SixPartyGrid
