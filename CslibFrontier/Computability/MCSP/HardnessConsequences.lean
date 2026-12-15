@@ -124,11 +124,6 @@ private theorem decodePair_encProd (p : List Bool × List Bool) :
     decodePair (encProd encBits encBits p) = p :=
   Prod.ext (by simp [decodePair]) (by simp [decodePair])
 
-/-- `decodePair` is computable in polynomial time. -/
-private theorem computableInPolyTime_decodePair :
-    ComputableInPolyTime decodePair encBits (encProd encBits encBits) := by
-  polytime [decodePair]
-
 /-- Re-encoding `decodePair w` increases the word length by at most `1`. -/
 private theorem length_encProd_decodePair_le :
     ∀ w : List Bool, (encProd encBits encBits (decodePair w)).length ≤ w.length + 1
