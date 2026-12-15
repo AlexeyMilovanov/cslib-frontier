@@ -11738,6 +11738,7 @@ public import CslibFrontier.Logics.FirstOrder.Ordered.String
 public import CslibFrontier.DataStructure.WordRAM.AddressSpace.Randomized.StateTransition
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser.Deletion
 public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.QuasiPoly.ProtocolArthur
+public import CslibFrontier.Probability.MarkovChain.LampPlacementRate
 public import CslibFrontier.Computability.Circuit.Quantum.CircuitSizeLowerBound.UnitaryPacking
 public import CslibFrontier.Logics.Propositional.Frege.Basis.Connectives
 public import CslibFrontier.Algorithms.Lean.TreeDecomposition.CSP
