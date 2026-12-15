@@ -9953,6 +9953,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.M
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkTranscript.CountedController
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.ComponentRestriction
 public import CslibFrontier.Crypto.Protocols.WesolowskiVDF
+public import CslibFrontier.Probability.MarkovChain.LampPlacement
 public import CslibFrontier.Crypto.Protocols.Commitment.IdealPerm
 public import CslibFrontier.Logics.SecondOrder.WordMSO.NonElementaryLowerBound
 public import CslibFrontier.Computability.PCP.WrappedDeBruijnConstraintTerms
