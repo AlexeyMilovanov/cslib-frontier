@@ -88,7 +88,7 @@ inductive Expr : Type where
   | div (a b : Expr)
   /-- A remainder; the remainder of `a` by `0` is `a`. -/
   | mod (a b : Expr)
-  deriving Inhabited
+  deriving Inhabited, DecidableEq
 
 namespace Expr
 

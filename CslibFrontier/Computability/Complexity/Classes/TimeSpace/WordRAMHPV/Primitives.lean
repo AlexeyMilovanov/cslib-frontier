@@ -168,21 +168,6 @@ theorem length_encWriteInfo_le {w : ℕ} {wr : WriteInfo} (hw : wr.WordsLt w) :
   have h2 := length_encNat_le_of_lt_two_pow hw.2
   enc_len [encWriteInfo_apply, encWriteInfoFields]
 
-/-! ### Generic list dispatch within arbitrary budget -/
-
-private lemma budget_dispatch {κ α β : Type} {encIn : α ↪ List Bool} {encB : β ↪ List Bool}
-    {S : α → ℕ} (l : List κ) (d : κ) (F : κ → α → β)
-    (hF : ∀ x, ComputableInSpace (F x) encIn encB S)
-    {i : α → ℕ} (hi : ComputableInSpace i encIn encNat S) :
-    ComputableInSpace (fun a => F (l.getD (i a) d) a) encIn encB S := by
-  induction l generalizing i with
-  | nil => simpa using hF d
-  | cons x l ih =>
-    have hz := budget_natIsZero hi
-    have hpred := budget_natPred hi
-    refine (budget_ite hz (hF x) (ih hpred)).of_enc_eq fun a => ?_
-    rcases i a with _ | c <;> simp
-
 /-! ### Single-step Word-RAM query and advance on `TMCPU` -/
 
 /-- Extract the memory address queried by instruction `ins` on `TMCPU` state `s`, if any. -/
@@ -256,7 +241,7 @@ theorem stepQueryTM_inSpace {B : Basis} {r : ℕ} (p : Program B r) :
       fun s => (encTMCPU s).length := by
   have hdisp : ComputableInSpace (fun s : TMCPU => stepQueryInstr ((p.map some).getD s.pc none) s)
       encTMCPU (encSilentOption encNat) fun s => (encTMCPU s).length := by
-    refine budget_dispatch (p.map some) none stepQueryInstr (fun ins => ?_) (by space)
+    refine budget_dispatch (p.map some) none stepQueryInstr (fun ins _ => ?_) (by space)
     cases ins with
     | none => exact budget_const none
     | some ins => cases ins with
@@ -735,7 +720,7 @@ theorem stepAdvanceTM_inSpace {B : Basis} (hB : LinearSpaceBasis B) {r : ℕ} (p
     .of_le fun _ => Nat.le_add_left _ _
   have hid := budget_id hS
   have hs := fst' (snd' hid)
-  have hdisp := budget_dispatch (p.map some) none stepInstrTM (stepInstrTM_inSpace hB)
+  have hdisp := budget_dispatch (p.map some) none stepInstrTM (fun _ _ => stepInstrTM_inSpace hB _)
     (encTMCPU_pc_budget hs)
   have hfh : ComputableInSpace (fun q : (ℕ × ℕ) × TMCPU × ℕ => q.2.1.faulted || q.2.1.halted)
       encIn encBool S := by space

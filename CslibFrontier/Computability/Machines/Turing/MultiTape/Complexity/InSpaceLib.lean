@@ -34,8 +34,9 @@ computation within a fixed space budget.
 * `Turing.MultiTapeTM.ComputableInSpace.budget_optionSome`,
   `Turing.MultiTapeTM.ComputableInSpace.budget_optionGetD`,
   `Turing.MultiTapeTM.ComputableInSpace.budget_optionIsSome`: building and reading options.
-* `Turing.MultiTapeTM.ComputableInSpace.dispatch`: a case distinction on the element of a
-  fixed list at a computed index.
+* `Turing.MultiTapeTM.ComputableInSpace.budget_dispatch`,
+  `Turing.MultiTapeTM.ComputableInSpace.dispatch`: a case distinction on the element of a fixed
+  list at a computed index.
 -/
 
 @[expose] public section
@@ -175,27 +176,6 @@ theorem natAdd :
     ComputableInSpace (fun p : ℕ × ℕ => p.1 + p.2) (encProd encNat encNat) encNat
       fun p => (encProd encNat encNat p).length + 1 :=
   of_inO ComputableInO.natAdd
-
-/-- **Dispatching on the element of a fixed list at a computed index**: if `F x` is computed in
-linear space for every `x ∈ d :: l`, and the index is computed in linear space, then so is
-`F (l.getD (i a) d) a`. A finite case distinction, as on the instruction at the current label of
-a program. -/
-theorem dispatch {κ : Type*} (l : List κ) (d : κ) (F : κ → α → β)
-    (hF : ∀ x ∈ d :: l, ComputableInSpace (F x) encIn encB fun a => (encIn a).length) {i : α → ℕ}
-    (hi : ComputableInSpace i encIn encNat fun a => (encIn a).length) :
-    ComputableInSpace (fun a => F (l.getD (i a) d) a) encIn encB
-      fun a => (encIn a).length := by
-  induction l generalizing i with
-  | nil => simpa using hF d List.mem_cons_self
-  | cons x l ih =>
-    have hz : ComputableInSpace (fun a => decide (i a = 0)) encIn encBool
-        fun a => (encIn a).length := budget_comp_lin natIsZero (.refl _) hi
-    have hpred : ComputableInSpace (fun a => i a - 1) encIn encNat
-        fun a => (encIn a).length := budget_comp_lin natPred linear_succ hi
-    refine (budget_ite hz (hF x (List.mem_cons_of_mem d List.mem_cons_self))
-      (ih (fun y hy => hF y (List.mem_cons.mpr ((List.mem_cons.mp hy).imp_right
-        (List.mem_cons_of_mem x)))) hpred)).of_enc_eq fun a => ?_
-    rcases i a with _ | c <;> simp
 
 /-- A step of division: subtract the divisor from the remainder and count, while it fits. -/
 def divStep : ℕ × ℕ × ℕ → ℕ × ℕ × ℕ
@@ -584,6 +564,30 @@ theorem budget_natPred {a : α → ℕ} (ha : ComputableInSpace a encIn encNat B
 theorem budget_natIsZero {a : α → ℕ} (ha : ComputableInSpace a encIn encNat Bs) :
     ComputableInSpace (fun x => decide (a x = 0)) encIn encBool Bs :=
   budget_comp_lin natIsZero (.refl _) ha
+
+/-- **Dispatching within a budget** on the element of a fixed list at a computed index: if
+`F x` is computed within the budget for every `x ∈ d :: l`, and so is the index, then so is
+`F (l.getD (i a) d) a`. A finite case distinction, as on the instruction at the current label of
+a program. -/
+theorem budget_dispatch {κ : Type*} (l : List κ) (d : κ) (F : κ → α → β)
+    (hF : ∀ x ∈ d :: l, ComputableInSpace (F x) encIn encB Bs) {i : α → ℕ}
+    (hi : ComputableInSpace i encIn encNat Bs) :
+    ComputableInSpace (fun a => F (l.getD (i a) d) a) encIn encB Bs := by
+  induction l generalizing i with
+  | nil => simpa using hF d List.mem_cons_self
+  | cons x l ih =>
+    refine (budget_ite (budget_natIsZero hi) (hF x (by simp))
+      (ih (fun y hy => hF y (List.mem_cons.mpr ((List.mem_cons.mp hy).imp_right
+        (List.mem_cons_of_mem x)))) (budget_natPred hi))).of_enc_eq fun a => ?_
+    rcases i a with _ | c <;> simp
+
+/-- `Turing.MultiTapeTM.ComputableInSpace.budget_dispatch` in linear space. -/
+theorem dispatch {κ : Type*} (l : List κ) (d : κ) (F : κ → α → β)
+    (hF : ∀ x ∈ d :: l, ComputableInSpace (F x) encIn encB fun a => (encIn a).length) {i : α → ℕ}
+    (hi : ComputableInSpace i encIn encNat fun a => (encIn a).length) :
+    ComputableInSpace (fun a => F (l.getD (i a) d) a) encIn encB
+      fun a => (encIn a).length :=
+  budget_dispatch l d F hF hi
 
 /-- Equality of numbers, within the budget. -/
 theorem budget_natEq {a b : α → ℕ} (ha : ComputableInSpace a encIn encNat Bs)

@@ -88,26 +88,14 @@ theorem register_budget {s : α → State}
     | succ i ih => simpa only [List.tail_drop] using budget_tail ih
   exact budget_headD 0 (hdrop i)
 
-private theorem dispatch_budget {κ β : Type} {encB : β ↪ List Bool}
-    (l : List κ) (d : κ) (F : κ → α → β)
-    (hF : ∀ p, ComputableInSpace (F p) enc encB S) {i : α → ℕ}
-    (hi : ComputableInSpace i enc encNat S) :
-    ComputableInSpace (fun a => F (l.getD (i a) d) a) enc encB S := by
-  induction l generalizing i with
-  | nil => simpa using hF d
-  | cons p l ih =>
-    refine (budget_ite (budget_natIsZero hi) (hF p) (ih (budget_natPred hi))).of_enc_eq
-      fun a => ?_
-    rcases i a with _ | n <;> simp
-
 /-- Case distinction on the finite phase, retaining an arbitrary common budget. -/
 theorem phaseCases_budget {β : Type} {encB : β ↪ List Bool} {s : α → State}
     (hs : ComputableInSpace s enc encState S) (F : Phase → α → β)
     (hF : ∀ p, ComputableInSpace (F p) enc encB S) :
     ComputableInSpace (fun a => F (s a).phase a) enc encB S := by
-  refine (dispatch_budget
+  refine (budget_dispatch
     [.round, .target, .candidate, .walk, .guess, .edge, .observe, .done, .accept, .reject]
-    .reject F hF (phaseCode_budget hs)).of_enc_eq fun a => ?_
+    .reject F (fun p _ => hF p) (phaseCode_budget hs)).of_enc_eq fun a => ?_
   cases (s a).phase <;> rfl
 
 /-- Constructing a state from its finite label, ten binary registers and two flags. -/
