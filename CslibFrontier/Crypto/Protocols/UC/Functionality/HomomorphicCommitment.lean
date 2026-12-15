@@ -17,7 +17,7 @@ Deterministic zero-call two-party ideal functionalities in this library's call-b
 static-corruption, pull-based UC execution model
 (`CslibFrontier/Crypto/Protocols/UC/Execution.lean`, adapting [Canetti2020], Section 4, and
 [CanettiFischlin2001], Figure 2; budgets bound oracle call counts only with unbounded local
-computation, while computational polynomial-time execution is open in #6043):
+computation, while computational polynomial-time execution is open in #11047):
 
 * `fHCom sender cap`: unidirectional XOR-homomorphic bit commitment with dynamic slot capacity
   `cap κ`; `sender` commits bits at unused slots `id < cap κ` and opens XOR linear combinations

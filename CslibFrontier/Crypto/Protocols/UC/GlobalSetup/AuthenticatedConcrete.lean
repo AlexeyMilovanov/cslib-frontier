@@ -28,7 +28,7 @@ application-boundary specialization, and bidirectional bridges with `AuthEmulate
 * Lives in CSLib's statistical, static-corruption (`C : Finset (Fin n)`), fixed-`n`-party,
   call-bounded shared-setup port model (`Machine.IsBounded` and `OracleComp.IsQueryBounded` charge
   `1` per external oracle query and private random sample; local computation and runtime are not
-  tracked, and dynamic allocation is out of scope; `#6043`, `#11047`).
+  tracked, and dynamic allocation is out of scope; `#11047`).
 * Every concrete theorem avoids `Polynomial` budget requirements:
   `authCompSim_indistinguishableWithin` uses `gCompSimBound (qD κ) (qA κ)` and
   `ucAbsorbBound qZ (qA κ)`, `authCompose_dummy_indistinguishableWithin` and

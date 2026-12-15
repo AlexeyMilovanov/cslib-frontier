@@ -37,7 +37,7 @@ port model; theorem and page locators in the TCC 2007 proceedings were not inspe
   leaving local computation unbounded (`#6043`). Single-session shared-setup EUC composition
   (`gCompose`) replaces one subroutine `π` with `φ` inside a hybrid protocol `ρ` that may also
   query `GSpec`, while dynamic-SID composition and computational PPT machines remain open
-  (`#6043`).
+  (`#11047`).
 
 ## Main definitions
 

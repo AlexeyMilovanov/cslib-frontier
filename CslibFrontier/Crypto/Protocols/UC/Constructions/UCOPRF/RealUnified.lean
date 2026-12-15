@@ -36,7 +36,7 @@ These results are original local-model lemmas and couplings in the typed pull an
 random-oracle UC model, adapted to the [BonehShoup2023] Theorem 4.7 game-hopping interface
 (`IdenticalUntilBad`); no cited theorem is claimed. Honest-server Gap-CDH and one-more Gap-DH
 bad-event reductions (`C = ∅`, `C = {1}`) and strict machine PPT remain tracked in `#8377`, `#5293`,
-and `#6043`.
+and `#11047`.
 
 ## Main results
 

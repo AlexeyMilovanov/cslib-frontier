@@ -21,7 +21,7 @@ import CslibFrontier.Tactic.SuppCases
 This module proves the unforgeability case (III) of the necessity (converse) direction of Canetti's
 characterization of UC signatures ([Canetti2004], August 15, 2004 revision, §2.3, Definition 1 and
 Theorem 2, pp. 12–13), adapted to this library's typed, pull-based, profile-restricted, uniform
-strict polynomial-time UC emulation model (`Computational.EmulatesOn`, tracked in #6043, #5293,
+strict polynomial-time UC emulation model (`Computational.EmulatesOn`, tracked in #11047, #5293,
 and #8377). No implication to or from interactive Turing machine UC security ([Canetti2020]) is
 claimed.
 
