@@ -6005,6 +6005,7 @@ public import CslibFrontier.MachineLearning.UniformLearning.NonadaptiveCircuit.O
 public import CslibFrontier.Computability.Circuit.Boolean.ProbabilisticPoly.SparsityLowerBounds.MajorityLowerBound
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Activity
 public import CslibFrontier.Crypto.Primitives.SDitH.TweakSalt
+public import CslibFrontier.Computability.WordRAM.Trace.RegisterTransitions
 public import CslibFrontier.Foundations.Data.ZMod.Basic
 public import CslibFrontier.Computability.Complexity.FineGrained.OrthogonalVectors
 public import CslibFrontier.Computability.Program.Randomized
