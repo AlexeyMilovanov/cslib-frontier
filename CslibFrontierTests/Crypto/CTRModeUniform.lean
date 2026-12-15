@@ -7,17 +7,20 @@ Authors: Samuel Schlesinger
 module
 
 public import CslibFrontier.Crypto.Computational.Encryption.CTRMode.Uniform
+import CslibFrontier.Crypto.Computational.Encryption.CTRMode.Concrete
 import CslibFrontier.Crypto.Computational.Encryption.EncryptThenMAC
 import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Tests for uniform counter mode
 
-Checks for `CslibFrontier/Crypto/Computational/Encryption/CTRMode/Uniform.lean` and
+Checks for `CslibFrontier/Crypto/Computational/Encryption/CTRMode/Uniform.lean`,
+`CslibFrontier/Crypto/Computational/Encryption/CTRMode/Concrete.lean`, and
 `CslibFrontier/Crypto/Computational/Encryption/SymmetricCPA.lean`: concrete counter blocks and
 keystreams, correctness for a toy family, the `n`-bit special case of the CPA notion, a certified
-one-query adversary with its reduction certificate and a non-vacuous concrete bound, and the
-asymptotic theorem's premises. The file is a `module` client with ordinary imports.
+one-query adversary with its reduction certificate and a non-vacuous concrete bound, asymptotic
+reduction premises, and non-vacuous / `< 1` concrete `CTRMode.Concrete` instantiations. The file
+is a `module` client with ordinary imports.
 -/
 
 namespace CslibFrontierTests.Crypto.CTRModeUniform
@@ -163,5 +166,50 @@ assumption. -/
 example {family : List Bool → List Bool → List Bool} (hprf : PseudorandomFunction family) :
     SymmetricINDCPAOn blockPairValid BitString.sampleList (ctrWordEncrypt family) :=
   hprf.indcpa_ctrWordEncrypt
+
+/-! ### Concrete CTR bounds (`CTRMode.Concrete`) -/
+
+section ConcreteBounds
+
+open scoped NNReal
+
+/-- Concrete `ℓ = 4` (`≥ 2`) instantiation of `ctrCpaGame_randomFunction_indistinguishableWithin` on
+`ctrModCounter`, plus a `< 1` evaluation at `n = 6, K = 4`. -/
+example :
+    Game.IndistinguishableWithin
+      (fun (A : ∀ m, BlockModeAdversary m) n =>
+        ctrCpaGame ctrModCounter (fun f : BitString n → BitString n => f) 4 false (A n))
+      (fun (A : ∀ m, BlockModeAdversary m) n =>
+        ctrCpaGame ctrModCounter (fun f : BitString n → BitString n => f) 4 true (A n))
+      (BlockModeWithinCost (fun _ => 4))
+      (fun n K => if 4 ≤ 2 ^ n then 2 * ((K : ℝ≥0) ^ 2 / (2 : ℝ≥0) ^ n) else 1) ∧
+      (if 4 ≤ 2 ^ 6 then 2 * ((4 : ℝ≥0) ^ 2 / (2 : ℝ≥0) ^ 6) else 1) < 1 := by
+  refine ⟨ctrCpaGame_randomFunction_indistinguishableWithin (fun _ => 4) (fun _ => ctrModCounter)
+    (fun _ hℓ iv _ _ hi hj hij => ctrModCounter_injOn hℓ iv hi hj hij)
+    (fun _ _ i _ => ctrModCounter_injective_left i), ?_⟩
+  simp only [show 4 ≤ 2 ^ 6 by decide, ↓reduceIte]
+  norm_num
+
+/-- Concrete typed CTR bound from the identity PRF (`Key n := BitString n → BitString n`,
+`εPRF = 0`) at `ℓ = 4`. -/
+example :
+    Game.IndistinguishableWithin
+      (fun (A : ∀ m, BlockModeAdversary m) n =>
+        ctrCpaGame ctrModCounter (fun f : BitString n → BitString n => f) 4 false (A n))
+      (fun (A : ∀ m, BlockModeAdversary m) n =>
+        ctrCpaGame ctrModCounter (fun f : BitString n → BitString n => f) 4 true (A n))
+      (BlockModeWithinCost (fun _ => 4))
+      (fun n K => if 4 ≤ 2 ^ n then 2 * 0 + 2 * ((K : ℝ≥0) ^ 2 / (2 : ℝ≥0) ^ n) else 1) :=
+  ctrCpaGame_ctrModCounter_indistinguishableWithin_queries (fun _ => 4)
+    (fun n => BitString n → BitString n) (fun _ => id) (εPRF := fun _ _ => 0)
+    fun _ _ B _ => by
+      change Game.advantage (ProbComp.eval (PRF.realExperiment id B))
+        (ProbComp.eval (PRF.idealExperiment B)) ≤ 0
+      rw [show PRF.realExperiment id B = PRF.idealExperiment B from rfl, Game.advantage_self]
+
+/-- Evaluability check for the exposed `ctrZeroKeystreamFamily` family witness. -/
+example : ctrZeroKeystreamFamily [true] [true, false, true] = [false, false, false] := by decide
+
+end ConcreteBounds
 
 end CslibFrontierTests.Crypto.CTRModeUniform

@@ -12,15 +12,19 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
 
 /-!
-# Concrete `2`-query separation for the lazy-vs-fresh random function hybrid
+# Concrete `BlockModeWithinCost` and `2`-query lazy-vs-fresh hybrid separation
 
-A certified `2`-query repeated-input distinguisher `twoQueryRepeatDistinguisher` separating
+Defines the shared cost-bounded block-mode resource class `BlockModeWithinCost` (for
+`BlockModeAdversary` / `blockModeCost`, used across block-mode concrete bounds) and a certified
+`2`-query repeated-input distinguisher `twoQueryRepeatDistinguisher` separating
 `PRF.idealExperiment` from `freshStep` with exact advantage `1 - ((2 : ℝ≥0) ^ n)⁻¹` (an original
 example comparing the exact distinguishing advantage against the general repetition-flag bound
 `advantage_idealExperiment_freshStep_le`, which evaluates to `1`).
 
 ## Main definitions
 
+* `Cslib.Crypto.BlockModeWithinCost`: cost-bounded resource class for typed block-mode adversary
+  families (`IsCostBounded (blockModeCost (ℓ n)) (adversary n) K`).
 * `Cslib.Crypto.twoQueryRepeatDistinguisher`: `2`-query distinguisher querying `(0 : BitString n)`
   twice and checking reply equality.
 
@@ -50,6 +54,12 @@ namespace Cslib.Crypto
 
 open Cslib.Probability
 open scoped ENNReal NNReal
+
+/-- Cost-bounded resource class for typed block-mode adversary families: at security parameter `n`,
+`adversary n` encrypts at most `K` total blocks across queries of at most `ℓ n` blocks each. -/
+@[expose] def BlockModeWithinCost (ℓ : ℕ → ℕ) (n K : ℕ)
+    (adversary : ∀ m, BlockModeAdversary m) : Prop :=
+  OracleComp.IsCostBounded (blockModeCost (ℓ n)) (adversary n) K
 
 /-! ### Certified `2`-query distinguisher -/
 

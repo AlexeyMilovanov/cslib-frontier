@@ -929,11 +929,6 @@ theorem isQueryBounded_unscaledNonceCTRAdversary (n : ℕ) (aux : List Bool) :
   ProbOracleComp.isCostBounded_query_map_bind fun _ =>
     ProbOracleComp.isCostBounded_query_map_bind fun _ => .pure _ 0
 
-private theorem zipWith_xor_replicate_true_ne :
-    ∀ w : List Bool, w ≠ [] → List.zipWith Bool.xor (List.replicate w.length true) w ≠ w
-  | [], h => (h rfl).elim
-  | b :: _, _ => by cases b <;> simp [List.replicate_succ]
-
 /-- At every parameter `n ≥ 1`, `unscaledNonceCTRAdversary` achieves CPA advantage `1` against
 `unscaledNonceCTRCipher family n` for any length-preserving `family` on whole-block message
 pairs. -/
@@ -1030,7 +1025,7 @@ theorem advantage_cpaExperiment_unscaledNonceCTRAdversary
       have hxorLen : (List.zipWith Bool.xor (List.replicate n true) (y 1)).length = n := by
         simp [hyLen]
       have hneBlock : List.zipWith Bool.xor (List.replicate n true) (y 1) ≠ y 1 :=
-        hyLen 1 ▸ zipWith_xor_replicate_true_ne (y 1)
+        hyLen 1 ▸ BitString.zipWith_xor_replicate_true_ne_left (y 1)
           (List.ne_nil_of_length_pos ((hyLen 1).symm ▸ hn))
       dsimp only [MessagePair.select, cond]
       rw [hct1True, hrTake _ _ hxorLen (hyLen 2), List.take_left' hxorLen,
