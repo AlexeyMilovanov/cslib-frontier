@@ -50,12 +50,12 @@ Because several independent contributors and fleets share one CI pool and merge 
 caps alone do not prevent backlog spikes. Before opening new feature or refactor PRs or spawning
 new authoring workers, coordinators and automated fleets check repository-wide pressure:
 
-- **Pause new PR creation and pivot to draining** when open non-draft PRs exceed `180`, queued
-  `Lean Action CI` runs exceed `60`, or the merge queue has more than `15` entries. While any of
-  those thresholds is crossed, direct capacity to answering `REQUEST_CHANGES`, restacking
-  conflicting approved PRs, reviewing ready PRs (outside contributors and PRs with green
-  `lean-checks` first), and sweeping expired holds or stale drafts. Focused repairs for broken CI,
-  cache outages, or an active queue freeze remain exempt.
+- **Pause new PR creation and pivot to draining** when open non-draft PRs exceed `500`, queued
+  `lean-checks` jobs (ignoring runs stuck `> 24h`) exceed `60` (or job wait exceeds `15m`), or the
+  merge queue exceeds `24` entries. While any threshold is crossed, direct capacity to answering
+  `REQUEST_CHANGES`, restacking conflicting approved PRs, reviewing ready PRs (outside contributors
+  and PRs with green `lean-checks` first), and sweeping expired holds or stale drafts. Focused
+  repairs for broken CI, cache outages, or an active queue freeze remain exempt.
 - **Finish before starting.** Keep each worker to at most two unlanded PRs at once; resolve
   `REQUEST_CHANGES`, CI failures, and conflicts on open PRs (or post `RELEASED` before stopping)
   before opening another.
