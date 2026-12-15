@@ -260,6 +260,7 @@ public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.TruthTable
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.ColumnSort
 public import CslibFrontier.Computability.Complexity.Classes.BPP.Derandomization
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorScalarRows
 public import CslibFrontier.Foundations.FieldTheory.Finite.CodeArithmetic
 public import CslibFrontier.Foundations.Data.Finset.ExpectResample
 public import CslibFrontier.Crypto.Primitives.Garbling.HalfGates.Conventional

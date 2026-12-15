@@ -76,7 +76,7 @@ private theorem body_exec {w : ℕ} (x : Data 7) (hone : x.regs one = 1)
 private theorem scan {w : ℕ} (base n r : ℕ) (x : Data 7)
     (hPtr : x.regs stop = base + n) (hLen : x.regs remaining = n)
     (hZero : x.regs zero = 0) (hOne : x.regs one = 1) (hRadix : x.regs radix = r)
-    (hPositive : 0 < r) (hSpace : Fits w (base + n))
+    (hSpace : Fits w (base + n))
     (hBudget : r ^ n * (x.regs value + 1) ≤ 2 ^ w)
     (hDigits : ∀ i < n, x.mem (base + i) < r) :
     ∃ y, ExecWithin w code x y (7 * n + 2) ∧ y.mem = x.mem ∧
@@ -103,7 +103,7 @@ private theorem scan {w : ℕ} (base n r : ℕ) (x : Data 7)
       exact (Nat.mul_le_mul_left _ hValue).trans (by simpa only [pow_succ, Nat.mul_assoc]
         using hBudget)
     have hFit : Fits w (y.regs value) := Nat.lt_of_succ_le
-      ((Nat.le_mul_of_pos_left _ (Nat.pow_pos hPositive)).trans hNextBudget)
+      ((Nat.le_mul_of_pos_left _ (Nat.pow_pos (Nat.zero_lt_of_lt hd))).trans hNextBudget)
     have hBody : ExecWithin w body x y 5 := body_exec x hOne (by omega) (haddr.symm ▸ hOld)
       (by omega) (hOld.of_le (by omega)) (by simpa only [hRadix, haddr] using hv ▸ hFit)
     obtain ⟨z, hTail, hzMem, hzValue⟩ := ih y hp hn hz ho hr hOld hNextBudget
@@ -116,12 +116,12 @@ private theorem scan {w : ℕ} (base n r : ℕ) (x : Data 7)
 
 /-- Pack the actual digit words without writing memory, in at most `7*n+2` ticks. -/
 theorem exec {w : ℕ} (base n r high : ℕ) (mem : ℕ → ℕ)
-    (hPositive : 0 < r) (hSpace : Fits w (base + n)) (hBudget : r ^ n * (high + 1) ≤ 2 ^ w)
+    (hSpace : Fits w (base + n)) (hBudget : r ^ n * (high + 1) ≤ 2 ^ w)
     (hDigits : ∀ i < n, mem (base + i) < r) :
     ∃ y, ExecWithin w code (initial base n r high mem) y (7 * n + 2) ∧
       y.mem = mem ∧ y.regs value = r ^ n * high +
         BitString.packRadix r n (fun i => mem (base + i)) :=
-  scan base n r (initial base n r high mem) rfl rfl rfl rfl rfl hPositive hSpace hBudget hDigits
+  scan base n r (initial base n r high mem) rfl rfl rfl rfl rfl hSpace hBudget hDigits
 
 end Cslib.WordRAM.RadixFieldScan
 
