@@ -7583,6 +7583,7 @@ public import CslibFrontier.Computability.PolyTime.ParityFactorEval.Univariate
 public import CslibFrontier.Algorithms.WordRAM.Quicksort.LocalIteration
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Polar
 public import CslibFrontier.Foundations.Analysis.Convex.TriangleSupportDensity
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkPhysicalSlots
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.CubicEdgeColoring
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.BoundedDepth
 public import CslibFrontier.Foundations.NumberTheory.PrimeWindow
