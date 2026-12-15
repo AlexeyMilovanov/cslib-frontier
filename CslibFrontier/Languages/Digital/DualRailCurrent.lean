@@ -49,12 +49,14 @@ capacitances in a declared box `[Cmin, Cmax]` the bound is
 `(number of pairs) * (Cmax - Cmin) * V * P`
 (`Cslib.Digital.DualRailNetlist.abs_sub_supplyCurrent_le`). A continuous pulse gives a continuous
 current (`Cslib.Digital.continuous_pulseTrain`), as the attenuation theorem needs; a rectangular
-pulse is not continuous.
+pulse is not continuous. The triangular pulse `Cslib.Digital.trianglePulse T` (width `T`, height
+`2 / T`, area `1`) is continuous and has overlap sum at most `2 / T`
+(`Cslib.Digital.sum_abs_trianglePulse_le`).
 
 ## Main definitions
 
 * `Cslib.Digital.switchingCharge`, `Cslib.Digital.pulseTrain`,
-  `Cslib.Digital.Netlist.supplyCurrent`.
+  `Cslib.Digital.Netlist.supplyCurrent`, `Cslib.Digital.trianglePulse`.
 
 ## Main results
 
@@ -78,7 +80,7 @@ open Finset
 
 -- `@[expose]` only on the definitions that downstream callers unfold: `switchingCharge`,
 -- `pulseTrain` and `Netlist.supplyCurrent` are unfolded by
--- `CslibFrontier.Languages.Digital.DualRailDeclared` (`toDeclared`, `abs_current_add_sub_le_sum`).
+-- `CslibFrontier.Languages.Digital.DualRailDeclared` (`toDeclared`).
 
 /-- **The capacitive charge model** (declared): the charge drawn from the supply at voltage `V`
 when the first `n` wires go from the values `before` to the values `after`, with load capacitance
@@ -143,6 +145,32 @@ theorem sum_abs_comp_sub_mul_le_of_support {p : ℝ → ℝ} {T P : ℝ}
   rw [nsmul_eq_mul]
   nlinarith [show ((filter (fun k => k = ⌊t / T⌋₊) (range K)).card : ℝ) ≤ 1 by
     exact_mod_cast hcard]
+
+/-- **The triangular pulse** of width `T`, height `2 / T` and area `1`:
+`2 / T * max 0 (1 - |2 s / T - 1|)`, which is `0` outside `[0, T]` when `T > 0`. -/
+noncomputable def trianglePulse (T s : ℝ) : ℝ := 2 / T * max 0 (1 - |2 * s / T - 1|)
+
+/-- The triangular pulse is continuous. -/
+theorem continuous_trianglePulse (T : ℝ) : Continuous (trianglePulse T) := by
+  unfold trianglePulse
+  fun_prop
+
+/-- **The overlap sum of the triangular pulse** of width `T > 0` is at most its height `2 / T`. -/
+theorem sum_abs_trianglePulse_le {T : ℝ} (hT : 0 < T) (K : ℕ) (t : ℝ) :
+    ∑ k ∈ range K, |trianglePulse T (t - k * T)| ≤ 2 / T := by
+  refine sum_abs_comp_sub_mul_le_of_support (fun s hs => ?_) (fun s => ?_) K t
+  · have h1 : 1 ≤ |2 * s / T - 1| := by
+      rcases hs with hs | hs
+      · have : 2 * s / T < 0 := div_neg_of_neg_of_pos (by linarith) hT
+        rw [abs_of_neg (by linarith)]
+        linarith
+      · have : 2 ≤ 2 * s / T := by rw [le_div_iff₀ hT]; linarith
+        rw [abs_of_nonneg (by linarith)]
+        linarith
+    rw [trianglePulse, max_eq_left (by linarith), mul_zero]
+  · rw [trianglePulse, abs_of_nonneg (by positivity)]
+    exact mul_le_of_le_one_right (by positivity)
+      (max_le zero_le_one (by linarith [abs_nonneg (2 * s / T - 1)]))
 
 namespace Netlist
 
