@@ -601,6 +601,7 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.XORGame
 public import CslibFrontier.Logics.Propositional.CSP.PrimitivePositive.ExpansionCrossover
 public import CslibFrontier.Computability.PolyTime.CSP.CyclicDifference.Spec
 public import CslibFrontier.Logics.FirstOrder.Operator.TransitiveClosure.Positive
+public import CslibFrontier.Computability.WordRAM.Trace.PairSweepSemantics
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Abort.View
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PortRefreshSelectors
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Hubs
