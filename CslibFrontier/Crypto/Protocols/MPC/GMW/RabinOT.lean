@@ -12,10 +12,9 @@ public import CslibFrontier.Crypto.Negligible
 public import CslibFrontier.Crypto.Protocols.MPC.GMW.OTBridge
 public import CslibFrontier.Crypto.Protocols.MPC.RabinOT.ToOT
 
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Crypto.Negligible.Exp
 import CslibFrontier.Crypto.Protocols.MPC.Composition.Concrete
-import CslibFrontier.Tactic.Negligible
 
 /-!
 # Fixed-Circuit Statistical Semi-Honest GMW over Rabin OT
@@ -201,23 +200,6 @@ private theorem semiHonestAdvantage_crepeauOT_le_toNNReal (k : ℕ) (J : Finset 
       q D' ≤ Real.toNNReal (2 * Real.exp (-(k : ℝ) / 6)) :=
   (NNReal.coe_le_coe.mp <| (semiHonestAdvantage_crepeauOT_le k J q D').trans_eq
     (Real.coe_toNNReal _ (by positivity)).symm)
-
-private theorem negligible_toNNReal_mul_exp_neg_div (c : ℝ) {a : ℝ} (ha : 0 < a) :
-    Negligible fun k : ℕ => Real.toNNReal (c * Real.exp (-(k : ℝ) / a)) := by
-  have hr : Real.exp (-1 / a) < 1 :=
-    Real.exp_lt_one_iff.mpr (div_neg_of_neg_of_pos (by norm_num) ha)
-  have hgeo : Negligible fun k : ℕ => (Real.toNNReal (Real.exp (-1 / a))) ^ k :=
-    negligible_geometric (Real.toNNReal_lt_one.mpr hr)
-  have hle : ∀ k : ℕ, Real.toNNReal (c * Real.exp (-(k : ℝ) / a)) ≤
-      Real.toNNReal c * (Real.toNNReal (Real.exp (-1 / a))) ^ k := fun k => by
-    rw [Real.toNNReal_le_iff_le_coe, NNReal.coe_mul, NNReal.coe_pow,
-      Real.coe_toNNReal _ (Real.exp_pos _).le, Real.coe_toNNReal']
-    have hk : Real.exp (-(k : ℝ) / a) = Real.exp (-1 / a) ^ k := by
-      rw [← Real.exp_natCast_mul]
-      ring_nf
-    rw [hk]
-    exact mul_le_mul_of_nonneg_right (le_max_left _ _) (by positivity)
-  negligible using hle
 
 /-- Fixed-circuit concrete statistical semi-honest advantage bound (unrestricted `ProbComp`
 simulator `gmwRabinOTSim`, no `IsPPTOn` efficiency claim; step toward #1212 and #5293, not
