@@ -17,6 +17,37 @@ or [browse the guide](https://www.cslib.io/cslib-frontier/guide/). From the
 [codebase and results views](https://www.cslib.io/cslib-frontier/viz/), and
 [API declaration search](https://www.cslib.io/cslib-frontier/search.html).
 
+## Use the library
+
+Choose a [published tag](https://github.com/cslib-community/cslib-frontier/releases) matching
+your Lean toolchain. For example, once `v4.37.0` is published, a project using Lean 4.37.0 can
+add this dependency to `lakefile.toml`.
+
+```toml
+[[require]]
+name = "cslib-frontier"
+git = "https://github.com/cslib-community/cslib-frontier"
+rev = "v4.37.0"
+```
+
+Run `lake update cslib-frontier` and commit your `lake-manifest.json` to reproduce the build.
+Names and imports can change between releases. Start with a single module, such as the one
+that counts matching keys in the SQL walkthrough.
+
+```lean
+import CslibFrontier.Computability.Streaming.Frequency
+
+open Cslib.Streaming
+
+example : joinSize [1, 1, 2, 2] [1, 1, 2] = 6 := by
+  rw [joinSize_eq_sum_map_count]
+  decide
+```
+
+Save this as `Join.lean`. Run `lake build CslibFrontier.Computability.Streaming.Frequency`
+followed by `lake env lean Join.lean`. Each occurrence of key 1 matches two rows, and each
+occurrence of key 2 matches one.
+
 ## Get involved
 
 **Share an idea.** What result do you wish you could look up here? Describe it in your own
