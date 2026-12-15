@@ -1,0 +1,287 @@
+/-
+Copyright (c) 2026 Christian Reitwiessner. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Christian Reitwiessner
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Computability.Languages.Code.KraftMaximal
+public import Mathlib.Data.Set.Card
+public import Mathlib.Order.TeichmullerTukey
+
+/-!
+# Dependence systems and maximal codes
+
+Jürgensen and Konstantinidis [JurgensenKonstantinidis1997, §6, pp. 545–548] define classes of
+codes as the independent sets of *dependence systems*. A family `D` of subsets of `S` is a
+dependence system if a set belongs to `D` exactly when some finite nonempty subset of it does
+(Definition 6.1); it is an `n`-dependence system if such a subset can be chosen with fewer than
+`n` elements (Definition 6.2). Sets in `D` are *dependent*, all other sets *independent*.
+
+This module develops the part of this theory used for codes:
+
+* Remark 6.1: the union of an `n`-dependence system and an `n'`-dependence system is a
+  `max n n'`-dependence system (`IsNDependenceSystem.union`).
+* Definition 6.3 and Lemma 6.1(a)–(b): the span of a set, its finite character
+  (`DependsOn.exists_finite`) and monotonicity (`subset_depSpan`, `depSpan_mono`), and the
+  example after Lemma 6.1 showing that the span need not be idempotent
+  (`depSpan_not_idempotent_example`).
+  Closed sets are closed under intersections (`isSpanClosed_sInter`), the closure-system part of
+  Lemma 6.1(c).
+* Example 6.1: the languages that are not codes form a dependence system
+  (`isDependenceSystem_notCode`).
+* Theorem 10.4: every independent set is contained in a maximal independent set
+  (`exists_maximal_independent`), proved from the Teichmüller–Tukey lemma. Hence every code is
+  contained in a maximal code (`exists_isMaximalCode_superset`) and every prefix code of
+  nonempty words in a maximal prefix code (`exists_isMaximalPrefixCode_superset`); prefix
+  dependence is a `3`-dependence system (`isNDependenceSystem_prefix`).
+
+## References
+
+* [H. Jürgensen, S. Konstantinidis, *Codes*][JurgensenKonstantinidis1997], in *Handbook of Formal
+  Languages*, Vol. 1, Ch. 8, pp. 511–607, 1997.
+-/
+
+@[expose] public section
+
+namespace Cslib.Language
+
+open InformationTheory
+
+section Dependence
+
+variable {S : Type*} {D D' : Set (Set S)}
+
+/-- Definition 6.1: `D` is a *dependence system* if a set is in `D` iff some finite nonempty
+subset of it is. -/
+def IsDependenceSystem (D : Set (Set S)) : Prop :=
+  ∀ L, L ∈ D ↔ ∃ L' ⊆ L, L'.Finite ∧ L'.Nonempty ∧ L' ∈ D
+
+/-- Definition 6.2: `D` is an `n`-*dependence system* if a set is in `D` iff some nonempty subset
+of it with fewer than `n` elements is. -/
+def IsNDependenceSystem (n : ℕ) (D : Set (Set S)) : Prop :=
+  ∀ L, L ∈ D ↔ ∃ L' ⊆ L, L'.encard < n ∧ L'.Nonempty ∧ L' ∈ D
+
+theorem IsNDependenceSystem.isDependenceSystem {n : ℕ} (hD : IsNDependenceSystem n D) :
+    IsDependenceSystem D := by
+  intro L
+  rw [hD L]
+  constructor
+  · rintro ⟨L', hL', hn, hne, hD'⟩
+    exact ⟨L', hL', Set.finite_of_encard_le_coe hn.le, hne, hD'⟩
+  · rintro ⟨L', hL', -, -, hD'⟩
+    obtain ⟨L'', hL'', hn, hne, hD''⟩ := (hD L').mp hD'
+    exact ⟨L'', hL''.trans hL', hn, hne, hD''⟩
+
+/-- Every superset of a dependent set is dependent. -/
+theorem IsDependenceSystem.mem_of_subset (hD : IsDependenceSystem D) {L M : Set S} (hL : L ∈ D)
+    (hLM : L ⊆ M) : M ∈ D := by
+  obtain ⟨L', hL', hfin, hne, hD'⟩ := (hD L).mp hL
+  exact (hD M).mpr ⟨L', hL'.trans hLM, hfin, hne, hD'⟩
+
+/-- The empty set is independent. -/
+theorem IsDependenceSystem.empty_notMem (hD : IsDependenceSystem D) : ∅ ∉ D := by
+  intro h
+  obtain ⟨L', hL', -, hne, -⟩ := (hD ∅).mp h
+  exact hne.ne_empty (Set.subset_empty_iff.mp hL')
+
+/-- Remark 6.1: the union of an `n`-dependence system and an `n'`-dependence system is a
+`max n n'`-dependence system. -/
+theorem IsNDependenceSystem.union {n n' : ℕ} (hD : IsNDependenceSystem n D)
+    (hD' : IsNDependenceSystem n' D') : IsNDependenceSystem (max n n') (D ∪ D') := by
+  intro L
+  simp only [Set.mem_union]
+  rw [hD L, hD' L]
+  constructor
+  · rintro (⟨L', hL', hn, hne, h⟩ | ⟨L', hL', hn, hne, h⟩)
+    · exact ⟨L', hL', hn.trans_le (by exact_mod_cast le_max_left n n'), hne, Or.inl h⟩
+    · exact ⟨L', hL', hn.trans_le (by exact_mod_cast le_max_right n n'), hne, Or.inr h⟩
+  · rintro ⟨L', hL', -, -, h | h⟩
+    · obtain ⟨M, hM, hrest⟩ := (hD L').mp h
+      exact Or.inl ⟨M, hM.trans hL', hrest⟩
+    · obtain ⟨M, hM, hrest⟩ := (hD' L').mp h
+      exact Or.inr ⟨M, hM.trans hL', hrest⟩
+
+/-- The independent sets of a dependence system form a family of finite character. -/
+theorem IsDependenceSystem.isOfFiniteCharacter_compl (hD : IsDependenceSystem D) :
+    Order.IsOfFiniteCharacter Dᶜ := by
+  intro L
+  simp only [Set.mem_compl_iff]
+  constructor
+  · exact fun hL L' hL' _ h => hL (hD.mem_of_subset h hL')
+  · intro h hL
+    obtain ⟨L', hL', hfin, -, hD'⟩ := (hD L).mp hL
+    exact h L' hL' hfin hD'
+
+/-- **Jürgensen–Konstantinidis, Theorem 10.4.** Every independent set of a dependence system is
+contained in a maximal independent set. -/
+theorem exists_maximal_independent (hD : IsDependenceSystem D) {L : Set S} (hL : L ∉ D) :
+    ∃ M, L ⊆ M ∧ Maximal (· ∉ D) M :=
+  hD.isOfFiniteCharacter_compl.exists_maximal hL
+
+/-- Definition 6.3: `a` *depends on* `X` if `a ∈ X` or adding `a` to some independent subset of
+`X` gives a dependent set. -/
+def DependsOn (D : Set (Set S)) (a : S) (X : Set S) : Prop :=
+  a ∈ X ∨ ∃ X' ⊆ X, X' ∉ D ∧ insert a X' ∈ D
+
+/-- Definition 6.3: the *span* of `X`, the set of elements that depend on `X`. -/
+def depSpan (D : Set (Set S)) (X : Set S) : Set S :=
+  {a | DependsOn D a X}
+
+/-- Definition 6.3: a set is *closed* if it equals its span. -/
+def IsSpanClosed (D : Set (Set S)) (X : Set S) : Prop :=
+  depSpan D X = X
+
+/-- Lemma 6.1(a): if `a` depends on `X`, it depends on a finite independent subset of `X`. -/
+theorem DependsOn.exists_finite (hD : IsDependenceSystem D) {a : S} {X : Set S}
+    (h : DependsOn D a X) : ∃ X' ⊆ X, X'.Finite ∧ X' ∉ D ∧ DependsOn D a X' := by
+  rcases h with ha | ⟨X', hX', hind, hdep⟩
+  · by_cases hs : ({a} : Set S) ∈ D
+    · exact ⟨∅, Set.empty_subset _, Set.finite_empty, hD.empty_notMem,
+        Or.inr ⟨∅, le_rfl, hD.empty_notMem, by simpa using hs⟩⟩
+    · exact ⟨{a}, Set.singleton_subset_iff.mpr ha, Set.finite_singleton a, hs,
+        Or.inl rfl⟩
+  · obtain ⟨L, hL, hfin, -, hLD⟩ := (hD _).mp hdep
+    refine ⟨L \ {a}, fun x hx => ?_, hfin.sdiff, fun h => hind (hD.mem_of_subset h ?_),
+      Or.inr ⟨L \ {a}, le_rfl, fun h => hind (hD.mem_of_subset h ?_),
+        hD.mem_of_subset hLD ?_⟩⟩
+    · have := hL hx.1
+      rcases this with rfl | hx'
+      · exact (hx.2 rfl).elim
+      · exact hX' hx'
+    · intro x hx
+      rcases hL hx.1 with rfl | hx'
+      · exact (hx.2 rfl).elim
+      · exact hx'
+    · intro x hx
+      rcases hL hx.1 with rfl | hx'
+      · exact (hx.2 rfl).elim
+      · exact hx'
+    · intro x hx
+      by_cases hxa : x = a
+      · exact hxa ▸ Set.mem_insert _ _
+      · exact Set.mem_insert_of_mem _ ⟨hx, hxa⟩
+
+/-- Lemma 6.1(b): every set is contained in its span. -/
+theorem subset_depSpan (X : Set S) : X ⊆ depSpan D X :=
+  fun _ ha => Or.inl ha
+
+/-- Lemma 6.1(b): the span is monotone. -/
+theorem depSpan_mono {X Y : Set S} (hXY : X ⊆ Y) : depSpan D X ⊆ depSpan D Y := by
+  rintro a (ha | ⟨X', hX', hind, hdep⟩)
+  · exact Or.inl (hXY ha)
+  · exact Or.inr ⟨X', hX'.trans hXY, hind, hdep⟩
+
+/-- Lemma 6.1(c), closure-system part: an intersection of closed sets is closed. -/
+theorem isSpanClosed_sInter {C : Set (Set S)} (hC : ∀ X ∈ C, IsSpanClosed D X) :
+    IsSpanClosed D (⋂₀ C) := by
+  refine Set.Subset.antisymm (fun a ha => Set.mem_sInter.mpr fun X hX => ?_) (subset_depSpan _)
+  rw [← hC X hX]
+  exact depSpan_mono (Set.sInter_subset_of_mem hX) ha
+
+/-- The example after Lemma 6.1: for the dependence system on `{0, 1, 2}` whose dependent sets
+contain `{0, 1}` or `{1, 2}`, the span of `{0}` is not closed. -/
+theorem depSpan_not_idempotent_example :
+    let D : Set (Set (Fin 3)) := {L | {0, 1} ⊆ L ∨ {1, 2} ⊆ L}
+    IsNDependenceSystem 3 D ∧ (2 : Fin 3) ∉ depSpan D {0} ∧
+      (2 : Fin 3) ∈ depSpan D (depSpan D {0}) := by
+  intro D
+  refine ⟨fun L => ⟨fun h => ?_, fun ⟨L', hL', _, _, h⟩ => ?_⟩, ?_, ?_⟩
+  · rcases h with h | h
+    · exact ⟨_, h, by rw [Set.encard_pair (by decide)]; decide, ⟨0, by simp⟩, Or.inl le_rfl⟩
+    · exact ⟨_, h, by rw [Set.encard_pair (by decide)]; decide, ⟨1, by simp⟩, Or.inr le_rfl⟩
+  · rcases h with h | h
+    · exact Or.inl (h.trans hL')
+    · exact Or.inr (h.trans hL')
+  · rintro (h | ⟨X', hX', -, hdep⟩)
+    · simp at h
+    · rcases Set.subset_singleton_iff_eq.mp hX' with rfl | rfl <;>
+        simp [D, Set.insert_subset_iff] at hdep
+  · refine Or.inr ⟨{1}, ?_, ?_, Or.inr ?_⟩
+    · rintro _ rfl
+      refine Or.inr ⟨{0}, le_rfl, ?_, ?_⟩ <;> simp [D, Set.insert_subset_iff]
+    · simp [D, Set.insert_subset_iff]
+    · simp [Set.insert_subset_iff]
+
+end Dependence
+
+section Codes
+
+variable {α : Type*}
+
+/-- Example 6.1: the languages that are not codes form a dependence system on words; its
+independent sets are exactly the codes. -/
+theorem isDependenceSystem_notCode :
+    IsDependenceSystem {L : Set (List α) | ¬ IsUniquelyDecodable L} := by
+  intro L
+  simp only [Set.mem_ofPred_eq]
+  rw [isUniquelyDecodable_iff_forall_finset]
+  constructor
+  · intro h
+    simp only [not_forall] at h
+    obtain ⟨F, hF, hnot⟩ := h
+    refine ⟨F, hF, F.finite_toSet, ?_, hnot⟩
+    rw [Finset.coe_nonempty, ← Finset.ne_empty_iff_nonempty]
+    rintro rfl
+    exact hnot (by simpa using IsUniquelyDecodable.empty)
+  · rintro ⟨L', hL', hfin, -, hnot⟩ h
+    refine hnot ?_
+    have := h hfin.toFinset (by simpa using hL')
+    simpa using this
+
+/-- Theorem 10.4 for codes: every code is contained in a maximal code. -/
+theorem exists_isMaximalCode_superset {C : Set (List α)} (hC : IsUniquelyDecodable C) :
+    ∃ M, C ⊆ M ∧ IsMaximalCode M := by
+  obtain ⟨M, hCM, hM⟩ := exists_maximal_independent isDependenceSystem_notCode (L := C)
+    (by simpa using hC)
+  refine ⟨M, hCM, by simpa using hM.1, fun w hw hud => hw ?_⟩
+  exact hM.2 (y := insert w M) (by simpa using hud) (Set.subset_insert _ _) (Set.mem_insert _ _)
+
+/-- Prefix dependence: a set containing the empty word or two distinct words one of which is a
+prefix of the other. -/
+def prefixDependent : Set (Set (List α)) :=
+  {L | [] ∈ L ∨ ∃ x ∈ L, ∃ y ∈ L, x ≠ y ∧ x <+: y}
+
+theorem notMem_prefixDependent_iff {L : Set (List α)} :
+    L ∉ prefixDependent ↔ IsPrefixFree L ∧ [] ∉ L := by
+  simp only [prefixDependent, Set.mem_ofPred_eq, not_or, not_exists, not_and, IsPrefixFree]
+  constructor
+  · rintro ⟨h0, h⟩
+    exact ⟨fun x hx y hy hxy => by_contra fun hne => h x hx y hy hne hxy, h0⟩
+  · rintro ⟨h, h0⟩
+    exact ⟨h0, fun x hx y hy hne hxy => hne (h x hx y hy hxy)⟩
+
+/-- Prefix dependence is a `3`-dependence system. -/
+theorem isNDependenceSystem_prefix : IsNDependenceSystem 3 (prefixDependent (α := α)) := by
+  intro L
+  constructor
+  · rintro (h | ⟨x, hx, y, hy, hne, hxy⟩)
+    · exact ⟨{[]}, Set.singleton_subset_iff.mpr h, by simp, Set.singleton_nonempty _,
+        Or.inl rfl⟩
+    · refine ⟨{x, y}, Set.insert_subset hx (Set.singleton_subset_iff.mpr hy), ?_,
+        Set.insert_nonempty _ _, Or.inr ⟨x, Set.mem_insert _ _, y, by simp, hne, hxy⟩⟩
+      rw [Set.encard_pair hne]
+      decide
+  · rintro ⟨L', hL', -, -, h | ⟨x, hx, y, hy, hne, hxy⟩⟩
+    · exact Or.inl (hL' h)
+    · exact Or.inr ⟨x, hL' hx, y, hL' hy, hne, hxy⟩
+
+/-- Theorem 10.4 for prefix codes: every prefix code of nonempty words is contained in a maximal
+prefix code. -/
+theorem exists_isMaximalPrefixCode_superset {C : Set (List α)} (hC : IsPrefixFree C)
+    (hε : [] ∉ C) : ∃ M, C ⊆ M ∧ IsMaximalPrefixCode M := by
+  obtain ⟨M, hCM, hM⟩ := exists_maximal_independent
+    isNDependenceSystem_prefix.isDependenceSystem (notMem_prefixDependent_iff.mpr ⟨hC, hε⟩)
+  obtain ⟨hpf, hε'⟩ := notMem_prefixDependent_iff.mp hM.1
+  refine ⟨M, hCM, hpf, hε', fun w hw hw0 hins => hw ?_⟩
+  refine hM.2 (y := insert w M) ?_ (Set.subset_insert _ _) (Set.mem_insert _ _)
+  refine notMem_prefixDependent_iff.mpr ⟨hins, ?_⟩
+  rintro (h | h)
+  · exact hw0 h.symm
+  · exact hε' h
+
+end Codes
+
+end Cslib.Language
