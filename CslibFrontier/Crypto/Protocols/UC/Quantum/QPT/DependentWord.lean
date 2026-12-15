@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.LinkSemantics
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -22,6 +23,7 @@ word alphabet of a security-dependent port.
 
 ## Main results
 
+* `DepQPTCertificate.preserve_qLinkHandle` preserves state encoding and the growth bound.
 * `isOraclePPTOn_qLinkHandleDep_take_one` certifies the interpreter with one-bit device replies.
 -/
 
@@ -50,6 +52,23 @@ abbrev qLinkHandleDepWith (read : List Bool → List Bool)
   qLinkHandleWith read (fun _ => M p.secParam) (iI.atParam p.secParam) (iS.atParam p.secParam)
     (fun _ => lendI p.secParam) (fun _ => lendS p.secParam) (fun _ => own p.secParam)
     (fun _ => codec p.secParam) p
+
+/-- Each linked request preserves canonical state words within the certified growth bound. -/
+theorem DepQPTCertificate.preserve_qLinkHandle {read : List Bool → List Bool}
+    (b : DepQPTCertificate M iI iS lendI lendS) (p : PPTParam n)
+    (req : (DeviceOperation ⊕ iS.Channel) × List Bool) (state : List Bool)
+    (hstate : state ∈ Set.range (b.codec p.secParam p.corrupted).enc)
+    (result : List Bool × List Bool)
+    (hr : result ∈ OracleComp.support
+      (qLinkHandleDepWith read M iI iS lendI lendS b.own b.codec p req state)) :
+    result.2 ∈ Set.range (b.codec p.secParam p.corrupted).enc ∧
+      result.2.length ≤ state.length + b.growth p (callDecoder.decode req.2).1 := by
+  rcases req with ⟨d | c, w⟩
+  · change result ∈ OracleComp.support ((·, state) <$> _) at hr
+    obtain ⟨r, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hr
+    exact ⟨hstate, Nat.le_add_right _ _⟩
+  · exact b.preserve_qWordHandle p (c, (callDecoder.decode w).1) state hstate result
+      (ProbOracleComp.support_simulate_subset _ _ hr)
 
 /-- The one-bit device interpreter runs in strict oracle polynomial time. -/
 theorem isOraclePPTOn_qLinkHandleDep_take_one (cert : DepQPTCertificate M iI iS lendI lendS)

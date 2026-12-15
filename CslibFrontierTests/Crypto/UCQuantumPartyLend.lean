@@ -7,6 +7,9 @@ Authors: Peter Rindal
 module
 -- upstream: local-only (test)
 
+import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.CompLink
+import CslibFrontier.Crypto.Protocols.UC.PPT.Link
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Classical
 import CslibFrontier.Crypto.Protocols.UC.Quantum.ComputationalClassical
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Link
@@ -637,5 +640,48 @@ example : (bitCaller.link echo.machine ∅).IsQPT WordInterface.empty
   change x ∈ (PMF.pure (([true], s), world)).support at hx
   obtain rfl := (PMF.mem_support_pure_iff _ _).mp hx
   exact Nat.le_refl 1
+
+/-! ### Composing two word relays
+
+Both handlers forward arbitrary words. The middle port admits replies of every length.
+The inner relay forwards only the prefix returned by the lowered external query.
+The caller may lend the outer relay a register of size equal to the security parameter.
+-/
+
+private abbrev activationRelay (w : ℕ → ℕ) (κ : ℕ) (_ : Finset (Fin 1)) :=
+  QMachine.ofMachine (fun _ => Fin 0) (fun _ => Fin (w κ))
+    (Machine.id (netSpec (List Bool) (List Bool)))
+
+private abbrev relays := fun κ C =>
+  (activationRelay id κ C).comp (activationRelay (fun _ => 0) κ C)
+
+private theorem relay_reply_bound :
+    QMachine.IsReplyBounded (activationRelay (fun _ => 0)) (.net msgPort) (.net msgPort)
+      (cardI := fun _ _ => 0) (fun _ _ => Equiv.refl _) := by
+  obtain ⟨bound, hpoly, fits⟩ := Machine.isReplyBounded_id (n := 1) (.net msgPort)
+  refine ⟨bound, hpoly, fun p q pos s x hx => ?_⟩
+  apply fits p q s x
+  change x ∈ OracleComp.support (qLowerWith (.net msgPort) (fun _ => Equiv.refl (Fin 0))
+    pos p.replyBound (ProbOracleComp.simulate liftC
+      (((Machine.id (netSpec (List Bool) (List Bool))).handle q).run s))) at hx
+  rw [qLowerWith_simulate_liftC] at hx
+  exact ProbOracleComp.support_simulate_subset _ _ hx
+
+example :
+    ∃ (own : ∀ _ : ℕ, WirePos (Empty ⊕ Empty)) (codec : DepQStateCodec relays),
+      IsOraclePPTOn (encHandlerCall (encPPTParam 1) (encFinite Unit) encBits)
+        (encProd encBits encBits)
+        (fun x => qWordHandleDep relays (.const (.net msgPort)) (.const (.net msgPort))
+          (cardI := fun _ _ => 0) (fun _ _ => Equiv.refl _)
+          (cardE := fun κ _ => κ) (fun _ _ => Equiv.refl _) own codec x.1 x.2.1 x.2.2) := by
+  have h := Machine.isPPTFamily_id (n := 1) (.net msgPort)
+  obtain ⟨a⟩ := h.toQ (LI := fun _ _ => Fin 0) (fun _ _ => Equiv.refl _)
+    (LE := fun κ _ => Fin κ)
+    (cardE := fun κ _ => κ) (fun _ _ => Equiv.refl _) (by
+      unfold HasLendCard
+      polytime)
+  obtain ⟨b⟩ := h.toQ (LI := fun _ _ => Fin 0) (fun _ _ => Equiv.refl _)
+    (LE := fun _ _ => Fin 0) (fun _ _ => Equiv.refl _) (ComputableInPolyTime.const 0)
+  exact ⟨_, _, a.handle_comp b relay_reply_bound⟩
 
 end Cslib.Crypto.Protocols.UC.Quantum

@@ -14303,6 +14303,7 @@ public import CslibFrontier.Computability.PCP.BinaryTernaryConstraint
 public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.ParameterBounds
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.TreeJunction
 public import CslibFrontier.Probability.Freivalds.SmallBias
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.CompLink
 public import CslibFrontier.Logics.FirstOrder.Ordered.FullTuple.DomainInterpretation
 public import CslibFrontier.Computability.Machines.RISCV.RV64I.Encoding
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SixPartyDemand

@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.LinkSemantics
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Predicates
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.DependentWord
-import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -26,6 +25,9 @@ polynomial bounds for sampling, activation and state growth.
 
 ## Main results
 
+* `queriesSatisfy_simulate_wireMap` transports elementarity along a wire embedding.
+* `queriesSatisfy_host_runFrom` and `queriesSatisfy_host_link` preserve elementarity from a
+  given state and a sampled initial state, respectively.
 * `DepQEnvironmentOn.IsQPT.link_of_reachable` preserves strict QPT given a
   polynomial-time cap on reachable replies.
 * `DepQEnvironmentOn.IsQPT.link` derives the same certificate from a global reply bound.
@@ -153,14 +155,8 @@ theorem DepQEnvironmentOn.IsQPT.link_of_reachable
     (fun e w => cert.growth (param e) (callDecoder.decode w).1)
     (hprog.preprocess henv) (cert.init.preprocess hparam)
     (isOraclePPTOn_qLinkHandleDep_take_one cert hparam)
-    (cert.growth_poly.comp hproj.polyBounded_length) ?_).congr fun e State oracle s => ?_
-  · rintro e ⟨d | c, w⟩ state hstate result hmem
-    · change result ∈ OracleComp.support ((·, state) <$> _) at hmem
-      rw [OracleComp.mem_supportWith_map_iff] at hmem
-      obtain ⟨r, _, rfl⟩ := hmem
-      exact ⟨hstate, Nat.le_add_right _ _⟩
-    · exact cert.preserve_qWordHandle _ _ _ hstate _
-        (ProbOracleComp.support_simulate_subset _ _ hmem)
+    (cert.growth_poly.comp hproj.polyBounded_length)
+    (fun e => cert.preserve_qLinkHandle (param e))).congr fun e State oracle s => ?_
   change _ = ProbOracleComp.runWith oracle (qLowerWith (iI.atParam e.secParam) _ _ _
     (((M e.secParam C).host (Z.Reg e.secParam)).link (Z e.secParam e.aux))) s
   simp only [Machine.link, qLowerWith_bind, qLowerWith_sample, qLowerWith_map,
