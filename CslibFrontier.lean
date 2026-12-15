@@ -3492,6 +3492,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle.FunctionOrac
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.ShiftedBlocks
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TrivalentVolume
 public import CslibFrontier.Probability.MarkovChain.PathLaw
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.BucketRouterProg
 public import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.FinEnumBridges
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.DedupTheory
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingIntermediates
@@ -3936,6 +3937,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.Unate
 public import CslibFrontier.Foundations.Data.Finset.PowerSum
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Execution
 public import CslibFrontier.Computability.Kolmogorov.MKtP.Locality
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.Z2PoolProg
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.BoundaryRotation
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.CrossoverLayoutChecks
 public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.Products
