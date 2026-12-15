@@ -14642,6 +14642,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Po
 public import CslibFrontier.Computability.Complexity.Classes.Space.Unambiguous
 public import CslibFrontier.Computability.WordRAM.AddressSpace.Resize
 public import CslibFrontier.Computability.Circuit.Boolean.KtTournament.SurplusNot.Recurrence
+public import CslibFrontier.Crypto.Computational.LWE.DualRegev.Concrete
 public import CslibFrontier.Computability.Distributed.SetAgreement.AtomicSnapshot.Machine
 public import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation.TourSplit
 public import CslibFrontier.Crypto.Protocols.MPC.SharedMul

@@ -8,6 +8,7 @@ module
 
 import CslibFrontier.Crypto.Computational.GPVIBE.Concrete
 import CslibFrontier.Crypto.Computational.Homomorphic.GSW.Parameters
+import CslibFrontier.Crypto.Computational.LWE.DualRegev.Concrete
 import CslibFrontier.Crypto.Computational.LWE.Regev.Security
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Tactic.RealizePPT
@@ -376,6 +377,241 @@ example (hLWE : DecisionLWE Homomorphic.GSW.Parameters.dimension
     Homomorphic.GSW.Parameters.computableInPolyTime_width
     (Filter.Eventually.of_forall dualRegev_entropy_margin) hLWE
     keyAdversary keyAdversary_isPPT
+
+section DualRegevConcrete
+
+open scoped NNReal
+
+-- Non-vacuous hiding-error and total concrete error bounds `< 1`.
+example :
+    DualRegev.hidingError 1 8 4 < 1 ∧
+      DualRegev.hidingError 1 8 4 ≤ (1 : ℝ≥0) / 2 ^ 2 ∧
+      DualRegev.dualRegevConcreteError 1 8 4 (1 / 8 : ℝ≥0) < 1 := by
+  refine ⟨DualRegev.hidingError_lt_one (by norm_num),
+    DualRegev.hidingError_le_inv_two_pow (by norm_num),
+    (add_le_add le_rfl
+      (DualRegev.hidingError_le_inv_two_pow (s := 2) (by norm_num))).trans_lt (by norm_num)⟩
+
+-- Finite-control concrete IND-CPA transfers and asymptotic recovery on GSW parameters.
+example {ε : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0}
+    (hLWE : Game.IndistinguishableWithin
+      (fun D k => LWE.realGame
+        (PMF.uniformOfFintype
+          (Fin (Homomorphic.GSW.Parameters.dimension k) →
+            ZMod (2 ^ Homomorphic.GSW.Parameters.width k)))
+        (PMF.pi fun _ : Fin (Homomorphic.GSW.Parameters.samples k + 1) =>
+          LWE.noiseLaw (Homomorphic.GSW.Parameters.width k)
+            (Homomorphic.GSW.Parameters.noise k))
+        (D k))
+      (fun D k => LWE.randomGame (D k))
+      (LWE.WithinLWEControl Homomorphic.GSW.Parameters.dimension
+        (fun k => Homomorphic.GSW.Parameters.samples k + 1)
+        Homomorphic.GSW.Parameters.width)
+      ε) :
+    ∃ kGlue sGlue c d : ℕ, Game.IndistinguishableWithin
+      (fun adversary k => ProbComp.eval (Encryption.game
+        (fun j => DualRegev.keyGenSerialized (Homomorphic.GSW.Parameters.dimension j)
+          (Homomorphic.GSW.Parameters.samples j) (Homomorphic.GSW.Parameters.width j))
+        (fun j => DualRegev.encryptSerialized (Homomorphic.GSW.Parameters.dimension j)
+          (Homomorphic.GSW.Parameters.samples j) (Homomorphic.GSW.Parameters.width j)
+          (Homomorphic.GSW.Parameters.noise j))
+        adversary false k))
+      (fun adversary k => ProbComp.eval (Encryption.game
+        (fun j => DualRegev.keyGenSerialized (Homomorphic.GSW.Parameters.dimension j)
+          (Homomorphic.GSW.Parameters.samples j) (Homomorphic.GSW.Parameters.width j))
+        (fun j => DualRegev.encryptSerialized (Homomorphic.GSW.Parameters.dimension j)
+          (Homomorphic.GSW.Parameters.samples j) (Homomorphic.GSW.Parameters.width j)
+          (Homomorphic.GSW.Parameters.noise j))
+        adversary true k))
+      (Encryption.WithinStageControl encBool)
+      fun k B => DualRegev.dualRegevConcreteError
+        (Homomorphic.GSW.Parameters.dimension k) (Homomorphic.GSW.Parameters.samples k)
+        (Homomorphic.GSW.Parameters.width k)
+        (ε k (Encryption.twoStageWrapperControlProfile kGlue sGlue c d B)) :=
+  DualRegev.indcpaControlWithin Homomorphic.GSW.Parameters.computableInPolyTime_dimension
+    Homomorphic.GSW.Parameters.computableInPolyTime_samples
+    Homomorphic.GSW.Parameters.computableInPolyTime_width hLWE
+
+example {maxLen : ℕ → ℕ} {ε : ℕ → Probability.StageControlBudget → ℝ≥0}
+    (hLWE : Game.IndistinguishableWithin
+      (fun (D : LWE.Distinguisher Homomorphic.GSW.Parameters.dimension
+          (fun k => Homomorphic.GSW.Parameters.samples k + 1)
+          Homomorphic.GSW.Parameters.width) k =>
+        LWE.realGame
+          (PMF.uniformOfFintype
+            (Fin (Homomorphic.GSW.Parameters.dimension k) →
+              ZMod (2 ^ Homomorphic.GSW.Parameters.width k)))
+          (PMF.pi fun _ : Fin (Homomorphic.GSW.Parameters.samples k + 1) =>
+            LWE.noiseLaw (Homomorphic.GSW.Parameters.width k)
+              (Homomorphic.GSW.Parameters.noise k))
+          (D k))
+      (fun (D : LWE.Distinguisher Homomorphic.GSW.Parameters.dimension
+          (fun k => Homomorphic.GSW.Parameters.samples k + 1)
+          Homomorphic.GSW.Parameters.width) k =>
+        LWE.randomGame (D k))
+      (fun k b (D : LWE.Distinguisher Homomorphic.GSW.Parameters.dimension
+          (fun j => Homomorphic.GSW.Parameters.samples j + 1)
+          Homomorphic.GSW.Parameters.width) =>
+        Probability.ControlTime.WithinControlProfileUpTo
+          (LWE.encInput Homomorphic.GSW.Parameters.dimension
+            (fun j => Homomorphic.GSW.Parameters.samples j + 1)
+            Homomorphic.GSW.Parameters.width)
+          encBool maxLen k b fun x => D x.secParam x.matrix x.target)
+      ε) :
+    ∃ kGlue sGlue c d : ℕ, Game.IndistinguishableWithin
+      (fun adversary k => ProbComp.eval (Encryption.game
+        (fun j => DualRegev.keyGenSerialized (Homomorphic.GSW.Parameters.dimension j)
+          (Homomorphic.GSW.Parameters.samples j) (Homomorphic.GSW.Parameters.width j))
+        (fun j => DualRegev.encryptSerialized (Homomorphic.GSW.Parameters.dimension j)
+          (Homomorphic.GSW.Parameters.samples j) (Homomorphic.GSW.Parameters.width j)
+          (Homomorphic.GSW.Parameters.noise j))
+        adversary false k))
+      (fun adversary k => ProbComp.eval (Encryption.game
+        (fun j => DualRegev.keyGenSerialized (Homomorphic.GSW.Parameters.dimension j)
+          (Homomorphic.GSW.Parameters.samples j) (Homomorphic.GSW.Parameters.width j))
+        (fun j => DualRegev.encryptSerialized (Homomorphic.GSW.Parameters.dimension j)
+          (Homomorphic.GSW.Parameters.samples j) (Homomorphic.GSW.Parameters.width j)
+          (Homomorphic.GSW.Parameters.noise j))
+        adversary true k))
+      (Encryption.WithinStageControlUpTo encBool
+        (fun k => Probability.ControlTime.gluePoly c d (maxLen k))
+        (fun k tChoose => Encryption.stageGuessControlLen c d tChoose (maxLen k)))
+      fun k B => DualRegev.dualRegevConcreteError
+        (Homomorphic.GSW.Parameters.dimension k) (Homomorphic.GSW.Parameters.samples k)
+        (Homomorphic.GSW.Parameters.width k)
+        (ε k (Encryption.twoStageWrapperControlBudget kGlue sGlue c d B (maxLen k))) :=
+  DualRegev.indcpaControlWithin_upTo Homomorphic.GSW.Parameters.computableInPolyTime_dimension
+    Homomorphic.GSW.Parameters.computableInPolyTime_samples
+    Homomorphic.GSW.Parameters.computableInPolyTime_width hLWE
+
+example {ε : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0}
+    (hLWE : Game.IndistinguishableWithin
+      (fun D k => LWE.realGame
+        (PMF.uniformOfFintype
+          (Fin (Homomorphic.GSW.Parameters.dimension k) →
+            ZMod (2 ^ Homomorphic.GSW.Parameters.width k)))
+        (PMF.pi fun _ : Fin (Homomorphic.GSW.Parameters.samples k + 1) =>
+          LWE.noiseLaw (Homomorphic.GSW.Parameters.width k)
+            (Homomorphic.GSW.Parameters.noise k))
+        (D k))
+      (fun D k => LWE.randomGame (D k))
+      (LWE.WithinLWEControl Homomorphic.GSW.Parameters.dimension
+        (fun k => Homomorphic.GSW.Parameters.samples k + 1)
+        Homomorphic.GSW.Parameters.width)
+      ε)
+    (hneg : ∀ b : Probability.ControlTime.ControlProfile,
+      PolynomiallyBounded b.profile → Negligible fun k => ε k b) :
+    Encryption.INDCPA
+      (fun k => DualRegev.keyGenSerialized (Homomorphic.GSW.Parameters.dimension k)
+        (Homomorphic.GSW.Parameters.samples k) (Homomorphic.GSW.Parameters.width k))
+      (fun k => DualRegev.encryptSerialized (Homomorphic.GSW.Parameters.dimension k)
+        (Homomorphic.GSW.Parameters.samples k) (Homomorphic.GSW.Parameters.width k)
+        (Homomorphic.GSW.Parameters.noise k)) :=
+  DualRegev.indcpa_of_controlWithin Homomorphic.GSW.Parameters.computableInPolyTime_dimension
+    Homomorphic.GSW.Parameters.computableInPolyTime_samples
+    Homomorphic.GSW.Parameters.computableInPolyTime_width
+    (Filter.Eventually.of_forall dualRegev_entropy_margin) hLWE hneg
+
+-- Width-zero decryption collapse.
+example (pk sk ct : List Bool) :
+    DualRegev.decryptSerialized 2 0 sk ct = false ∧
+      ProbComp.eval (do
+        let c ← DualRegev.encryptSerialized 1 2 0 1 pk true
+        return DualRegev.decryptSerialized 2 0 sk c) = PMF.pure false :=
+  ⟨DualRegev.decryptSerialized_width_zero 2 sk ct,
+    DualRegev.eval_decrypt_encrypt_true_width_zero 1 2 1 pk sk⟩
+
+-- Degenerate `n = 0` strict-PPT `advantage = 1` break and asymptotic `INDCPA` refutation.
+example :
+    (DualRegev.trivialScalarAdversary (fun _ => 4)).IsPPT ∧
+      Encryption.advantage (Encryption.game
+        (fun _ => DualRegev.keyGenSerialized 0 4 4)
+        (fun _ => DualRegev.encryptSerialized 0 4 4 1)
+        (DualRegev.trivialScalarAdversary (fun _ => 4))) 0 = 1 ∧
+      ¬ Encryption.INDCPA
+        (fun _ => DualRegev.keyGenSerialized 0 4 4)
+        (fun _ => DualRegev.encryptSerialized 0 4 4 1) :=
+  ⟨DualRegev.isPPT_trivialScalarAdversary (by fun_prop),
+    DualRegev.advantage_game_trivialScalarAdversary_eq_one (Or.inr rfl) (by norm_num)
+      (by norm_num),
+    DualRegev.not_indCPA_of_zeroDimOrSamples (by fun_prop)
+      (Filter.Frequently.of_forall fun _ => ⟨Or.inr rfl, by norm_num, by norm_num⟩)⟩
+
+-- Exponential `keySearchAdversary` exact break and statistical/unbounded refutation.
+example :
+    Encryption.advantage (Encryption.game
+        (fun _ => DualRegev.keyGenSerialized 1 8 6)
+        (fun _ => DualRegev.encryptSerialized 1 8 6 1)
+        (DualRegev.keySearchAdversary (fun _ => 1) (fun _ => 8) (fun _ => 6))) 0 = 1 ∧
+      ¬ Game.IndistinguishableWithin
+        (fun adversary k => ProbComp.eval (Encryption.game
+          (fun _ => DualRegev.keyGenSerialized 1 8 6)
+          (fun _ => DualRegev.encryptSerialized 1 8 6 1) adversary false k))
+        (fun adversary k => ProbComp.eval (Encryption.game
+          (fun _ => DualRegev.keyGenSerialized 1 8 6)
+          (fun _ => DualRegev.encryptSerialized 1 8 6 1) adversary true k))
+        (fun _ (_ : Unit) _ => True)
+        (fun _ _ => (1 / 2 : ℝ≥0)) :=
+  ⟨DualRegev.advantage_game_keySearchAdversary_eq_one (by norm_num) (by norm_num),
+    DualRegev.not_indcpaWithin_keySearch (n := fun _ => 1) (m := fun _ => 8) (w := fun _ => 6)
+      (η := fun _ => 1) (security := 0) (r := ()) trivial (by norm_num) (by norm_num)
+      (by norm_num)⟩
+
+-- Noiseless `n = 1` Decision-LWE parity break (including `w = 0`, `m = 0`) and noiseless IND-CPA
+-- refutation.
+example :
+    IsPPT encBool (LWE.lweParityOneDistinguisher (fun _ => 3) (fun _ => 4)) ∧
+      Game.succProbability (distinguishingGame
+        (LWE.realEnsemble (fun _ => 1) (fun _ => 3 + 1) (fun _ => 0)
+          (fun _ => LWE.noiseLaw 0 0) 0)
+        (LWE.lweParityOneDistinguisher (fun _ => 3) (fun _ => 0) 0)) = 1 ∧
+      1 - (1 : ℝ≥0) / 2 ^ 3 ≤
+        Game.advantage
+          (distinguishingGame
+            (LWE.realEnsemble (fun _ => 1) (fun _ => 3 + 1) (fun _ => 4)
+              (fun _ => LWE.noiseLaw 4 0) 0)
+            (LWE.lweParityOneDistinguisher (fun _ => 3) (fun _ => 4) 0))
+          (distinguishingGame
+            (LWE.uniformEnsemble (fun _ => 1) (fun _ => 3 + 1) (fun _ => 4) 0)
+            (LWE.lweParityOneDistinguisher (fun _ => 3) (fun _ => 4) 0)) ∧
+      ¬ Game.IndistinguishableWithin
+        (fun (D : Crypto.Distinguisher) k => distinguishingGame
+          (LWE.realEnsemble (fun _ => 1) (fun _ => 3 + 1) (fun _ => 4)
+            (fun _ => LWE.noiseLaw 4 0) k) (D k))
+        (fun (D : Crypto.Distinguisher) k => distinguishingGame
+          (LWE.uniformEnsemble (fun _ => 1) (fun _ => 3 + 1) (fun _ => 4) k) (D k))
+        (fun _ (_ : Unit) _ => True)
+        (fun _ _ => (1 / 2 : ℝ≥0)) ∧
+      ¬ DecisionLWE (fun _ => 1) (fun _ => 0 + 1) (fun k => k + 1)
+          (fun k => LWE.noiseLaw (k + 1) 0) ∧
+      Encryption.advantage (Encryption.game
+        (fun _ => DualRegev.keyGenSerialized 1 4 4)
+        (fun _ => DualRegev.encryptSerialized 1 4 4 0)
+        (DualRegev.noiselessLinearCheckAdversary (fun _ => 1) (fun _ => 4) (fun _ => 4))) 0 = 1 ∧
+      ¬ Game.IndistinguishableWithin
+        (fun adversary k => ProbComp.eval (Encryption.game
+          (fun _ => DualRegev.keyGenSerialized 1 4 4)
+          (fun _ => DualRegev.encryptSerialized 1 4 4 0) adversary false k))
+        (fun adversary k => ProbComp.eval (Encryption.game
+          (fun _ => DualRegev.keyGenSerialized 1 4 4)
+          (fun _ => DualRegev.encryptSerialized 1 4 4 0) adversary true k))
+        (fun _ (_ : Unit) _ => True)
+        (fun _ _ => (1 / 2 : ℝ≥0)) :=
+  ⟨LWE.isPPT_lweParityOneDistinguisher (by fun_prop) (by fun_prop),
+    LWE.succProbability_realEnsemble_lweParityOne (n := fun _ => 1) (m := fun _ => 3)
+      (w := fun _ => 0) (η := fun _ => 0) rfl rfl,
+    LWE.advantage_lweParityOne_ge (n := fun _ => 1) (m := fun _ => 3)
+      (w := fun _ => 4) (η := fun _ => 0) rfl (by norm_num) rfl,
+    LWE.not_decisionLWEWithin_of_noiseless (n := fun _ => 1) (m := fun _ => 3) (w := fun _ => 4)
+      (η := fun _ => 0) (Within := fun _ (_ : Unit) _ => True) (ε := fun _ _ => (1 / 2 : ℝ≥0))
+      (security := 0) (r := ()) trivial rfl (by norm_num) rfl
+      (lt_tsub_iff_left.mpr (by norm_num)),
+    not_decisionLWE_of_noiseless (Filter.Frequently.of_forall fun _ => ⟨rfl, by omega, rfl⟩),
+    DualRegev.advantage_game_noiselessLinearCheckAdversary_eq_one (by norm_num) rfl,
+    DualRegev.not_indcpaWithin_noiseless (n := fun _ => 1) (m := fun _ => 4) (w := fun _ => 4)
+      (η := fun _ => 0) (security := 0) (r := ()) trivial (by norm_num) rfl (by norm_num)⟩
+
+end DualRegevConcrete
 
 section DualRegevOpened
 

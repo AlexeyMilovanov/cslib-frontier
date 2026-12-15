@@ -454,18 +454,6 @@ end ConcreteGPVIBE
 
 section SharpnessAndRefutations
 
-private theorem encodeBit_true_ne_zero {w : ℕ} (hw : 1 ≤ w) :
-    LWE.encodeBit w true ≠ 0 := by
-  have hlt : 2 ^ (w - 1) < 2 ^ w := Nat.pow_lt_pow_right (by norm_num) (by omega)
-  have hpos : 0 < 2 ^ (w - 1) := by positivity
-  intro h
-  have hval := congrArg ZMod.val h
-  simp only [LWE.encodeBit, Bool.toNat_true, Nat.cast_one, one_mul, ZMod.val_zero] at hval
-  have hcast : ((2 ^ (w - 1) : ZMod (2 ^ w)).val) = 2 ^ (w - 1) := by
-    rw [show (2 ^ (w - 1) : ZMod (2 ^ w)) = ((2 ^ (w - 1) : ℕ) : ZMod (2 ^ w)) by push_cast; rfl,
-      ZMod.val_natCast, Nat.mod_eq_of_lt hlt]
-  omega
-
 /-- **Width `w = 0` correctness refutation:** at modulus `2 ^ 0 = 1`, `gpvIBE.decrypt` collapses
 every ciphertext to `some false` (`LWE.decode_zero`), so `IBE.decryptionErrorGame` wins with exact
 probability `1`. -/
@@ -544,7 +532,7 @@ theorem advantage_gpvIBEGame_gpvZeroQueryNoiselessAdv_eq_one {m w : ℕ} {Trapdo
     · simp only [Bool.false_eq_true, ↓reduceIte, Bool.toNat_false, Nat.cast_zero, zero_mul,
         Bool.toNat_true, Nat.cast_one, one_mul]
       exact congrArg PMF.pure (decide_eq_false (by
-        simpa [LWE.encodeBit] using (encodeBit_true_ne_zero hw).symm))
+        simpa [LWE.encodeBit] using (LWE.encodeBit_true_ne_zero hw).symm))
     · simp only [↓reduceIte, Bool.toNat_true, Nat.cast_one, one_mul, decide_true]
   rw [heval false, heval true]
   simp [Game.advantage, Game.succProbability]
@@ -655,7 +643,7 @@ theorem advantage_gpvIBEGame_gpvOneQueryNoiselessAdv_eq_one {n m w : ℕ} {Trapd
           rw [Matrix.mulVec_sub, hvec, sub_self]
         have hs' : s' = s := sub_eq_zero.mp (hinj ⟨A, tr⟩ hkeys (s' - s) hdiff)
         subst hs'
-        exact encodeBit_true_ne_zero hw (by simpa using hsc)
+        exact LWE.encodeBit_true_ne_zero hw (by simpa using hsc)
       have hno' : ¬ ∃ s' : Fin n → ZMod (2 ^ w),
           A *ᵥ s' = A *ᵥ s ∧ u₀ ⬝ᵥ s' + 2 ^ (w - 1) = u₀ ⬝ᵥ s := by
         simpa [LWE.encodeBit] using hno

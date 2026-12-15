@@ -34,6 +34,7 @@ common magnitude bound `natAbs_binarySum_le` for integer subset sums over Boolea
 
 ## Main results
 
+* `Cslib.Crypto.LWE.encodeBit_true_ne_zero`: encoding `true` is nonzero for positive width.
 * `Cslib.Crypto.LWE.computableInPolyTime_decodeResidue`: polynomial-time rounding of binary residue
   representatives for unary width `w`.
 * `Cslib.Crypto.LWE.decode_eq_of_error`: errors of magnitude strictly below one quarter of the
@@ -61,6 +62,18 @@ open Turing.MultiTapeTM
 /-- Half-modulus encoding: `false ↦ 0` and `true ↦ 2 ^ (w - 1)`. -/
 def encodeBit (w : ℕ) (μ : Bool) : ZMod (2 ^ w) :=
   (μ.toNat : ZMod (2 ^ w)) * 2 ^ (w - 1)
+
+/-- For positive width `0 < w`, the encoding of `true` (`2 ^ (w - 1)`) is nonzero modulo `2 ^ w`. -/
+theorem encodeBit_true_ne_zero {w : ℕ} (hw : 0 < w) : encodeBit w true ≠ 0 := by
+  have hlt : 2 ^ (w - 1) < 2 ^ w := Nat.pow_lt_pow_right (by norm_num) (by omega)
+  have hpos : 0 < 2 ^ (w - 1) := by positivity
+  intro h
+  have hval := congrArg ZMod.val h
+  simp only [encodeBit, Bool.toNat_true, Nat.cast_one, one_mul, ZMod.val_zero] at hval
+  have hcast : (2 ^ (w - 1) : ZMod (2 ^ w)).val = 2 ^ (w - 1) := by
+    rw [show (2 ^ (w - 1) : ZMod (2 ^ w)) = ((2 ^ (w - 1) : ℕ) : ZMod (2 ^ w)) by push_cast; rfl,
+      ZMod.val_natCast, Nat.mod_eq_of_lt hlt]
+  omega
 
 /-- Decode a natural residue representative modulo `2 ^ w` by selecting the half-open middle half
 `[2 ^ w / 4, 3 * 2 ^ w / 4)` of `[0, 2 ^ w)`. -/
