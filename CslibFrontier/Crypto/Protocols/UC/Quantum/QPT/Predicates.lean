@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Certificate
-public import CslibFrontier.Crypto.Protocols.UC.Quantum.Execution
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Dependent
 
 /-!
 # Strict-QPT predicates for quantum UC protocols, adversaries, environments and functionalities
@@ -92,11 +92,7 @@ adv`. -/
 def QEnvironmentOn.IsQPT {ι : Type} {L : ℕ → ι → Type} {S : ι → Type}
     (Z : QEnvironmentOn L S) (iS : WordInterface S) {cardS : ℕ → ι → ℕ}
     (lendS : ∀ κ s, L κ s ≃ Fin (cardS κ s)) : Prop :=
-  ∃ own : ∀ κ, WirePos (Z.Reg κ),
-    IsOraclePPTOn encEnvParam encBool (fun e =>
-      qLowerWith iS (lendS e.secParam) (own e.secParam) e.replyBound (Z e.secParam e.aux)) ∧
-    (∀ κ z, OracleComp.QueriesSatisfy IsElementaryReq (Z κ z)) ∧
-    ∀ κ z, Z.init κ z = basis fun _ => false
+  (DepQEnvironmentOn.ofFixed Z).IsQPT (.const iS) lendS
 
 /-! ### Ideal functionalities -/
 

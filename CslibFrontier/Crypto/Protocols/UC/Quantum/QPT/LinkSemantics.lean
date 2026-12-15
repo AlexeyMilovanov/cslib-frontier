@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Relocation
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Certificate
-public import CslibFrontier.Crypto.Protocols.UC.Quantum.Execution
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Dependent
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
@@ -434,26 +434,61 @@ end Translation
 
 /-! ### Reply caps for environments -/
 
+section GrowingCap
+
+variable {n : ℕ} {O : ℕ → Type} {ι ιI : ℕ → Type}
+  {L S : (κ : ℕ) → ι κ → Type} {LI I : (κ : ℕ) → ιI κ → Type}
+
+/-- As `Computational.ReplyCap`: one polynomial-time cap covers the replies of `M` reachable from
+`Z`, for every linked layout, every word oracle of the device and imported channels, and every
+supported initial machine state. -/
+@[expose]
+def Computational.DepReplyCap
+    (M : (κ : ℕ) → Finset (Fin n) → QMachine (O κ) (LI κ) (I κ) (L κ) (S κ))
+    (iI : DepWordInterface I) (iS : DepWordInterface S) {cardI : ∀ κ, ιI κ → ℕ}
+    (lendI : ∀ κ i, LI κ i ≃ Fin (cardI κ i)) (C : Finset (Fin n)) (Z : DepQEnvironmentOn L S) :
+    Prop :=
+  ∃ cap : EnvParam → ℕ, ComputableInPolyTime cap encEnvParam encUnary ∧
+    ∀ (e : EnvParam) (pos : WirePos (Z.Reg e.secParam ⊕ O e.secParam)) (State : Type)
+      (oracle : (DeviceOperation ⊕ iI.Channel) × List Bool → StateT State PMF (List Bool))
+      (sO : State) (s0 : (M e.secParam C).State), s0 ∈ (M e.secParam C).init.eval.support →
+      QRepliesFitOn (M e.secParam C) (iI.atParam e.secParam) (iS.atParam e.secParam)
+        (lendI e.secParam) pos e.replyBound (cap e) oracle
+        (Z e.secParam e.aux) s0 sO
+
+/-- A polynomial bound on all activations gives a computable cap for each caller. -/
+theorem Computational.DepReplyCap.of_global
+    {M : (κ : ℕ) → Finset (Fin n) → QMachine (O κ) (LI κ) (I κ) (L κ) (S κ)}
+    {iI : DepWordInterface I} {iS : DepWordInterface S} {cardI : ∀ κ, ιI κ → ℕ}
+    {lendI : ∀ κ i, LI κ i ≃ Fin (cardI κ i)} (Z : DepQEnvironmentOn L S) (C : Finset (Fin n))
+    (hMR : QMachine.IsDepReplyBounded M iI iS lendI) :
+    Computational.DepReplyCap M iI iS lendI C Z := by
+  obtain ⟨bound, hpoly, hle⟩ := hMR
+  obtain ⟨c, d, hcd⟩ := hpoly.exists_le
+  let param : EnvParam → PPTParam n := fun e => ⟨e.secParam, e.replyBound, C⟩
+  let cap : EnvParam → ℕ := fun e => c * ((encPPTParam n (param e)).length + 1) ^ d
+  refine ⟨cap, by realize_ppt [cap, param], fun e pos _ oracle sO s0 _ => ?_⟩
+  apply QRepliesFitOn.mono_cap _ (hcd (param e))
+  exact QRepliesFitOn.of_global (M e.secParam C) (iI.atParam e.secParam) (iS.atParam e.secParam)
+    (lendI e.secParam) pos e.replyBound (bound (param e)) oracle
+    (fun q e' s x hx => hle (param e) q _ s x hx) _ _ _
+
+end GrowingCap
+
 section Link
 
 variable {n : ℕ} {O : ℕ → Type} {ι ιI : Type} {L : ℕ → ι → Type} {S : ι → Type}
   {LI : ℕ → ιI → Type} {I : ιI → Type}
 
-/-- As `Computational.ReplyCap`: one polynomial-time cap covers the replies of `M` reachable from
-`Z`, for every linked layout, every word oracle of the device and imported channels, and every
-supported initial machine state. -/
+/-- Reachable reply cap for fixed interfaces. -/
 @[expose]
 def Computational.QReplyCap
     (M : (κ : ℕ) → Finset (Fin n) → QMachine (O κ) (LI κ) I (L κ) S)
     (iI : WordInterface I) (iS : WordInterface S) {cardI : ℕ → ιI → ℕ}
     (lendI : ∀ κ i, LI κ i ≃ Fin (cardI κ i)) (C : Finset (Fin n)) (Z : QEnvironmentOn L S) :
     Prop :=
-  ∃ cap : EnvParam → ℕ, ComputableInPolyTime cap encEnvParam encUnary ∧
-    ∀ (e : EnvParam) (pos : WirePos (Z.Reg e.secParam ⊕ O e.secParam)) (State : Type)
-      (oracle : (DeviceOperation ⊕ iI.Channel) × List Bool → StateT State PMF (List Bool))
-      (sO : State) (s0 : (M e.secParam C).State), s0 ∈ (M e.secParam C).init.eval.support →
-      QRepliesFitOn (M e.secParam C) iI iS (lendI e.secParam) pos e.replyBound (cap e) oracle
-        (Z e.secParam e.aux) s0 sO
+  Computational.DepReplyCap (I := fun _ => I) (S := fun _ => S)
+    M (.const iI) (.const iS) lendI C (.ofFixed Z)
 
 /-- A polynomial bound on all activations gives a computable cap for each caller. -/
 theorem Computational.QReplyCap.of_global
@@ -461,15 +496,9 @@ theorem Computational.QReplyCap.of_global
     {iI : WordInterface I} {iS : WordInterface S} {cardI : ℕ → ιI → ℕ}
     {lendI : ∀ κ i, LI κ i ≃ Fin (cardI κ i)} (Z : QEnvironmentOn L S) (C : Finset (Fin n))
     (hMR : QMachine.IsReplyBounded M iI iS lendI) :
-    Computational.QReplyCap M iI iS lendI C Z := by
-  obtain ⟨bound, hpoly, hle⟩ := hMR
-  obtain ⟨c, d, hcd⟩ := hpoly.exists_le
-  let param : EnvParam → PPTParam n := fun e => ⟨e.secParam, e.replyBound, C⟩
-  let cap : EnvParam → ℕ := fun e => c * ((encPPTParam n (param e)).length + 1) ^ d
-  refine ⟨cap, by realize_ppt [cap, param], fun e pos _ oracle sO s0 _ => ?_⟩
-  apply QRepliesFitOn.mono_cap _ (hcd (param e))
-  exact QRepliesFitOn.of_global _ _ _ _ _ _ _ oracle
-    (fun q e' s x hx => hle (param e) q _ s x hx) _ _ _
+    Computational.QReplyCap M iI iS lendI C Z :=
+  Computational.DepReplyCap.of_global (I := fun _ => I) (S := fun _ => S)
+    (iI := .const iI) (iS := .const iS) (lendI := lendI) (.ofFixed Z) C hMR
 
 end Link
 
