@@ -13133,6 +13133,7 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Metric
 public import CslibFrontier.Computability.PolyTime.PermutationTable
 public import CslibFrontier.Probability.LampChart.Typical
 public import CslibFrontier.Foundations.Data.MvPolynomial.RestrictedHessianRank
+public import CslibFrontier.Computability.Circuit.Boolean.BalancedLookup
 public import CslibFrontier.Crypto.Protocols.SSP.Concrete
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.VariableCycleColors
 public import CslibFrontier.Computability.Complexity.Reduction.Guard
