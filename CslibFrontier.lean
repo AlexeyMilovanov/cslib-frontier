@@ -4454,6 +4454,7 @@ public import CslibFrontier.GameTheory.Mechanism.Scheduling.UnrelatedMachines
 public import CslibFrontier.Probability.PMF.Bind
 public import CslibFrontier.Computability.Circuit.Quantum.Basic
 public import CslibFrontier.Algorithms.Online.PrimalDualCoveringAndSetCover.TreeCubeLowerBound
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochShadowProg
 public import CslibFrontier.GameTheory.Congestion.WeightedAffine
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.GridVertices
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkTranscript.ReplayTraversal
