@@ -13593,6 +13593,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Basis.U2.BranchingPro
 public import CslibFrontier.Foundations.Combinatorics.Convexity.OrderedFieldTverbergAndZonotopeEhrhart.EhrhartReciprocityAndPick
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.PerronFrobenius
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Measure
+public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.SupplierSubmodFamily
 public import CslibFrontier.Computability.RelationProgram.DNF
 public import CslibFrontier.Computability.Complexity.Classes.IP.Games.GoldwasserSipser
 public import CslibFrontier.Algorithms.WordRAM.RadixSort.Program
