@@ -139,6 +139,8 @@ class GuideSelectionTests(unittest.TestCase):
                     "public import CslibFrontier.Unrelated\n"
                 ),
                 "CslibFrontierTests/Test.lean": "module\n",
+                "CslibFrontierResults/Entry.lean": "def entry := 1\n",
+                "CslibFrontierResults.lean": "import CslibFrontierResults.Entry\n",
                 "ROADMAP.md": "updated\n",
             },
         )
@@ -181,6 +183,20 @@ class GuideSelectionTests(unittest.TestCase):
         result2, output2 = self.run_selector(checkout2, base2)
         self.assertEqual(result2.returncode, 0, result2.stderr)
         self.assertEqual(parse_outputs(output2), {"check": "true", "render": "false"})
+
+    def test_guide_importing_results_or_tests_fails_closed(self):
+        for imp in ("CslibFrontierResults", "CslibFrontierResults.Entry", "CslibFrontierTests.Foo"):
+            with self.subTest(imp=imp):
+                base_files = self.base_tree()
+                base_files["guide/UsesExtra.lean"] = f"import {imp}\n"
+                checkout, base, _ = self.make_repo(
+                    base_files,
+                    head_writes={"CslibFrontierResults.lean": "def entry := 2\n"},
+                    name=f"guide_imports_{imp.replace('.', '_')}",
+                )
+                result, output = self.run_selector(checkout, base)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(parse_outputs(output), {"check": "true", "render": "false"})
 
     def test_guide_and_tooling_changes_render(self):
         for rel in (
