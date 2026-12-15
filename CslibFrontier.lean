@@ -13189,6 +13189,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Quantum.RoutedOracle.Bridge
 public import CslibFrontier.Computability.PCP.Approximation.MaxCSP.UpperBounds
 public import CslibFrontier.Crypto.Protocols.BCS.ROM
 public import CslibFrontier.Crypto.Game.UniformGuess
+public import CslibFrontier.Foundations.Analysis.Lattice.MinkowskiHlawka
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RouterEvalProg
 public import CslibFrontier.Probability.PairwiseIndependentHash.ValidatedWords
 public import CslibFrontier.Computability.WordRAM.Multiword.Workspace
@@ -15626,6 +15627,7 @@ public import CslibFrontier.Crypto.Computational.Encryption.NonceBased
 public import CslibFrontier.Computability.BranchingProgram.SemanticVsSyntacticReadKPincer.HamPathIPUpper
 public import CslibFrontier.Crypto.Computational.Lattice.GapSVPFromBDD
 public import CslibFrontier.DataStructure.AVLTree.Side
+public import CslibFrontier.Crypto.Computational.Lattice.DualAttackTightness
 public import CslibFrontier.Languages.Electrical.NetlistPrint
 public import CslibFrontier.Computability.WordRAM.AddressSpace.StepSimRand
 public import CslibFrontier.Crypto.Primitives.IdealCipher.CompressionVariants
