@@ -12230,6 +12230,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Half
 public import CslibFrontier.Computability.Communication.TopDown.Rectangle
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.Family
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.DiskContacts
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierConsolidation
 public import CslibFrontier.Computability.Machines.AuxPDA.Basic
 public import CslibFrontier.Foundations.Data.List.LengthCounting
 public import CslibFrontier.Computability.Complexity.Classes.BPPpath
