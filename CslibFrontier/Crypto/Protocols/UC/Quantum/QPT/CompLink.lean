@@ -32,7 +32,7 @@ lent wires before the two private registers.
   concerns replies in the support of the lowered callee, which may use an infinite reply type.
 
 A full certificate also needs initialization, normalization, lending lengths, elementary
-gates and an additive bound on persistent state growth. See C2 of #17208.
+gates and an additive bound on persistent state growth. See `Quantum.QPT.DependentComp`.
 -/
 
 public section
@@ -155,10 +155,7 @@ private theorem handle_comp_call
         qWordHandleDep (fun κ C => (A κ C).comp (B κ C)) iI iE li le
           (fun κ => WirePos.interleave (a.own κ) (b.own κ)) (DepQStateCodec.comp a.codec b.codec)
           x.param (x.request.channel, x.request.payload) x.stateWord) := by
-  obtain ⟨bound, hpoly, fits⟩ := hreply
-  obtain ⟨c, d, hcd⟩ := hpoly.exists_le
-  let cap (p : PPTParam n) := c * ((encPPTParam n p).length + 1) ^ d
-  have hcap : ComputableInPolyTime cap (encPPTParam n) encUnary := by realize_ppt [cap]
+  obtain ⟨cap, hcap, fits⟩ := hreply.exists_computable_cap
   let φ (x : Call n iE.Channel) :=
     shift (ce x.param.secParam
       (iE.decodeQuery x.param.secParam x.request.channel x.request.payload))
@@ -196,7 +193,7 @@ private theorem handle_comp_call
       (fun _ => b.codec p.secParam) p (cap p) posA prog target sB s
       (QRepliesFitOn.of_global (B p.secParam p.corrupted) (iI.atParam p.secParam)
         (iJ.atParam p.secParam) (li p.secParam) pos p.replyBound (cap p) target
-        (fun j _ st z hz => (fits p j _ st z hz).trans (hcd p)) prog sB s)
+        (fun j _ st z hz => fits p j _ st z hz) prog sB s)
     exact (congrArg (PMF.map (Prod.map (Prod.map (fun y =>
       (iE.reply p.secParam q y.1, (a.codec p.secParam p.corrupted).enc y.2)) id) id))
         h).trans (by rw [PMF.map_comp])

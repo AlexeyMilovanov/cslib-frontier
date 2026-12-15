@@ -396,6 +396,17 @@ def lowerQuery {ι : Type} {E : ι → Type} (I : WordInterface E) (limit : ℕ)
     FunctionOracleComp I.Channel (E q) :=
   I.decodeReply q <$> (List.take limit <$> ProbOracleComp.query (I.channel q, I.request q))
 
+/-- The function oracle can supply the encoding of any reply that fits the prefix.
+This applies to both ordinary requests and requests that carry lent wire positions. -/
+theorem mem_support_decodeReply_query {ι Ch : Type} {E : ι → Type} (I : WordInterface E)
+    (q : ι) (r : E q) {limit : ℕ} (hr : (I.reply q r).length ≤ limit) (req : Ch × List Bool) :
+    r ∈ OracleComp.support (I.decodeReply q <$> (List.take limit <$>
+      ProbOracleComp.query (spec := fun _ : Ch × List Bool => List Bool) req)) := by
+  refine OracleComp.mem_supportWith_map_iff.mpr ⟨I.reply q r,
+    OracleComp.mem_supportWith_map_iff.mpr ⟨I.reply q r, ?_, List.take_of_length_le hr⟩,
+    I.decodeReply_reply q r⟩
+  simp [ProbOracleComp.query]
+
 private theorem runWith_lowerQuery_at {ι : Type} {E : ι → Type} {σ : Type}
     (I : WordInterface E) {limit : ℕ}
     (oracle : (q : ι) → StateT σ PMF (E q)) (q : ι) (s : σ)

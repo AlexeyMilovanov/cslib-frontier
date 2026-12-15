@@ -44,6 +44,20 @@ section Growing
 variable {n : ℕ} {O ιI ιS : ℕ → Type} {LI I : (κ : ℕ) → ιI κ → Type}
   {L S : (κ : ℕ) → ιS κ → Type} {cardI : (κ : ℕ) → ιI κ → ℕ}
 
+/-- Every supported reply at the given parameters fits the caller's cap, uniformly
+over its request, state and wire placement. -/
+abbrev QMachine.SupportedRepliesFit
+    (M : (κ : ℕ) → Finset (Fin n) → QMachine (O κ) (LI κ) (I κ) (L κ) (S κ))
+    (iI : DepWordInterface I) (iS : DepWordInterface S)
+    (lendI : ∀ κ i, LI κ i ≃ Fin (cardI κ i))
+    (p : PPTParam n) (cap : ℕ) : Prop :=
+  ∀ (q : ιS p.secParam) (pos : WirePos (O p.secParam ⊕ L p.secParam q))
+      (s : (M p.secParam p.corrupted).State),
+      ∀ x ∈ OracleComp.support
+          (qLowerWith (iI.atParam p.secParam) (lendI p.secParam) pos p.replyBound
+            (((M p.secParam p.corrupted).handle q).run s)),
+        (iS.reply p.secParam q x.1).length ≤ cap
+
 /-- A single polynomial in the encoded parameter bounds the length of every exported reply
 across the family. It is independent of the request, wire placement and starting state. -/
 @[expose]
@@ -53,12 +67,19 @@ def QMachine.IsDepReplyBounded
     (lendI : ∀ κ i, LI κ i ≃ Fin (cardI κ i)) : Prop :=
   ∃ bound : PPTParam n → ℕ,
     PolyBounded (fun p => (encPPTParam n p).length) bound ∧
-    ∀ (p : PPTParam n) (q : ιS p.secParam) (pos : WirePos (O p.secParam ⊕ L p.secParam q))
-      (s : (M p.secParam p.corrupted).State),
-      ∀ x ∈ OracleComp.support
-          (qLowerWith (iI.atParam p.secParam) (lendI p.secParam) pos p.replyBound
-            (((M p.secParam p.corrupted).handle q).run s)),
-        (iS.reply p.secParam q x.1).length ≤ bound p
+    ∀ p, QMachine.SupportedRepliesFit M iI iS lendI p (bound p)
+
+/-- A uniform polynomial reply bound yields a polynomial-time cap in unary. -/
+theorem QMachine.IsDepReplyBounded.exists_computable_cap
+    {M : (κ : ℕ) → Finset (Fin n) → QMachine (O κ) (LI κ) (I κ) (L κ) (S κ)}
+    {iI : DepWordInterface I} {iS : DepWordInterface S}
+    {lendI : ∀ κ i, LI κ i ≃ Fin (cardI κ i)} (h : QMachine.IsDepReplyBounded M iI iS lendI) :
+    ∃ cap : PPTParam n → ℕ, ComputableInPolyTime cap (encPPTParam n) encUnary ∧
+      ∀ p, QMachine.SupportedRepliesFit M iI iS lendI p (cap p) := by
+  obtain ⟨bound, hpoly, fits⟩ := h
+  obtain ⟨c, d, hcd⟩ := hpoly.exists_le
+  refine ⟨fun p => c * ((encPPTParam n p).length + 1) ^ d, by realize_ppt, ?_⟩
+  exact fun p q pos s x hx => (fits p q pos s x hx).trans (hcd p)
 
 end Growing
 
@@ -463,14 +484,11 @@ theorem Computational.DepReplyCap.of_global
     {lendI : ∀ κ i, LI κ i ≃ Fin (cardI κ i)} (Z : DepQEnvironmentOn L S) (C : Finset (Fin n))
     (hMR : QMachine.IsDepReplyBounded M iI iS lendI) :
     Computational.DepReplyCap M iI iS lendI C Z := by
-  obtain ⟨bound, hpoly, hle⟩ := hMR
-  obtain ⟨c, d, hcd⟩ := hpoly.exists_le
+  obtain ⟨cap, hcap, hle⟩ := hMR.exists_computable_cap
   let param : EnvParam → PPTParam n := fun e => ⟨e.secParam, e.replyBound, C⟩
-  let cap : EnvParam → ℕ := fun e => c * ((encPPTParam n (param e)).length + 1) ^ d
-  refine ⟨cap, by realize_ppt [cap, param], fun e pos _ oracle sO s0 _ => ?_⟩
-  apply QRepliesFitOn.mono_cap _ (hcd (param e))
+  refine ⟨cap ∘ param, hcap.comp (by realize_ppt [param]), fun e pos _ oracle sO s0 _ => ?_⟩
   exact QRepliesFitOn.of_global (M e.secParam C) (iI.atParam e.secParam) (iS.atParam e.secParam)
-    (lendI e.secParam) pos e.replyBound (bound (param e)) oracle
+    (lendI e.secParam) pos e.replyBound (cap (param e)) oracle
     (fun q e' s x hx => hle (param e) q _ s x hx) _ _ _
 
 end GrowingCap

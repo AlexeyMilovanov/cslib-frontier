@@ -218,10 +218,7 @@ theorem WordInterface.mem_support_lowerWith_query (iJ : WordInterface J) (q : ι
     (L : ℕ) (hr : (iJ.reply q r).length ≤ L) :
     r ∈ OracleComp.support (ProbOracleComp.lowerWith iJ L (ProbOracleComp.query q)) := by
   simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_query, WordInterface.lowerQuery]
-  refine OracleComp.mem_supportWith_map_iff.mpr ⟨iJ.reply q r,
-    OracleComp.mem_supportWith_map_iff.mpr ⟨iJ.reply q r, ?_, List.take_of_length_le hr⟩,
-    iJ.decodeReply_reply q r⟩
-  simp [ProbOracleComp.query]
+  exact iJ.mem_support_decodeReply_query q r hr _
 
 private theorem runFrom_support_bounds {α β : Type} {m : Machine I J}
     {iI : WordInterface I} {iJ : WordInterface J} {b L : ℕ}

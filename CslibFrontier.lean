@@ -434,6 +434,7 @@ public import CslibFrontier.Probability.LocalLemma
 public import CslibFrontier.Computability.Languages.Code.Hierarchy
 public import CslibFrontier.Algorithms.WordRAM.StochasticGame.LPFreeOrder.Theory.BareissMMatrix
 public import CslibFrontier.DataStructure.FusionTree.WordRAM.Rank
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.DependentCompGrowth
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Forest.Trace
 public import CslibFrontier.Crypto.Protocols.SSP.PPT
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.Bipartite
@@ -4255,6 +4256,7 @@ public import CslibFrontier.Computability.Automata.MPDA.ScopeHoles
 public import CslibFrontier.Computability.Interactive.GKR.MatrixPower
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Exact
 public import CslibFrontier.Foundations.Combinatorics.Expander.Connected
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.ComputationalComposition
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.ReferenceSpokes
 public import CslibFrontier.Computability.PointerMachine.WordRAM.Memory
 public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Size
@@ -4746,6 +4748,7 @@ public import CslibFrontier.Computability.WordRAM.Allocation
 public import CslibFrontier.Algorithms.Reachability.MinIsolation.Generator.SeedDigits
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CoefficientCount
 public import CslibFrontier.Computability.Complexity.Problems.TwoSAT.Reduction
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.DependentComp
 public import CslibFrontier.Computability.Languages.ChomskyNormalForm
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.GoldwasserMicaliNonuniform
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.DoubleCounting.MembershipTally.Runtime
@@ -11886,6 +11889,7 @@ public import CslibFrontier.Computability.Complexity.RealAlgebraic.ControlledRel
 public import CslibFrontier.Computability.Complexity.Problems.TwoSAT.Membership
 public import CslibFrontier.Computability.Complexity.Classes.NP.GuessVerify
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.RunCode
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Reply
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.StoredCount
 public import CslibFrontier.MachineLearning.UniformLearning.CIKK.Learner
 public import CslibFrontier.Computability.Complexity.Classes.IP.Reduction
