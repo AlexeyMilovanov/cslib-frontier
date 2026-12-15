@@ -15,18 +15,14 @@ import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Duality
 /-!
 # Extending spectral points to more parties
 
-Proposition A.7 (prop:extend) of *VP ≠ VNP over every field* [AnthropicVPVNP2026]. Let
-`ι : I → I'` and `π l : I' → I` be maps with `π l ∘ ι = id`, let `θ l ≥ 0` add up to `1`, let `F` be
-a spectral point on `I` and `C` a tensor on `I`. Then there is a spectral point `F'` on `I'` with
-`F' t ≤ ∏ l, F (π l t) ^ θ l` for all `t`, and `F' (ι C) = F C`
-(`Cslib.PartyTensor.SpectralPoint.exists_extend`).
-
-The proof follows the paper. The infimum of `∑ f (b j)` over the covers `(b j)` of `t`, where `f` is
-the product on the right, is an upper functional `p ≤ f` with `p (ι A) = F A` for all `A`.
-Localizing it at `ι C` (`Cslib.Covering.IsUpperFunctional.exists_localize`) and taking a spectral
-point below the result (`Cslib.PartyTensor.UpperFunctional.exists_spectralPoint_le`) gives `F'`.
-
-From *VP ≠ VNP over every field* [AnthropicVPVNP2026], module `Paper.Extension`.
+We strengthen Proposition A.7 (prop:extend) of [AnthropicVPVNP2026], module
+`Paper.Extension`, from preserving the value at one prescribed tensor to preserving the
+entire spectral point. As there, taking the infimum of the cost of covers for the weighted
+geometric mean gives an upper functional exact on the old parties. We localize at the
+whole positive image at once before passing to a spectral point. This localization
+argument is our own. For related interpolation with additive prices see
+[OpenAI2026MatrixExponentNineFourths, build/prices.tex, lines 209–235]. Here we assume
+only multiplicativity and the cover inequality, over any commutative semiring.
 
 ## Main results
 
@@ -39,7 +35,7 @@ namespace Cslib.PartyTensor
 
 open Finset Covering
 
-variable {K : Type*} [Field K] {I : Type} [Fintype I] [DecidableEq I]
+variable {K : Type*} [CommSemiring K] {I : Type} [Fintype I] [DecidableEq I]
   {I' : Type} [Fintype I'] [DecidableEq I'] {L : Type} [Fintype L]
 
 namespace SpectralPoint
@@ -175,47 +171,50 @@ private theorem exists_upperFunctional_extend (ι : I → I') (π : L → I' →
   rw [UpperFunctional.ofIsUpperFunctional_apply]
   exact le_csInf (hne _) (hlow A)
 
-/-- Localization: with `c = φ(C)` and `p(ιCⁿ) = cⁿ`, the function `q(t) = inf p(t ιCⁿ)/cⁿ` is an
-upper functional below `p` that respects `(1, ιC, 1/c)`. Stated for any upper functional `p` and
-tensor `f` with `p f > 0` and `p (f ^ n) = p f ^ n`. -/
-private theorem exists_localize (p : UpperFunctional K I) (f : PartyTensor K I) (hf : 0 < p f)
-    (hpow : ∀ n, p (f ^ n) = p f ^ n) :
-    ∃ q : UpperFunctional K I, (∀ t, q t ≤ p t) ∧ ∀ t, q (t * 1) ≤ (p f)⁻¹ * q (t * f) := by
-  obtain ⟨q, hq, hle, hk, -⟩ := p.isUpperFunctional_lift.exists_localize
-    (f := toAntisymmetrization (· ≤ ·) f) (by simpa using hf)
-    (fun n => by rw [← toAntisymmetrization_pow, UpperFunctional.lift_toAntisymmetrization,
-      UpperFunctional.lift_toAntisymmetrization, hpow])
-  refine ⟨UpperFunctional.ofIsUpperFunctional hq, fun t => ?_, fun t => ?_⟩
-  · rw [UpperFunctional.ofIsUpperFunctional_apply]
-    exact (hle _).trans (UpperFunctional.lift_toAntisymmetrization p t).le
-  · simpa only [UpperFunctional.ofIsUpperFunctional_apply, toAntisymmetrization_mul,
-      toAntisymmetrization_one, UpperFunctional.lift_toAntisymmetrization] using
-      hk (toAntisymmetrization (· ≤ ·) t)
-
-/-- **Paper: Proposition A.7 (prop:extend).** Let `ι : I → I'` and `π l : I' → I` be maps with
-`π l ∘ ι = id`, let `θ l ≥ 0` add up to `1`, let `F` be a spectral point on `I` and `C` a tensor on
-`I`. Then some spectral point `F'` on `I'` satisfies `F' t ≤ ∏ l, F (π l t) ^ θ l` for all `t`, and
-`F' (ι C) = F C`. The maps are indexed by any finite type `L`. -/
+/-- Simultaneous strengthening of Proposition A.7 of [AnthropicVPVNP2026]. If all moves
+retract the same inclusion, a single spectral point dominated by the weighted geometric
+mean agrees with the original point on **every** tensor pushed along the inclusion. -/
 theorem exists_extend (ι : I → I') (π : L → I' → I) (hπ : ∀ l i, π l (ι i) = i) (θ : L → ℝ)
-    (hθ : ∀ l, 0 ≤ θ l) (hθ1 : ∑ l, θ l = 1) (F : SpectralPoint K I) (C : PartyTensor K I) :
-    ∃ F' : SpectralPoint K I', (∀ t, F' t ≤ ∏ l, F (push (π l) t) ^ θ l) ∧
-      F' (push ι C) = F C := by
+    (hθ : ∀ l, 0 ≤ θ l) (hθ1 : ∑ l, θ l = 1) (F : SpectralPoint K I) :
+    ∃ G : SpectralPoint K I', (∀ t, G t ≤ ∏ l, F (push (π l) t) ^ θ l) ∧ G.pull ι = F := by
   obtain ⟨p, pf, pA⟩ := exists_upperFunctional_extend ι π hπ θ hθ hθ1 F
-  rcases (F.nonneg C).eq_or_lt with hC | hC
-  · -- `F C = 0` (the printed case `C = 0`)
-    obtain ⟨F', hF', -⟩ := p.exists_spectralPoint_le
-    exact ⟨F', fun t => (hF' t).trans (pf t),
-      le_antisymm ((hF' _).trans (pA C).le) (by rw [← hC]; exact F'.nonneg _)⟩
-  · obtain ⟨q, hq, hqk⟩ := exists_localize p (push ι C) (by rwa [pA]) (fun n => by
-      rw [← p.congr (antisymmRel_push_pow ι C n), pA, pA, F.map_pow])
-    -- a spectral point `F' ≤ q` that respects this triple has `c ≤ F' (ι C) ≤ f (ι C) = c`
-    obtain ⟨F', hF', hk⟩ := q.exists_spectralPoint_le
-    refine ⟨F', fun t => (hF' t).trans ((hq t).trans (pf t)),
-      le_antisymm ((hF' _).trans ((hq _).trans (pA C).le)) ?_⟩
-    have h1 := hk 1 (push ι C) _ (by rw [pA]; positivity) hqk 1
-    rw [F'.congr (antisymmRel_one_mul _), F'.congr (antisymmRel_one_mul _), F'.map_one, pA,
-      inv_mul_eq_div, le_div_iff₀ hC, one_mul] at h1
-    exact h1
+  -- The positive image of the old parties is a multiplicative submonoid for p.
+  let f (A : PartyTensor K I) := toAntisymmetrization (· ≤ ·) (push ι A)
+  have mul (A B) : f (A * B) = f A * f B := by
+    rw [show f A * f B = _ from (toAntisymmetrization_mul _ _).symm]
+    exact (toAntisymmetrization_eq _ _ _).2 (antisymmRel_push_mul ι A B)
+  have val (A) : p.lift (f A) = F A := (p.lift_toAntisymmetrization _).trans (pA A)
+  let S : Submonoid (Antisymmetrization (PartyTensor K I') (· ≤ ·)) :=
+    { carrier := {x | ∃ A, 0 < F A ∧ f A = x}
+      one_mem' := ⟨1, one_pos.trans_eq F.map_one.symm,
+        ((toAntisymmetrization_eq _ _ _).2 (antisymmRel_push_one ι)).trans
+          toAntisymmetrization_one⟩
+      mul_mem' := by
+        rintro _ _ ⟨A, hA, rfl⟩ ⟨B, hB, rfl⟩
+        exact ⟨A * B, (mul_pos hA hB).trans_eq (F.map_mul A B).symm, mul A B⟩ }
+  obtain ⟨q, hq, hle, hk, -⟩ := p.isUpperFunctional_lift.exists_localize S
+    (by
+      rintro _ ⟨A, hA, rfl⟩
+      rwa [val])
+    (by
+      rintro _ ⟨A, _, rfl⟩ _ ⟨B, _, rfl⟩
+      rw [← mul, val, val, val, F.map_mul])
+  obtain ⟨G, hG, keep⟩ := (UpperFunctional.ofIsUpperFunctional hq).exists_spectralPoint_le
+  have le (t) : G t ≤ p t := by
+    refine (hG t).trans ?_
+    rw [UpperFunctional.ofIsUpperFunctional_apply]
+    exact (hle _).trans_eq (p.lift_toAntisymmetrization t)
+  refine ⟨G, fun t => (le t).trans (pf t), ext fun A => le_antisymm
+    ((le _).trans_eq (pA A)) ?_⟩
+  rcases (F.nonneg A).eq_or_lt with h | h
+  · exact h.ge.trans (G.nonneg _)
+  have hkeep := hk (f A) ⟨A, h, rfl⟩
+  rw [val] at hkeep
+  have lower := keep 1 (push ι A) (F A)⁻¹ (by positivity) (fun t => by
+    simpa only [f, UpperFunctional.ofIsUpperFunctional_apply, toAntisymmetrization_mul,
+      toAntisymmetrization_one] using hkeep (toAntisymmetrization (· ≤ ·) t)) 1
+  rwa [G.congr (antisymmRel_one_mul _), G.congr (antisymmRel_one_mul _), G.map_one,
+    inv_mul_eq_div, le_div_iff₀ h, one_mul] at lower
 
 end SpectralPoint
 

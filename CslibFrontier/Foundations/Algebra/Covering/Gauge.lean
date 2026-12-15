@@ -312,60 +312,49 @@ private theorem prop_gauge_radius_pow (h : IsUpperFunctional D p)
   calc p t ^ n ≤ (a ^ ((n : ℝ)⁻¹)) ^ n := pow_le_pow_left₀ (h.nonneg t) h5 n
     _ = a := Real.rpow_inv_natCast_pow ha.1.le (by omega)
 
-/-- Proof of Proposition A.5, localization: for `f` with `p(f) > 0` and `p(fⁿ) = p(f)ⁿ`, the
-function `p_f(t) = inf p(tfⁿ)/p(f)ⁿ` (a nonincreasing sequence) is again an upper functional. Here
-`p_f(1) = 1`, submultiplicativity follows from `p(stf^(a+b)) ≤ p(sfᵃ)p(tfᵇ)`, and the other two
-properties pass to the limit. The statement says of `q = p_f` what is used: it is an upper
-functional below `p`, it respects what `p` respects, and it respects `(1, f, 1/p(f))`, that is,
-`p(f) · p_f(t) ≤ p_f(tf)`. -/
-theorem IsUpperFunctional.exists_localize (h : IsUpperFunctional D p) {f : M} (hf : 0 < p f)
-    (hpow : ∀ n, p (f ^ n) = p f ^ n) :
-    ∃ q : M → ℝ, IsUpperFunctional D q ∧ (∀ t, q t ≤ p t) ∧ Respects q 1 f (p f)⁻¹ ∧
+/-- Localize simultaneously at a submonoid on which `p` is positive and multiplicative.
+The infimum of `p(t * a) / p a` over `a ∈ S` respects all previous triples and makes each
+`a ∈ S` act by scaling by `p a`. This generalizes the powers of one element in the proof
+of Proposition A.5 of [AnthropicVPVNP2026]. -/
+theorem IsUpperFunctional.exists_localize (h : IsUpperFunctional D p) (S : Submonoid M)
+    (hpos : ∀ a ∈ S, 0 < p a) (hmul : ∀ a ∈ S, ∀ b ∈ S, p (a * b) = p a * p b) :
+    ∃ q : M → ℝ, IsUpperFunctional D q ∧ (∀ t, q t ≤ p t) ∧
+      (∀ a ∈ S, Respects q 1 a (p a)⁻¹) ∧
       ∀ x y c, 0 ≤ c → Respects p x y c → Respects q x y c := by
-  set P : ℕ → M → ℝ := fun n t => p (t * f ^ n) / p f ^ n with hP
-  have anti : Antitone P := by
-    refine antitone_nat_of_succ_le fun n t => ?_
-    simp only [hP]
-    rw [div_le_div_iff₀ (by positivity) (by positivity)]
-    calc p (t * f ^ (n + 1)) * p f ^ n ≤ (p (t * f ^ n) * p f) * p f ^ n := by
-          gcongr
-          rw [pow_succ, ← mul_assoc]
-          exact h.map_mul_le _ _
-      _ = p (t * f ^ n) * p f ^ (n + 1) := by ring
-  have nonneg : ∀ n t, 0 ≤ P n t := fun n t => div_nonneg (h.nonneg _) (by positivity)
-  have hle : ∀ n t, ⨅ j, P j t ≤ P n t := fun n t =>
-    ciInf_le ⟨0, by rintro _ ⟨i, rfl⟩; exact nonneg i t⟩ n
-  refine ⟨fun t => ⨅ n, P n t, isUpperFunctional_iInf anti.directed_ge nonneg ?_ ?_ ?_, ?_, ?_, ?_⟩
-  · intro n
-    simp only [hP, one_mul, hpow]
-    exact div_self (by positivity)
-  · intro n s t
-    refine ⟨n + n, ?_⟩
-    simp only [hP]
-    rw [div_mul_div_comm, ← pow_add]
-    gcongr
-    rw [pow_add, mul_mul_mul_comm]
-    exact h.map_mul_le _ _
-  · intro n κ _ t b hb
-    have h1 := h.le_sum _ _ (D.mul (f ^ n) hb)
-    simp only [hP]
-    rw [← Finset.sum_div]
-    gcongr
+  let P (a : S) (t : M) := p (t * a) / p a
+  have step (a b : S) : P (a * b) ≤ P a := by
+    intro t
+    simp only [P, Submonoid.coe_mul, hmul _ a.property _ b.property, ← mul_assoc]
+    exact (div_le_div_of_nonneg_right (h.map_mul_le _ _) (mul_pos (hpos _ a.property)
+      (hpos _ b.property)).le).trans_eq (mul_div_mul_right _ _ (hpos _ b.property).ne')
+  have dir : Directed (· ≥ ·) P := fun a b =>
+    ⟨a * b, step a b, by rw [mul_comm]; exact step b a⟩
+  have nonneg (a : S) (t) : 0 ≤ P a t := div_nonneg (h.nonneg _) (hpos _ a.property).le
+  have hle (a : S) (t) : ⨅ b, P b t ≤ P a t :=
+    ciInf_le ⟨0, by rintro _ ⟨b, rfl⟩; exact nonneg b t⟩ a
+  refine ⟨fun t => ⨅ a, P a t, isUpperFunctional_iInf dir nonneg ?_ ?_ ?_, ?_, ?_, ?_⟩
+  · intro a
+    simpa only [P, one_mul] using div_self (hpos _ a.property).ne'
+  · intro a s t
+    refine ⟨a * a, ?_⟩
+    simp only [P, Submonoid.coe_mul, hmul _ a.property _ a.property, div_mul_div_comm]
+    rw [mul_mul_mul_comm s]
+    exact div_le_div_of_nonneg_right (h.map_mul_le _ _) (mul_self_nonneg _)
+  · intro a κ _ t b hb
+    simp only [P, ← Finset.sum_div]
+    exact div_le_div_of_nonneg_right (h.le_sum _ _ (D.mul a.val hb)) (hpos _ a.property).le
   · intro t
-    simpa [hP] using hle 0 t
-  · intro t
-    rw [mul_one, Real.mul_iInf_of_nonneg (by positivity)]
-    refine le_ciInf fun n => (hle (n + 1) t).trans (le_of_eq ?_)
-    simp only [hP]
-    rw [pow_succ' f n, ← mul_assoc, pow_succ]
-    field_simp
+    simpa [P, h.map_one] using hle 1 t
+  · intro a ha t
+    rw [mul_one, Real.mul_iInf_of_nonneg (inv_nonneg.mpr (hpos a ha).le)]
+    refine le_ciInf fun b => (hle (⟨a, ha⟩ * b) t).trans_eq ?_
+    simp only [P, Submonoid.coe_mul, hmul _ ha _ b.property, ← mul_assoc]
+    rw [mul_comm (p a), ← div_div, inv_mul_eq_div]
   · intro x y c hc hk
-    refine respects_iInf nonneg hc fun n t => ?_
-    simp only [hP]
-    rw [mul_div_assoc']
-    gcongr
-    have := hk (t * f ^ n)
-    rwa [mul_right_comm, mul_right_comm t y]
+    refine respects_iInf nonneg hc fun a t => ?_
+    simp only [P, mul_div_assoc']
+    rw [mul_right_comm t x, mul_right_comm t y]
+    exact div_le_div_of_nonneg_right (hk _) (hpos _ a.property).le
 
 /-- **Paper: Proposition A.5**, for a commutative monoid with a covering relation: below every upper
 functional `p₀` there is a multiplicative upper functional that respects every triple which `p₀`
@@ -385,10 +374,17 @@ theorem IsUpperFunctional.exists_map_mul {p₀ : M → ℝ} (h₀ : IsUpperFunct
     rw [← hf, mul_zero]
     exact hp.nonneg _
   · -- by minimality `p_f = p`, hence `p(tf) = p(t) p(f)`
-    obtain ⟨q, hq, hqle, hqk, hqkeep⟩ :=
-        IsUpperFunctional.exists_localize hp hf (prop_gauge_radius_pow hp hrad f)
+    have hpow := prop_gauge_radius_pow hp hrad f
+    obtain ⟨q, hq, hqle, hqk, hqkeep⟩ := hp.exists_localize (Submonoid.powers f)
+      (by
+        rintro _ ⟨n, rfl⟩
+        rw [hpow]
+        exact pow_pos hf n)
+      (by
+        rintro _ ⟨n, rfl⟩ _ ⟨m, rfl⟩
+        rw [← pow_add, hpow, hpow, hpow, pow_add])
     have hqp := hmin q hq (fun x y c hc hk => hqkeep x y c hc (hkeep x y c hc hk)) hqle
-    have h1 := hqk s
+    have h1 := hqk f (Submonoid.mem_powers f) s
     rwa [hqp, hqp, mul_one, inv_mul_eq_div, le_div_iff₀ hf] at h1
 
 end Cslib.Covering

@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Anthropic, PBC. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Anthropic, Christian Reitwiessner
+Authors: Anthropic, Christian Reitwiessner, Aviv Bar Natan, Samuel Schlesinger
 -/
 
 module
@@ -25,7 +25,9 @@ of parties is at most the sum of the wire exponents along the edges of any tree 
 (`SpectralPoint.unitExponent_le_sum_of_isTree`). Moving the legs of a tensor changes the value of a
 spectral point at most by the values at wires between the old and the new positions
 (`SpectralPoint.apply_push_le`), and the wire exponents of a pull-back are those of the images
-(`SpectralPoint.pull_wireExponent`).
+(`SpectralPoint.pull_wireExponent`). The unit exponent depends only on the image of the
+placement. It vanishes at one site, is bounded by the wire exponent at two sites and changes
+by at most the sum of the wire exponents of the moves (`SpectralPoint.unitExponent_le_move`).
 
 We extend the field case of Lemma A.2 (p. 19) to any commutative semiring. The lower
 bound at a positive-size unit uses only restriction from a larger diagonal to a single label.
@@ -60,7 +62,8 @@ the exponents of `F`.
 
 * [Anthropic, *VP ≠ VNP over every field*, paper and Lean formalization][AnthropicVPVNP2026],
   Lemma A.2 (§A.2) and the examples after Definition A.1 of the paper; modules `Paper.Tensors`
-  (`lem_exponents`) and `Ov.Core.Wire`
+  (`lem_exponents`) and `Ov.Core.Wire`. For moving legs see the proof of Lemma E.9 and
+  `Nc.Price.Hyper`
 -/
 
 public section
@@ -301,6 +304,57 @@ theorem apply_push_le (π π' : J → I) (t : PartyTensor K J) :
   refine (F.le_mul (push_le_mul_push π π' t)).trans (mul_le_mul_of_nonneg_right ?_ (F.nonneg _))
   rw [F.map_prod]
   exact Finset.prod_le_prod₀ (fun _ _ => F.nonneg _) fun _ _ => F.apply_wire_le _ _ _
+
+/-- The unit exponent depends only on the set of parties that hold a leg. -/
+theorem unitExponent_congr_range {B : Type} [Fintype B] [DecidableEq B]
+    (π : A → I) (π' : B → I) (h : Set.range π = Set.range π') :
+    F.unitExponent π = F.unitExponent π' := by
+  rw [unitExponent, unitExponent, F.congr (antisymmRel_push_unit_congr π π' h 2)]
+
+/-- The unit exponents of a pull-back are those of the images. -/
+@[simp] theorem pull_unitExponent (f : J → I) (π : A → J) :
+    (F.pull f).unitExponent π = F.unitExponent (f ∘ π) := by
+  rw [unitExponent, unitExponent, pull_apply, F.congr (antisymmRel_push_push f π _)]
+
+/-- The value at the unit tensor of size `2` is `2` to the unit exponent. -/
+theorem apply_push_unit_two (π : A → I) :
+    F (push π (unit K A 2)) = 2 ^ F.unitExponent π := by
+  exact_mod_cast F.apply_push_unit π (q := 2) (by norm_num)
+
+/-- If all legs are at one party, the unit exponent is `0`. -/
+theorem unitExponent_const (q : I) : F.unitExponent (fun _ : A => q) = 0 :=
+  le_antisymm (Real.logb_nonpos (by norm_num) (F.nonneg _)
+    (F.toUpperFunctional.push_const_le q _)) (F.unitExponent_nonneg _)
+
+/-- If all legs are at the parties `p` and `q`, the unit exponent is at most their wire
+exponent. -/
+theorem unitExponent_le_of_two (π : A → I) (p q : I) (h : ∀ a, π a = p ∨ π a = q) :
+    F.unitExponent π ≤ F.wireExponent p q := by
+  by_cases hp : ∀ a, π a = p
+  · simpa only [funext hp, unitExponent_const] using F.wireExponent_nonneg p q
+  by_cases hq : ∀ a, π a = q
+  · simpa only [funext hq, unitExponent_const] using F.wireExponent_nonneg p q
+  obtain ⟨a, ha⟩ := not_forall.1 hp
+  obtain ⟨b, hb⟩ := not_forall.1 hq
+  refine (F.unitExponent_congr_range π ![p, q] ?_).le
+  ext x
+  simp only [Set.mem_range, Matrix.range_cons, Matrix.range_empty, Set.union_empty,
+    Set.mem_union, Set.mem_singleton_iff]
+  exact ⟨fun ⟨c, hc⟩ => hc ▸ h c, fun hx =>
+    hx.elim (fun hx => ⟨b, hx ▸ (h b).resolve_right hb⟩)
+      fun hx => ⟨a, hx ▸ (h a).resolve_left ha⟩⟩
+
+/-- Moving the leg `a` from `π' a` to `π a` raises the unit exponent at most by the sum of the
+wire exponents along the moves. -/
+theorem unitExponent_le_move (π π' : A → I) :
+    F.unitExponent π ≤ F.unitExponent π' + ∑ a, F.wireExponent (π a) (π' a) := by
+  have h := F.apply_push_le π π' (unit K A 2)
+  have h1 (a : A) : (Fintype.card ((unit K A 2).Index a) : ℝ) = 2 :=
+    show (Fintype.card (Fin 2) : ℝ) = 2 by simp
+  simp only [h1] at h
+  rw [apply_push_unit_two, apply_push_unit_two, ← Real.rpow_sum_of_pos (by norm_num),
+    ← Real.rpow_add (by norm_num)] at h
+  linarith [(Real.rpow_le_rpow_left_iff (by norm_num)).1 h]
 
 /-- The support point has wire exponent `0`. -/
 theorem wireExponent_support {K : Type*} [Field K] (p q : I) :

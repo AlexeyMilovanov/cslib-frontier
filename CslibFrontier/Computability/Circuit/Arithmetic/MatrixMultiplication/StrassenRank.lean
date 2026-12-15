@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Circuit.Program
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Basic
 import Mathlib.Algebra.Polynomial.AlgebraMap
 import Mathlib.Analysis.SpecialFunctions.Log.Base
+import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import Mathlib.Data.Fintype.Prod
 
 /-!
@@ -53,6 +54,8 @@ for every `D ≥ 1`. Together with block recursion this identifies `omega K` wit
 * `Cslib.Circuits.Arithmetic.MatrixMultiplication.rpow_omega_le_of_rank_mm` and
   `ComputesMatMul.rpow_omega_le_two_mul_nonscalarMulCost`:
   lower bounds at every side length for rank and nonscalar multiplication gates.
+* `Cslib.Circuits.Arithmetic.MatrixMultiplication.le_omega_iff_forall_nonscalarMulCost` gives
+  an exact criterion for an exponent lower bound in terms of gates at all positive sizes.
 * `Cslib.Circuits.Arithmetic.MatrixMultiplication.div_le_omega_iff_rank_pow` expresses a rational
   lower bound on the exponent as an integer inequality for every square rank decomposition.
 * `Cslib.Circuits.Arithmetic.MatrixMultiplication.rankExponent_le_of_rank`: comparison of rank
@@ -332,12 +335,10 @@ theorem rank_mm_two_mul_size {K : Type*} [CommSemiring K] {n : ℕ}
   exact (rank_mm_two_mul_nonscalarMulCost hC).mono
     (Nat.mul_le_mul_left 2 C.nonscalarMulCost_le_size)
 
-/-- **From `omega K` to bilinear rank of square matrix multiplication.** Over a commutative semiring
-`K`, for every `τ > omega K` there exists `c > 0` such that for all `D ≥ 1`, `Tensor.mm D D D` has
-rank `r ≤ c * D ^ τ`. -/
-theorem exists_rank_mm_le_rpow (K : Type*) [CommSemiring K] {τ : ℝ} (hτ : omega K < τ) :
-    ∃ c : ℝ, 0 < c ∧ ∀ D : ℕ, 1 ≤ D →
-      ∃ r : ℕ, (r : ℝ) ≤ c * (D : ℝ) ^ τ ∧ Rank r (mm D D D : Tensor K _ _ _) := by
+private theorem exists_circuit_bound (K : Type*) [CommSemiring K] {τ : ℝ} (hτ : omega K < τ) :
+    ∃ c : ℝ, 0 < c ∧ ∀ n : ℕ, 1 ≤ n →
+      ∃ C : Circuit (arithSignature K) (n * n + n * n) (n * n),
+        ComputesMatMul K C ∧ 2 * (C.size : ℝ) ≤ c * (n : ℝ) ^ τ := by
   set ε : ℝ := (τ - omega K) / 2
   have hε : 0 < ε := by dsimp only [ε]; linarith
   have hne : {τ' : ℝ | AdmissibleExponent K τ'}.Nonempty := ⟨3, admissibleExponent_three (K := K)⟩
@@ -349,9 +350,36 @@ theorem exists_rank_mm_le_rpow (K : Type*) [CommSemiring K] {τ : ℝ} (hτ : om
   refine ⟨2 * c₀, by positivity, fun D hD => ?_⟩
   obtain ⟨C, hcomp, hsize⟩ := hC D hD
   rw [hτ_eq] at hsize
-  refine ⟨2 * C.size, ?_, rank_mm_two_mul_size hcomp⟩
-  push_cast
-  linarith
+  exact ⟨C, hcomp, by rw [mul_assoc]; exact mul_le_mul_of_nonneg_left hsize (by norm_num)⟩
+
+open Filter in
+/-- A strict saving in the exponent absorbs every constant factor, in particular the
+factor two in bilinear rank extraction. Keep the actual circuit as witness. -/
+private theorem exists_circuit_two_mul_size_lt (K : Type*) [CommSemiring K] {τ : ℝ}
+    (hτ : omega K < τ) :
+    ∃ n : ℕ, 2 ≤ n ∧ ∃ C : Circuit (arithSignature K) (n * n + n * n) (n * n),
+      ComputesMatMul K C ∧ 2 * (C.size : ℝ) < (n : ℝ) ^ τ := by
+  obtain ⟨s, hs, hst⟩ := exists_between hτ
+  obtain ⟨c, _, hC⟩ := exists_circuit_bound K hs
+  have h := (tendsto_rpow_atTop (sub_pos.mpr hst)).comp tendsto_natCast_atTop_atTop
+  obtain ⟨n, hn, hcn⟩ :=
+    ((eventually_ge_atTop (2 : ℕ)).and (h.eventually (eventually_gt_atTop c))).exists
+  obtain ⟨C, hc, hsize⟩ := hC n (by lia)
+  have hn' : (0 : ℝ) < n := by exact_mod_cast (by lia : 0 < n)
+  refine ⟨n, hn, C, hc, hsize.trans_lt ?_⟩
+  exact (lt_div_iff₀ (Real.rpow_pos_of_pos hn' s)).mp
+    (by rw [← Real.rpow_sub hn']; exact hcn)
+
+/-- **From `omega K` to bilinear rank of square matrix multiplication.** Over a commutative semiring
+`K`, for every `τ > omega K` there exists `c > 0` such that for all `D ≥ 1`, `Tensor.mm D D D` has
+rank `r ≤ c * D ^ τ`. -/
+theorem exists_rank_mm_le_rpow (K : Type*) [CommSemiring K] {τ : ℝ} (hτ : omega K < τ) :
+    ∃ c : ℝ, 0 < c ∧ ∀ D : ℕ, 1 ≤ D →
+      ∃ r : ℕ, (r : ℝ) ≤ c * (D : ℝ) ^ τ ∧ Rank r (mm D D D : Tensor K _ _ _) := by
+  obtain ⟨c, hc, hC⟩ := exists_circuit_bound K hτ
+  refine ⟨c, hc, fun D hD => ?_⟩
+  obtain ⟨C, hcomp, hsize⟩ := hC D hD
+  exact ⟨2 * C.size, by simpa using hsize, rank_mm_two_mul_size hcomp⟩
 
 /-! ### The exponent is the rank exponent -/
 
@@ -386,7 +414,7 @@ private theorem two_le_of_mem_rankExponent_set {K : Type*} [CommRing K] [Nontriv
 Shokrollahi][BurgisserClausenShokrollahi1997], §15.1, Proposition (15.1), p. 376): over every
 nontrivial commutative ring, the exponent of matrix multiplication by circuits is the rank
 exponent. Block recursion (`admissibleExponent_of_rank`) gives `omega K ≤ rankExponent K`, and the
-rank extraction (`exists_rank_mm_le_rpow`) gives the converse.
+rank extraction on a circuit below each strict upper exponent gives the converse.
 
 Source and model. The source states the equality over a field. There, `ω` is defined by the
 number of arithmetic operations of division-free formal computations, and the rank side by the
@@ -412,22 +440,9 @@ theorem omega_eq_rankExponent (K : Type*) [CommRing K] [Nontrivial K] :
     refine le_of_forall_pos_le_add fun ε hε => omega_le_of_admissibleExponent
       (admissibleExponent_of_rank hv hr (hrτ.trans ?_) (by linarith))
     exact Real.rpow_le_rpow_of_exponent_le (by exact_mod_cast (by omega : 1 ≤ v)) (by linarith)
-  · -- the rank extraction at `omega K + ε / 2`, for `v` large
-    obtain ⟨c, hc, hrank⟩ := exists_rank_mm_le_rpow K (by linarith : omega K < omega K + ε / 2)
-    set v : ℕ := max 2 ⌈c ^ (2 / ε)⌉₊
-    have hv : 2 ≤ v := le_max_left _ _
-    have hv0 : (0 : ℝ) < v := by exact_mod_cast (by omega : 0 < v)
-    obtain ⟨r, hr, hrk⟩ := hrank v (by omega)
-    have hcv : c ≤ (v : ℝ) ^ (ε / 2) := by
-      calc c = (c ^ (2 / ε)) ^ (ε / 2) := by
-            rw [← Real.rpow_mul hc.le, show 2 / ε * (ε / 2) = 1 by field_simp, Real.rpow_one]
-        _ ≤ (v : ℝ) ^ (ε / 2) := by
-            refine Real.rpow_le_rpow (by positivity) ?_ (by positivity)
-            exact (Nat.le_ceil _).trans (by exact_mod_cast le_max_right _ _)
-    refine csInf_le hbdd ⟨v, r, hv, hrk, hr.trans ?_⟩
-    calc c * (v : ℝ) ^ (omega K + ε / 2) ≤ (v : ℝ) ^ (ε / 2) * (v : ℝ) ^ (omega K + ε / 2) :=
-          mul_le_mul_of_nonneg_right hcv (by positivity)
-      _ = (v : ℝ) ^ (omega K + ε) := by rw [← Real.rpow_add hv0]; ring_nf
+  · obtain ⟨v, hv, C, hC, hsize⟩ := exists_circuit_two_mul_size_lt K
+      (lt_add_of_pos_right (omega K) hε)
+    exact csInf_le hbdd ⟨v, 2 * C.size, hv, rank_mm_two_mul_size hC, by simpa using hsize.le⟩
 
 /-- A strict saving in the exponent is witnessed by a single square format of side at least two
 with a strict saving in the number of bilinear terms. -/
@@ -467,6 +482,18 @@ theorem ComputesMatMul.rpow_omega_le_two_mul_nonscalarMulCost {K : Type*}
     {n : ℕ} {C : Circuit (arithSignature K) (n * n + n * n) (n * n)} (hC : ComputesMatMul K C) :
     (n : ℝ) ^ omega K ≤ 2 * (C.nonscalarMulCost : ℝ) := by
   simpa using rpow_omega_le_of_rank_mm (rank_mm_two_mul_nonscalarMulCost hC)
+
+/-- An exponent lower bound is equivalent to a uniform finite lower bound on the
+number of nonscalar multiplications in formal division-free circuits. -/
+theorem le_omega_iff_forall_nonscalarMulCost (K : Type*) [CommRing K] [Nontrivial K] (τ : ℝ) :
+    τ ≤ omega K ↔ ∀ n : ℕ, 1 ≤ n →
+      ∀ C : Circuit (arithSignature K) (n * n + n * n) (n * n), ComputesMatMul K C →
+        (n : ℝ) ^ τ ≤ 2 * (C.nonscalarMulCost : ℝ) := by
+  refine ⟨fun h n hn C hc => (Real.rpow_le_rpow_of_exponent_le (by exact_mod_cast hn) h).trans
+    hc.rpow_omega_le_two_mul_nonscalarMulCost, fun h => le_of_not_gt fun hτ => ?_⟩
+  obtain ⟨n, hn, C, hc, hsize⟩ := exists_circuit_two_mul_size_lt K hτ
+  exact hsize.not_ge ((h n (by lia) C hc).trans
+    (mul_le_mul_of_nonneg_left (by exact_mod_cast C.nonscalarMulCost_le_size) (by norm_num)))
 
 /-- A rational lower bound on the exponent is equivalent to an integer inequality for every
 square rank decomposition. At `a = 9`, `b = 4` the inequality is the per-size rank bound

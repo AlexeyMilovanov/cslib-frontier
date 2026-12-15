@@ -33,9 +33,8 @@ assisted costs (`Cslib.PartyTensor.AdditiveSpectralPoint.exists_extension_iff_as
 
 `Cslib.PartyTensor.SpectralPoint.exists_extend` and
 `Cslib.PartyTensor.SpectralPoint.exists_extend_keep` extend (not necessarily additive) spectral
-points along `push Sum.inl`, keeping the value at one tensor and bounding the extension above;
-here the extension is additive, keeps every value on the old parties, and the bounds are decided
-exactly.
+points along `push Sum.inl`, preserving every value on the old parties under a geometric
+mean bound. Here the extension is additive and the feasible bounds are characterized exactly.
 
 ## Main definitions
 

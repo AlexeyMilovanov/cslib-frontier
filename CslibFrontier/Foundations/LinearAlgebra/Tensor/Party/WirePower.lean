@@ -86,7 +86,7 @@ end Powers
 variable {V E : Type} [Fintype V] [DecidableEq V] [Fintype E] [DecidableEq E]
 
 /-- The price of wires of `n e` bits. -/
-theorem SpectralPoint.apply_wires_two_pow {K : Type*} [Field K]
+theorem SpectralPoint.apply_wires_two_pow {K : Type*} [CommSemiring K]
     (F : SpectralPoint K V) (a b : E → V) (n : E → ℕ) :
     F (binaryWireProduct K a b n) = 2 ^ ∑ e, (n e : ℝ) * F.wireExponent (a e) (b e) := by
   rw [binaryWireProduct, SpectralPoint.apply_wires F a b fun e => Nat.one_le_two_pow,

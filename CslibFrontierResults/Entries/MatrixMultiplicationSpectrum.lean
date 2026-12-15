@@ -7,10 +7,46 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
+import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.StrassenRank
 import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.DirectSum
 import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.Perimeter
 
 /-! # The spectrum of matrix multiplication -/
+
+register_result "matrix-multiplication-rank-exponent" where
+  title := "The exponent of matrix multiplication equals its rank exponent"
+  topic := "algebraic complexity"
+  sources := [
+    { paper := BurgisserClausenShokrollahi1997, theorem := "Proposition (15.1)",
+      locator := "Chapter 15, §15.1, p. 376, DOI 10.1007/978-3-662-03338-8_15" }
+  ]
+  theorems := [Cslib.Circuits.Arithmetic.MatrixMultiplication.omega_eq_rankExponent]
+  review := .agentReviewed
+  reviewNote := "Independent reviewer reviewer-codex-edemaine verified the source and model \
+    in #9136 at e0ec5226d9 on 2026-11-28. The statement and both definitions are unchanged."
+  scope := "The source uses division-free formal operations over fields and the asymptotic \
+    rank bound. Lean counts all circuit gates, including constants, over any nontrivial \
+    commutative ring. It takes the rank infimum over one square format of size at least two. \
+    The proof uses block recursion in one direction and extracts rank from formal circuits \
+    in arbitrarily large formats in the other."
+
+register_result "matrix-multiplication-finite-perimeter" where
+  title := "Three wire prices are bounded by the price of the rank label"
+  topic := "algebraic complexity"
+  sources := [
+    { paper := OpenAI2026MatrixExponentNineFourths, theorem := "Three wires and a shared label",
+      locator := "24 November 2026, §1.3, p. 3, displayed inequality above Figure 1" }
+  ]
+  theorems := [Cslib.PartyTensor.SpectralPoint.perimeter_mul_logb_le_of_rank_mm]
+  review := .agentReviewed
+  reviewNote := "Independent Codex reviewer formal_cat checked the displayed inequality \
+    at 3344da5 against the Lean statement in #17330."
+  scope := "For positive n and a rank decomposition with r terms, the perimeter times \
+    log₂ n is at most the three-way unit exponent times log₂ r. The paper starts with \
+    normalized additive points over a field. AdditiveSpectralPoint.toSpectralPoint \
+    includes them in the cover-subadditive class used here. Lean allows any nontrivial \
+    commutative ring and any three sites, possibly coincident. This finite comparison \
+    concerns tensor rank and is independent of the circuit model."
 
 register_result "matrix-multiplication-maximum-perimeter" where
   title := "The maximum perimeter of an additive spectral point is the square exponent"

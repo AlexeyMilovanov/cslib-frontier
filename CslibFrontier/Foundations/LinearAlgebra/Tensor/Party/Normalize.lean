@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Spectrum
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Foundations.Analysis.SpecificLimits.TensorPower
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Semiring
 import Mathlib.Analysis.SpecialFunctions.Pow.NNReal
-import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 
 /-!
 # Normalizing spectral points on occupied parties
@@ -76,25 +76,6 @@ private theorem prod_word_equiv {J : Type} [Fintype J] [DecidableEq J] {n : ℕ}
   simpa [histogram] using (Fintype.prod_fiberwise' w (fun j => toAntisymmetrization (· ≤ ·)
     (b j))).symm
 
-private theorem rpow_le_of_covered_pow {a b : ℝ} (hb : 0 ≤ b) (k : ℕ)
-    (h : ∀ n : ℕ, a ^ n ≤ ((n : ℝ) + 1) ^ k * b ^ n) : a ≤ b := by
-  by_contra! hh
-  rcases eq_or_lt_of_le hb with rfl | hb'
-  · exact hh.not_ge (by simpa using h 1)
-  let r := a / b
-  have hr : 1 < r := (one_lt_div hb').mpr hh
-  have ht := (tendsto_pow_const_div_const_pow_of_one_lt k hr).comp
-    (Filter.tendsto_add_atTop_nat 1)
-  have hl : ∀ n : ℕ, (1 / r : ℝ) ≤ (↑(n + 1) : ℝ) ^ k / r ^ (n + 1) := by
-    intro n
-    apply (le_div_iff₀ (pow_pos (zero_lt_one.trans hr) _)).mpr
-    rw [pow_succ]
-    have he : 1 / r * (r ^ n * r) = r ^ n := by field_simp [(zero_lt_one.trans hr).ne']
-    rw [he]
-    simpa [r, div_pow, div_le_iff₀ (pow_pos hb' n)] using h n
-  have hz := ge_of_tendsto' ht hl
-  exact (not_le_of_gt (one_div_pos.mpr (zero_lt_one.trans hr))) hz
-
 /-- The value of a covered tensor after unit normalization is subadditive. Grouping
 words by multiplicity makes the loss polynomial in the tensor power. -/
 private theorem le_sum_normalized [Nonempty I] (F : SpectralPoint K I) {e : ℝ} (he : 0 < e)
@@ -110,8 +91,7 @@ private theorem le_sum_normalized [Nonempty I] (F : SpectralPoint K I) {e : ℝ}
   suffices hh : F s ≤ B ^ e by
     simpa only [← Real.rpow_mul hB, mul_inv_cancel₀ he.ne', Real.rpow_one] using
       Real.rpow_le_rpow (F.nonneg s) hh (inv_nonneg.mpr he.le)
-  apply rpow_le_of_covered_pow (Real.rpow_nonneg hB _) (Fintype.card J)
-  intro n
+  refine le_of_forall_pow_le_poly_mul_pow (C := 1) (Fintype.card J) fun n => ?_
   let tag := @histogram J _ n
   let U (v : J → Fin (n + 1)) := prod fun j => b j ^ (v j).val
   let N (v : J → Fin (n + 1)) := Fintype.card {w : Fin n → J // tag w = v}

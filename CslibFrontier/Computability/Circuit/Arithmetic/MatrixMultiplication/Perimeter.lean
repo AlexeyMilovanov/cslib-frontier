@@ -28,8 +28,9 @@ maximum clause of [AlmanLi2026], Proposition 9. The coordinates in Definition 8 
 exponents of the row, inner and column wires. The numerical lower bound remains open in #9127.
 
 The rates here are base-two logarithms of spectral values at binary wires and binary shared
-labels. Changing their common price scale preserves the inequality. OpenAI uses additive
-spectral points. Frontier's spectral points are multiplicative and subadditive under covers.
+labels. Changing their common price scale preserves the inequality. At positive rate,
+normalization makes the placement point additive (`SpectralSpace.point_isAdditive`), so its
+wire exponents obey the same maximum formula.
 Frontier's `omega` counts gates in division-free formal circuits. Applying the bound to the paper's
 formal rational circuits with division requires a separate theorem identifying the exponents.
 -/
@@ -41,8 +42,8 @@ namespace Cslib.Circuits.Arithmetic.MatrixMultiplication
 /-- Division-free perimeter comparison. The perimeter of three sites is at most Frontier's
 division-free circuit exponent times the shared-label rate. This includes coincident sites and
 zero shared-label rate. A positive rate gives a ratio lower bound for `omega K`. -/
-theorem perimeter_le_omega_mul_unitExponent {K : Type*} {I : Type} [Field K]
-    [Fintype I] [DecidableEq I] (F : PartyTensor.SpectralPoint K I) (a b c : I) :
+theorem perimeter_le_omega_mul_unitExponent {K : Type*} {I : Type} [CommRing K]
+    [Nontrivial K] [Fintype I] [DecidableEq I] (F : PartyTensor.SpectralPoint K I) (a b c : I) :
     F.wireExponent a c + F.wireExponent a b + F.wireExponent b c ≤
       omega K * F.unitExponent ![a, b, c] := by
   have : Nonempty I := ⟨a⟩
@@ -62,27 +63,6 @@ theorem perimeter_le_omega_mul_unitExponent {K : Type*} {I : Type} [Field K]
 
 open PartyTensor
 open scoped NNReal
-
-/-- In a compatible spectral space, the shared-bit rate of three sites controls their
-perimeter. No division by the rate is needed, even at coincident sites. -/
-theorem perimeter_le_omega_mul_delta {K X : Type*} [Field K] [PseudoMetricSpace X]
-    [DecidableEq X] (S : SpectralSpace K X) (z : Fin 3 → X) :
-    dist (z 0) (z 2) + dist (z 0) (z 1) + dist (z 1) (z 2) ≤
-      omega K * S.delta (Finset.univ.image z) := by
-  have h := mul_le_mul_of_nonneg_left (perimeter_le_omega_mul_unitExponent (S.point z) 0 1 2)
-    (S.delta_nonneg (Finset.univ.image z))
-  have hw (i j : Fin 3) : S.delta (Finset.univ.image z) * (S.point z).wireExponent i j =
-      dist (z i) (z j) := S.toPricedSpace_hasExactWirePrices.wire_eq_dist z i j
-  rw [mul_add, mul_add, hw, hw, hw, mul_left_comm] at h
-  apply h.trans_eq
-  congr 1
-  rcases (S.delta_nonneg (Finset.univ.image z)).eq_or_lt with hd | hd
-  · rw [← hd, zero_mul]
-  have hid : (![0, 1, 2] : Fin 3 → Fin 3) = id := by
-    funext i
-    fin_cases i <;> rfl
-  rw [hid, SpectralPoint.unitExponent, (S.point z).congr (antisymmRel_push_id _),
-    S.point_unit z hd 2 one_le_two, Nat.cast_ofNat, Real.logb_self_eq_one (by norm_num), mul_one]
 
 /-- The division-free exponent is the **maximum** perimeter of an additive spectral point
 on three parties. Additivity sets the shared-label rate to one. One point witnesses the
@@ -125,5 +105,19 @@ theorem isGreatest_perimeter (K : Type*) [Field K] :
   unfold t at hF
   rw [SpectralPoint.apply_wires_two_pow] at hF
   simpa [Fin.sum_univ_three, u, v] using hF
+
+/-- In a compatible spectral space, the shared-bit rate of three sites controls their
+perimeter. No division by the rate is needed, even at coincident sites. -/
+theorem perimeter_le_omega_mul_delta {K X : Type*} [Field K] [PseudoMetricSpace X]
+    [DecidableEq X] (S : SpectralSpace K X) (z : Fin 3 → X) :
+    dist (z 0) (z 2) + dist (z 0) (z 1) + dist (z 1) (z 2) ≤
+      omega K * S.delta (Finset.univ.image z) := by
+  have hw (i j : Fin 3) : S.delta (Finset.univ.image z) * (S.point z).wireExponent i j =
+      dist (z i) (z j) := S.toPricedSpace_hasExactWirePrices.wire_eq_dist z i j
+  rw [← hw, ← hw, ← hw, ← mul_add, ← mul_add, mul_comm (omega K)]
+  rcases (S.delta_nonneg (Finset.univ.image z)).eq_or_lt with hd | hd
+  · simp [← hd]
+  exact mul_le_mul_of_nonneg_left ((isGreatest_perimeter K).2
+    ⟨AdditiveSpectralPoint.ofIsAdditive _ (S.point_isAdditive z hd), rfl⟩) hd.le
 
 end Cslib.Circuits.Arithmetic.MatrixMultiplication
