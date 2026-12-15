@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Computational.PartiallyBlindSig.Security
+import CslibFrontier.Crypto.Computational.PartiallyBlindSig.Concrete
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
 import CslibFrontierTests.Crypto.PrimeFieldGroups
 import CslibFrontier.Crypto.Negligible.Basic
@@ -26,8 +26,11 @@ signature / tag / message rejection, and two-branch `pbsForkOutput` witness extr
 fork failure conditions). Also checks strict-PPT certificates for keygen, signing, verification,
 forking pass, and `pbsForkingAdversary`; honest session completeness; concrete interactive WI
 and two-session partial-blindness bounds on `d23`; asymptotic `EUFCMA` and partial-blindness
-instantiations over `schnorrGroups` and Bertrand-prime `primeFields`; and both boundary
-refutations (`not_partialBlindness_diffTag` and `not_eufCma_pbsStaticInfo_const_group`).
+instantiations over `schnorrGroups` and Bertrand-prime `primeFields`; concrete error surfaces,
+resource-bounded WI/partial-blindness/forking bounds, and both asymptotic and concrete boundary
+refutations (`not_partialBlindness_diffTag`, `not_eufCma_pbsStaticInfo_const_group`,
+`not_pbsDiffTag_indistinguishableWithin`, and
+`not_wordEufCma_pbsStaticInfo_withinAllQueries_const_group`).
 -/
 
 namespace CslibFrontierTests.Crypto.PartiallyBlindSigSecurity
@@ -356,5 +359,58 @@ example :
      (ComputableInPolyTime.of_eq fun _ => rfl),
    primeFields.not_eufCma_pbsStaticInfo_const_group ⟨7, by norm_num⟩
      (ComputableInPolyTime.const 2)⟩
+
+-- Concrete bounds, tag-separation equality, asymptotic `WithinDiscreteLogControl` recovery, and
+-- `1`-query constant-group refutations:
+example : pbsSlack 1 6 4 < 1 ∧ pbsConcreteError 1 6 4 (1 / 20) < 1 := by
+  have hslack : pbsSlack 1 6 4 < 1 :=
+    pbsSlack_lt_one (q := 1) (n := 6) (m := 4) (by norm_num) (by norm_num)
+  refine ⟨hslack, pbsConcreteError_lt_one hslack ?_⟩
+  rw [← NNReal.coe_lt_coe]
+  push_cast [NNReal.coe_sub hslack.le]
+  norm_num [pbsSlack]
+
+example {ε : ℕ → Unit → ℝ≥0} {n₀ : ℕ} (hlt : ε n₀ () < 1) :
+    Game.advantage
+        (schnorrGroups.pbsTwoSessionWordExperiment (fun _ => d23)
+          (schnorrGroups.pbsDiffTagAdversary (fun _ => d23) (fun _ => 0)
+            (fun _ => schnorrGroups.generator d23)) false n₀)
+        (schnorrGroups.pbsTwoSessionWordExperiment (fun _ => d23)
+          (schnorrGroups.pbsDiffTagAdversary (fun _ => d23) (fun _ => 0)
+            (fun _ => schnorrGroups.generator d23)) true n₀) = 1 ∧
+      ¬ Game.IndistinguishableWithin
+          (fun adv => schnorrGroups.pbsTwoSessionWordExperiment (fun _ => d23) adv false)
+          (fun adv => schnorrGroups.pbsTwoSessionWordExperiment (fun _ => d23) adv true)
+          (fun _ _ _ => True) ε :=
+  ⟨schnorrGroups.advantage_pbsDiffTagAdversary_eq_one (fun _ => d23)
+      (by decide : (0 : schnorrGroups.Carrier d23) ≠ schnorrGroups.generator d23),
+   schnorrGroups.not_pbsDiffTag_indistinguishableWithin (fun _ => d23)
+     (z₀ := fun _ => 0) (z₁ := fun _ => schnorrGroups.generator d23)
+     (by decide : (0 : schnorrGroups.Carrier d23) ≠ schnorrGroups.generator d23) trivial hlt⟩
+
+example {ε_DL : ℕ → Cslib.Probability.ControlTime.ControlProfile → ℝ≥0}
+    (hdlog : Game.SuccWithin
+      (primeFields.discreteLogGame fun m => PMF.pure (bertrandPrime m))
+      primeFields.WithinDiscreteLogControl ε_DL)
+    (hneg : ∀ b : Cslib.Probability.ControlTime.ControlProfile,
+      PolynomiallyBounded b.profile → Negligible fun n => ε_DL n b) :
+    ROMSignature.EUFCMA (fun n => encBitString n)
+      (fun n => primeFields.pbsStaticInfoNativeROMScheme n (bertrandPrime n) n) :=
+  primeFields.eufCma_pbsStaticInfoNativeROMScheme_of_discreteLogControlWithin
+    polynomiallyBounded_bertrandPrime (ComputableInPolyTime.of_eq fun _ => rfl)
+    (fun n => le_of_lt (exists_bertrandPrime n).choose_spec.2.1) negligible_inv_two_pow hdlog hneg
+
+example {ε : ℕ → ℕ → ℝ≥0} {n₀ : ℕ} (hlt : ε n₀ 1 < 1) :
+    Game.WithinAllQueries n₀ 1 (schnorrGroups.pbsConstGroupForger d23 (fun _ => 2)) ∧
+      Game.succProbability (wordEufCmaGame (encBitString 2)
+        (schnorrGroups.pbsStaticInfoNativeROMScheme n₀ d23 2)
+        (schnorrGroups.pbsConstGroupForger d23 (fun _ => 2) n₀)) = 1 ∧
+      ¬ Game.SuccWithin
+          (fun forger k => wordEufCmaGame (encBitString 2)
+            (schnorrGroups.pbsStaticInfoNativeROMScheme k d23 2) (forger k))
+          Game.WithinAllQueries ε :=
+  ⟨schnorrGroups.withinAllQueries_pbsConstGroupForger d23 (fun _ => 2) n₀,
+   schnorrGroups.wordEufCmaGame_pbsConstGroupForger_eq_one d23 (fun _ => 2) n₀,
+   schnorrGroups.not_wordEufCma_pbsStaticInfo_withinAllQueries_const_group d23 (fun _ => 2) hlt⟩
 
 end CslibFrontierTests.Crypto.PartiallyBlindSigSecurity

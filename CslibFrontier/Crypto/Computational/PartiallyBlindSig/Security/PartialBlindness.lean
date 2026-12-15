@@ -207,14 +207,14 @@ noncomputable def pbsTwoSessionDiffTagWordView (n : ℕ) (d : F.Desc)
   return ⟨e₀, e₁, st₂, if ok then some (if b then (s₁, s₀) else (s₀, s₁)) else none⟩
 
 /-- Real word-level two-session adaptive partial blindness view on a shared tag `z`. -/
-noncomputable def pbsTwoSessionWordView (n : ℕ) (d : F.Desc) (pk z : F.Carrier d)
+@[expose] noncomputable def pbsTwoSessionWordView (n : ℕ) (d : F.Desc) (pk z : F.Carrier d)
     (m₀ m₁ : List Bool) (H : List Bool → List Bool) {St₀ St₁ St₂ : Type}
     (signer : PbsWordBlindSigner (F.Carrier d) St₀ St₁ St₂) (b : Bool) :
     PMF (PbsWordBlindnessView St₂) :=
   F.pbsTwoSessionDiffTagWordView n d pk z z m₀ m₁ H signer b
 
 /-- Boolean partial-blindness distinguishing experiment for a distinguisher `D`. -/
-noncomputable def pbsTwoSessionWordGame (n : ℕ) (d : F.Desc) (pk z : F.Carrier d)
+@[expose] noncomputable def pbsTwoSessionWordGame (n : ℕ) (d : F.Desc) (pk z : F.Carrier d)
     (m₀ m₁ : List Bool) (H : List Bool → List Bool) {St₀ St₁ St₂ : Type}
     (signer : PbsWordBlindSigner (F.Carrier d) St₀ St₁ St₂)
     (D : PbsWordBlindnessView St₂ → Game) (b : Bool) : Game :=
@@ -869,50 +869,55 @@ theorem negligible_pbsTwoSessionWordGame (d : ℕ → F.Desc)
 
 /-! ### Shared-tag boundary refutation -/
 
-/-- **Necessity of the shared tag `z₀ = z₁` for partial blindness**: if session `0` uses tag
-`z₀` and session `1` uses a distinct tag `z₁ ≠ z₀`, there exist `(H, signer, D)` achieving exact
-distinguishing advantage `1` at every security parameter `n`. -/
-theorem not_partialBlindness_diffTag (d : F.Desc) {z₀ z₁ : F.Carrier d} (hz : z₀ ≠ z₁) :
-    ∃ (pk : F.Carrier d) (m₀ m₁ : List Bool) (H : List Bool → List Bool)
-      (signer : PbsWordBlindSigner (F.Carrier d) Unit Unit Unit)
-      (D : PbsWordBlindnessView Unit → Game), ∀ n : ℕ,
-      Game.advantage
-        ((F.pbsTwoSessionDiffTagWordView n d pk z₀ z₁ m₀ m₁ H signer false).bind D)
-        ((F.pbsTwoSessionDiffTagWordView n d pk z₀ z₁ m₀ m₁ H signer true).bind D) = 1 := by
-  -- Construct a hash function that outputs `[true]` iff the session tag equals `z₀`, a trivial
-  -- cheating signer for `pk = 0`, and a distinguisher checking whether `s₀` verifies for `[true]`.
-  let H' : List Bool → List Bool := fun w =>
-    let p := (Decoder.bits.pair Decoder.bits).decode w
-    if p.2 == delimit (F.encode d z₀) then [true] else []
-  let signer : PbsWordBlindSigner (F.Carrier d) Unit Unit Unit :=
-    { init := PMF.pure (⟨0, 0⟩, ())
-      resp0 := fun _ e => PMF.pure (⟨[], e, [], []⟩, ⟨0, 0⟩, ())
-      resp1 := fun _ e => PMF.pure (⟨[], e, [], []⟩, ()) }
-  let D : PbsWordBlindnessView Unit → Game := fun view =>
-    PMF.pure (match view.sigs with | some (s₀, _) => F.pbsVerifyWord d s₀ [true] | none => false)
-  refine ⟨0, [], [], H', signer, D, fun n => ?_⟩
+/-- Hash separating info tag `z₀` from all distinct tags via `[true]` vs. `[]`. -/
+@[expose] def pbsDiffTagHash (d : F.Desc) (z₀ : F.Carrier d) (w : List Bool) : List Bool :=
+  let p := (Decoder.bits.pair Decoder.bits).decode w
+  if p.2 == delimit (F.encode d z₀) then [true] else []
+
+/-- Trivial zero-key signer echoing challenges in both blind-signing sessions. -/
+@[expose] noncomputable def pbsDiffTagSigner (d : F.Desc) :
+    PbsWordBlindSigner (F.Carrier d) Unit Unit Unit where
+  init := PMF.pure (⟨0, 0⟩, ())
+  resp0 _ e := PMF.pure (⟨[], e, [], []⟩, ⟨0, 0⟩, ())
+  resp1 _ e := PMF.pure (⟨[], e, [], []⟩, ())
+
+/-- Distinguisher checking whether the first unblinded signature verifies under `[true]`. -/
+@[expose] noncomputable def pbsDiffTagDistinguisher (d : F.Desc)
+    (view : PbsWordBlindnessView Unit) : Game :=
+  PMF.pure (match view.sigs with | some (s₀, _) => F.pbsVerifyWord d s₀ [true] | none => false)
+
+/-- Explicit advantage-`1` distinct-tag linking witness for `pbsTwoSessionDiffTagWordView`
+whenever `z₀ ≠ z₁`. -/
+theorem advantage_pbsDiffTag_eq_one (n : ℕ) (d : F.Desc) {z₀ z₁ : F.Carrier d} (hz : z₀ ≠ z₁) :
+    Game.advantage
+      ((F.pbsTwoSessionDiffTagWordView n d 0 z₀ z₁ [] [] (F.pbsDiffTagHash d z₀)
+        (F.pbsDiffTagSigner d) false).bind (F.pbsDiffTagDistinguisher d))
+      ((F.pbsTwoSessionDiffTagWordView n d 0 z₀ z₁ [] [] (F.pbsDiffTagHash d z₀)
+        (F.pbsDiffTagSigner d) true).bind (F.pbsDiffTagDistinguisher d)) = 1 := by
   -- Every zero-commitment echo response passes `pbsViewValidWord`.
   have hvalid : ∀ (zv : F.Carrier d) (e : List Bool),
       F.pbsViewValidWord d (F.encode d 0) (F.encode d zv)
         (F.toPbsCommitPairWord d ⟨0, 0⟩) e ⟨[], e, [], []⟩ = true := fun zv e => by
     rw [F.pbsViewValidWord_eq_true_iff]
     refine ⟨?_, ?_, ?_⟩ <;> simp [decodePbsSignerResp, ofBits]
-  -- `H'` recovers the delimited tag from `encPbsHashInput` and separates `z₀` from `z₁`.
+  -- `pbsDiffTagHash` recovers the delimited tag from `encPbsHashInput` and separates `z₀` from
+  -- `z₁`.
   have hdec : ∀ (cmW : PbsCommitPairWord) (zv : F.Carrier d),
       ((Decoder.bits.pair Decoder.bits).decode (encPbsHashInput (cmW, F.encode d zv, []))).2 =
         delimit (F.encode d zv) := fun cmW zv => by
     simpa [encPbsHashInput, encProd_apply] using congrArg Prod.snd
       (Decoder.decode_enc (Decoder.bits.pair Decoder.bits)
         (encPbsCommitPairWord cmW, delimit (F.encode d zv)))
-  have hH0 : ∀ cmW, H' (encPbsHashInput (cmW, F.encode d z₀, [])) = [true] := fun cmW => by
-    simp only [H', hdec, beq_self_eq_true, ↓reduceIte]
-  have hH1 : ∀ cmW, H' (encPbsHashInput (cmW, F.encode d z₁, [])) = [] := fun cmW => by
-    have hne : delimit (F.encode d z₁) ≠ delimit (F.encode d z₀) := fun h => by
-      have h' : encProd encBits encBits (F.encode d z₁, []) =
-          encProd encBits encBits (F.encode d z₀, []) := by simpa [encProd_apply] using h
-      have hd1 := congrArg (fun l => ((Decoder.bits.pair Decoder.bits).decode l).1) h'
-      exact hz (F.encode_injective d (by simpa only [Decoder.decode_enc] using hd1)).symm
-    simp only [H', hdec, beq_iff_eq, hne, ↓reduceIte]
+  have hH0 : ∀ cmW, F.pbsDiffTagHash d z₀ (encPbsHashInput (cmW, F.encode d z₀, [])) = [true] :=
+    fun cmW => by simp only [pbsDiffTagHash, hdec, beq_self_eq_true, ↓reduceIte]
+  have hH1 : ∀ cmW, F.pbsDiffTagHash d z₀ (encPbsHashInput (cmW, F.encode d z₁, [])) = [] :=
+    fun cmW => by
+      have hne : delimit (F.encode d z₁) ≠ delimit (F.encode d z₀) := fun h => by
+        have h' : encProd encBits encBits (F.encode d z₁, []) =
+            encProd encBits encBits (F.encode d z₀, []) := by simpa [encProd_apply] using h
+        have hd1 := congrArg (fun l => ((Decoder.bits.pair Decoder.bits).decode l).1) h'
+        exact hz (F.encode_injective d (by simpa only [Decoder.decode_enc] using hd1)).symm
+      simp only [pbsDiffTagHash, hdec, beq_iff_eq, hne, ↓reduceIte]
   -- Unblinding the echoed challenge recovers `eps`, so `D` outputs `true` iff `b = false`.
   have hsum : ∀ (eps : List Bool) (bcW : PbsBlindingCoinsWord),
       F.pbsVerifyWord d (F.pbsUnblindWord d ⟨[], F.pbsBlindChallengeWord d eps bcW, [], []⟩ bcW)
@@ -930,9 +935,10 @@ theorem not_partialBlindness_diffTag (d : F.Desc) {z₀ z₁ : F.Carrier d} (hz 
   have h01 : decide ((ofBits ([] : List Bool) : ZMod (F.order d)) = ofBits [true]) = false :=
     decide_eq_false (by simp [ofBits])
   have hgame : ∀ b : Bool,
-      (F.pbsTwoSessionDiffTagWordView n d 0 z₀ z₁ [] [] H' signer b).bind D = PMF.pure (!b) := by
+      (F.pbsTwoSessionDiffTagWordView n d 0 z₀ z₁ [] [] (F.pbsDiffTagHash d z₀)
+        (F.pbsDiffTagSigner d) b).bind (F.pbsDiffTagDistinguisher d) = PMF.pure (!b) := by
     intro b
-    simp only [pbsTwoSessionDiffTagWordView, signer, D, pmf_norm]
+    simp only [pbsTwoSessionDiffTagWordView, pbsDiffTagSigner, pbsDiffTagDistinguisher, pmf_norm]
     cases b
     · simp only [Bool.false_eq_true, ↓reduceIte, hH0, hH1, hvalid, Bool.and_self]
       simp only [hsum, decide_true, PMF.bind_const]
@@ -942,5 +948,18 @@ theorem not_partialBlindness_diffTag (d : F.Desc) {z₀ z₁ : F.Carrier d} (hz 
       rfl
   rw [hgame false, hgame true, Game.advantage]
   simp [Game.succProbability]
+
+/-- **Necessity of the shared tag `z₀ = z₁` for partial blindness**: if session `0` uses tag
+`z₀` and session `1` uses a distinct tag `z₁ ≠ z₀`, there exist `(H, signer, D)` achieving exact
+distinguishing advantage `1` at every security parameter `n`. -/
+theorem not_partialBlindness_diffTag (d : F.Desc) {z₀ z₁ : F.Carrier d} (hz : z₀ ≠ z₁) :
+    ∃ (pk : F.Carrier d) (m₀ m₁ : List Bool) (H : List Bool → List Bool)
+      (signer : PbsWordBlindSigner (F.Carrier d) Unit Unit Unit)
+      (D : PbsWordBlindnessView Unit → Game), ∀ n : ℕ,
+      Game.advantage
+        ((F.pbsTwoSessionDiffTagWordView n d pk z₀ z₁ m₀ m₁ H signer false).bind D)
+        ((F.pbsTwoSessionDiffTagWordView n d pk z₀ z₁ m₀ m₁ H signer true).bind D) = 1 :=
+  ⟨0, [], [], F.pbsDiffTagHash d z₀, F.pbsDiffTagSigner d, F.pbsDiffTagDistinguisher d,
+    fun n => F.advantage_pbsDiffTag_eq_one n d hz⟩
 
 end Cslib.Crypto.PrimeOrderGroupFamily

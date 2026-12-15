@@ -42,6 +42,9 @@ with a boundary refutation showing that fixing a constant group description `d�
   certificate for `pbsForkingAdversary`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.succProbability_eufCmaGame_pbsWordROMScheme_sampled_le`:
   concrete word-ROM EUF-CMA bound for `pbsWordROMScheme` targeting `pbsSampledSimulate`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.succProbability_eufCmaGame_pbsWordROMScheme_twoPass_le`:
+  generic two-pass coin-flipped forking reduction bound for `pbsWordROMScheme` against
+  `F.discreteLogGame`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.DiscreteLog.eufCma_pbsStaticInfoNativeROMScheme`:
   asymptotic unblinded static-info ROM EUF-CMA step for `pbsStaticInfoNativeROMScheme` under
   `F.DiscreteLog` (not interactive OMUF; `#5293`).
@@ -56,7 +59,7 @@ tag `z` (`coin = true`), sampling the complementary exponent `β ← F.sampleExp
 replayed `pbsForkPass` runs fork on the same random-oracle query with distinct challenges,
 `pbsWordSigma_specialSoundness` guarantees at least one of the two OR-branches (`ω₁ ≠ ω₂` or
 `δ₁ ≠ δ₂`) extracts a valid discrete logarithm (`pbsFork_pointwise_le`), losing at most a factor
-of `2` in extraction probability (`fork_le_two_mul_ideal`).
+of `2` in extraction probability (`fork_twoPass_le_two_mul_ideal`).
 
 ## References
 
@@ -136,7 +139,8 @@ noncomputable def pbsForkingAdversary {k : ℕ} {Control : Type}
 attribute [local fun_prop] IsPPTOn.replicate PrimeOrderGroupFamily.isPPTOn_sampleExp
   ComputableInPolyTime.binary_mod'
 
-private theorem computableInPolyTime_pbsForkOutput :
+/-- Polynomial-time computability of `pbsForkOutput`. -/
+theorem computableInPolyTime_pbsForkOutput :
     ComputableInPolyTime
       (fun ((d, coin, answers, answers', first, second) :
           F.Desc × Bool × List (List Bool) × List (List Bool) ×
@@ -517,178 +521,35 @@ private def pbsEmbedKeyPair (d : F.Desc) (coin : Bool) (α β : ZMod (F.order d)
 
 section ReplayLaw
 
-variable {k : ℕ} {Control : Type}
-variable (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
-variable (width : ℕ → ℕ)
-
-private theorem map_eval_pbsForkPairFromKey (n : ℕ) (d : F.Desc) (hm : 2 ^ width n ≤ F.order d)
-    (y : F.Carrier d × F.Carrier d) (coin : Bool) :
-    (ProbComp.eval (F.pbsForkPairFromKey machine c e keyC keyD width n d
-        (encPbsKeyPairWord (F.encode d y.1, F.encode d y.2)) coin)).map
-        (pbsTaggedGuess d coin) =
-      pbsForkBranchPMF d hm n coin (pbsSavedForger machine c e keyC keyD width d n)
-        (savedCoinBudget c e keyC keyD n) (savedCoinBudget c e keyC keyD n) y := by
-  unfold pbsForkPairFromKey pbsForkBranchPMF
-  simp only [pmf_norm]
-  simp only [BitString.eval_sampleList, ProbComp.eval_replicate_sampleList]
-  simp only [eval_replicate_pbsSampledTranscript n d hm, pmf_norm]
-  simp only [Probability.Forking.fork, Probability.Forking.onTapes, FiatShamir.coins, pmf_norm]
-  refine congrArg _ (funext fun tape => congrArg _ (funext fun transcripts =>
-    congrArg _ (funext fun answers => congrArg _ (funext fun answers' => ?_))))
-  have hlen : savedCoinBudget c e keyC keyD n ≤ (List.ofFn transcripts).length := by simp
-  rw [eval_pbsForkPass F machine c e keyC keyD n d hm y tape (List.ofFn transcripts) hlen
-    answers (Classical.arbitrary _), PMF.pure_bind, take_append_drop_forkRunWords,
-    eval_pbsForkPass F machine c e keyC keyD n d hm y tape (List.ofFn transcripts) hlen
-    _ (Classical.arbitrary _), PMF.pure_bind]
-  congr 1
-  have hfork := pbsForkOutput_eq_fork d hm coin (pbsSavedForger machine c e keyC keyD width d n)
-    (y, tape, List.ofFn transcripts) answers answers'
-  unfold pbsForkOutcomeBranch at hfork
-  rw [hfork]
-  cases (OracleComp.forkingAlgorithm (Classical.arbitrary (BitString (width n)))
-      (savedCoinBudget c e keyC keyD n + 1)
-      (FiatShamir.forkingProgram (F.pbsHashPointEmbedding d) (F.pbsWordSigma d hm)
-        (F.pbsDecodedForger d (savedCoinForger machine (encBitString (width n))
-          c e keyC keyD n)))
-      (y, tape, List.ofFn transcripts) answers).1 with
-  | none => rfl
-  | some j =>
-    by_cases h :
-        (OracleComp.forkingAlgorithm (Classical.arbitrary (BitString (width n)))
-            (savedCoinBudget c e keyC keyD n + 1)
-            (FiatShamir.forkingProgram (F.pbsHashPointEmbedding d) (F.pbsWordSigma d hm)
-              (F.pbsDecodedForger d (savedCoinForger machine (encBitString (width n))
-                c e keyC keyD n)))
-            (y, tape, List.ofFn transcripts)
-            (Forking.splice j answers answers')).1 = some j ∧
-          answers j ≠ answers' j <;>
-      simp [h, forkOutcome]
-
-private noncomputable def pbsIdealAdversaryGame (d : F.Desc) (n : ℕ) : Game := do
+private noncomputable def pbsIdealTwoPassGame (d : F.Desc)
+    (pairFromKey : List Bool → Bool → ProbComp (List Bool)) : Game := do
   let α ← PMF.uniformOfFintype (ZMod (F.order d))
   let coin ← PMF.uniformOfFintype Bool
   let β ← PMF.uniformOfFintype (ZMod (F.order d))
   let y := pbsEmbedKeyPair d coin α β
-  let guess ← ProbComp.eval (F.pbsForkPairFromKey machine c e keyC keyD width n d
+  let guess ← ProbComp.eval (pairFromKey
     (encPbsKeyPairWord (F.encode d y.1, F.encode d y.2)) coin)
   return decide ((ofBits guess : ZMod (F.order d)) = α)
 
-private theorem discreteLogGame_pbsForkingAdversary_eq (d : F.Desc) (n : ℕ) :
-    F.discreteLogGame (fun _ => PMF.pure d)
-        (F.pbsForkingAdversary machine c e keyC keyD width) n =
-      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
-        (PMF.uniformOfFintype Bool).bind fun coin =>
-          ((ProbComp.eval (F.sampleExp n d)).map (Nat.cast : ℕ → ZMod (F.order d))).bind fun β =>
-            (ProbComp.eval (F.pbsForkPairFromKey machine c e keyC keyD width n d
-              (encPbsKeyPairWord
-                (F.encode d (pbsEmbedKeyPair d coin α β).1,
-                  F.encode d (pbsEmbedKeyPair d coin α β).2)) coin)).map fun guess =>
-              decide ((ofBits guess : ZMod (F.order d)) = α) := by
-  unfold discreteLogGame pbsForkingAdversary
-  simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.pure_bind, ProbComp.eval_bind,
-    PMF.bind_bind]
-  refine congrArg (PMF.bind _) (funext fun α => ?_)
-  rw [← eval_sampleList_one_eq_bool, PMF.bind_map]
-  refine congrArg (PMF.bind _) (funext fun coinWord => ?_)
-  simp only [Function.comp_def, PMF.bind_map]
-  refine congrArg (PMF.bind _) (funext fun β => ?_)
-  cases coinWord == [true]
-  · simp only [pbsEmbedKeyPair, Bool.false_eq_true, ite_false, F.smul_encode]
-    rw [← PMF.bind_pure_comp]
-    rfl
-  · simp only [pbsEmbedKeyPair, ite_true, F.smul_encode]
-    rw [← PMF.bind_pure_comp]
-    rfl
-
-private theorem closeTo_pbsIdealAdversaryGame_discreteLogGame (d : F.Desc) (n : ℕ) :
-    CloseTo (pbsIdealAdversaryGame machine c e keyC keyD width d n)
-      (F.discreteLogGame (fun _ => PMF.pure d)
-        (F.pbsForkingAdversary machine c e keyC keyD width) n) (1 / 2 ^ n : ℝ≥0) := by
-  rw [pbsIdealAdversaryGame, discreteLogGame_pbsForkingAdversary_eq]
-  peel_binds _ _
-  exact (F.closeTo_uniform_sampleExp n d).bind_left _
-
-/-- Identifies each fixed-`coin` branch of `pbsIdealAdversaryGame` with `pbsForkBranchPMF`. -/
-private theorem pbsIdealAdversaryGame_branch (d : F.Desc) (n : ℕ) (hm : 2 ^ width n ≤ F.order d)
-    (coin : Bool) :
-    (PMF.uniformOfFintype (ZMod (F.order d))).bind (fun α =>
-      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun β =>
-        (ProbComp.eval (F.pbsForkPairFromKey machine c e keyC keyD width n d
-          (encPbsKeyPairWord
-            (F.encode d (pbsEmbedKeyPair d coin α β).1,
-              F.encode d (pbsEmbedKeyPair d coin α β).2)) coin)).map fun g =>
-          decide ((ofBits g : ZMod (F.order d)) = α)) =
-    if coin then
-      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun x =>
-        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
-          (pbsForkBranchPMF d hm n true (pbsSavedForger machine c e keyC keyD width d n)
-            (savedCoinBudget c e keyC keyD n) (savedCoinBudget c e keyC keyD n)
-            (x • F.generator d, α • F.generator d)).map fun g => decide (g = .inr α)
-    else
-      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun x =>
-        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
-          (pbsForkBranchPMF d hm n false (pbsSavedForger machine c e keyC keyD width d n)
-            (savedCoinBudget c e keyC keyD n) (savedCoinBudget c e keyC keyD n)
-            (x • F.generator d, α • F.generator d)).map fun g => decide (g = .inl x) := by
-  cases coin
-  · simp only [pbsEmbedKeyPair, Bool.false_eq_true, ↓reduceIte]
-    pmf_swap with x α
-    have hmap := map_eval_pbsForkPairFromKey machine c e keyC keyD width n d hm
-      (x • F.generator d, α • F.generator d) false
-    rw [← hmap, PMF.map_comp]
-    simp [pbsTaggedGuess, Function.comp_def]
-  · simp only [pbsEmbedKeyPair, ↓reduceIte]
-    pmf_hoist (occ := 2) (PMF.uniformOfFintype (ZMod (F.order d)))
-    pmf_swap with x α
-    have hmap := map_eval_pbsForkPairFromKey machine c e keyC keyD width n d hm
-      (x • F.generator d, α • F.generator d) true
-    rw [← hmap, PMF.map_comp]
-    simp [pbsTaggedGuess, Function.comp_def]
-
-private theorem pbsIdealAdversaryGame_eq (d : F.Desc) (n : ℕ) (hm : 2 ^ width n ≤ F.order d) :
-    pbsIdealAdversaryGame machine c e keyC keyD width d n true =
-      (2 : ℝ≥0∞)⁻¹ * (PMF.uniformOfFintype (ZMod (F.order d))).bind (fun x =>
-        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
-          (pbsForkBranchPMF d hm n false (pbsSavedForger machine c e keyC keyD width d n)
-            (savedCoinBudget c e keyC keyD n) (savedCoinBudget c e keyC keyD n)
-            (x • F.generator d, α • F.generator d)).map
-            fun g => decide (g = .inl x)) true +
-      (2 : ℝ≥0∞)⁻¹ * (PMF.uniformOfFintype (ZMod (F.order d))).bind (fun x =>
-        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
-          (pbsForkBranchPMF d hm n true (pbsSavedForger machine c e keyC keyD width d n)
-            (savedCoinBudget c e keyC keyD n) (savedCoinBudget c e keyC keyD n)
-            (x • F.generator d, α • F.generator d)).map
-            fun g => decide (g = .inr α)) true := by
-  simp only [pbsIdealAdversaryGame, pmf_norm]
-  pmf_hoist (PMF.uniformOfFintype Bool)
-  rw [PMF.bind_apply]
-  simp only [PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat, tsum_bool]
-  have hfl := congrArg (· true) (pbsIdealAdversaryGame_branch machine c e keyC keyD width d n hm
-    false)
-  have htr := congrArg (· true) (pbsIdealAdversaryGame_branch machine c e keyC keyD width d n hm
-    true)
-  simp only [Bool.false_eq_true, ↓reduceIte, ← PMF.bind_pure_comp,
-    Function.comp_def] at hfl htr ⊢
-  rw [hfl, htr]
-
-private theorem fork_le_two_mul_ideal (d : F.Desc) (n : ℕ) (hm : 2 ^ width n ≤ F.order d) :
+private theorem fork_isSome_le_sum_pbsForkBranchPMF (n : ℕ) (d : F.Desc) {m : ℕ}
+    (hm : 2 ^ m ≤ F.order d)
+    (A : Forger (F.Carrier d × F.Carrier d) (List Bool)
+      ((F.Carrier d × CommitPair (F.Carrier d)) × PbsSignatureWord) (List Bool) (BitString m))
+    (Qs Qro : ℕ) :
     (Forking.fork ((F.pbsIdealWitnessKeyGen d).bind fun key =>
-        FiatShamir.coins (pbsSampledSimulate F n d hm)
-          (pbsSavedForger machine c e keyC keyD width d n)
-          (savedCoinBudget c e keyC keyD n + savedCoinBudget c e keyC keyD n) key.2)
-      (OracleComp.forkingAlgorithm (Classical.arbitrary (BitString (width n)))
-        (savedCoinBudget c e keyC keyD n + 1)
-        (FiatShamir.forkingProgram (F.pbsHashPointEmbedding d) (F.pbsWordSigma d hm)
-          (pbsSavedForger machine c e keyC keyD width d n)))).map
+        FiatShamir.coins (pbsSampledSimulate F n d hm) A (Qs + Qro) key.2)
+      (OracleComp.forkingAlgorithm (Classical.arbitrary (BitString m)) (Qro + 1)
+        (FiatShamir.forkingProgram (F.pbsHashPointEmbedding d) (F.pbsWordSigma d hm) A))).map
       Option.isSome true ≤
-    2 * (pbsIdealAdversaryGame machine c e keyC keyD width d n true) := by
-  refine (fork_isSome_le_extract n d hm (pbsSavedForger machine c e keyC keyD width d n)
-    (savedCoinBudget c e keyC keyD n) (savedCoinBudget c e keyC keyD n)).trans ?_
-  rw [pbsIdealAdversaryGame_eq machine c e keyC keyD width d n hm, ← mul_add, ← mul_assoc]
-  rw [ENNReal.mul_inv_cancel (by norm_num) (by norm_num), one_mul]
-  -- Expand both sides over key exponents, forger coins, transcripts, and both answer banks.
-  set A := pbsSavedForger machine c e keyC keyD width d n
-  set B := savedCoinBudget c e keyC keyD n
+    (PMF.uniformOfFintype (ZMod (F.order d))).bind (fun x =>
+      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
+        (pbsForkBranchPMF d hm n false A Qs Qro (x • F.generator d, α • F.generator d)).map
+          fun g => decide (g = .inl x)) true +
+    (PMF.uniformOfFintype (ZMod (F.order d))).bind (fun x =>
+      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
+        (pbsForkBranchPMF d hm n true A Qs Qro (x • F.generator d, α • F.generator d)).map
+          fun g => decide (g = .inr α)) true := by
+  refine (fork_isSome_le_extract n d hm A Qs Qro).trans ?_
   unfold pbsForkBranchPMF
   simp only [pbsIdealWitnessKeyGen, Probability.Forking.fork, Probability.Forking.onTapes,
     FiatShamir.coins]
@@ -701,15 +562,153 @@ private theorem fork_le_two_mul_ideal (d : F.Desc) (n : ℕ) (hm : 2 ^ width n �
   have hp := pbsFork_pointwise_le d hm A x α coins (List.ofFn trs) ans ans'
   unfold pbsForkOutcomeExtract pbsForkOutcomeBranch at hp
   simp only [pbsForkExtractBool, eq_comm (a := true)]
-  cases h1 : (pbsForkEval (q := B + 1) d hm A
+  cases h1 : (pbsForkEval (q := Qro + 1) d hm A
       ((x • F.generator d, α • F.generator d), coins, List.ofFn trs) ans).1 with
   | none => simp
   | some j =>
-    by_cases h2 : (pbsForkEval (q := B + 1) d hm A
+    by_cases h2 : (pbsForkEval (q := Qro + 1) d hm A
         ((x • F.generator d, α • F.generator d), coins, List.ofFn trs)
         (Forking.splice j ans ans')).1 = some j ∧ ans j ≠ ans' j
     · simpa [h1, h2, forkOutcome] using hp
     · simp [h2]
+
+section TwoPassBinders
+
+variable (n clock q Qs m : ℕ) (d : F.Desc) (hm : 2 ^ m ≤ F.order d)
+variable (forge : F.Carrier d × F.Carrier d → List Bool →
+  OracleComp (ForgerSpec (List Bool) (List Bool)
+    ((F.Carrier d × CommitPair (F.Carrier d)) × PbsSignatureWord) (BitString m))
+    (List Bool × ((F.Carrier d × CommitPair (F.Carrier d)) × PbsSignatureWord)))
+variable (pass : List Bool → List Bool → PbsForkBanks → ProbComp (ℕ × List Bool × PbsSignatureWord))
+variable (pairFromKey : List Bool → Bool → ProbComp (List Bool))
+variable (hpair : ∀ pkz coin, pairFromKey pkz coin = do
+  let tape ← BitString.sampleList clock
+  let transcripts ← OracleComp.replicate (Qs + q) (pbsSampledTranscript F n d pkz m)
+  let answers ← OracleComp.replicate (q + 1) (BitString.sampleList m)
+  let answers' ← OracleComp.replicate (q + 1) (BitString.sampleList m)
+  let first ← pass pkz tape ⟨transcripts, answers⟩
+  let second ← pass pkz tape
+    ⟨transcripts, answers.take (first.1 - 1) ++ answers'.drop (first.1 - 1)⟩
+  return F.pbsForkOutput d coin answers answers' first second)
+variable (hpass : ∀ (y : F.Carrier d × F.Carrier d) (tape : List Bool), tape.length = clock →
+  ∀ (trs : List ((F.Carrier d × CommitPair (F.Carrier d)) × BitString m × PbsSignatureWord)),
+    Qs + q ≤ trs.length →
+    ∀ (answers : Fin (q + 1) → BitString m) (default : BitString m),
+      ProbComp.eval (pass (encPbsKeyPairWord (F.encode d y.1, F.encode d y.2)) tape
+          ⟨trs.map (pbsTranscriptWords F d), (List.ofFn answers).map List.ofFn⟩) =
+        PMF.pure (forkRunWords (OracleComp.forkingAlgorithm default (q + 1)
+          (FiatShamir.forkingProgram (F.pbsHashPointEmbedding d) (F.pbsWordSigma d hm)
+            ⟨List Bool, BitString.uniformList clock, forge⟩)
+          (y, tape, trs) answers)))
+include n clock q Qs m d hm forge pass pairFromKey hpair hpass
+
+private theorem map_eval_twoPassPairFromKey (y : F.Carrier d × F.Carrier d) (coin : Bool) :
+    (ProbComp.eval (pairFromKey (encPbsKeyPairWord (F.encode d y.1, F.encode d y.2)) coin)).map
+        (pbsTaggedGuess d coin) =
+      pbsForkBranchPMF d hm n coin ⟨List Bool, BitString.uniformList clock, forge⟩ Qs q y := by
+  rw [hpair]
+  unfold pbsForkBranchPMF
+  simp only [BitString.eval_sampleList, ProbComp.eval_replicate_sampleList,
+    eval_replicate_pbsSampledTranscript n d hm, pmf_norm,
+    Probability.Forking.fork, Probability.Forking.onTapes, FiatShamir.coins]
+  refine Probability.PMF.bind_congr_on_support _ _ _ fun tape htape => ?_
+  have hcoins : tape.length = clock := BitString.length_of_mem_support_uniformList htape
+  refine congrArg _ (funext fun transcripts =>
+    congrArg _ (funext fun answers => congrArg _ (funext fun answers' => ?_)))
+  have hlen : Qs + q ≤ (List.ofFn transcripts).length := by simp
+  rw [hpass y tape hcoins (List.ofFn transcripts) hlen answers (Classical.arbitrary _),
+    PMF.pure_bind, take_append_drop_forkRunWords,
+    hpass y tape hcoins (List.ofFn transcripts) hlen _ (Classical.arbitrary _), PMF.pure_bind]
+  congr 1
+  have hfork := pbsForkOutput_eq_fork d hm coin
+    ⟨List Bool, BitString.uniformList clock, forge⟩ (y, tape, List.ofFn transcripts)
+    answers answers'
+  unfold pbsForkOutcomeBranch at hfork
+  rw [hfork]
+  cases (OracleComp.forkingAlgorithm (Classical.arbitrary (BitString m)) (q + 1)
+      (FiatShamir.forkingProgram (F.pbsHashPointEmbedding d) (F.pbsWordSigma d hm)
+        ⟨List Bool, BitString.uniformList clock, forge⟩)
+      (y, tape, List.ofFn transcripts) answers).1 with
+  | none => rfl
+  | some j =>
+    by_cases h :
+        (OracleComp.forkingAlgorithm (Classical.arbitrary (BitString m)) (q + 1)
+            (FiatShamir.forkingProgram (F.pbsHashPointEmbedding d) (F.pbsWordSigma d hm)
+              ⟨List Bool, BitString.uniformList clock, forge⟩)
+            (y, tape, List.ofFn transcripts)
+            (Forking.splice j answers answers')).1 = some j ∧
+          answers j ≠ answers' j <;>
+      simp [h, forkOutcome]
+
+private theorem pbsIdealTwoPassGame_branch (coin : Bool) :
+    (PMF.uniformOfFintype (ZMod (F.order d))).bind (fun α =>
+      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun β =>
+        (ProbComp.eval (pairFromKey
+          (encPbsKeyPairWord
+            (F.encode d (pbsEmbedKeyPair d coin α β).1,
+              F.encode d (pbsEmbedKeyPair d coin α β).2)) coin)).map fun g =>
+          decide ((ofBits g : ZMod (F.order d)) = α)) =
+    if coin then
+      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun x =>
+        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
+          (pbsForkBranchPMF d hm n true ⟨List Bool, BitString.uniformList clock, forge⟩
+            Qs q (x • F.generator d, α • F.generator d)).map fun g => decide (g = .inr α)
+    else
+      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun x =>
+        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
+          (pbsForkBranchPMF d hm n false ⟨List Bool, BitString.uniformList clock, forge⟩
+            Qs q (x • F.generator d, α • F.generator d)).map fun g => decide (g = .inl x) := by
+  cases coin
+  · simp only [pbsEmbedKeyPair, Bool.false_eq_true, ↓reduceIte]
+    pmf_swap with x α
+    have hmap := map_eval_twoPassPairFromKey n clock q Qs m d hm forge pass pairFromKey hpair
+      hpass (x • F.generator d, α • F.generator d) false
+    rw [← hmap, PMF.map_comp]
+    simp [pbsTaggedGuess, Function.comp_def]
+  · simp only [pbsEmbedKeyPair, ↓reduceIte]
+    pmf_hoist (occ := 2) (PMF.uniformOfFintype (ZMod (F.order d)))
+    pmf_swap with x α
+    have hmap := map_eval_twoPassPairFromKey n clock q Qs m d hm forge pass pairFromKey hpair
+      hpass (x • F.generator d, α • F.generator d) true
+    rw [← hmap, PMF.map_comp]
+    simp [pbsTaggedGuess, Function.comp_def]
+
+private theorem fork_twoPass_le_two_mul_ideal :
+    (Forking.fork ((F.pbsIdealWitnessKeyGen d).bind fun key =>
+        FiatShamir.coins (pbsSampledSimulate F n d hm)
+          ⟨List Bool, BitString.uniformList clock, forge⟩ (Qs + q) key.2)
+      (OracleComp.forkingAlgorithm (Classical.arbitrary (BitString m)) (q + 1)
+        (FiatShamir.forkingProgram (F.pbsHashPointEmbedding d) (F.pbsWordSigma d hm)
+          ⟨List Bool, BitString.uniformList clock, forge⟩))).map
+      Option.isSome true ≤
+      2 * (pbsIdealTwoPassGame d pairFromKey true) := by
+  have hideal : pbsIdealTwoPassGame d pairFromKey true =
+      (2 : ℝ≥0∞)⁻¹ * (PMF.uniformOfFintype (ZMod (F.order d))).bind (fun x =>
+        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
+          (pbsForkBranchPMF d hm n false ⟨List Bool, BitString.uniformList clock, forge⟩
+            Qs q (x • F.generator d, α • F.generator d)).map
+            fun g => decide (g = .inl x)) true +
+      (2 : ℝ≥0∞)⁻¹ * (PMF.uniformOfFintype (ZMod (F.order d))).bind (fun x =>
+        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
+          (pbsForkBranchPMF d hm n true ⟨List Bool, BitString.uniformList clock, forge⟩
+            Qs q (x • F.generator d, α • F.generator d)).map
+            fun g => decide (g = .inr α)) true := by
+    simp only [pbsIdealTwoPassGame, pmf_norm]
+    pmf_hoist (PMF.uniformOfFintype Bool)
+    rw [PMF.bind_apply]
+    simp only [PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat, tsum_bool]
+    have hfl := congrArg (· true)
+      (pbsIdealTwoPassGame_branch n clock q Qs m d hm forge pass pairFromKey hpair hpass false)
+    have htr := congrArg (· true)
+      (pbsIdealTwoPassGame_branch n clock q Qs m d hm forge pass pairFromKey hpair hpass true)
+    simp only [Bool.false_eq_true, ↓reduceIte, ← PMF.bind_pure_comp,
+      Function.comp_def] at hfl htr ⊢
+    rw [hfl, htr]
+  rw [hideal, ← mul_add, ← mul_assoc, ENNReal.mul_inv_cancel (by norm_num) (by norm_num), one_mul]
+  exact fork_isSome_le_sum_pbsForkBranchPMF n d hm
+    ⟨List Bool, BitString.uniformList clock, forge⟩ Qs q
+
+end TwoPassBinders
 
 end ReplayLaw
 
@@ -741,6 +740,94 @@ theorem succProbability_eufCmaGame_pbsWordROMScheme_sampled_le (n : ℕ) (d : F.
     A hA hsucc hfork
   simpa [pbsWordROMScheme, div_eq_mul_inv] using h
 
+/-- Generic two-pass coin-flipped forking bound for `pbsWordROMScheme`: any `Forger` backed by a
+native two-pass `pass` and coin-flipped `adv` reduces its `pbsWordROMScheme` EUF-CMA success
+probability to `F.discreteLogGame (fun _ => PMF.pure d) (fun _ input => adv input) n`. -/
+theorem succProbability_eufCmaGame_pbsWordROMScheme_twoPass_le (F : PrimeOrderGroupFamily)
+    (n clock q Qs m : ℕ) (d : F.Desc) (hm : 2 ^ m ≤ F.order d)
+    (forge : F.Carrier d × F.Carrier d → List Bool →
+      OracleComp (ForgerSpec (List Bool) (List Bool)
+        ((F.Carrier d × CommitPair (F.Carrier d)) × PbsSignatureWord) (BitString m))
+        (List Bool × ((F.Carrier d × CommitPair (F.Carrier d)) × PbsSignatureWord)))
+    (hA : (⟨List Bool, BitString.uniformList clock, forge⟩ :
+      Forger (F.Carrier d × F.Carrier d) (List Bool)
+        ((F.Carrier d × CommitPair (F.Carrier d)) × PbsSignatureWord) (List Bool)
+        (BitString m)).CallBounded Qs q)
+    (pass : List Bool → List Bool → PbsForkBanks → ProbComp (ℕ × List Bool × PbsSignatureWord))
+    (pairFromKey : List Bool → Bool → ProbComp (List Bool))
+    (hpair : ∀ pkz coin, pairFromKey pkz coin = do
+      let tape ← BitString.sampleList clock
+      let transcripts ← OracleComp.replicate (Qs + q) (pbsSampledTranscript F n d pkz m)
+      let answers ← OracleComp.replicate (q + 1) (BitString.sampleList m)
+      let answers' ← OracleComp.replicate (q + 1) (BitString.sampleList m)
+      let first ← pass pkz tape ⟨transcripts, answers⟩
+      let second ← pass pkz tape
+        ⟨transcripts, answers.take (first.1 - 1) ++ answers'.drop (first.1 - 1)⟩
+      return F.pbsForkOutput d coin answers answers' first second)
+    (adv : F.Desc × List Bool → ProbComp (List Bool))
+    (hadv : ∀ uWord, adv (d, uWord) = do
+      let coinWord ← BitString.sampleList 1
+      let coin := coinWord == [true]
+      let β ← F.sampleExp n d
+      let vWord := F.smul (d, β, F.encode d (F.generator d))
+      let pkz := if coin then encPbsKeyPairWord (vWord, uWord) else encPbsKeyPairWord (uWord, vWord)
+      pairFromKey pkz coin)
+    (hpass : ∀ (y : F.Carrier d × F.Carrier d) (tape : List Bool), tape.length = clock →
+      ∀ (trs : List ((F.Carrier d × CommitPair (F.Carrier d)) × BitString m × PbsSignatureWord)),
+        Qs + q ≤ trs.length →
+        ∀ (answers : Fin (q + 1) → BitString m) (default : BitString m),
+          ProbComp.eval (pass (encPbsKeyPairWord (F.encode d y.1, F.encode d y.2)) tape
+              ⟨trs.map (pbsTranscriptWords F d), (List.ofFn answers).map List.ofFn⟩) =
+            PMF.pure (forkRunWords (OracleComp.forkingAlgorithm default (q + 1)
+              (FiatShamir.forkingProgram (F.pbsHashPointEmbedding d) (F.pbsWordSigma d hm)
+                ⟨List Bool, BitString.uniformList clock, forge⟩)
+              (y, tape, trs) answers))) :
+    (Game.succProbability (eufCmaGame (F.pbsWordROMScheme d hm)
+        ⟨List Bool, BitString.uniformList clock, forge⟩) : ℝ) ≤
+      Qs * (Qs + q) / F.order d + (Qs + q) * (3 / 2 ^ n) + (q + 1) / 2 ^ m +
+        √((q + 1) * (2 * Game.succProbability (F.discreteLogGame (fun _ => PMF.pure d)
+          (fun _ input => adv input) n) + 2 / 2 ^ n)) := by
+  have hforgery := F.succProbability_eufCmaGame_pbsWordROMScheme_sampled_le n d hm
+    ⟨List Bool, BitString.uniformList clock, forge⟩ hA
+    (ENNReal.mul_ne_top ENNReal.ofNat_ne_top (PMF.apply_ne_top _ _))
+    (fork_twoPass_le_two_mul_ideal n clock q Qs m d hm forge pass pairFromKey hpair hpass)
+  have hdlog_eq : F.discreteLogGame (fun _ => PMF.pure d) (fun _ input => adv input) n =
+      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
+        (PMF.uniformOfFintype Bool).bind fun coin =>
+          ((ProbComp.eval (F.sampleExp n d)).map (Nat.cast : ℕ → ZMod (F.order d))).bind fun β =>
+            (ProbComp.eval (pairFromKey (encPbsKeyPairWord
+              (F.encode d (pbsEmbedKeyPair d coin α β).1,
+                F.encode d (pbsEmbedKeyPair d coin α β).2)) coin)).map fun guess =>
+              decide ((ofBits guess : ZMod (F.order d)) = α) := by
+    simp only [discreteLogGame, hadv, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
+      PMF.pure_bind, ProbComp.eval_bind, PMF.bind_bind]
+    refine congrArg (PMF.bind _) (funext fun α => ?_)
+    rw [← eval_sampleList_one_eq_bool, PMF.bind_map]
+    refine congrArg (PMF.bind _) (funext fun coinWord => ?_)
+    simp only [Function.comp_def, PMF.bind_map]
+    refine congrArg (PMF.bind _) (funext fun β => ?_)
+    cases coinWord == [true] <;>
+      simp only [pbsEmbedKeyPair, Bool.false_eq_true, ite_false, ite_true, F.smul_encode,
+        ← PMF.bind_pure_comp] <;> rfl
+  have hclose : CloseTo (pbsIdealTwoPassGame d pairFromKey)
+      (F.discreteLogGame (fun _ => PMF.pure d) (fun _ input => adv input) n)
+      (1 / 2 ^ n : ℝ≥0) := by
+    rw [pbsIdealTwoPassGame, hdlog_eq]
+    peel_binds _ _
+    exact (F.closeTo_uniform_sampleExp n d).bind_left _
+  have hdl := Game.coe_succProbability_le_add_of_advantage_le
+    (NNReal.coe_le_coe.mpr (Game.closeTo_iff_advantage_le.mp hclose))
+  have hdl2 : (2 * pbsIdealTwoPassGame d pairFromKey true).toReal ≤
+      2 * (Game.succProbability (F.discreteLogGame (fun _ => PMF.pure d)
+        (fun _ input => adv input) n) : ℝ) + 2 / 2 ^ n := by
+    simp only [discreteLogGame] at hdl ⊢
+    rw [← Game.coe_succProbability_ennreal]
+    ennreal_to_real
+    have h2 : (2 : ℝ) * ((1 / 2 ^ n : ℝ≥0) : ℝ) = 2 / 2 ^ n := by simp [div_eq_mul_inv]
+    linarith
+  have hsqrt := Real.sqrt_le_sqrt (mul_le_mul_of_nonneg_left hdl2 (by positivity : 0 ≤ (q + 1 : ℝ)))
+  linarith
+
 /-- Concrete single-parameter reduction bound from `wordEufCmaGame` on
 `pbsStaticInfoNativeROMScheme` to `F.discreteLogGame` via `pbsForkingAdversary`. -/
 private theorem succProbability_wordEufCmaGame_pbsStaticInfo_le {k : ℕ} {Control : Type}
@@ -768,41 +855,34 @@ private theorem succProbability_wordEufCmaGame_pbsStaticInfo_le {k : ℕ} {Contr
         (3 * savedCoinBudget c e keyC keyD n + 2) / 2 ^ n := by
   have hworld := Game.coe_succProbability_le_add_of_advantage_le
     (NNReal.coe_le_coe.mpr (Game.closeTo_iff_advantage_le.mp hclose))
-  have hforgery := succProbability_eufCmaGame_pbsWordROMScheme_sampled_le n (description n)
-    hwq _ (F.callBounded_pbsDecodedForger (description n) hcall)
-    (ENNReal.mul_ne_top ENNReal.ofNat_ne_top (PMF.apply_ne_top _ _))
-    (fork_le_two_mul_ideal machine c e keyC keyD width (description n) n hwq)
-  have hdl := Game.coe_succProbability_le_add_of_advantage_le
-    (NNReal.coe_le_coe.mpr (Game.closeTo_iff_advantage_le.mp
-      (closeTo_pbsIdealAdversaryGame_discreteLogGame machine c e keyC keyD width
-        (description n) n)))
-  -- Convert the `ENNReal` ideal-adversary bound into a real bound on `F.discreteLogGame`.
-  have hdl2 : (2 * pbsIdealAdversaryGame machine c e keyC keyD width
-      (description n) n true).toReal ≤
-      2 * (Game.succProbability (F.discreteLogGame (fun k => PMF.pure (description k))
-        (F.pbsForkingAdversary machine c e keyC keyD width) n) : ℝ) + 2 / 2 ^ n := by
-    simp only [discreteLogGame] at hdl ⊢
-    rw [← Game.coe_succProbability_ennreal]
-    ennreal_to_real
-    have h2 : (2 : ℝ) * ((1 / 2 ^ n : ℝ≥0) : ℝ) = 2 / 2 ^ n := by
-      push_cast
-      ring
-    linarith
-  have hsqrt := Real.sqrt_le_sqrt (mul_le_mul_of_nonneg_left hdl2
-    (by positivity : 0 ≤ (savedCoinBudget c e keyC keyD n + 1 : ℝ)))
+  have hforgery := succProbability_eufCmaGame_pbsWordROMScheme_twoPass_le F n
+    (savedCoinBudget c e keyC keyD n) (savedCoinBudget c e keyC keyD n)
+    (savedCoinBudget c e keyC keyD n) (width n) (description n) hwq
+    (pbsSavedForger machine c e keyC keyD width (description n) n).forge
+    (F.callBounded_pbsDecodedForger (description n) hcall)
+    (fun pkz tape banks =>
+      pbsForkPass F machine c e keyC keyD (description n) ⟨n, pkz, tape, banks⟩)
+    (fun pkz coin => F.pbsForkPairFromKey machine c e keyC keyD width n (description n) pkz coin)
+    (fun _ _ => rfl)
+    (F.pbsForkingAdversary machine c e keyC keyD width n)
+    (fun _ => rfl)
+    (fun y tape _ trs htrs answers default =>
+      eval_pbsForkPass F machine c e keyC keyD n (description n) hwq y tape trs (by omega) answers
+        default)
   have hq : (savedCoinBudget c e keyC keyD n *
       (savedCoinBudget c e keyC keyD n + savedCoinBudget c e keyC keyD n) : ℝ) /
         F.order (description n) ≤
       savedCoinBudget c e keyC keyD n *
-        (savedCoinBudget c e keyC keyD n + savedCoinBudget c e keyC keyD n) / 2 ^ width n := by
-    apply div_le_div_of_nonneg_left (by positivity) (by positivity)
-    exact_mod_cast hwq
-  have hδ : ((((3 * savedCoinBudget c e keyC keyD n + 2 : ℕ) : ℝ≥0) *
+        (savedCoinBudget c e keyC keyD n + savedCoinBudget c e keyC keyD n) / 2 ^ width n :=
+    div_le_div_of_nonneg_left (by positivity) (by positivity) (by exact_mod_cast hwq)
+  have hdelta : ((((3 * savedCoinBudget c e keyC keyD n + 2 : ℕ) : ℝ≥0) *
       (1 / 2 ^ n : ℝ≥0) : ℝ≥0) : ℝ) =
       (3 * savedCoinBudget c e keyC keyD n + 2) / 2 ^ n := by
-    push_cast
-    ring
-  rw [hδ] at hworld
+    push_cast; ring
+  rw [hdelta] at hworld
+  change (Game.succProbability (eufCmaGame (F.pbsWordROMScheme (description n) hwq)
+    (pbsSavedForger machine c e keyC keyD width (description n) n)) : ℝ) ≤ _ at hforgery
+  simp only [discreteLogGame] at hforgery ⊢
   linarith
 
 /-- Unblinded static-info `ROMSignature.EUFCMA` step for the fixed-tag signature scheme
@@ -846,7 +926,7 @@ private def constGroupKeyIndex (d₀ : F.Desc) (pk : List Bool) : ℕ :=
   ((List.range (F.order d₀)).find?
     fun i => F.smul (d₀, i, F.encode d₀ (F.generator d₀)) == pk).getD 0
 
-/-- Hash query issued by `constGroupForger` on tag word `z` for the empty message. -/
+/-- Hash query issued by `pbsConstGroupForger` on tag word `z` for the empty message. -/
 private def constGroupQuery (d₀ : F.Desc) (z : List Bool) : List Bool :=
   encPbsHashInput (F.pbsSignerCommitWord d₀ z ⟨[], [], []⟩, z, [])
 
@@ -855,7 +935,8 @@ private def constGroupSig (d₀ : F.Desc) (pk : List Bool) (eps : List Bool) : P
   let resp := F.pbsSignerRespondWord d₀ (constGroupKeyIndex F d₀ pk).bits eps ⟨[], [], []⟩
   ⟨resp.r, resp.c, resp.s, resp.d⟩
 
-private noncomputable def constGroupForger (d₀ : F.Desc) (width : ℕ → ℕ)
+/-- Explicit 1-query fixed-group key-exhaustion word forger for `pbsStaticInfoNativeROMScheme`. -/
+@[expose] noncomputable def pbsConstGroupForger (d₀ : F.Desc) (width : ℕ → ℕ)
     (n : ℕ) (pkz : List Bool) : FunctionOracleComp Bool (List Bool × List Bool) := do
   let (pk, z) := (Decoder.bits.pair Decoder.bits).decode pkz
   let k := ((List.range (F.order d₀)).find?
@@ -868,11 +949,12 @@ private noncomputable def constGroupForger (d₀ : F.Desc) (width : ℕ → ℕ)
   let resp := F.pbsSignerRespondWord d₀ k.bits eps scW
   return ([], encPbsSignatureWord ⟨resp.r, resp.c, resp.s, resp.d⟩)
 
-private theorem isOraclePPT_constGroupForger (d₀ : F.Desc)
+/-- `pbsConstGroupForger` is uniform strict oracle PPT for poly-time `width`. -/
+theorem isOraclePPT_pbsConstGroupForger (d₀ : F.Desc)
     {width : ℕ → ℕ} (hwidth : ComputableInPolyTime width encUnary encUnary) :
-    IsOraclePPT (encProd encBits encBits) (constGroupForger F d₀ width) := by
+    IsOraclePPT (encProd encBits encBits) (pbsConstGroupForger F d₀ width) := by
   have := ComputableInPolyTime.natBits
-  realize_ppt [constGroupForger]
+  realize_ppt [pbsConstGroupForger]
 
 private theorem constGroupForger_verify (d₀ : F.Desc) (x α : ZMod (F.order d₀)) (w : ℕ)
     (eps : BitString w) :
@@ -930,7 +1012,7 @@ private theorem constGroupForger_verify (d₀ : F.Desc) (x α : ZMod (F.order d�
 private theorem constGroupForger_route (d₀ : F.Desc) (width : ℕ → ℕ) (n : ℕ)
     (x α : ZMod (F.order d₀)) :
     routeWordProgram (encBitString (width n))
-        (constGroupForger F d₀ width n
+        (pbsConstGroupForger F d₀ width n
           (encPbsKeyPairWord (F.encode d₀ (x • F.generator d₀),
             F.encode d₀ (α • F.generator d₀)))) =
       liftOracleForger
@@ -940,7 +1022,7 @@ private theorem constGroupForger_route (d₀ : F.Desc) (width : ℕ → ℕ) (n 
           OracleComp.query (spec := ForgerSpec (List Bool) (List Bool) (List Bool)
             (BitString (width n)))
             (.inr (constGroupQuery F d₀ (F.encode d₀ (α • F.generator d₀))))) := by
-  unfold constGroupForger
+  unfold pbsConstGroupForger
   rw [Decoder.decode_enc (Decoder.bits.pair Decoder.bits) _]
   simp only [routeWordProgram, liftOracleForger, wordQuery, ProbOracleComp.query]
   simp only [OracleComp.interpret_map, OracleComp.interpret_query, bind_pure_comp, Functor.map_map]
@@ -951,9 +1033,10 @@ private theorem constGroupForger_route (d₀ : F.Desc) (width : ℕ → ℕ) (n 
     List.take_of_length_le (by rw [List.length_ofFn])
   simp [constGroupSig, constGroupKeyIndex, hlen]
 
-private theorem constGroupForger_complete (d₀ : F.Desc) (width : ℕ → ℕ) (n : ℕ) :
+/-- On fixed group `d₀`, `pbsConstGroupForger` wins `wordEufCmaGame` with probability `1`. -/
+theorem wordEufCmaGame_pbsConstGroupForger_eq_true (d₀ : F.Desc) (width : ℕ → ℕ) (n : ℕ) :
     wordEufCmaGame (encBitString (width n)) (F.pbsStaticInfoNativeROMScheme n d₀ (width n))
-      (constGroupForger F d₀ width n) = PMF.pure true := by
+      (pbsConstGroupForger F d₀ width n) = PMF.pure true := by
   simp only [wordEufCmaGame, worldGame, pbsStaticInfoNativeROMScheme, PMF.monad_bind_eq_bind]
   refine (PMF.bind_congr_on_support _ _ _ fun keys hkeys => ?_).trans (PMF.bind_const _ _)
   unfold pbsStaticInfoEncodedROMScheme pbsStaticInfoKeyGen at hkeys
@@ -1006,8 +1089,8 @@ theorem not_eufCma_pbsStaticInfo_const_group (d₀ : F.Desc)
         (fun n => F.pbsStaticInfoNativeROMScheme n d₀ (width n)) := by
   intro heuf
   apply not_negligible_const one_ne_zero
-  refine (heuf.negligible (constGroupForger F d₀ width)
-    (isOraclePPT_constGroupForger F d₀ hwidth)).congr fun n => ?_
-  simp [constGroupForger_complete, Game.succProbability]
+  refine (heuf.negligible (pbsConstGroupForger F d₀ width)
+    (isOraclePPT_pbsConstGroupForger F d₀ hwidth)).congr fun n => ?_
+  simp [wordEufCmaGame_pbsConstGroupForger_eq_true, Game.succProbability]
 
 end Cslib.Crypto.PrimeOrderGroupFamily
