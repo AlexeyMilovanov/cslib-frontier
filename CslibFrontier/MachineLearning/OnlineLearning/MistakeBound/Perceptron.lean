@@ -33,6 +33,9 @@ the sequence realizable by the halfspace `x ↦ decide (0 < ⟪u, x⟫)` (`reali
 bound is stated per sequence: the margin is a property of the instances presented, not only of the
 target concept.
 
+Without separation, the alignment can fall short of the target on an update.
+Summing the shortfalls and the actual update energies gives a bound for any comparator.
+
 ## Main definitions
 
 * `Cslib.MachineLearning.OnlineLearning.MistakeBound.signedLabel`: the `±1` encoding of labels.
@@ -43,6 +46,8 @@ target concept.
 
 ## Main results
 
+* `Cslib.MachineLearning.OnlineLearning.MistakeBound.mistakes_perceptron_mul_le_energy_add_deficit`:
+  mistake bound in terms of update energy and cumulative margin shortfall.
 * `Cslib.MachineLearning.OnlineLearning.MistakeBound.mistakes_perceptron_mul_sq_le`: Novikoff's
   bound `M γ² ≤ R² ‖u‖²`.
 * `Cslib.MachineLearning.OnlineLearning.MistakeBound.mistakes_perceptron_le`: `M ≤ (R / γ)²` for
@@ -53,6 +58,9 @@ target concept.
 ## References
 
 * [H. D. Block, *The perceptron: a model for brain functioning. I*][Block1962]
+* [M. Mohri, A. Rostamizadeh, A. Talwalkar, *Foundations of Machine
+  Learning*][MohriRostamizadehTalwalkar2018],
+  second edition, §8.3, equation (8.24).
 * [A. B. J. Novikoff, *On convergence proofs on perceptrons*][Novikoff1962]
 * [S. Shalev-Shwartz, S. Ben-David, *Understanding Machine Learning: From Theory to
   Algorithms*][ShalevShwartzBenDavid2014]
@@ -96,6 +104,78 @@ theorem perceptronWeight_append_singleton (h : List (E × Bool)) (p : E × Bool)
     perceptronWeight (h ++ [p]) = perceptronStep (perceptronWeight h) p := by
   simp [perceptronWeight, List.foldl_append]
 
+/-- Telescope a potential along the prefixes of a labelled stream. -/
+private theorem sum_prefix_differences {α : Type*} (S : List α) (f : List α → ℝ) :
+    ∑ t : Fin S.length, (f (S.take t ++ [S[t]]) - f (S.take t)) = f S - f [] := by
+  have step (t : Fin S.length) : S.take t ++ [S[t]] = S.take (t.val + 1) :=
+    (List.take_succ_eq_append_getElem t.isLt).symm
+  simp_rw [step]
+  rw [Fin.sum_univ_eq_sum_range (fun i => f (S.take (i + 1)) - f (S.take i)),
+    Finset.sum_range_sub (fun i => f (S.take i))]
+  simp
+
+/-- Over exactly the mistaken rounds, the signed margins sum to the gain in alignment
+and the squared input norms pay for the increase in squared weight norm. -/
+private theorem perceptron_update_sums (u : E) (h S : List (E × Bool)) :
+    let I := Finset.univ.filter fun t : Fin S.length =>
+      perceptron (h ++ S.take t) S[t].1 ≠ S[t].2
+    (∑ t ∈ I, signedLabel S[t].2 * ⟪u, S[t].1⟫) =
+      ⟪u, perceptronWeight (h ++ S)⟫ - ⟪u, perceptronWeight h⟫ ∧
+    ‖perceptronWeight (h ++ S)‖ ^ 2 - ‖perceptronWeight h‖ ^ 2 ≤
+      ∑ t ∈ I, ‖S[t].1‖ ^ 2 := by
+  let w := fun l => perceptronWeight (h ++ l)
+  have telescope (f : E → ℝ) :
+      ∑ t : Fin S.length, (f (w (S.take t ++ [S[t]])) - f (w (S.take t))) =
+        f (perceptronWeight (h ++ S)) - f (perceptronWeight h) := by
+    simpa only [w, List.append_nil] using sum_prefix_differences S (fun l => f (w l))
+  have step (t : Fin S.length) :
+      w (S.take t ++ [S[t]]) = perceptronStep (w (S.take t)) S[t] := by
+    simp only [w, ← List.append_assoc, perceptronWeight_append_singleton]
+  dsimp only
+  constructor
+  · rw [← telescope (fun v => ⟪u, v⟫), Finset.sum_filter]
+    refine Finset.sum_congr rfl fun t _ => ?_
+    rw [step]
+    simp only [perceptronStep, perceptron, w]
+    by_cases hc : decide (0 < ⟪perceptronWeight (h ++ S.take t), S[t].1⟫) = S[t].2
+    · simp only [hc, ne_eq, not_true_eq_false, ↓reduceIte, sub_self]
+    · simp only [hc, ne_eq, not_false_eq_true, ↓reduceIte, inner_add_right,
+        real_inner_smul_right, add_sub_cancel_left]
+  · rw [← telescope (fun v => ‖v‖ ^ 2), Finset.sum_filter]
+    refine Finset.sum_le_sum fun t _ => ?_
+    rw [step, perceptronStep]
+    change _ ≤ if decide (0 < ⟪w (S.take t), S[t].1⟫) ≠ S[t].2 then _ else _
+    split
+    · simp only [sub_self]
+      split <;> positivity
+    · rename_i hc
+      rw [norm_add_sq_real, real_inner_smul_right, norm_smul, mul_pow,
+        Real.norm_eq_abs, sq_abs, signedLabel_sq, one_mul]
+      have hcross : signedLabel S[t].2 * ⟪w (S.take t), S[t].1⟫ ≤ 0 := by
+        cases hy : S[t].2 <;> rw [hy] at hc <;> simp only [decide_eq_false_iff_not,
+          decide_eq_true_eq, not_not, signedLabel_false, signedLabel_true] at hc ⊢ <;> linarith
+      linarith
+
+/-- A data-dependent step toward the nonseparable perceptron bound
+[MohriRostamizadehTalwalkar2018, §8.3, (8.24), p. 196]. For any comparator `u` and target
+margin `γ`, charge the positive margin shortfall only on mistakes. The energy term uses the
+actual squared norms on those rounds, so large correctly classified examples cost nothing.
+For positive `γ`, dividing the shortfalls by `γ` gives the normalized hinge losses. -/
+theorem mistakes_perceptron_mul_le_energy_add_deficit (u : E) (γ : ℝ) (S : List (E × Bool)) :
+    let I := Finset.univ.filter fun t : Fin S.length => perceptron (S.take t) S[t].1 ≠ S[t].2
+    mistakes perceptron S * γ ≤ ‖u‖ * Real.sqrt (∑ t ∈ I, ‖S[t].1‖ ^ 2) +
+      ∑ t ∈ I, max 0 (γ - signedLabel S[t].2 * ⟪u, S[t].1⟫) := by
+  obtain ⟨halign, hnorm⟩ := perceptron_update_sums u [] S
+  simp only [List.nil_append, perceptronWeight_nil, inner_zero_right, norm_zero,
+    zero_pow (by decide : 2 ≠ 0), sub_zero] at halign hnorm
+  intro I
+  have hgain : ⟪u, perceptronWeight S⟫ ≤ ‖u‖ * Real.sqrt (∑ t ∈ I, ‖S[t].1‖ ^ 2) :=
+    (real_inner_le_norm u _).trans
+      (mul_le_mul_of_nonneg_left (Real.le_sqrt_of_sq_le hnorm) (norm_nonneg u))
+  refine le_trans ?_ (add_le_add_left hgain _)
+  rw [mistakes_eq_card, ← nsmul_eq_mul, ← Finset.sum_const, ← halign, ← Finset.sum_add_distrib]
+  exact Finset.sum_le_sum fun _ _ => sub_le_iff_le_add'.mp (le_max_right _ _)
+
 /-- The two invariants of the perceptron after the history `h`, over the rounds `S`: each mistake
 increases `⟪u, w⟫` by at least `γ` and `‖w‖²` by at most `R²`. -/
 theorem perceptron_invariant (u : E) {γ R : ℝ} (h S : List (E × Bool))
@@ -104,37 +184,14 @@ theorem perceptron_invariant (u : E) {γ R : ℝ} (h S : List (E × Bool))
         ⟪u, perceptronWeight (h ++ S)⟫ ∧
       ‖perceptronWeight (h ++ S)‖ ^ 2 ≤
         ‖perceptronWeight h‖ ^ 2 + mistakesFrom perceptron h S * R ^ 2 := by
-  induction S generalizing h with
-  | nil => simp
-  | cons p S ih =>
-    obtain ⟨x, y⟩ := p
-    obtain ⟨ih1, ih2⟩ := ih (h ++ [(x, y)]) (fun p hp => hmargin p (List.mem_cons_of_mem _ hp))
-      (fun p hp => hR p (List.mem_cons_of_mem _ hp))
-    have hm := hmargin (x, y) List.mem_cons_self
-    have hx := hR (x, y) List.mem_cons_self
-    rw [show h ++ (x, y) :: S = (h ++ [(x, y)]) ++ S by simp, mistakesFrom_cons]
-    simp only [perceptronWeight_append_singleton, perceptronStep] at ih1 ih2
-    by_cases hc : perceptron h x = y
-    · have hc' : (decide (0 < ⟪perceptronWeight h, x⟫) = y) := hc
-      rw [ite_eq_left hc'] at ih1 ih2
-      simpa only [hc, ↓reduceIte, zero_add] using And.intro ih1 ih2
-    · -- the update increases `⟪u, w⟫` by `s(y) ⟪u, x⟫ ≥ γ`
-      have hc' : ¬(decide (0 < ⟪perceptronWeight h, x⟫) = y) := hc
-      rw [ite_eq_right hc', inner_add_right, real_inner_smul_right] at ih1
-      rw [ite_eq_right hc'] at ih2
-      simp only [hc, ↓reduceIte, Nat.cast_add, Nat.cast_one]
-      -- the cross term is nonpositive on a mistake
-      have hcross : signedLabel y * ⟪perceptronWeight h, x⟫ ≤ 0 := by
-        cases y <;> simp only [perceptron, decide_eq_true_eq, decide_eq_false_iff_not,
-          not_lt, signedLabel_true, signedLabel_false] at hc ⊢
-        · linarith
-        · linarith
-      have hnorm : ‖perceptronWeight h + signedLabel y • x‖ ^ 2 ≤
-          ‖perceptronWeight h‖ ^ 2 + R ^ 2 := by
-        rw [norm_add_sq_real, real_inner_smul_right, norm_smul, mul_pow, Real.norm_eq_abs,
-          sq_abs, signedLabel_sq, one_mul]
-        nlinarith [pow_le_pow_left₀ (norm_nonneg x) hx 2]
-      exact ⟨by nlinarith, by nlinarith⟩
+  obtain ⟨halign, hnorm⟩ := perceptron_update_sums u h S
+  rw [mistakesFrom_eq_card]
+  constructor
+  · rw [← le_sub_iff_add_le', ← halign, ← nsmul_eq_mul, ← Finset.sum_const]
+    exact Finset.sum_le_sum fun t _ => hmargin _ (List.getElem_mem t.isLt)
+  · rw [← sub_le_iff_le_add', ← nsmul_eq_mul, ← Finset.sum_const]
+    exact hnorm.trans (Finset.sum_le_sum fun t _ =>
+      pow_le_pow_left₀ (norm_nonneg _) (hR _ (List.getElem_mem t.isLt)) 2)
 
 /-- **Novikoff's perceptron convergence theorem** [Novikoff1962] [Block1962]
 [ShalevShwartzBenDavid2014, §21.4]: if `u` separates the sequence `S` with margin `γ ≥ 0` and all

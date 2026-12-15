@@ -112,6 +112,19 @@ example : (mistakes perceptron [((1 : ℝ), true), (-2, false)] : ℝ) ≤ (2 / 
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
     rcases hp with rfl | rfl <;> norm_num
 
+/-- The positive label on zero precludes a positive margin. The first and last rounds
+are mistakes, but the intervening correct example can be arbitrarily large. -/
+example (a : ℝ) (ha : 0 < a) :
+    (mistakes perceptron [((1 : ℝ), true), (a, true), (0, true)] : ℝ) ≤
+      2 := by
+  have h := mistakes_perceptron_mul_le_energy_add_deficit (1 : ℝ) 1
+    [(1, true), (a, true), (0, true)]
+  simp only [Finset.sum_filter, List.length_cons, List.length_nil,
+    Fin.sum_univ_succ, Fin.sum_univ_zero] at h
+  norm_num [List.foldl_cons, perceptron, perceptronWeight, perceptronStep, ha,
+    Real.inner_apply] at h
+  simpa using h
+
 /-- The hypothesis `0 ≤ γ` of `mistakes_perceptron_mul_sq_le` is needed: with `u = 0` and
 `γ = -1` the margin condition holds, the perceptron errs once on `(1, true)`, and
 `M γ² ≤ R² ‖u‖²` fails. -/
