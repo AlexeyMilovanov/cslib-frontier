@@ -2807,6 +2807,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilisti
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CountPrime.Width
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP.NodeDesc
 public import CslibFrontier.Computability.Complexity.Classes.IP.Games.Oracle
+public import CslibFrontier.Foundations.Analysis.SpecialFunctions.StirlingUpper
 public import CslibFrontier.Algorithms.Reachability.DoubleCounting.SeedSearch
 public import CslibFrontier.Probability.KLocality.Repetition
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.Step
@@ -16092,6 +16093,7 @@ public import CslibFrontier.Foundations.Analysis.Fourier.Product
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ScheduleSearchSpace
 public import CslibFrontier.Computability.WordRAM.Signed.ArrayArithmetic.Exec
 public import CslibFrontier.Computability.Circuit.Boolean.CopyChain.WordGates
+public import CslibFrontier.Foundations.Analysis.Complex.NumericalDiff
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.LineErrs
 public import CslibFrontier.Computability.Circuit.Boolean.DepthClasses
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.Simulators
