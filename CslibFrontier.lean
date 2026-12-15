@@ -4525,6 +4525,7 @@ public import CslibFrontier.Algorithms.CommunityDetection.PowerAnalysis
 public import CslibFrontier.Computability.Communication.MultiplexorHalfDuplexXORKRW
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.AnonymousCreditToken.Invariant
+public import CslibFrontier.Crypto.Computational.NybergRueppelSig.Concrete
 public import CslibFrontier.Crypto.Protocols.VOLE.KOSLinearHash
 public import CslibFrontier.GameTheory.Mechanism.FacilityLocation.Basic
 public import CslibFrontier.Computability.Probabilistic.PPT.PairCapture

@@ -10,9 +10,9 @@ module
 public import CslibFrontier.Computability.Probabilistic.Oracle.Time
 public import CslibFrontier.Crypto.Computational.SchnorrSignature.Security
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Crypto.Computational.DiscreteLog.Concrete
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -220,37 +220,6 @@ private theorem schnorrForkStep_used (banks : SchnorrForkBanks) (req : Bool × L
     cases st.table.find? (fun entry => entry.point == word) <;>
       cases banks.answers[st.count]? <;> rfl
 
-private theorem run_interpret_schnorrConcreteForkStep_eq_capRawWord {α : Type}
-    (q : ℕ) (banks : SchnorrForkBanks) (p : OracleComp RawWordSpec α) (st : SchnorrForkState) :
-    (OracleComp.interpret (m := StateT SchnorrForkState ProbComp)
-        (fun req s => pure (schnorrConcreteForkStep q banks req s)) p).run st =
-      (OracleComp.interpret (m := StateT SchnorrForkState ProbComp)
-        (schnorrForkHandler banks) (capRawWord (q - st.used) p)).run st := by
-  induction p generalizing st with
-  | pure a => rfl
-  | liftBind req cont ih =>
-    have hql : ∀ (r : Bool × List Bool) (k : List Bool → OracleComp RawWordSpec α),
-        (PFunctor.FreeM.liftBind r k : OracleComp RawWordSpec α) = OracleComp.query r >>= k :=
-      fun _ _ => rfl
-    by_cases hlt : st.used < q
-    · have hsub : q - st.used = (q - (st.used + 1)) + 1 := by omega
-      have hhead : schnorrConcreteForkStep q banks req st = schnorrForkStep banks req st := by
-        rw [schnorrConcreteForkStep, ite_eq_left_of_eq_true _ _ (eq_true hlt)]
-      rw [hsub, capRawWord, hql, hql]
-      simp only [OracleComp.interpret_bind, OracleComp.interpret_query, StateT.run_bind]
-      change ((pure (schnorrConcreteForkStep q banks req st) : ProbComp _).bind fun p => _) =
-        ((pure (schnorrForkStep banks req st) : ProbComp _).bind fun p => _)
-      rw [hhead, ← schnorrForkStep_used banks req st]
-      exact ih _ _
-    · have hzero : q - st.used = 0 := by omega
-      have hhead : schnorrConcreteForkStep q banks req st = ([], st) := by
-        rw [schnorrConcreteForkStep, ite_eq_right_of_eq_false _ _ (eq_false hlt)]
-      rw [hzero, capRawWord, hql]
-      simp only [OracleComp.interpret_bind, OracleComp.interpret_query, StateT.run_bind]
-      change ((pure (schnorrConcreteForkStep q banks req st) : ProbComp _).bind fun p => _) = _
-      rw [hhead, ← hzero]
-      exact ih [] st
-
 private theorem run_interpret_handler_concreteForge (F : PrimeOrderGroupFamily) {m k : ℕ}
     {Control : Type} (machine : MultiTapePTM k Bool Control Bool) (pkLen clock q n : ℕ)
     (d : F.Desc) (y : F.Carrier d) (coins : List Bool) (hpk : (F.encode d y).length ≤ pkLen)
@@ -293,9 +262,10 @@ private theorem eval_schnorrConcreteForkPass (F : PrimeOrderGroupFamily) {m k : 
       ⟨n, clock, q, pkLen, F.encode d y, tape, banks⟩) =
       ProbComp.eval ((OracleComp.interpret (schnorrForkHandler banks) rawProg).run
         ⟨[], [], 0, 0⟩) := by
-    simp only [schnorrConcreteForkRun, hpk, ↓reduceIte, htake, ProbComp.eval_map,
-      interpret_sumHandler_runCoins,
-      run_interpret_schnorrConcreteForkStep_eq_capRawWord, Nat.sub_zero,
+    simp only [schnorrConcreteForkRun, schnorrConcreteForkStep, hpk,
+      ↓reduceIte, htake, ProbComp.eval_map, interpret_sumHandler_runCoins,
+      run_interpret_capStep_eq_capRawWord SchnorrForkState.used (schnorrForkStep banks)
+        (schnorrForkStep_used banks), Nat.sub_zero,
       rawProg, rawCoins, OracleComp.interpret_map, StateT.run_map]
   rw [schnorrConcreteForkPass, ProbComp.eval_map, hrun, ← ProbComp.eval_map]
   exact eval_schnorrForkPass_of_raw F d y
@@ -356,57 +326,9 @@ theorem exists_computesInTimeOn_schnorrConcreteForkingAdversary (F : PrimeOrderG
         (fun (n, d, pk) =>
           C * (n + (F.encDesc d).length + pk.length + clock + queryBound + pkLen + 1) ^ D)
         (fun (n, d, pk) =>
-          F.schnorrConcreteForkingAdversary machine width clock queryBound pkLen n (d, pk)) := by
-  obtain ⟨Tcore, hTcore, hcore⟩ :=
-    isPPTOn_iff_exists_polyBounded_computesInTimeOn.mp
-      (F.isPPTOn_schnorrConcreteForkCore machine hwidth)
-  obtain ⟨c₀, d₀, hle₀⟩ := hTcore.exists_le
-  let D := max 1 d₀
-  let C := 60 * (c₀ * 10 ^ D + 1)
-  refine ⟨C, D, fun clock queryBound pkLen => ?_⟩
-  let encP := encProd encUnary (encProd encUnary encUnary)
-  let params := (clock, queryBound, pkLen)
-  have hprep := ComputesInTimeOn.prependConst encP
-    (encProd encUnary (encProd F.encDesc encBits)) params
-  have hcomp := hprep.bind hcore fun _ _ hb => by
-    rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hb
-    subst hb
-    exact le_rfl
-  refine (hcomp.congr fun (n, d, pk) => by rfl).mono fun (n, d, pk) => ?_
-  let L := n + (F.encDesc d).length + pk.length + clock + queryBound + pkLen + 1
-  have hfull : (encProd encP (encProd encUnary (encProd F.encDesc encBits))
-      (params, (n, d, pk))).length + 1 ≤ 10 * L := by
-    enc_len [encP, params]
-  have henc_p : (encP params).length = 2 * clock + 2 * queryBound + pkLen + 2 := by
-    enc_len [encP, params]
-  have henc_b : (encProd encUnary (encProd F.encDesc encBits) (n, d, pk)).length =
-      2 * n + 2 * (F.encDesc d).length + pk.length + 2 := by
-    enc_len
-  have hcore_le : Tcore (params, (n, d, pk)) ≤ c₀ * 10 ^ D * L ^ D := by
-    refine (hle₀ (params, (n, d, pk))).trans ?_
-    calc c₀ * ((encProd encP (encProd encUnary (encProd F.encDesc encBits))
-            (params, (n, d, pk))).length + 1) ^ d₀
-        ≤ c₀ * ((encProd encP (encProd encUnary (encProd F.encDesc encBits))
-            (params, (n, d, pk))).length + 1) ^ D :=
-          Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by omega) (le_max_right 1 d₀))
-      _ ≤ c₀ * (10 * L) ^ D := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hfull D)
-      _ = c₀ * 10 ^ D * L ^ D := by rw [mul_pow, mul_assoc]
-  have hL : 1 ≤ L ^ D := Nat.one_le_pow _ _ (by omega)
-  have hLpow : L ≤ L ^ D := Nat.le_self_pow (by omega) L
-  have hprep_le : 2 * (2 * (encP params).length + 3) + 2 +
-      (2 * (encProd encUnary (encProd F.encDesc encBits) (n, d, pk)).length + 4) ≤ 25 * L := by
-    rw [henc_p, henc_b]; omega
-  have hmul : c₀ * 10 ^ D * L ^ D ≤ (c₀ * 10 ^ D + 1) * L ^ D :=
-    Nat.mul_le_mul_right _ (Nat.le_succ _)
-  have h1 : 50 * L ≤ 50 * (c₀ * 10 ^ D + 1) * L ^ D := by nlinarith
-  have h2 : 4 ≤ 4 * (c₀ * 10 ^ D + 1) * L ^ D := by nlinarith
-  calc 2 * (2 * (2 * (encP params).length + 3) + 2 +
-        (2 * (encProd encUnary (encProd F.encDesc encBits) (n, d, pk)).length + 4)) +
-        Tcore (params, (n, d, pk)) + 4
-      ≤ 50 * L + c₀ * 10 ^ D * L ^ D + 4 := by omega
-    _ ≤ 50 * (c₀ * 10 ^ D + 1) * L ^ D + (c₀ * 10 ^ D + 1) * L ^ D +
-        4 * (c₀ * 10 ^ D + 1) * L ^ D := by linarith
-    _ ≤ C * L ^ D := by simp only [C]; nlinarith
+          F.schnorrConcreteForkingAdversary machine width clock queryBound pkLen n (d, pk)) :=
+  F.exists_computesInTimeOn_of_isPPTOn_tripleUnary _
+    (F.isPPTOn_schnorrConcreteForkCore machine hwidth)
 
 end ConcreteAdversary
 

@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Computational.DiscreteLog
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Concrete Attacks and Finite-Control Bounds for Discrete Logarithms
@@ -95,6 +96,59 @@ theorem discreteLog_of_controlWithin {setup : ℕ → PMF F.Desc}
   intro adv hA
   obtain ⟨b, hb, hw⟩ := exists_withinControlProfile_of_isPPTOn hA
   exact negligible_of_le (hneg b hb) fun n => hdlog n b adv (hw n)
+
+/-- Lift a uniform strict-PPT `(clock, queryBound, pkLen)`-parameterized discrete-logarithm solver
+to uniform `ComputesInTimeOn` with parameter-independent polynomial constants `(C, D)`. -/
+theorem exists_computesInTimeOn_of_isPPTOn_tripleUnary
+    (core : (ℕ × ℕ × ℕ) × (ℕ × F.Desc × List Bool) → ProbComp (List Bool))
+    (hcore : IsPPTOn (encProd (encProd encUnary (encProd encUnary encUnary)) F.encDiscreteLogInput)
+      encBits core) :
+    ∃ C D : ℕ, ∀ clock queryBound pkLen : ℕ,
+      ComputesInTimeOn F.encDiscreteLogInput encBits
+        (fun (n, d, pk) =>
+          C * (n + (F.encDesc d).length + pk.length + clock + queryBound + pkLen + 1) ^ D)
+        (fun (n, d, pk) => core ((clock, queryBound, pkLen), (n, d, pk))) := by
+  obtain ⟨Tcore, hTcore, hcore_time⟩ :=
+    isPPTOn_iff_exists_polyBounded_computesInTimeOn.mp hcore
+  obtain ⟨c₀, d₀, hle₀⟩ := hTcore.exists_le
+  let D := max 1 d₀
+  let C := 60 * (c₀ * 10 ^ D + 1)
+  refine ⟨C, D, fun clock queryBound pkLen => ?_⟩
+  let encP := encProd encUnary (encProd encUnary encUnary)
+  let params := (clock, queryBound, pkLen)
+  have hcomp := (ComputesInTimeOn.prependConst encP F.encDiscreteLogInput params).bind hcore_time
+    fun _ _ hb => by
+      rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hb
+      subst hb
+      exact le_rfl
+  refine (hcomp.congr fun (_, _, _) => rfl).mono fun (n, d, pk) => ?_
+  let L := n + (F.encDesc d).length + pk.length + clock + queryBound + pkLen + 1
+  have hfull : (encProd encP F.encDiscreteLogInput (params, (n, d, pk))).length + 1 ≤ 10 * L := by
+    enc_len [encP, params, encDiscreteLogInput]
+  have henc_p : (encP params).length = 2 * clock + 2 * queryBound + pkLen + 2 := by
+    enc_len [encP, params]
+  have henc_b : (F.encDiscreteLogInput (n, d, pk)).length =
+      2 * n + 2 * (F.encDesc d).length + pk.length + 2 := by enc_len [encDiscreteLogInput]
+  have hcore_le : Tcore (params, (n, d, pk)) ≤ c₀ * 10 ^ D * L ^ D := by
+    refine (hle₀ (params, (n, d, pk))).trans ?_
+    calc c₀ * ((encProd encP F.encDiscreteLogInput (params, (n, d, pk))).length + 1) ^ d₀
+        ≤ c₀ * ((encProd encP F.encDiscreteLogInput (params, (n, d, pk))).length + 1) ^ D :=
+          Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by omega) (le_max_right 1 d₀))
+      _ ≤ c₀ * (10 * L) ^ D := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hfull D)
+      _ = c₀ * 10 ^ D * L ^ D := by rw [mul_pow, mul_assoc]
+  have h1L : 1 ≤ L ^ D := Nat.one_le_pow _ _ (by omega)
+  have hLpow : L ≤ L ^ D := Nat.le_self_pow (by omega) L
+  have hprep_le : 2 * (2 * (encP params).length + 3) + 2 +
+      (2 * (F.encDiscreteLogInput (n, d, pk)).length + 4) ≤ 25 * L := by
+    rw [henc_p, henc_b]; omega
+  have h1 : 50 * L ≤ 50 * (c₀ * 10 ^ D + 1) * L ^ D := by nlinarith
+  have h2 : 4 ≤ 4 * (c₀ * 10 ^ D + 1) * L ^ D := by nlinarith
+  have h3 : c₀ * 10 ^ D * L ^ D ≤ (c₀ * 10 ^ D + 1) * L ^ D :=
+    Nat.mul_le_mul_right _ (Nat.le_succ _)
+  calc 2 * (2 * (2 * (encP params).length + 3) + 2 +
+        (2 * (F.encDiscreteLogInput (n, d, pk)).length + 4)) + Tcore (params, (n, d, pk)) + 4
+      ≤ 50 * L + c₀ * 10 ^ D * L ^ D + 4 := by omega
+    _ ≤ C * L ^ D := by simp only [C]; linarith
 
 -- Checked input-reading non-vacuity witness for `WithinDiscreteLogControl`: doubling the
 -- encoded group element `w` under group parameters `d` reads both `d` and `w` across all `n`.

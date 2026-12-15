@@ -196,16 +196,16 @@ enc_structure encNRForkOut : NRForkOut where
         ⟨state.table, word :: state.log, state.count, state.used + 1⟩)
 
 /-- Input tuple to the Nyberg–Rueppel native forking step transition. -/
-private abbrev NRStepInput :=
+abbrev NRStepInput :=
   (F.Desc × ℕ × List Bool × NRForkBanks) × (Bool × List Bool) × NRForkState
 
 /-- Canonical prefix-free bit-string encoding of `NRStepInput`. -/
-private abbrev encNRStepInput : NRStepInput F ↪ List Bool :=
+abbrev encNRStepInput : NRStepInput F ↪ List Bool :=
   encProd (encProd F.encDesc (encProd encUnary (encProd encBits encNRForkBanks)))
     (encProd (encProd encBool encBits) encNRForkState)
 
 /-- The native Nyberg–Rueppel forking step is computable in polynomial time. -/
-private theorem computableInPolyTime_nrForkStep :
+theorem computableInPolyTime_nrForkStep :
     ComputableInPolyTime
       (fun (x : (F.Desc × ℕ × List Bool × NRForkBanks) × (Bool × List Bool) × NRForkState) =>
         F.nrForkStep x.1.1 x.1.2.1 x.1.2.2.1 x.1.2.2.2 x.2.1 x.2.2)
@@ -352,7 +352,8 @@ private theorem nrForkStep_ro_growth
         dsimp [N] at hansN ⊢; omega
       omega
 
-private theorem nrForkStep_state_growth :
+/-- Polynomial additive growth of `NRForkState` under one step of `nrForkStep`. -/
+theorem nrForkStep_state_growth :
     ∃ (C D : ℕ), ∀ (d : F.Desc) (input : NRForkPassInput) (request : Bool × List Bool)
       (state : NRForkState),
       (encNRForkState (F.nrForkStep d input.msgWidth input.publicKey input.banks
@@ -438,16 +439,16 @@ theorem isPPTOn_nrForkRun {k : ℕ} {Control : Type} [Finite Control]
     ⟨idx, challenge, rs.1, rs.2, false, [], []⟩
 
 /-- Input tuple to the Nyberg–Rueppel native forking finalization helper. -/
-private abbrev NRFinishInput (F : PrimeOrderGroupFamily) :=
+abbrev NRFinishInput (F : PrimeOrderGroupFamily) :=
   (F.Desc × ℕ × List Bool × List (List Bool)) × ((List Bool × List Bool) × NRForkState)
 
 /-- Canonical prefix-free bit-string encoding of `NRFinishInput`. -/
-private abbrev encNRFinishInput : NRFinishInput F ↪ List Bool :=
+abbrev encNRFinishInput : NRFinishInput F ↪ List Bool :=
   encProd (encProd F.encDesc (encProd encUnary (encProd encBits (encList encBits))))
     (encProd (encProd encBits encBits) encNRForkState)
 
 /-- The final check of a native Nyberg–Rueppel pass is computable in polynomial time. -/
-private theorem computableInPolyTime_nrForkFinish :
+theorem computableInPolyTime_nrForkFinish :
     ComputableInPolyTime (fun x : NRFinishInput F =>
         F.nrForkFinish x.1.1 x.1.2.1 x.1.2.2.1 x.1.2.2.2 x.2)
       (encNRFinishInput F) encNRForkOut := by
@@ -627,7 +628,8 @@ private def nrNativeState {width : ℕ} (st : NRTypedState width) (used : ℕ) :
     List Bool × List Bool :=
   (List.ofFn p.1, p.2)
 
-private noncomputable def nrTypedRawStep (d : F.Desc) (msgWidth : ℕ) (pk : List Bool)
+/-- Raw-word step wrapping `nrForkHandler` with signature bit-decoding and challenge encoding. -/
+@[expose] noncomputable def nrTypedRawStep (d : F.Desc) (msgWidth : ℕ) (pk : List Bool)
     {width : ℕ} (fallback : BitString width × List Bool) (request : Bool × List Bool) :
     StateT (NRTypedState width) (OracleComp (fun _ : List Bool => BitString width))
       (List Bool) :=
@@ -727,7 +729,8 @@ private theorem nrForkStep_nativeState (d : F.Desc) (msgWidth : ℕ) (pk : List 
       simp only [nrForkStep, ite_true, nrNativeState, hfind, Option.map_none, hget,
         List.map_cons, nrNativeEntry, nrPositionTag]
 
-private abbrev nrNativeHandler (d : F.Desc) (msgWidth : ℕ) (pk : List Bool)
+/-- Native pure step handler lifting `nrForkStep` into `StateT NRForkState ProbComp`. -/
+abbrev nrNativeHandler (d : F.Desc) (msgWidth : ℕ) (pk : List Bool)
     (banks : NRForkBanks) (request : Bool × List Bool) :
     StateT NRForkState ProbComp (List Bool) :=
   fun state => pure (F.nrForkStep d msgWidth pk banks request state)
@@ -842,6 +845,57 @@ private theorem nrRun_interpret_handler_forge {k : ℕ} {Control : Type}
   rw [savedWordReplay_eq_interpret, interpret_interpret, interpret_map, interpret_interpret,
     StateT.run_map]; rfl
 
+/-- **One native pass of an arbitrary raw-word Nyberg–Rueppel program agrees with
+`forkingAlgorithm`**. -/
+theorem eval_nrForkPass_of_raw (d : F.Desc) (msgWidth : ℕ) {width Q : ℕ}
+    (A : Forger (F.Carrier d) (List Bool) (List Bool × List Bool) (List Bool) (BitString width))
+    (y : F.Carrier d) (coins : A.Coins)
+    (trs : List (BitString width × List Bool)) (htrs : Q ≤ trs.length)
+    (answers : Fin (Q + 1) → BitString width)
+    (default : BitString width) (fallback : BitString width × List Bool)
+    (rawProg : OracleComp RawWordSpec (List Bool × List Bool))
+    (hR : rawProg.IsQueryBounded Q)
+    (hforge : ∀ st,
+      (interpret (F.nrForkHandler d msgWidth (F.encode d y) fallback) (A.forge y coins)).run st =
+        Prod.map (Prod.map id (Decoder.bits.pair Decoder.bits).decode) id <$>
+          (interpret (nrTypedRawStep F d msgWidth (F.encode d y) fallback) rawProg).run st) :
+    ProbComp.eval (F.nrForkFinish d msgWidth (F.encode d y) ((List.ofFn answers).map List.ofFn) <$>
+        (OracleComp.interpret
+          (nrNativeHandler F d msgWidth (F.encode d y)
+            ⟨trs.map nrTypedSampleWords, (List.ofFn answers).map List.ofFn⟩)
+          rawProg).run ⟨[], [], 0, 0⟩) =
+      PMF.pure (nrForkRunWords (OracleComp.forkingAlgorithm default (Q + 1)
+        (F.nrForkProgram d msgWidth fallback A) (y, coins, trs) answers)) := by
+  let st₀ : NRTypedState width := ⟨[], [], 0, trs⟩
+  obtain ⟨used, heval, -, hcount, hlen⟩ := nrRun_nativeHandler F d msgWidth (F.encode d y)
+    fallback trs (List.ofFn answers) default hR st₀ 0 (by simp [st₀]) (by simpa using htrs)
+    (by simp [st₀])
+  generalize hrun : OracleComp.runWithAnswers default
+    ((OracleComp.interpret (nrTypedRawStep F d msgWidth (F.encode d y) fallback) rawProg).run st₀)
+    ((List.ofFn answers).drop st₀.count) = run at heval hcount hlen
+  obtain ⟨⟨⟨msg, sig⟩, st⟩, queries⟩ := run
+  dsimp only at heval hcount hlen
+  have hnative : ProbComp.eval
+      (F.nrForkFinish d msgWidth (F.encode d y) ((List.ofFn answers).map List.ofFn) <$>
+        (OracleComp.interpret
+          (nrNativeHandler F d msgWidth (F.encode d y)
+            ⟨trs.map nrTypedSampleWords, (List.ofFn answers).map List.ofFn⟩)
+          rawProg).run ⟨[], [], 0, 0⟩) =
+      PMF.pure (F.nrForkFinish d msgWidth (F.encode d y) ((List.ofFn answers).map List.ofFn)
+        ((msg, sig), nrNativeState st used)) := by
+    rw [ProbComp.eval_map, show (⟨[], [], 0, 0⟩ : NRForkState) = nrNativeState st₀ 0 from rfl,
+      heval, PMF.pure_map]
+  rw [hnative]
+  simp only [OracleComp.forkingAlgorithm, nrForkProgram, OracleComp.runWithAnswers_bind]
+  rw [hforge st₀, OracleComp.runWithAnswers_map]
+  simp only [st₀, List.drop_zero] at hrun
+  rw [hrun]
+  simp only [st₀, Nat.zero_add] at hcount
+  have hfin := nrForkFinish_nativeState F d msgWidth y (List.ofFn answers) default msg sig st
+    used queries hcount (by rw [List.length_ofFn]; omega)
+  rw [List.length_ofFn] at hfin
+  exact congrArg PMF.pure hfin
+
 /-- **One native Nyberg–Rueppel pass agrees exactly with `forkingAlgorithm` on `nrForkProgram`**. -/
 theorem eval_nrForkPass {width k : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD n msgWidth : ℕ)
@@ -862,34 +916,12 @@ theorem eval_nrForkPass {width k : ℕ} {Control : Type}
   have hR := isQueryBounded_savedWordReplay machine
     (fun op word => OracleComp.query (spec := RawWordSpec) (op, word))
     (fun _ _ => OracleComp.IsCostBounded.query _) c e keyC keyD n (F.encode d y) coins
-  let st₀ : NRTypedState width := ⟨[], [], 0, trs⟩
-  obtain ⟨used, heval, -, hcount, hlen⟩ := nrRun_nativeHandler F d msgWidth (F.encode d y)
-    fallback trs (List.ofFn answers) default hR st₀ 0 (by simp [st₀]) (by simpa using htrs)
-    (by simp [st₀])
-  generalize hrun : OracleComp.runWithAnswers default
-    ((OracleComp.interpret (nrTypedRawStep F d msgWidth (F.encode d y) fallback)
+  simpa only [nrForkPass, nrForkRun, interpret_sumHandler_savedWordReplay] using
+    eval_nrForkPass_of_raw F d msgWidth
+      (F.schnorrDecodedForger d (savedCoinForger machine (encBitString width) c e keyC keyD n))
+      y coins trs htrs answers default fallback
       (savedWordReplay machine (fun op word => OracleComp.query (spec := RawWordSpec) (op, word))
-        c e keyC keyD (n, F.encode d y, coins))).run st₀)
-    ((List.ofFn answers).drop st₀.count) = run at heval hcount hlen
-  obtain ⟨⟨⟨msg, sig⟩, st⟩, queries⟩ := run
-  dsimp only at heval hcount hlen
-  have hnative : ProbComp.eval (F.nrForkPass machine c e keyC keyD d
-      ⟨n, msgWidth, F.encode d y, coins,
-        ⟨trs.map nrTypedSampleWords, (List.ofFn answers).map List.ofFn⟩⟩) =
-      PMF.pure (F.nrForkFinish d msgWidth (F.encode d y) ((List.ofFn answers).map List.ofFn)
-        ((msg, sig), nrNativeState st used)) := by
-    simp only [nrForkPass, ProbComp.eval_map, nrForkRun, interpret_sumHandler_savedWordReplay]
-    rw [show (⟨[], [], 0, 0⟩ : NRForkState) = nrNativeState st₀ 0 from rfl, heval, PMF.pure_map]
-  rw [hnative]
-  simp only [OracleComp.forkingAlgorithm, nrForkProgram, OracleComp.runWithAnswers_bind]
-  rw [nrRun_interpret_handler_forge F machine c e keyC keyD n msgWidth d fallback y coins st₀,
-    OracleComp.runWithAnswers_map]
-  simp only [st₀, List.drop_zero] at hrun
-  rw [hrun]
-  simp only [st₀, Nat.zero_add] at hcount
-  have hfin := nrForkFinish_nativeState F d msgWidth y (List.ofFn answers) default msg sig st
-    used queries hcount (by rw [List.length_ofFn]; omega)
-  rw [List.length_ofFn] at hfin
-  exact congrArg PMF.pure hfin
+        c e keyC keyD (n, F.encode d y, coins))
+      hR (nrRun_interpret_handler_forge F machine c e keyC keyD n msgWidth d fallback y coins)
 
 end Cslib.Crypto.PrimeOrderGroupFamily
