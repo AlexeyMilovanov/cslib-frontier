@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Computational.Nonuniform.Basic
 public import CslibFrontier.Crypto.Computational.ProgrammablePRF.Basic
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
 import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 
 /-!
 # Random-to-random families against distinguishers with advice
@@ -156,6 +155,25 @@ private theorem exists_mem_support_advantage_bind_le {α : Type} (μ : PMF α)
   exact (tsub_lt_self hpos hε).not_ge (Game.advantage_bind_le_of_support μ game1 game2
     fun a ha => (lt_tsub_iff_right.mpr (h a ha)).le)
 
+/-- For every `ε > 0`, some first-stage outcome `(idx, state)` in the support of `(A n).choose ()`
+bounds the two-stage random-to-random advantage by the second stage's distinguishing advantage
+between `F.apply n idx` on uniform inputs and uniform `outLen n`-bit words, plus `ε`. -/
+theorem exists_mem_support_randomToRandom_advantage_le {σ : Type}
+    (F : FunctionFamily Index) (outLen : ℕ → ℕ)
+    (A : ℕ → TwoStage Unit Index (List Bool) Bool σ) (n : ℕ) {ε : ℝ≥0} (hε : 0 < ε) :
+    ∃ p ∈ (ProbComp.eval ((A n).choose ())).support,
+      Game.advantage (ProbComp.eval (F.randomToRandomRealGame outLen A n))
+        (ProbComp.eval (randomToRandomIdealGame outLen A n)) ≤
+      Game.advantage
+        (distinguishingGame
+          (ProbComp.eval (BitString.sampleList (outLen n) >>= F.apply n p.1))
+          fun y => (A n).guess p.2 y)
+        (distinguishingGame (BitString.uniformList (outLen n))
+          fun y => (A n).guess p.2 y) + ε := by
+  rw [randomToRandomRealGame, randomToRandomIdealGame, ProbComp.eval_bind, ProbComp.eval_bind]
+  simpa only [← eval_bind_eq_distinguishingGame, ← BitString.eval_sampleList, bind_assoc] using
+    exists_mem_support_advantage_bind_le (ProbComp.eval ((A n).choose ())) _ _ hε
+
 variable {σ : Type} {encIndex : Index ↪ List Bool} {encσ : σ ↪ List Bool}
   {adversary : ℕ → TwoStage Unit Index (List Bool) Bool σ}
 
@@ -203,17 +221,9 @@ theorem NonuniformRandomToRandom.randomToRandom {F : FunctionFamily Index} {outL
     {δ : ℕ → ℝ≥0} (h : F.NonuniformRandomToRandom encIndex outLen δ) :
     F.RandomToRandom encIndex outLen δ := by
   intro σ encσ adversary hadversary
-  have hmix (n : ℕ) : ∃ p ∈ (ProbComp.eval ((adversary n).choose ())).support,
-      Game.advantage (ProbComp.eval (F.randomToRandomRealGame outLen adversary n))
-        (ProbComp.eval (randomToRandomIdealGame outLen adversary n)) ≤
-      Game.advantage
-        (ProbComp.eval (BitString.sampleList (outLen n) >>= fun u =>
-          F.apply n p.1 u >>= (adversary n).guess p.2))
-        (ProbComp.eval (BitString.sampleList (outLen n) >>= (adversary n).guess p.2)) +
-        ((2 : ℝ≥0) ^ n)⁻¹ := by
-    rw [randomToRandomRealGame, randomToRandomIdealGame, ProbComp.eval_bind, ProbComp.eval_bind]
-    exact exists_mem_support_advantage_bind_le _ _ _ (by positivity)
-  choose point hpoint hle using hmix
+  choose point hpoint hle using fun n =>
+    F.exists_mem_support_randomToRandom_advantage_le outLen adversary n (ε := ((2 : ℝ≥0) ^ n)⁻¹)
+      (by positivity)
   obtain ⟨hmember, hadvice⟩ := polynomiallyBounded_of_mem_support_choose hadversary hpoint
   obtain ⟨test, htest, hguess⟩ := exists_advisedTest hadversary
   obtain ⟨ν, hν, hνle⟩ :=
@@ -222,8 +232,7 @@ theorem NonuniformRandomToRandom.randomToRandom {F : FunctionFamily Index} {outL
   calc _ ≤ _ := hle n
     _ ≤ δ n + ν n + ((2 : ℝ≥0) ^ n)⁻¹ := by
       gcongr
-      simpa only [← hguess, ← eval_bind_eq_distinguishingGame, ← BitString.eval_sampleList,
-        bind_assoc] using hνle n
+      simpa only [← hguess] using hνle n
     _ = _ := add_assoc _ _ _
 
 end FunctionFamily
