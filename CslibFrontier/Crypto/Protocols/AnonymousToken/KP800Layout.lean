@@ -491,6 +491,13 @@ noncomputable def validComSlotStates (cfg : ComBudgetConfig)
   (Finset.univ : Finset (FixedBytes cfg.rLen × FixedBytes cfg.ctxLen × FixedBytes cfg.lLen ×
     FixedBytes cfg.nfLen)).image fun ⟨r, ctx, t, nf⟩ => comSlotState cfg hr hv r ctx t nf
 
+/-- Membership characterization for `validComSlotStates`. -/
+@[simp, scoped grind =] theorem mem_validComSlotStates (cfg : ComBudgetConfig)
+    (hr : cfg.rLen ≤ 25) (hv : cfg.variableBytes ≤ 68) {s : FixedBytes 100} :
+    s ∈ validComSlotStates cfg hr hv ↔
+      ∃ r ctx t nf, comSlotState cfg hr hv r ctx t nf = s := by
+  simp only [validComSlotStates, Finset.mem_image, Finset.mem_univ, true_and, Prod.exists]
+
 /-- Finset of all valid generalized `KP800` commitment input blocks in `FixedBytes 100`. -/
 noncomputable def validComBudgetStates (cfg : ComBudgetConfig) : Finset (FixedBytes 100) :=
   (Finset.univ : Finset (FixedBytes cfg.rLen × FixedBytes cfg.ctxLen × FixedBytes cfg.lLen ×
