@@ -260,6 +260,17 @@ theorem lineEquation_mem_PSPACE_of_unaryWiring {C : ℕ → LayeredCircuit}
     (binary_min' (hdepth.comp (encLineEquation_index_polyTime ℕ encNat id'))
       (encLineEquation_layer_polyTime ℕ encNat id'))
 
+/-- Repetition count `5 + d.size` with base `1 / 3` achieves per-layer soundness error at most
+`(100 * max 1 d)⁻¹`. -/
+theorem one_third_pow_five_add_size_le (d : ℕ) :
+    (1 / 3 : ℝ≥0∞) ^ (5 + d.size) ≤ (100 * max 1 d : ℝ≥0∞)⁻¹ := by
+  have hmax : max 1 d ≤ 2 ^ d.size := max_le Nat.one_le_two_pow (Nat.lt_size_self d).le
+  have hnum : 100 * max 1 d ≤ 3 ^ (5 + d.size) := by
+    rw [pow_add]
+    exact Nat.mul_le_mul (by decide) (hmax.trans (Nat.pow_le_pow_left (by decide) _))
+  rw [one_div, ← ENNReal.inv_pow, ENNReal.inv_le_inv]
+  exact_mod_cast hnum
+
 /-- The amplified line verifier and a deterministic honest responder with a polynomial-time
 computable bound on its word lengths. Each reply depends only on the public equation and the
 current request. -/
@@ -280,15 +291,8 @@ theorem exists_statelessLineVerifier
     exists_statelessInteractiveProof_one_pow_of_mem_PSPACE _ hline
       (by polytime : ComputableInPolyTime (fun q : LineEquation I => 5 + ((C q.index).depth).size)
         (encLineEquation I encI) encUnary)
-  refine ⟨V, answer, lim, hV, hl, hb, hcomplete, fun q hq P => (hsound q hq P).trans ?_⟩
-  let d := (C q.index).depth
-  have hmax : max 1 d ≤ 2 ^ d.size := max_le Nat.one_le_two_pow (Nat.lt_size_self d).le
-  have hnum : 100 * max 1 d ≤ 3 ^ (5 + d.size) := by
-    rw [pow_add]
-    exact Nat.mul_le_mul (by decide) (hmax.trans (Nat.pow_le_pow_left (by decide) _))
-  change (1 / 3 : ℝ≥0∞) ^ (5 + d.size) ≤ (100 * max 1 d : ℝ≥0∞)⁻¹
-  rw [one_div, ← ENNReal.inv_pow, ENNReal.inv_le_inv]
-  exact_mod_cast hnum
+  exact ⟨V, answer, lim, hV, hl, hb, hcomplete, fun q hq P =>
+    (hsound q hq P).trans (one_third_pow_five_add_size_le _)⟩
 
 /-- For any uniform circuit family a strict polynomial-time verifier checks a GKR line equation.
 The per-layer error is at most `1 / (100 * max 1 depth)`. -/
