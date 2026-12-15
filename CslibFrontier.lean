@@ -4317,6 +4317,7 @@ public import CslibFrontier.Foundations.Data.Fintype.Sum
 public import CslibFrontier.Foundations.Analysis.NewmanRational.PolyLowerBound
 public import CslibFrontier.Computability.Streaming.Nondeterministic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.ReplayMachine
+public import CslibFrontier.Crypto.Computational.Commitment.BDLOP.Concrete
 public import CslibFrontier.Crypto.Primitives.Garbling.FreeXOR.Reduction
 public import CslibFrontier.Computability.PolyTime.SparseMonomialJet.AffineInput
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.OneAddRpow
@@ -7044,6 +7045,7 @@ public import CslibFrontier.Computability.Complexity.Problems.SubsetSum.Unary
 public import CslibFrontier.Foundations.BooleanAnalysis.StandardMonomials
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Reindex
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Deterministic
+public import CslibFrontier.Crypto.Computational.SIS.Hermite.Concrete
 public import CslibFrontier.Logics.Propositional.Pigeonhole
 public import CslibFrontier.Foundations.BooleanAnalysis.FourierDegree
 public import CslibFrontier.Computability.Catalytic.TransparentProgram
