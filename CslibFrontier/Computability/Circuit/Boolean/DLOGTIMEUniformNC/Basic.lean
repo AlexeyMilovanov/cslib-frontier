@@ -118,7 +118,7 @@ theorem DLOGTIMEUniformDCL.subset_polylogDepth {σ : Signature} {I : Interpretat
     {dcl : (∀ n, Circuit σ n 1) → Set TC0DCLQuery} (i : ℕ) :
     DLOGTIMEUniformDCL I dcl i ⊆ PolylogDepth I i := by
   rintro L ⟨C, d, s, hs, -, hC⟩
-  exact ⟨d, s, hs, fun n => ⟨C n, (hC n).1, (hC n).2.1, (hC n).2.2.1⟩⟩
+  exact PolylogDepth.mem_iff.2 ⟨d, s, hs, fun n => ⟨C n, (hC n).1, (hC n).2.1, (hC n).2.2.1⟩⟩
 
 /-- **`DLOGTIME`-uniform `ACⁱ`** (after [BarringtonImmermanStraubing1990], [Vollmer1999];
 locators not verified): polynomial-size/fan-in, `O((⌊log₂ n⌋ + 1) ^ i)`-depth single-output
@@ -393,7 +393,7 @@ theorem DLOGTIMEUniformNC_mono {i j : ℕ} (hij : i ≤ j) :
 /-- **`DLOGTIME`-uniform `NCⁱ ⊆ NCⁱ`**. -/
 theorem DLOGTIMEUniformNC_subset_NC (i : ℕ) : DLOGTIMEUniformNC i ⊆ NC i := by
   rintro L ⟨C, d, cp, s, hs, -, -, hC⟩
-  exact ⟨d, s, hs, fun n => ⟨C n, (hC n).1, (hC n).2.1, (hC n).2.2⟩⟩
+  exact PolylogDepth.mem_iff.2 ⟨d, s, hs, fun n => ⟨C n, (hC n).1, (hC n).2.1, (hC n).2.2⟩⟩
 
 private def headDNC0Circuit : ∀ n, Circuit signature n 1
   | 0 => Circuit.oneGate (σ := signature) (.const false) Fin.elim0

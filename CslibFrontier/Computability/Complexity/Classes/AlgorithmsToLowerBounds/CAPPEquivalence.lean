@@ -1571,7 +1571,8 @@ private theorem exists_mem_NEXP_notMem_NC_of_ioSubexpNondetCAPP {k : ℕ} (hk : 
     exists_ma_bucket_setup_of_NEXP_subset_PPoly fun L hL =>
       mem_PPolyOn_encBits_iff.mpr (NC_subset_PPoly k (hAll L hL))
   obtain ⟨cE, sE_raw, hsE_poly, hU_NC⟩ :=
-    hAll circuitEvalLanguage (EXP_subset_NEXP (E_subset_EXP (P_subset_E circuitEvalLanguage_mem_P)))
+    PolylogDepth.mem_iff.1 (hAll circuitEvalLanguage
+      (EXP_subset_NEXP (E_subset_EXP (P_subset_E circuitEvalLanguage_mem_P))))
   obtain ⟨CE, dE, hsE_le⟩ := polynomiallyBounded_iff_le.mp hsE_poly
   let sE_fn (N : ℕ) : ℕ := CE * (N + 1) ^ dE
   let dE_fn (N : ℕ) : ℕ := cE * (Nat.log 2 N + 1) ^ k

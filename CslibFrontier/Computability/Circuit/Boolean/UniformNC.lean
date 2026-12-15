@@ -112,7 +112,7 @@ theorem PolyLUniformNC_mono {i j : ℕ} (hij : i ≤ j) : PolyLUniformNC i ⊆ P
 /-- **`PolyL`-uniform `NCⁱ ⊆ NCⁱ`**. -/
 theorem PolyLUniformNC_subset_NC (i : ℕ) : PolyLUniformNC i ⊆ NC i := by
   rintro L ⟨C, c, k, c_u, s, t, hs, -, hC⟩
-  exact ⟨c, s, hs, fun n => ⟨C n, (hC n).1, (hC n).2.1, (hC n).2.2⟩⟩
+  exact PolylogDepth.mem_iff.2 ⟨c, s, hs, fun n => ⟨C n, (hC n).1, (hC n).2.1, (hC n).2.2⟩⟩
 
 /-- Every logspace-uniform `NCⁱ` language is `PolyL`-uniform `NCⁱ` (at space exponent `k = 1`). -/
 theorem LogspaceUniformNC_subset_PolyLUniformNC (i : ℕ) :

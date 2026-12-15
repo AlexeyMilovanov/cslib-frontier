@@ -211,7 +211,7 @@ private theorem exists_monotone_eval_NC {k : ℕ} (hEval_NC : circuitEvalLanguag
       ∀ N : ℕ, ∃ U : Circuit Boolean.signature N 1,
         U.Computes Boolean.interpretation (single (circuitEvalLanguage.slice N)) ∧
         U.size ≤ sE_fn N ∧ U.depth ≤ dE_fn N := by
-  obtain ⟨cE, sE_raw, hsE_poly, hU_raw⟩ := hEval_NC
+  obtain ⟨cE, sE_raw, hsE_poly, hU_raw⟩ := PolylogDepth.mem_iff.1 hEval_NC
   obtain ⟨CE, dE_exp, hsE_le⟩ := polynomiallyBounded_iff_le.mp hsE_poly
   refine ⟨cE, CE, dE_exp,
     fun _ _ h => Nat.mul_le_mul_left CE (Nat.pow_le_pow_left (Nat.add_le_add_right h 1) dE_exp),

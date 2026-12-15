@@ -309,7 +309,7 @@ private def exhaustionNC (k : ℕ) : CircuitClassExhaustion (NC k) where
     ⟨C, hCc, hCd.trans (Nat.mul_le_mul_right _ hd),
       hCs.trans (Nat.pow_le_pow_right (Nat.succ_pos n) hd)⟩
   covers M hM := by
-    obtain ⟨c, s, hs, hC⟩ := hM
+    obtain ⟨c, s, hs, hC⟩ := PolylogDepth.mem_iff.1 hM
     obtain ⟨C_s, e_s, hsle⟩ := polynomiallyBounded_iff_le.1 hs
     refine ⟨max c (C_s + e_s), 1, fun n hn => ?_⟩
     obtain ⟨C, hCc, hCd, hCs⟩ := hC n
@@ -319,7 +319,7 @@ private def exhaustionNC (k : ℕ) : CircuitClassExhaustion (NC k) where
   complete L := by
     rintro ⟨d, N₀, hL⟩
     let B : ℕ := (Finset.range N₀).sup fun m => 2 ^ m * (2 * m + 3) + 1
-    refine ⟨max d B, fun n => B + (n + 1) ^ d, by fun_prop, fun n => ?_⟩
+    refine PolylogDepth.mem_iff.2 ⟨max d B, fun n => B + (n + 1) ^ d, by fun_prop, fun n => ?_⟩
     by_cases hn : N₀ ≤ n
     · obtain ⟨C, hCc, hCd, hCs⟩ := hL n hn
       exact ⟨C, hCc, hCd.trans (Nat.mul_le_mul_right _ (le_max_left _ _)),
@@ -341,7 +341,8 @@ private def exhaustionIUnionNC : CircuitClassExhaustion (⋃ k, NC k) where
     ⟨C, hCc, hCd.trans (Nat.mul_le_mul hd (Nat.pow_le_pow_right (Nat.succ_pos _) hd)),
       hCs.trans (Nat.pow_le_pow_right (Nat.succ_pos n) hd)⟩
   covers M hM := by
-    obtain ⟨k, c, s, hs, hC⟩ := Set.mem_iUnion.1 hM
+    obtain ⟨k, hMk⟩ := Set.mem_iUnion.1 hM
+    obtain ⟨c, s, hs, hC⟩ := PolylogDepth.mem_iff.1 hMk
     obtain ⟨C_s, e_s, hsle⟩ := polynomiallyBounded_iff_le.1 hs
     refine ⟨max k (max c (C_s + e_s)), 1, fun n hn => ?_⟩
     obtain ⟨C, hCc, hCd, hCs⟩ := hC n
@@ -445,14 +446,14 @@ private theorem hardwireDeMorgan_computes_eval {n : ℕ} (C : Circuit signature 
 
 private theorem PPoly_eq_NC_of_circuitEvalLanguage_mem_NC {k₀ : ℕ}
     (hEval : circuitEvalLanguage ∈ NC k₀) : PPoly = NC k₀ := by
-  obtain ⟨cU, sU, hsU, hU⟩ := hEval
+  obtain ⟨cU, sU, hsU, hU⟩ := PolylogDepth.mem_iff.1 hEval
   obtain ⟨cE, dE, hsE⟩ := polynomiallyBounded_iff_le.1 hsU
   refine Set.Subset.antisymm (fun L hL => ?_) (NC_subset_PPoly k₀)
   obtain ⟨Cfam, p, hp, hCfam⟩ := mem_PPoly_iff_exists_circuits.1 hL
   let Nbound : ℕ → ℕ := fun n => n + 124 * (p n + 1) * (n + p n + 2)
   obtain ⟨e, he⟩ := PolynomiallyBounded.exists_clog_le_mul_log (s := fun n => Nbound n + 1)
     (by dsimp only [Nbound]; fun_prop)
-  refine ⟨cU * (e + 1) ^ k₀ + 1, fun n => cE * (Nbound n + 1) ^ dE + 2,
+  refine PolylogDepth.mem_iff.2 ⟨cU * (e + 1) ^ k₀ + 1, fun n => cE * (Nbound n + 1) ^ dE + 2,
     by dsimp only [Nbound]; fun_prop, fun n => ?_⟩
   obtain ⟨hCs, hCc⟩ := hCfam n
   set N := (evalPrefix (Cfam n)).length + n
