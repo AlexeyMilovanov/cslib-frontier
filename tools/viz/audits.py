@@ -159,6 +159,14 @@ BOOKS: tuple[Book, ...] = (
         edition="1999 (verified chapters)",
     ),
     Book(
+        key="rozenberg-salomaa",
+        path="results/rozenberg-salomaa-1997-audited-chapters.md",
+        title="Rozenberg–Salomaa, eds. (1997), Handbook of Formal Languages",
+        short_title="Handbook FL (1997)",
+        authors="Rozenberg–Salomaa (eds.)",
+        edition="1st ed. (1997, Springer), audited chapters",
+    ),
+    Book(
         key="guruswami-rudra-sudan",
         path="results/guruswami-rudra-sudan-2025.md",
         title="Guruswami–Rudra–Sudan (2025), Essential Coding Theory",

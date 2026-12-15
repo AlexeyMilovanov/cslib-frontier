@@ -16,9 +16,11 @@ theorem numbers and locators not yet verified at the primary source are left `un
 bibliography remains [references.bib](../references.bib); it is not copied into another authored
 manifest.
 
-The [Handbook of Formal Languages audit](rozenberg-salomaa-1997.md) maps 32 selected results
-across all three volumes to Frontier and its pinned dependencies (with a companion section map for
-Chapter II.9 in
+The [Handbook of Formal Languages audit](rozenberg-salomaa-1997.md) maps 29 selected results
+across all three volumes to Frontier and its pinned dependencies. Chapters audited item by item,
+currently Chapter I.2 (Yu, *Regular Languages*), are in
+[rozenberg-salomaa-1997-audited-chapters.md](rozenberg-salomaa-1997-audited-chapters.md), which
+the Books page scores (with a companion section map for Chapter II.9 in
 [handbook-2-9-automata-for-matching-patterns.md](handbook-2-9-automata-for-matching-patterns.md)).
 The [Handbook project issue](https://github.com/cslib-community/cslib-frontier/issues/9974)
 indexes the full 33-chapter plan and further formalization targets.
@@ -80,7 +82,7 @@ and records their formalization status. The list is searchable on the
 ## Source-pinned coverage audits and notes
 
 In addition to the notes above, `results/` holds source-pinned textbook and monograph coverage
-audits across areas, a citation index, and a paper proof note. The sixteen textbook/monograph
+audits across areas, a citation index, and a paper proof note. The seventeen textbook/monograph
 audits listed in [tools/viz/audits.py](../tools/viz/audits.py) (`BOOKS`) are browsable with
 per-chapter scorecards on the
 [Books page](https://www.cslib.io/cslib-frontier/viz/textbooks.html);
@@ -106,6 +108,7 @@ coverage audit) are not listed in `tools/viz/audits.py`:
 | Dwork–Roth (2014), *The Algorithmic Foundations of Differential Privacy* | Differential privacy | [dwork-roth-2014.md](dwork-roth-2014.md) |
 | Libkin (2004), *Elements of Finite Model Theory* | Finite model theory | [libkin-2004.md](libkin-2004.md) |
 | Immerman (1999), *Descriptive Complexity* (verified chapters) | Descriptive complexity | [immerman-1999.md](immerman-1999.md) |
+| Rozenberg–Salomaa, eds. (1997), *Handbook of Formal Languages* (audited chapters) | Formal languages | [rozenberg-salomaa-1997-audited-chapters.md](rozenberg-salomaa-1997-audited-chapters.md) |
 | Nisan–Roughgarden–Tardos–Vazirani (2007), *Algorithmic Game Theory* | Algorithmic game theory | [nrtv-2007.md](nrtv-2007.md) |
 | Williamson–Shmoys (2011), *The Design of Approximation Algorithms* | Approximation algorithms | [williamson-shmoys-2011.md](williamson-shmoys-2011.md) |
 | Morin (2019 source revision), *Open Data Structures* (coverage audit; not in `tools/viz/audits.py`) | Data structures | [morin-2019.md](morin-2019.md) |

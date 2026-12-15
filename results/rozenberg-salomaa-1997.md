@@ -9,10 +9,12 @@ Springer, 1997 (`RozenbergSalomaa1997`). Page locators below use the printed num
 - [Volume II, Linear Modeling: Background and Application](https://link.springer.com/book/10.1007/978-3-662-07675-0) ([scan](https://faculty.sist.shanghaitech.edu.cn/faculty/songfu/course/spring2018/CS131/Handbook-Formal-languages/2.pdf), SHA-256 `cf68ad2a00723dffa55e8b7d2751b98070aadc240e6a49ae2f91bd49d40242bd`).
 - [Volume III, Beyond Words](https://link.springer.com/book/10.1007/978-3-642-59126-6) ([scan](https://faculty.sist.shanghaitech.edu.cn/faculty/songfu/course/spring2018/CS131/Handbook-Formal-languages/3.pdf), SHA-256 `fdcae6e1b4dca4350dd03f02290f678899c84de4428fa8851eb9248f8597f4fa`).
 
-**Scope.** This audit tracks 32 selected reusable statements across the three volumes (24 covered
+**Scope.** This audit tracks 29 selected reusable statements across the three volumes (21 covered
 directly, 2 covered with documented source corrections, and 6 partial). Because it audits a selected
-sample rather than every numbered item across all 33 chapters, it is kept standalone (not pooled
-into the cross-book `Books` scorecard denominators). Consecutive chapter numbers (I: 1–12,
+sample rather than every numbered item, it is kept standalone (not pooled into the cross-book
+`Books` scorecard denominators). Chapters audited item by item are in
+[rozenberg-salomaa-1997-audited-chapters.md](rozenberg-salomaa-1997-audited-chapters.md), which
+the `Books` scorecard does count; Chapter I.2 is there. Consecutive chapter numbers (I: 1–12,
 II: 13–23, III: 24–33) are listed alongside the original volume and chapter in each heading. See
 also the companion section map for Chapter II.9 in
 [handbook-2-9-automata-for-matching-patterns.md](handbook-2-9-automata-for-matching-patterns.md) and
@@ -24,14 +26,6 @@ tracks all 33 chapters and remaining targets.
 and Mathlib revisions in [lake-manifest.json](../lake-manifest.json). `Covered, source corrected`
 records endpoints formalized with an explicit correction to a printed source defect, and `Partial`
 identifies the covered portion together with any remaining hypothesis, model, or effectiveness gap.
-
-## Chapter 2: I.2 Regular Languages
-
-| Item | Kind | Page | Disposition & Lean mapping |
-| --- | --- | --- | --- |
-| I ch. 2 Theorem 4.1, Closure properties of regular languages | Theorem | 88 | **Covered.** Pinned CSLib proves `Cslib.Language.IsRegular.add`, `Cslib.Language.IsRegular.inf`, `Cslib.Language.IsRegular.compl`, `Cslib.Language.IsRegular.mul`, `Cslib.Language.IsRegular.kstar`, and `Cslib.Language.IsRegular.reverse` in `Cslib.Computability.Languages.RegularLanguage`. |
-| I ch. 2 Theorem 4.7, Myhill–Nerode characterization of regularity | Theorem | 93 | **Covered.** Pinned CSLib's `Language.IsRegular.iff_finite_nerodeQuotient` in `Cslib.Computability.Languages.MyhillNerode`. |
-| I ch. 2 Theorem 4.8, Minimum number of DFA states | Theorem | 93 | **Covered.** Pinned CSLib's `Language.dfa_num_state_ge` and `Language.dfa_num_state_min` in `Cslib.Computability.Languages.MyhillNerode` give the Nerode quotient size as a lower bound for any finite accepting DFA; `Language.nerodeCongruenceDA_language_eq` attains that size on the quotient state type (finite by `Language.IsRegular.finite_nerodeQuotient`), and `Cslib.Automata.DA.FinAcc.unique_minimal` gives uniqueness up to isomorphism. |
 
 ## Chapter 3: I.3 Context-Free Languages and Pushdown Automata
 
