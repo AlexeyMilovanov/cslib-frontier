@@ -10682,6 +10682,7 @@ public import CslibFrontier.Computability.Distributed.ApproxAgreement.Impossibil
 public import CslibFrontier.Foundations.Data.Polynomial.CoeffNorm1
 public import CslibFrontier.MachineLearning.UniformLearning.CryptoHardness.OneWayInversion
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeRefreshEnergy
 public import CslibFrontier.Crypto.Computational.Pairing.BGLS.Distinct
 public import CslibFrontier.DataStructure.DisjointSet.InverseAckermannLowerBound.ForestTrace
 public import CslibFrontier.Foundations.BooleanAnalysis.TwoHalfspacesThresholdDegree
