@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Classical
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Link
+import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.DependentLiftCert
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.Circuit
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.ImportedCalls
@@ -251,6 +252,35 @@ private theorem echo_isQPT :
     rw [qWordHandleDep, qWordHandle, OracleComp.mem_supportWith_map_iff] at hresult
     rcases hresult with ⟨_, _, rfl⟩
     exact Nat.le_refl 0
+
+/-! ### Forwarding a request alongside the echo adversary
+
+The left port normalizes a request to one bit and lends `κ` wires in order. The right port
+keeps the original echo handler.
+-/
+
+private abbrev pass :=
+  DepWordInterface.net (Q := fun _ => Bool) (R := fun _ => List Bool) (fun _ => coinInputPort)
+
+private abbrev passLend (κ : ℕ) (_ : Bool) : Fin κ ≃ Fin κ := Equiv.refl _
+
+open DepWordInterface in
+example :
+    QMachine.IsDepQPTFamily
+      (DepLift.machine echo.machine (fun _ => netSpec Bool (List Bool)) (fun κ _ => Fin κ))
+      (pass.sum (DepWordInterface.const WordInterface.empty))
+      (pass.sum (DepWordInterface.const (WordInterface.net msgPort)))
+      (lendSum passLend (cardR := fun _ _ => 0) (fun _ q => q.elim))
+      (lendSum passLend (cardR := fun _ _ => 1) (fun _ _ => Equiv.refl _)) := by
+  obtain ⟨cert⟩ := echo_isQPT
+  refine ⟨cert.liftRight pass passLend (.const (WordInterface.net coinInputPort)) ?_⟩
+  unfold HasLendCard
+  polytime
+
+example (w : List Bool) :
+    DepLift.passWord pass (fun κ _ => κ) 3 () w =
+      encProd encBits (encList encUnary) ([w.headD false], [0, 1, 2]) := by
+  rfl
 
 example :
     let echo : QIdealFunctionality 1 (List Bool) (List Bool) (List Bool) (List Bool)
