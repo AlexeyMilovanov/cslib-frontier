@@ -49,7 +49,8 @@ open Circuits Circuits.Boolean Jobs.CheckerPins
     let a := 3 * (L.wireCount + i.val)
     bits a = bits (a + 1) ∧ bits a = bits (a + 2)
 
-private theorem junctions_copy (L : Layout) (m : ℕ → ℕ) (bits : ℕ → Bool)
+/-- At any sweep prefix, the current upstream port still carries the original wire bit. -/
+theorem junctions_copy (L : Layout) (m : ℕ → ℕ) (bits : ℕ → Bool)
     (hp : PairRelations L m bits) (hj : JunctionRelations L bits) (wire k : ℕ)
     (hk : k ≤ L.count) : bits (upstream L m wire k) = bits (3 * wire + 2) := by
   induction k with

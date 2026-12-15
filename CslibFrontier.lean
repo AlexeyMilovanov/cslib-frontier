@@ -9646,6 +9646,7 @@ public import CslibFrontier.Algorithms.Lean.EdgeCSP.Forest.Terminal
 public import CslibFrontier.Crypto.Computational.LinearHomomorphicSig.Security.Closeness
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Incidence
 public import CslibFrontier.Probability.BernsteinUniform
+public import CslibFrontier.Computability.WordRAM.Trace.TerminalFanoutPorts
 public import CslibFrontier.Crypto.Protocols.OT.CorrelatedBound.Concrete
 public import CslibFrontier.Foundations.RepresentationTheory.SchurOrthogonalityFrobeniusReciprocityMackeyAndBrauer
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.RootBound
