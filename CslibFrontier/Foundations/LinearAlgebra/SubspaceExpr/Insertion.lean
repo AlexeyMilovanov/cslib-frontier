@@ -117,6 +117,21 @@ theorem nested_thresholds : ∀ {N : ℕ} (H : Fin N → PPExpr K J Unit),
   | 0, _ => nested_zero
   | _ + 1, H => nested_insertStep (nested_thresholds (Fin.init H)) _
 
+/-- After `k` insertions, the thresholds from level `k` on are zero. -/
+theorem thresholds_le_zero : ∀ {k : ℕ} (H : Fin k → PPExpr K J Unit) (j : Fin m),
+    k ≤ (j : ℕ) → (thresholds (m := m) H j).Le (PPExpr.zero Unit)
+  | 0, _, _, _ => PPExpr.Le.refl _
+  | k + 1, H, j, hj => by
+    intro N _ _ S
+    rw [thresholds, eval_insertStep, PPExpr.eval_zero]
+    have h1 := thresholds_le_zero (Fin.init H) j (by omega) N S
+    have hj0 : (j : ℕ) ≠ 0 := by omega
+    rw [prevThr_succ _ j hj0]
+    have h2 := thresholds_le_zero (Fin.init H) ⟨(j : ℕ) - 1, by omega⟩
+      (show k ≤ (j : ℕ) - 1 by omega) N S
+    rw [PPExpr.eval_zero] at h1 h2
+    exact sup_le h1 (inf_le_right.trans h2)
+
 /-- Nested thresholds decrease: `D_j ⊆ D_i` for `i ≤ j`. -/
 theorem Nested.le {L : Fin m → PPExpr K J Unit} (hL : Nested L) {i j : Fin m} (hij : i ≤ j) :
     (L j).Le (L i) := by

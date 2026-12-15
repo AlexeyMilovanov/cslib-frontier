@@ -11032,6 +11032,7 @@ public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Dec
 public import CslibFrontier.Computability.WordRAM.Multiword.Shift
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.RefreshLocalRecords
 public import CslibFrontier.Computability.Complexity.Problems.UCONN
+public import CslibFrontier.Probability.FlagInsertion
 public import CslibFrontier.Computability.Complexity.Classes.MIP.Terminal
 public import CslibFrontier.Foundations.BooleanAnalysis.SparseHermiteRecovery
 public import CslibFrontier.Computability.Complexity.Problems.ThreeSAT.Tautology
