@@ -61,7 +61,7 @@ namespace Cslib.PartyTensor
 variable {K : Type*} {I : Type}
 
 /-- The restriction of each leg `p` to the letters in `S p`. -/
-private def restrictIndex (t : PartyTensor K I)
+@[expose] def restrictIndex (t : PartyTensor K I)
     (S : ∀ p, Finset (t.Index p)) :
     PartyTensor K I where
   Index p := S p
