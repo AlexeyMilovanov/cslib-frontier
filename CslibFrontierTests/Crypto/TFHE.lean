@@ -7,7 +7,13 @@ Authors: Abdulrahman Diaa
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Computational.RLWE.TFHE
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Nat
+import CslibFrontier.Crypto.Computational.RLWE.TFHE.Concrete
+import CslibFrontier.Crypto.Computational.RLWE.TFHE.Noise
+import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Concrete Witnesses for TFHE Blind Rotation and Programmable Bootstrapping
@@ -28,11 +34,17 @@ External-module tests and multi-premise non-vacuity witnesses for
 3. **External defining-equation check**: exercises `blindRotate_eq`, `sampleExtract_mask`,
    `sampleExtract_body`, `lweKeySwitch_mask`, `lweKeySwitch_body`, `lweModSwitch_mask`,
    `lweModSwitch_body`, and `pbs_eq` without `import all`.
+4. **Concrete noise-margin, boundary, and circular-security nonvacuity (`section Concrete`)**:
+   exercises iterated `pbs_iter_correct`, `< 1` and `= 1` `pbsDecodeErrorGame` bounds,
+   `ZMod.modulusSwitch_halfStep_ne_zero`, concrete odd-modulus `n = 0` (`adv = 1`) and
+   zero-noise refutations `not_lweCircularSecure_zeroNoise` / `not_rlweCircularSecure_zeroNoise`
+   without `import all`.
 -/
 
 set_option linter.privateModule false
 
 open Cslib Cslib.Negacyclic Cslib.Crypto.RLWE Cslib.Crypto.RLWE.TFHE
+open Turing.MultiTapeTM
 open scoped _root_.Matrix
 
 private def signLUT257 : ZMod (2 * 4) → ZMod 257 :=
@@ -212,3 +224,341 @@ example {d q ℓ ℓ_ks n : ℕ} [NeZero d] (b_g b_ks : ℕ)
   exact ⟨blindRotate_eq .., sampleExtract_body ct, sampleExtract_mask ct j,
     lweKeySwitch_body .., lweKeySwitch_mask .., lweModSwitch_mask .., lweModSwitch_body ..,
     pbs_eq ..⟩
+
+section Concrete
+
+open Cslib.Crypto Cslib.Probability
+open scoped NNReal ENNReal
+
+private theorem signLUT2048_flat_of_lt {m : ZMod 8} (hm : m = 2 ∨ m = 6) {δ : ℤ}
+    (hδ : |(δ : ℚ)| < (2 : ℤ)) : signLUT2048 (m + ↑δ) = signLUT2048 m := by
+  rcases abs_lt.mp hδ with ⟨h1, h2⟩
+  have h1z : (-2 : ℤ) < δ := by exact_mod_cast h1
+  have h2z : δ < (2 : ℤ) := by exact_mod_cast h2
+  have hcases : δ = -1 ∨ δ = 0 ∨ δ = 1 := by omega
+  rcases hm with rfl | rfl <;> rcases hcases with rfl | rfl | rfl <;> decide
+
+/-- Concrete witness for 2-step `pbs_iter_correct` alternating `6 → 2 → 6` modulo `8` via
+`-signLUT2048` with nonzero noise and depth-independent noise bound `|e₂| ≤ 220`. -/
+example
+    (bkA₀ bkA₁ : Fin 2 → Fin 11 → Negacyclic (ZMod 2048) 4)
+    (kskA : Fin 4 → Fin 11 → Fin 2 → ZMod 2048) (a_in : Fin 2 → ZMod 2048) :
+    let S : Negacyclic (ZMod 2048) 4 := Negacyclic.ofCoeffs ![1, 0, -1, 1]
+    let s_in : Fin 2 → Bool := ![true, false]
+    let e₀ : Fin 2 → Fin 11 → Negacyclic ℤ 4 := fun _ _ => Negacyclic.ofCoeffs ![1, 0, -1, 0]
+    let e₁ : Fin 2 → Fin 11 → Negacyclic ℤ 4 := fun _ _ => Negacyclic.ofCoeffs ![0, 1, 0, -1]
+    let bk : Fin 2 → RGSWCiphertext 4 2048 11 := fun i =>
+      rgswEncrypt 1 S (if s_in i then 1 else 0) (bkA₀ i) (bkA₁ i) (e₀ i) (e₁ i)
+    let e_ksk : Fin 4 → Fin 11 → ℤ := fun _ _ => 1
+    let ksk : LWEKeySwitchKey 4 2 2048 11 := ⟨fun j r =>
+      ⟨kskA j r, kskA j r ⬝ᵥ binarySecret 2048 s_in +
+        (2 ^ (r.val * 1) : ZMod 2048) * S.coeffs j + (e_ksk j r : ZMod 2048)⟩⟩
+    let ct_in : LWECiphertext 2 2048 :=
+      ⟨a_in, a_in ⬝ᵥ binarySecret 2048 s_in +
+        (((6 : ZMod 8).val : ℤ) * (2048 / 8 : ℕ) + 10 : ℤ)⟩
+    let funs : ℕ → ZMod 8 → ZMod 2048 := fun _ k => -signLUT2048 k
+    let msgs : ℕ → ZMod 8 := fun r => if r % 2 = 0 then 6 else 2
+    ∃ e₂ : ℤ,
+      (pbsIter 1 1 bk ksk funs 2 ct_in).phase (binarySecret 2048 s_in) =
+        ↑(↑(msgs 2).val * ↑(2048 / 8) + e₂) ∧
+      |e₂| ≤ ↑(pbsNoiseBound 2 4 1 11 1 1 11 1) := by
+  intro S s_in e₀ e₁ bk e_ksk ksk ct_in funs msgs
+  have hbk : IsBootstrappingKey 1 S s_in bk e₀ e₁ := fun i =>
+    isRGSW_rgswEncrypt 1 S (if s_in i then 1 else 0) (bkA₀ i) (bkA₁ i) (e₀ i) (e₁ i)
+  have he₀ : ∀ k j i, |(e₀ k j).coeffs i| ≤ (1 : ℕ) := fun _ _ i => by fin_cases i <;> decide
+  have he₁ : ∀ k j i, |(e₁ k j).coeffs i| ≤ (1 : ℕ) := fun _ _ i => by fin_cases i <;> decide
+  have hksk : IsLWEKeySwitchKey 1 (binarySecret 2048 s_in) S.coeffs ksk e_ksk := fun j r => by
+    simp only [ksk, LWECiphertext.phase]
+    ring
+  have heksk : ∀ j r, |e_ksk j r| ≤ (1 : ℕ) := fun _ _ => by decide
+  have hph : ct_in.phase (binarySecret 2048 s_in) =
+      ↑(↑(msgs 0).val * ↑(2048 / 8) + (10 : ℤ)) := by
+    simp only [ct_in, msgs, LWECiphertext.phase]
+    push_cast
+    ring
+  have hflut : ∀ r, IsNegacyclicLUT 4 2048 (funs r) := fun _ k => by
+    have hneg := signLUT2048_negacyclic k
+    simp only [funs, hneg]
+  have hfnext : ∀ r, funs r (msgs r) = (↑(↑(msgs (r + 1)).val * ↑(2048 / 8) : ℤ) : ZMod 2048) := by
+    intro r
+    rcases Nat.mod_two_eq_zero_or_one r with h | h
+    · have h1 : (r + 1) % 2 = 1 := by omega
+      simp only [funs, msgs, h, h1, Nat.one_ne_zero, ↓reduceIte]
+      decide
+    · have h0 : (r + 1) % 2 = 0 := by omega
+      simp only [funs, msgs, h, h0, Nat.one_ne_zero, ↓reduceIte]
+      decide
+  have htolIter : ∀ r (e_cur : ℤ),
+      |e_cur| ≤ max (10 : ℤ) ↑(pbsNoiseBound 2 4 1 11 1 1 11 1) →
+      ∀ δ : ℤ, |(δ : ℚ)| ≤ 2 * ↑(4 : ℕ) / ↑(2048 : ℕ) * |(e_cur : ℚ)| +
+          ↑(msgs r).val * ↑(2048 % (2 * 4) : ℕ) / ↑(2048 : ℕ) +
+          (1 + ↑(BitString.weight s_in)) / 2 →
+        funs r (msgs r + ↑δ) = funs r (msgs r) := by
+    intro r e_cur he_cur δ hδ
+    have hbd : pbsNoiseBound 2 4 1 11 1 1 11 1 = 220 := by decide
+    have hwt : (BitString.weight s_in : ℚ) = 1 := by decide
+    have hq_e : |(e_cur : ℚ)| ≤ 220 := by
+      exact_mod_cast (by simpa [hbd] using he_cur : |e_cur| ≤ 220)
+    have hmod : (↑(2048 % (2 * 4) : ℕ) : ℚ) = 0 := by norm_num
+    rw [hwt, hmod] at hδ
+    have hlt2 : |(δ : ℚ)| < (2 : ℤ) := by
+      norm_num at hδ ⊢
+      linarith
+    rcases Nat.mod_two_eq_zero_or_one r with hr | hr
+    · simp only [funs, msgs, hr, ↓reduceIte]
+      exact congrArg (-·) (signLUT2048_flat_of_lt (Or.inr rfl) hlt2)
+    · simp only [funs, msgs, hr, Nat.one_ne_zero, ↓reduceIte]
+      exact congrArg (-·) (signLUT2048_flat_of_lt (Or.inl rfl) hlt2)
+  obtain ⟨e₂, hph₂, _, hbd₂⟩ := pbs_iter_correct 1 1 1 1 10 (by decide) (by decide) S s_in bk
+    e₀ e₁ hbk he₀ he₁ ksk e_ksk hksk heksk funs msgs hflut hfnext htolIter ct_in 10 hph
+    (by decide) 2
+  exact ⟨e₂, hph₂, hbd₂ (by decide)⟩
+
+/-- Concrete `< 1` regime witness on a randomized uniform-mod-4 input error law
+(`P(e = 200) = 1 / 4`, `P(e = 0) = 3 / 4`). -/
+example
+    (sInLaw : PMF (Fin 2 → Bool)) (sRLWELaw : PMF (Negacyclic (ZMod 2048) 4)) :
+    let inErrLaw : PMF ℤ :=
+      (PMF.uniformOfFintype (Fin 4)).map (fun i : Fin 4 => if i = 0 then (200 : ℤ) else 0)
+    let bkErrLaw : PMF ((Fin 2 → Fin 11 → Negacyclic ℤ 4) ×
+        (Fin 2 → Fin 11 → Negacyclic ℤ 4)) :=
+      PMF.pure (fun _ _ => 0, fun _ _ => 0)
+    let kskErrLaw : PMF (Fin 4 → Fin 11 → ℤ) := PMF.pure (fun _ _ => 0)
+    Game.succProbability (pbsDecodeErrorGame 1 1 sInLaw sRLWELaw inErrLaw bkErrLaw
+      kskErrLaw signLUT2048 6 (3 : ZMod 4)) < 1 := by
+  intro inErrLaw bkErrLaw kskErrLaw
+  have hin : inErrLaw.toOuterMeasure {e | ¬ |e| ≤ (10 : ℤ)} ≤ (1 / 4 : ℝ≥0) := by
+    rw [PMF.toOuterMeasure_apply]
+    have hsingle : (∑' e : ℤ, ({e : ℤ | ¬ |e| ≤ 10}.indicator inErrLaw) e) = inErrLaw 200 := by
+      rw [tsum_eq_single (200 : ℤ)]
+      · simp [Set.indicator]
+      · intro e he
+        by_cases h0 : e = 0
+        · subst h0
+          simp [Set.indicator]
+        · have hz : inErrLaw e = 0 := by
+            simp only [inErrLaw, PMF.map_apply, tsum_fintype, Fin.sum_univ_four]
+            simp [h0, he]
+          simp [Set.indicator, hz]
+    rw [hsingle]
+    have hval : inErrLaw 200 = (1 / 4 : ENNReal) := by
+      simp only [inErrLaw, PMF.map_apply, tsum_fintype, Fin.sum_univ_four]
+      norm_num
+    rw [hval]
+    norm_num
+  have hbk : bkErrLaw.toOuterMeasure
+      {err | ¬ ∀ k j i, |(err.1 k j).coeffs i| ≤ (1 : ℕ) ∧
+        |(err.2 k j).coeffs i| ≤ (1 : ℕ)} ≤ (0 : ℝ≥0) := by
+    simp [bkErrLaw, PMF.toOuterMeasure_pure_apply]
+  have hksk : kskErrLaw.toOuterMeasure {err | ¬ ∀ j r, |err j r| ≤ (1 : ℤ)} ≤ (0 : ℝ≥0) := by
+    simp [kskErrLaw, PMF.toOuterMeasure_pure_apply]
+  have htolLt : ∀ δ : ℤ,
+      |(δ : ℚ)| ≤ 2 * ↑(4 : ℕ) / ↑(2048 : ℕ) * ↑(10 : ℕ) +
+        ↑(6 : ZMod 8).val * ↑(2048 % (2 * 4) : ℕ) / ↑(2048 : ℕ) +
+        (1 + ↑(2 : ℕ)) / 2 → signLUT2048 (6 + ↑δ) = signLUT2048 6 := by
+    intro δ hδ
+    have hmod : (↑(2048 % (2 * 4) : ℕ) : ℚ) = 0 := by norm_num
+    rw [hmod] at hδ
+    exact signLUT2048_flat_of_lt (Or.inr rfl) (by
+      norm_num at hδ ⊢
+      linarith)
+  have hmargin : pbsNoiseMarginOK 2 4 1 11 1 1 11 1 4 2048 := by
+    unfold pbsNoiseMarginOK
+    decide
+  exact (succProbability_pbsDecodeErrorGame_le (p := 4) 1 1 10 1 1 sInLaw sRLWELaw inErrLaw
+    bkErrLaw kskErrLaw (by decide) (by decide) signLUT2048 signLUT2048_negacyclic 6 (3 : ZMod 4)
+    (by decide) hmargin htolLt (1 / 4) 0 0 hin hbk hksk).trans_lt (by norm_num)
+
+/-- Concrete `= 1` boundary sharpness witnesses (`ZMod.modulusSwitch_halfStep_ne_zero`,
+`succProbability_pbsDecodeErrorGame_halfModulus_eq_one`). -/
+example
+    (sInLaw : PMF (Fin 2 → Bool)) (sRLWELaw : PMF (Negacyclic (ZMod 2048) 4)) :
+    let bkErrLaw : PMF ((Fin 2 → Fin 11 → Negacyclic ℤ 4) ×
+        (Fin 2 → Fin 11 → Negacyclic ℤ 4)) :=
+      PMF.pure (fun _ _ => 0, fun _ _ => 0)
+    let kskErrLaw : PMF (Fin 4 → Fin 11 → ℤ) := PMF.pure (fun _ _ => 0)
+    ZMod.modulusSwitch 4 ((256 : ℤ) : ZMod 2048) ≠ 0 ∧
+      Game.succProbability (pbsDecodeErrorGame 1 1 sInLaw sRLWELaw
+        (PMF.pure ((2048 / 2 : ℕ) : ℤ)) bkErrLaw kskErrLaw signLUT2048 6 (3 : ZMod 4)) = 1 ∧
+      ¬ Game.SuccWithin
+        (fun (_ : Unit) (_ : ℕ) => pbsDecodeErrorGame 1 1 sInLaw sRLWELaw
+          (PMF.pure ((2048 / 2 : ℕ) : ℤ)) bkErrLaw kskErrLaw signLUT2048 6 (3 : ZMod 4))
+        (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  intro bkErrLaw kskErrLaw
+  have hmargin : pbsNoiseMarginOK 2 4 1 11 1 1 11 1 4 2048 := by
+    unfold pbsNoiseMarginOK
+    decide
+  have hhalf : ZMod.modulusSwitch 4 ((256 : ℤ) : ZMod 2048) ≠ 0 := by
+    simpa using ZMod.modulusSwitch_halfStep_ne_zero (p := 4) (B := 256) (by decide) (by decide)
+  have hbkS : ∀ err ∈ bkErrLaw.support,
+      ∀ k j i, |(err.1 k j).coeffs i| ≤ (1 : ℕ) ∧ |(err.2 k j).coeffs i| ≤ (1 : ℕ) := by
+    intro err herr
+    simp only [bkErrLaw, PMF.support_pure, Set.mem_singleton_iff] at herr
+    subst herr
+    intro _ _ _
+    simp
+  have hkskS : ∀ err ∈ kskErrLaw.support, ∀ j r, |err j r| ≤ (1 : ℤ) := by
+    intro err herr
+    simp only [kskErrLaw, PMF.support_pure, Set.mem_singleton_iff] at herr
+    subst herr
+    intro _ _
+    simp
+  have htolHalf : ∀ δ : ℤ, |(δ : ℚ)| ≤ (1 + ↑(2 : ℕ)) / 2 →
+      signLUT2048 (6 + ↑δ) = signLUT2048 6 := by
+    intro δ hδ
+    exact signLUT2048_flat_of_lt (Or.inr rfl) (by
+      norm_num at hδ ⊢
+      linarith)
+  have heq := succProbability_pbsDecodeErrorGame_halfModulus_eq_one (p := 4) 1 1 1 1 sInLaw
+    sRLWELaw bkErrLaw kskErrLaw (by decide) (by decide) (by decide) (by decide) hbkS hkskS
+    signLUT2048 signLUT2048_negacyclic 6 (3 : ZMod 4) (by decide) (by decide) hmargin htolHalf
+  refine ⟨hhalf, heq, fun hsucc => ?_⟩
+  have h1 := hsucc 0 () () trivial
+  rw [heq] at h1
+  exact absurd h1 (by norm_num)
+
+/-! ### Nonvacuity for `LweCircularSecure` and `RlweCircularSecure` -/
+
+private def kskBodyZeroWord : Distinguisher :=
+  fun _ word =>
+    let outer := (Decoder.bits.pair Decoder.bits).decode word
+    let ekPair := (Decoder.nat.list.pair Decoder.nat.list).decode outer.1
+    pure (decide (ekPair.2.getD 1 1 = 0))
+
+private theorem kskBodyZeroWord_ppt : IsPPT encBool kskBodyZeroWord := by
+  have hdec1 := (Decoder.bits.pair Decoder.bits).computableInPolyTime
+  have hdec2 := (Decoder.nat.list.pair Decoder.nat.list).computableInPolyTime
+  refine ComputableInPolyTime.isPPTOn ?_
+  polytime
+
+private theorem kskBodyZeroWord_encode (κ : ℕ) (ek : TFHEEvalKey 1 1 2 1 1)
+    (ctWord : List Bool) :
+    kskBodyZeroWord κ (encodeEvalAndWord ek ctWord) =
+      pure (decide ((ek.ksk.entries 0 0).body.val = 0)) := by
+  unfold kskBodyZeroWord encodeEvalAndWord encodeTFHEEvalKey encTFHEEvalKeyResidues
+  rw [Decoder.decode_enc]
+  dsimp only
+  rw [Decoder.decode_enc]
+  have hget : (encKskResidues ek.ksk).getD 1 1 = (ek.ksk.entries 0 0).body.val := by
+    have hidx : (kskIdxEquiv 1 1 1).symm ⟨1, by decide⟩ = (0, 0, Fin.last 1) := by decide
+    have hlt : 1 < kskResidueCount 1 1 1 := by decide
+    simp only [encKskResidues, List.getD_eq_getElem?_getD, List.getElem?_ofFn, hlt, dite_true,
+      Option.getD_some, kskVectorEquiv, Equiv.coe_fn_mk]
+    rw [hidx]
+    simp only [Fin.lastCases_last]
+  rw [hget]
+
+private theorem uniformTFHEEvalKey_kskBodyZero_prob :
+    ((uniformTFHEEvalKeyLaw 1 1 2 1 1).bind fun ek =>
+      PMF.pure (decide ((ek.ksk.entries 0 0).body.val = 0))) true = (1 / 2 : ENNReal) := by
+  let idx1 : Fin (kskResidueCount 1 1 1) := kskIdxEquiv 1 1 1 (0, 0, Fin.last 1)
+  unfold uniformTFHEEvalKeyLaw
+  rw [PMF.bind_map, ← Probability.PMF.uniformOfFintype_prod, PMF.bind_bind]
+  simp only [Function.comp_def, evalKeyEquiv, Equiv.coe_fn_symm_mk, kskVectorEquiv, PMF.bind_map]
+  have hdrop :
+      ((PMF.uniformOfFintype (Fin (bkResidueCount 1 1 1) → ZMod 2)).bind fun _ =>
+        (PMF.uniformOfFintype (Fin (kskResidueCount 1 1 1) → ZMod 2)).bind fun f =>
+          PMF.pure (decide ((f idx1).val = 0))) =
+        (PMF.uniformOfFintype (Fin (kskResidueCount 1 1 1) → ZMod 2)).bind fun f =>
+          PMF.pure (decide ((f idx1).val = 0)) :=
+    PMF.bind_const _ _
+  rw [show ((PMF.uniformOfFintype (Fin (bkResidueCount 1 1 1) → ZMod 2)).bind fun _ => _) = _
+    from hdrop]
+  simp only [PMF.bind_apply, tsum_fintype, PMF.uniformOfFintype_apply,
+    PMF.pure_apply, Fintype.card_fun, Fintype.card_fin, ZMod.card]
+  have hcard : (2 : ℕ) ^ kskResidueCount 1 1 1 = 4 := by decide
+  rw [hcard, ← Finset.mul_sum, Nat.cast_ofNat]
+  have hsum :
+      (∑ f : Fin (kskResidueCount 1 1 1) → ZMod 2,
+        (if true = decide ((f idx1).val = 0) then (1 : ENNReal) else 0)) = 2 := by
+    have hfilt :
+        (∑ f : Fin (kskResidueCount 1 1 1) → ZMod 2,
+          if decide ((f idx1).val = 0) then (1 : ENNReal) else 0) =
+          ((Finset.univ.filter fun f : Fin (kskResidueCount 1 1 1) → ZMod 2 =>
+            decide ((f idx1).val = 0) = true).card : ENNReal) := by
+      rw [← Finset.sum_filter]
+      simp [Finset.sum_const, nsmul_eq_mul]
+    have hcnt :
+        (Finset.univ.filter fun f : Fin (kskResidueCount 1 1 1) → ZMod 2 =>
+          decide ((f idx1).val = 0) = true).card = 2 := by
+      decide
+    simpa only [eq_comm (a := true), Nat.cast_ofNat] using hfilt.trans (congrArg Nat.cast hcnt)
+  trans (4 : ENNReal)⁻¹ * 2
+  · congr 1
+    convert hsum
+  · rw [show (4 : ENNReal) = 2 * 2 by norm_num,
+      ENNReal.mul_inv (Or.inl (by norm_num)) (Or.inl (by norm_num)), mul_assoc,
+      ENNReal.inv_mul_cancel (by norm_num) (by norm_num), mul_one, one_div]
+
+private theorem hyb_kskBodyZero_prob (mBase : PMF (List Bool)) (κ : ℕ) :
+    distinguishingGame
+      ((uniformTFHEEvalKeyLaw 1 1 2 1 1).bind fun ek =>
+        mBase.map fun ctWord => encodeEvalAndWord ek ctWord)
+      (kskBodyZeroWord κ) true = (1 / 2 : ENNReal) := by
+  unfold distinguishingGame Game.withSetup
+  simp only [pmf_norm, kskBodyZeroWord_encode, ProbComp.eval_pure]
+  rw [PMF.bind_comm]
+  calc
+    (mBase.bind fun _ => (uniformTFHEEvalKeyLaw 1 1 2 1 1).bind fun ek =>
+        PMF.pure (decide ((ek.ksk.entries 0 0).body.val = 0))) true
+        = ((uniformTFHEEvalKeyLaw 1 1 2 1 1).bind fun ek =>
+            PMF.pure (decide ((ek.ksk.entries 0 0).body.val = 0))) true := by simp
+    _ = 1 / 2 := uniformTFHEEvalKey_kskBodyZero_prob
+
+private theorem not_indist_kskBodyZero {realE hybE : ℕ → PMF (List Bool)}
+    (hreal : ∀ κ, distinguishingGame (realE κ) (kskBodyZeroWord κ) = PMF.pure true)
+    (hhyb : ∀ κ, distinguishingGame (hybE κ) (kskBodyZeroWord κ) true = (1 / 2 : ENNReal)) :
+    ¬ ComputationallyIndistinguishable realE hybE := by
+  intro h
+  have hneg := h kskBodyZeroWord kskBodyZeroWord_ppt
+  have hadv (κ : ℕ) :
+      Game.advantage (distinguishingGame (realE κ) (kskBodyZeroWord κ))
+        (distinguishingGame (hybE κ) (kskBodyZeroWord κ)) = 1 / 2 := by
+    rw [Game.advantage, hreal κ, Game.succProbability, Game.succProbability, hhyb κ]
+    simp only [PMF.pure_apply, ite_true, ENNReal.toNNReal_one]
+    rw [show (1 / 2 : ENNReal) = ((1 / 2 : ℝ≥0) : ENNReal) by norm_num, ENNReal.toNNReal_coe,
+      NNReal.nnDist_eq, tsub_eq_zero_of_le (by norm_num : (1 / 2 : ℝ≥0) ≤ 1),
+      max_eq_left zero_le, tsub_eq_iff_eq_add_of_le (by norm_num : (1 / 2 : ℝ≥0) ≤ 1)]
+    ring
+  simp_rw [hadv] at hneg
+  exact not_negligible_const (by norm_num) hneg
+
+/-- Failing-instance nonvacuity for `LweCircularSecure`: at `d = 1, q = 2, n = 1, ℓ = 1, ℓ_ks = 1`
+with zero secret and zero errors, `kskBodyZeroWord` achieves constant distinguishing advantage
+`1 / 2`. -/
+private theorem not_lweCircularSecure_zeroNoise :
+    ¬ LweCircularSecure (fun _ => 1) (fun _ => 2) (fun _ => 1) (fun _ => 1) (fun _ => 1)
+        (fun _ => 1) (fun _ => 1)
+        (fun _ => PMF.pure (fun _ => false)) (fun _ => PMF.pure 0)
+        (fun _ => PMF.pure (0, 0)) (fun _ => PMF.pure 0) (fun _ => PMF.pure 0) := by
+  refine not_indist_kskBodyZero (fun κ => ?_) (fun κ => hyb_kskBodyZero_prob _ κ)
+  unfold distinguishingGame Game.withSetup tfheLweKeyRealBaseEnsemble tfheEvalKeyLaw bkLaw lweKskLaw
+  simp only [pmf_norm, kskBodyZeroWord_encode, ProbComp.eval_pure]
+  repeat refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun _ _ => ?_
+  simp [lweEncrypt, dotProduct, binarySecret]
+
+/-- Failing-instance nonvacuity for `RlweCircularSecure`: at `d = 1, q = 2, n = 1, ℓ = 1, ℓ_ks = 1`
+with zero secret and zero errors, `kskBodyZeroWord` achieves constant distinguishing advantage
+`1 / 2`. -/
+private theorem not_rlweCircularSecure_zeroNoise :
+    ¬ RlweCircularSecure (fun _ => 1) (fun _ => 2) (fun _ => 1) (fun _ => 1) (fun _ => 1)
+        (fun _ => 1) (fun _ => 1)
+        (fun _ => PMF.pure (fun _ => false)) (fun _ => PMF.pure 0)
+        (fun _ => PMF.pure (0, 0)) (fun _ => PMF.pure 0) (fun _ => PMF.pure 0) := by
+  refine not_indist_kskBodyZero (fun κ => ?_) (fun κ => hyb_kskBodyZero_prob _ κ)
+  unfold distinguishingGame Game.withSetup tfheRlweKeyRealBaseEnsemble tfheEvalKeyLaw bkLaw
+    lweKskLaw
+  simp only [pmf_norm, kskBodyZeroWord_encode, ProbComp.eval_pure]
+  repeat refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun _ _ => ?_
+  simp [lweEncrypt, dotProduct, binarySecret]
+
+/-- Concrete odd-modulus `n = 0` (`q κ = 2 * κ + 3`) security break with zero noise. -/
+example :
+    ¬ ComputationallyIndistinguishable
+      (lweCtEnsemble (fun _ => 0) (fun κ => 2 * κ + 3) (fun _ => PMF.pure Fin.elim0)
+        (fun _ => PMF.pure 0) (fun _ => 0))
+      (lweCtEnsemble (fun _ => 0) (fun κ => 2 * κ + 3) (fun _ => PMF.pure Fin.elim0)
+        (fun _ => PMF.pure 0) (fun κ => (((2 * κ + 3) / 2 : ℕ) : ZMod (2 * κ + 3)))) :=
+  not_lweCt_indistinguishable_zeroDim (fun _ => PMF.pure Fin.elim0) (fun κ => by omega)
+
+end Concrete

@@ -1109,6 +1109,7 @@ public import CslibFrontier.Crypto.Quantum.QROM.BcsReadout
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.ROBridgePolyTime.Conservation
 public import CslibFrontier.Probability.ApproximateCounting
 public import CslibFrontier.Computability.Complexity.Problems.Permanent.ThreeSAT.Occurrence
+public import CslibFrontier.Crypto.Computational.RLWE.TFHE.Noise
 public import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.AffineSubspaceListDecoding
 public import CslibFrontier.Crypto.Computational.SIS.MR07Reduction.IncGDD
 public import CslibFrontier.Computability.Distributed.OrientedCycle.RoundComplexity
@@ -12043,6 +12044,7 @@ public import CslibFrontier.Computability.Machines.Turing.SingleTape.TM0Universa
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.Approximate
 public import CslibFrontier.Computability.Circuit.Quantum.ParityHalvingAC0.AC0Ceiling
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.IssuerBridge
+public import CslibFrontier.Crypto.Computational.RLWE.TFHE.Concrete
 public import CslibFrontier.Computability.PCP.TwoProverGame.NaimarkAgreement
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.IndexedReplay
 public import CslibFrontier.Crypto.Computational.MerkleDamgard
@@ -12117,6 +12119,7 @@ public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Disjoint
 public import CslibFrontier.Algorithms.WordRAM.HopcroftKarp.DFS
 public import CslibFrontier.Computability.GenericRAM.Native
 public import CslibFrontier.Foundations.BooleanAnalysis.MeanWeight
+public import CslibFrontier.Crypto.Computational.RLWE.TFHE.Encoding
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.CountedMotion
 public import CslibFrontier.GameTheory.Market.Auction
 public import CslibFrontier.DataStructure.Paging.RandomizedLowerBound
