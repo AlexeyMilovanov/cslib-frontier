@@ -8,6 +8,7 @@ module
 -- upstream: local-only (test)
 
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Classical
+import CslibFrontier.Crypto.Protocols.UC.Quantum.ComputationalClassical
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Link
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.DependentLiftCert
 import CslibFrontier.Tactic.PolyTime
@@ -342,6 +343,82 @@ example (b : Bool) :
     have h : ComputableInPolyTime (fun e : EnvParam => e.aux.headD false) encEnvParam encBool := by
       polytime
     exact h.isOraclePPTOn
+
+/-! ### Admission of a forwarding adversary and an input-reading tester
+
+There is one party. The adversary forwards each control request to the routed network and
+returns the answer. The tester reads the first auxiliary bit, defaulting to false.
+-/
+
+namespace Computational
+
+private abbrev bitPort : WordPort Bool Bool where
+  query := encBool
+  queryDecoder := Decoder.bool
+  reply := encBool
+  replyDecoder := Decoder.bool
+
+private abbrev partyBit := WordPort.party (n := 1) bitPort
+private abbrev routedBit := WordPort.sum partyBit bitPort
+private abbrev wire (_ : ℕ) (_ : Bool) := Empty
+private abbrev routeWire (_ : ℕ) :=
+  Sum.elim (fun _ : Fin 1 × Bool => Empty) (fun _ : Bool => Empty)
+private abbrev order (k : ℕ) (q) : routeWire k q ≃ Fin 0 := Equiv.equivOfIsEmpty _ _
+private abbrev boundaryBit := Boundary.const partyBit routedBit noLend order
+private abbrev networkBit := Network.const wire Bool
+private abbrev w : RoutedPort boundaryBit networkBit :=
+  ⟨.const (.net routedBit), fun _ _ => 0, order⟩
+
+private abbrev attacker : Adversary boundaryBit networkBit :=
+  fun _ => { Reg := fun _ => Empty
+             machine := fun k _ => QMachine.ofMachine (routeWire k) (routeWire k) (Machine.id _) }
+
+private theorem attacker_eligible : (Profile.bounded w).Eligible attacker := by
+  obtain ⟨r, hr⟩ := (Set.finite_range (fun x => (routedBit.reply x).length)).bddAbove
+  have hp := (Machine.isPPTFamily_id (n := 1) (.net routedBit)).toQ
+    order order (ComputableInPolyTime.const 0)
+  refine ⟨hp, ⟨fun _ => r, PolyBounded.const r, ?_⟩, 1, ?_⟩
+  · intro p q pos s x _
+    exact hr (Set.mem_range_self x.1)
+  · intro k C
+    rw [Polynomial.eval_one]
+    exact (QMachine.isBounded_ofMachine (LI := routeWire k) (LE := routeWire k)
+      (Machine.id _) 1).mpr
+      (Machine.isBounded_id _)
+
+private noncomputable abbrev reader : Tester boundaryBit :=
+  fun _ => { Reg := fun _ => Empty
+             init := fun _ _ => basis fun _ => false
+             prog := fun _ z => pure (z.headD false) }
+
+private theorem reader_admitted (C : Corruptions 1) :
+    (Profile.bounded w).Tests attacker C reader := by
+  refine ⟨⟨fun _ => Function.Embedding.ofIsEmpty, ?_,
+    fun _ _ => OracleComp.QueriesSatisfy.pure _, fun _ _ => rfl⟩,
+    fun _ _ => ⟨0, fun _ => .pure _ _⟩⟩
+  have h : ComputableInPolyTime (fun e : EnvParam => e.aux.headD false) encEnvParam encBool := by
+    polytime
+  exact h.isOraclePPTOn
+
+example (C : Corruptions 1) :
+    (Profile.importBounded w).Eligible attacker ∧
+    (Profile.importBounded w).Tests attacker C reader ∧
+    (Profile.all w).Eligible attacker ∧ (Profile.all w).Tests attacker C reader :=
+  ⟨attacker_eligible.importBounded, reader_admitted C, ⟨attacker_eligible.1, trivial⟩,
+    ⟨(reader_admitted C).1, trivial⟩⟩
+
+example (k : ℕ) : reader k k [true] ≠ reader k k [false] := by
+  intro h
+  cases h
+
+private abbrev requireCorrupt := (Profile.bounded w).andTester (fun _ D _ => 0 ∈ D)
+
+example :
+    requireCorrupt.Tests attacker {0} reader ∧ ¬ requireCorrupt.Tests attacker ∅ reader := by
+  simp only [requireCorrupt, Profile.tests_andTester_iff, reader_admitted, true_and]
+  simp
+
+end Computational
 
 /-! ### Lifting classical certificates with growing lending widths
 
