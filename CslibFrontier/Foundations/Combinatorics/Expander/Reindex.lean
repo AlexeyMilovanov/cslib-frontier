@@ -24,7 +24,8 @@ vertices into an indexed graph without choosing an enumeration.
 ## Main results
 
 * `Cslib.RotationMap.rot_reindex`: the rotation map of a reindexed graph.
-* `Cslib.RotationMap.walk_reindex`: the walk operator transforms by composition.
+* `Cslib.RotationMap.walk_reindex`, `Cslib.RotationMap.walk_pow_reindex`: the walk operator and
+  its powers transform by composition.
 * `Cslib.RotationMap.spectralExpansion_reindex`: spectral expansion is unchanged.
 
 ## References
@@ -70,6 +71,16 @@ theorem neighbor_reindex (G : RotationMap V D) (e : V ≃ W) (w : W) (d : D) :
 theorem walk_reindex [Fintype D] (G : RotationMap V D) (e : V ≃ W) (f : W → ℝ) (w : W) :
     (G.reindex e).walk f w = G.walk (f ∘ e) (e.symm w) :=
   rfl
+
+/-- The powers of the walk on renamed vertices compose with the equivalence and its inverse. -/
+theorem walk_pow_reindex [Fintype D] (G : RotationMap V D) (e : V ≃ W) (n : ℕ) (f : W → ℝ)
+    (w : W) : ((G.reindex e).walk ^ n) f w = (G.walk ^ n) (f ∘ e) (e.symm w) := by
+  induction n generalizing w with
+  | zero => simp
+  | succ n ih =>
+    rw [pow_succ', mul_apply_eq_comp, walk_reindex, pow_succ', mul_apply_eq_comp]
+    refine congrFun (congrArg _ (funext fun v ↦ ?_)) _
+    rw [Function.comp_apply, ih, Equiv.symm_apply_apply]
 
 /-- Explicit vertex renaming preserves spectral expansion, including empty vertex types. -/
 @[simp]

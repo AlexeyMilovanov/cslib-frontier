@@ -2636,6 +2636,7 @@ public import CslibFrontier.Computability.PolyTime.BooleanAnalysis.IncidenceBran
 public import CslibFrontier.Algorithms.Lean.GomoryHu.Gusfield
 public import CslibFrontier.Algorithms.PlantedClique.EigenvectorApproximation
 public import CslibFrontier.Computability.Communication.NOF.GeneralizedInnerProduct
+public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyRankEnvironmentChannels
 public import CslibFrontier.Computability.Circuit.Boolean.UniformDepth
 public import CslibFrontier.Computability.Circuit.Frontier.Correlation.ShiftedHankel
 public import CslibFrontier.Computability.Complexity.Classes.Advice.LogSpace
@@ -15881,6 +15882,7 @@ public import CslibFrontier.DataStructure.BPlusTree.Insert
 public import CslibFrontier.Crypto.Protocols.Threshold.LindellECDSA.Word
 public import CslibFrontier.Computability.Communication.Lifting.Volume
 public import CslibFrontier.Computability.PCP.KPlayerXOR.Gluing
+public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyRankEnvironmentWords
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplaySupplierChunkTable
 public import CslibFrontier.Foundations.FieldTheory.Finite.Trinomial
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.Exec.Witness
@@ -16830,6 +16832,7 @@ public import CslibFrontier.Computability.Automata.Omega.KupfermanVardiAndMichel
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.VisitorLoop
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.ConnectedSetCount
 public import CslibFrontier.Foundations.GroupTheory.Calibration.Affine
+public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyRankEnvironmentNumbers
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.RecordData
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.InnerStorageWait
 public import CslibFrontier.Computability.PolyTime.BitGateSchedule
