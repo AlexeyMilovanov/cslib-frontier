@@ -10303,6 +10303,7 @@ public import CslibFrontier.Probability.PMF.Markov
 public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.FiniteError
 public import CslibFrontier.Computability.CostedIR.WordRAM.Compile.Loops
 public import CslibFrontier.Crypto.Protocols.PIR.SmoothConverse
+public import CslibFrontier.Probability.MarkovChain.OrbitPlacement
 public import CslibFrontier.Foundations.Data.Finset.SumAveraging
 public import CslibFrontier.Algorithms.Lean.PessimisticEstimator
 public import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Generation
