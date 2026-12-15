@@ -26,6 +26,7 @@ number of lent wires in unary (`HasLendCard`).
 
 * `DepLift.passWord_ppt` computes the forwarded word inside a tagged handler call.
 * `HasLendCard.sum` combines the lending counts for two interfaces.
+* `HasLendCard.of_sum_left` recovers the left port’s count from a sum certificate.
 * `DepQPTCertificate.liftRight` extends a machine's strict QPT certificate with a uniformly
   normalizable pass-through port whose lending count is computable in polynomial time.
 -/
@@ -58,6 +59,13 @@ theorem HasLendCard.sum (hL : HasLendCard n iL cardL) (hE : HasLendCard n iE car
   rintro (ch | ch)
   · exact hL.comp (g := fun x : X => (x.1, ch, x.2.2)) (by unfold enc; realize_ppt)
   · exact hE.comp (g := fun x : X => (x.1, ch, x.2.2)) (by unfold enc; realize_ppt)
+
+/-- Restrict a sum interface's lending count to its left port. -/
+theorem HasLendCard.of_sum_left
+    (h : HasLendCard n (iL.sum iE) (fun κ => Sum.elim (cardL κ) (cardE κ))) :
+    HasLendCard n iL cardL :=
+  h.comp (g := fun x : PPTParam n × (iL.Channel × List Bool) =>
+    (x.1, Sum.inl x.2.1, x.2.2)) (by realize_ppt)
 
 namespace DepLift
 

@@ -12,6 +12,7 @@ import CslibFrontier.Crypto.Protocols.UC.PPT.Link
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Classical
 import CslibFrontier.Crypto.Protocols.UC.Quantum.ComputationalClassical
+import CslibFrontier.Crypto.Protocols.UC.Quantum.ComputationalExecution
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Link
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.DependentAbsorb
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.DependentLiftCert
@@ -502,6 +503,53 @@ example :
     requireCorrupt.Tests attacker {0} reader ∧ ¬ requireCorrupt.Tests attacker ∅ reader := by
   simp only [requireCorrupt, Profile.tests_andTester_iff, reader_admitted, true_and]
   simp
+
+/-! ### A closed strict-QPT execution
+
+The two-party coin store can grow its state and return arbitrarily long replies. This
+tester reads its first auxiliary bit and needs no reply space on either link.
+-/
+
+private abbrev ctrl := WordPort.sum coinPartyPort unitPort
+private abbrev routed := RoutedPort.const coinPartyPort ctrl noLend noLend unitPort noLend
+private noncomputable abbrev storeFamily :=
+  Family.ofProtocol coinPartyPort ctrl coinStore.toProtocol
+private abbrev dummy : ExecAdversary 2 Bool (List Bool) Unit Unit
+    (RoutedNetQ 2 Bool Unit) (RoutedNetR (List Bool) Unit) :=
+  dummyAdversary 2 _ _
+private abbrev auxReader : Environment 2 Bool (List Bool)
+    (RoutedNetQ 2 Bool Unit) (RoutedNetR (List Bool) Unit) :=
+  fun _ z => pure (z.headD false)
+
+example (C : Corruptions 2) :
+    let A := fun _ : ℕ => dummy.toQ (LAdv := fun _ _ => Empty)
+    let Z := fun _ : ℕ => auxReader.toQ
+    let p := Profile.execCut routed storeFamily
+    p.Eligible A ∧ p.Tests A C Z ∧ (Profile.all routed).withAdversaryCap.Tests A C Z ∧
+      Quantum.IsQPT encBool (run storeFamily A C Z) := by
+  intro A Z p
+  have hp := coinStore_toProtocol_isPPT.toQ noLend noLend
+    (HasLendCard.sum (iL := .const (.net coinPartyPort)) (iE := .const (.net unitPort))
+      (ComputableInPolyTime.const 0) (ComputableInPolyTime.const 0))
+  have hF : storeFamily.IsRoutedQPT routed :=
+    Family.isRoutedQPT_const hp (WordPort.computable_partyIndex coinInputPort)
+  have hA : (Profile.all routed).Eligible A :=
+    Profile.eligible_all_toQ coinPartyPort ctrl unitPort (Adversary.isPPT_dummyAdversary 2 ctrl)
+  have hZ : (Profile.all routed).Tests A C Z := by
+    apply Profile.tests_all_toQ
+    have h : ComputableInPolyTime (fun e : EnvParam => e.aux.headD false) encEnvParam encBool := by
+      polytime
+    exact h.isOraclePPTOn
+  have cap : ExecCap routed storeFamily A C Z := by
+    constructor
+    all_goals
+      refine ⟨fun _ => 0, ComputableInPolyTime.const 0, ?_⟩
+      intro e pos State oracle s s₀ _
+      exact .pure _ _ _
+  exact ⟨(Profile.eligible_execCut_iff _ _ _).mpr hA.1,
+    (Profile.tests_execCut_iff _ _ _ _ _).mpr ⟨hZ.1, cap⟩,
+    (Profile.tests_withAdversaryCap_iff _ _ _ _).mpr ⟨hZ, cap.1⟩,
+    Computational.isQPT_run_of_reachable (.const _) hF hA.1 hZ.1 cap⟩
 
 end Computational
 
