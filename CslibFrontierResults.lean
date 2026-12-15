@@ -466,6 +466,7 @@ import CslibFrontierResults.Entries.MasonLogConcavity
 import CslibFrontierResults.Entries.AFAReversal
 import CslibFrontierResults.Entries.StateComplexityConcat
 import CslibFrontierResults.Entries.PureReductionMagnification
+import CslibFrontierResults.Entries.TorusEntropy
 import CslibFrontierResults.Entries.PotentialPolymatrix
 import CslibFrontierResults.Entries.DualComposition
 import CslibFrontierResults.Entries.ImperfectRandomnessSharing
