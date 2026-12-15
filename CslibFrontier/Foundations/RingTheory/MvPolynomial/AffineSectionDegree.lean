@@ -28,6 +28,7 @@ A finite list of cuts suffices even when the given family is infinite.
 
 ## Main results
 
+* `Ideal.Quotient.adjoin_range_mk_comp_eq_top` sends algebra generators to a quotient.
 * `ncard_minimalPrimes_linear_section_le` bounds the number of components of the section.
 * `totalDegree_le_of_component_projection` bounds the degree of any common divisor of
   the relations of a linear projection of one component.
@@ -67,16 +68,17 @@ private theorem ncard_minimalPrimes_sup_le {A : Type*} [CommRing A] [IsNoetheria
 
 end Ideal
 
-namespace MvPolynomial
-
-variable {k I A : Type*} [Field k] [Finite I] [CommRing A] [Algebra k A]
-
-omit [Finite I] in
-private theorem quotient_generates (x : I → A) (hg : adjoin k (range x) = ⊤) (J : Ideal A) :
+/-- The images of algebra generators generate every quotient algebra. -/
+theorem Ideal.Quotient.adjoin_range_mk_comp_eq_top {k I A : Type*} [CommSemiring k]
+    [CommRing A] [Algebra k A] (x : I → A) (hg : adjoin k (range x) = ⊤) (J : Ideal A) :
     adjoin k (range (Ideal.Quotient.mk J ∘ x)) = ⊤ := by
   change adjoin k (range (Ideal.Quotient.mkₐ k J ∘ x)) = ⊤
   rw [Set.range_comp, ← AlgHom.map_adjoin, hg, Algebra.map_top, AlgHom.range_eq_top]
   exact Ideal.Quotient.mk_surjective
+
+namespace MvPolynomial
+
+variable {k I A : Type*} [Field k] [Finite I] [CommRing A] [Algebra k A]
 
 private theorem filtered_mono (x : I → A) {a b : ℕ} (h : a ≤ b) :
     finrank k (evalFiltration k x a) ≤ finrank k (evalFiltration k x b) := by
@@ -122,7 +124,8 @@ private theorem sum_children_le (x : I → A) (hg : adjoin k (range x) = ⊤)
         Ideal.Quotient.eq_zero_iff_mem.mpr ha
       exact Ideal.Quotient.eq_zero_iff_mem.mp (hle hi)
     exact hn (Subtype.ext (le_antisymm hij (j.prop.2 i.prop.1 hij)))
-  exact sum_component_filtrations_le z (quotient_generates x hg J) π h
+  exact sum_component_filtrations_le z
+    (Ideal.Quotient.adjoin_range_mk_comp_eq_top x hg J) π h
 
 private theorem recover_growth (F G : ℕ → ℕ) {e q b : ℕ}
     (hcut : ∀ N, G (N + 1) + F N ≤ F (N + 1))
@@ -175,7 +178,8 @@ private theorem section_growth (ls : List (MvPolynomial I k)) (hls : ∀ L ∈ l
     let y (q : C) := Ideal.Quotient.mk q.val ∘ x
     have hdim (q : C) : (e - 1 : ℕ) ≤ trdeg k (A ⧸ q.val) :=
       dimension_after_one_cut he q.prop
-    choose c hc using fun q : C => ih ht (y q) (quotient_generates x hg _) (hdim q)
+    choose c hc using fun q : C =>
+      ih ht (y q) (Ideal.Quotient.adjoin_range_mk_comp_eq_top x hg _) (hdim q)
     let b := univ.sup c
     let num := (sectionIdeal x (L :: ls)).minimalPrimes.ncard
     have hsum : num ≤ ∑ q : C, (sectionIdeal (y q) ls).minimalPrimes.ncard := by

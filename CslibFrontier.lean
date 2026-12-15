@@ -12581,6 +12581,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Space.Savitch
 public import CslibFrontier.Computability.QueryComplexity.Quantum.SimonSearch
 public import CslibFrontier.Foundations.Quantum.AGSPEntanglement
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.InputFromTape
+public import CslibFrontier.Foundations.RingTheory.MvPolynomial.SectionProjection
 public import CslibFrontier.Crypto.Game.Forgery.MultiKey
 public import CslibFrontier.Foundations.Analysis.ENNRealGeomSum
 public import CslibFrontier.Computability.Communication.NOF.TwoParty
