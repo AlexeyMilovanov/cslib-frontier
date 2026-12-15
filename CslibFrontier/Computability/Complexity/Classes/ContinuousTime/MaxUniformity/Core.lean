@@ -14,7 +14,7 @@ import CslibFrontier.Computability.Circuit.Boolean.UniformAC0DNF
 import CslibFrontier.Computability.Circuit.CastLE
 import CslibFrontier.Computability.Circuit.Encoding.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Tabulation
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.MapRange
 import CslibFrontier.Tactic.LogSpace
 
 /-!
@@ -177,13 +177,12 @@ private def maxFieldTokPair (j : ℕ) : List ExprToken :=
 private theorem maxVectorField_tokens_of_two_le {n : ℕ} (hn : 2 ≤ n) (i : Fin n) :
     (maxVectorField n i).tokens =
       maxFieldTokPrefix n i.val ++
-        ((List.range n).map maxFieldTokPair).flatten := by
+        (List.range n).flatMap maxFieldTokPair := by
   have hne : n ≠ 1 := by omega
   simp only [maxVectorField, hne, ↓reduceIte, VectorFieldExpr.sub, VectorFieldExpr.tokens,
     maxFieldTokPrefix, List.cons_append, List.nil_append]
   congr 6
-  rw [List.flatten_eq_flatMap, List.flatMap_map, ← List.map_coe_finRange_eq_range,
-    List.flatMap_map]
+  rw [← List.map_coe_finRange_eq_range, List.flatMap_map]
   rfl
 
 private theorem computableInLogSpace_exprToken_tag (tag : List Bool) (f : ℕ → ExprToken)
@@ -197,7 +196,7 @@ private theorem computableInLogSpace_exprToken_tag (tag : List Bool) (f : ℕ �
 private theorem computableInLogSpace_maxFieldExprTokens :
     ComputableInLogSpace
       (fun p : ℕ × ℕ =>
-        maxFieldTokPrefix p.1 p.2 ++ ((List.range p.1).map maxFieldTokPair).flatten)
+        maxFieldTokPrefix p.1 p.2 ++ (List.range p.1).flatMap maxFieldTokPair)
       (encProd encUnary encUnary) (encList encExprToken) := by
   have hvar := computableInLogSpace_exprToken_tag [false, false, false] ExprToken.var fun _ => rfl
   have hpar := computableInLogSpace_exprToken_tag [false, false, true] ExprToken.param fun _ => rfl
@@ -210,16 +209,14 @@ private theorem computableInLogSpace_maxFieldExprTokens :
       (encProd (encProd encUnary encUnary) encUnary) (encList encExprToken) := by
     unfold maxFieldTokPair
     logspace
-  have hbody := (ComputableInLogSpace.listFlatten encExprToken).comp'
-    (ComputableInLogSpace.map_range (.pair .unary .unary)
-      (ComputableInLogSpace.fst encUnary encUnary) hpair)
-  exact ComputableInLogSpace.listAppend hpref hbody
+  exact ComputableInLogSpace.listAppend hpref
+    ((ComputableInLogSpace.fst encUnary encUnary).flatMap_range_of_logSpace hpair)
 
 private noncomputable def maxFieldTokCode (m : ℕ) : List Bool :=
   delimit (encUnary m) ++ delimit (encUnary m) ++
     encList (encList encExprToken)
       ((List.range m).map fun i =>
-        maxFieldTokPrefix m i ++ ((List.range m).map maxFieldTokPair).flatten)
+        maxFieldTokPrefix m i ++ (List.range m).flatMap maxFieldTokPair)
 
 private theorem encList_encExpr_eq (d p : ℕ) (l : List (VectorFieldExpr d p)) :
     encList (encExpr d p) l = encList (encList encExprToken) (l.map VectorFieldExpr.tokens) := by
@@ -238,9 +235,9 @@ theorem maxField_uniform :
   have hge2 : ComputableInLogSpace maxFieldTokCode encUnary encBits := by
     have hf : ComputableInLogSpace
         (fun m : ℕ => (List.range m).map fun i =>
-          maxFieldTokPrefix m i ++ ((List.range m).map maxFieldTokPair).flatten)
+          maxFieldTokPrefix m i ++ (List.range m).flatMap maxFieldTokPair)
         encUnary (encList (encList encExprToken)) :=
-      ComputableInLogSpace.map_range .unary (ComputableInLogSpace.id (encIn := encUnary))
+      ComputableInLogSpace.map_range (ComputableInLogSpace.id (encIn := encUnary))
         computableInLogSpace_maxFieldExprTokens
     have hpre := ComputableInLogSpace.delimit.comp (ComputableInLogSpace.id (encIn := encUnary))
     exact (ComputableInLogSpace.bitsAppend (ComputableInLogSpace.bitsAppend hpre hpre)
@@ -363,7 +360,7 @@ private theorem decode_dnf_clause_logspace (active : ℕ → ℕ → Bool)
         (encProd encUnary encUnary) encUnary by
       have h := computableInLogSpace_decodeClauseLen
       logspace).congr fun _ => rfl
-  have hwires := ComputableInLogSpace.map_range (.pair .unary .unary)
+  have hwires := ComputableInLogSpace.map_range
     computableInLogSpace_decodeClauseLen computableInLogSpace_decodeClauseLitWire
   refine (ComputableInLogSpace.ite hact (ComputableInLogSpace.pair hop hwires)
     (ComputableInLogSpace.const (Unbounded.Op.or 0, ([] : List ℕ)))).congr_fun fun p => ?_

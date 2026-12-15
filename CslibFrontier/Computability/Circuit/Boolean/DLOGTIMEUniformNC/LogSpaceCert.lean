@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.UniformDepth
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.MapRange
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Tabulation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Foundations.Data.Nat.Log2
@@ -658,7 +659,7 @@ theorem computableInLogSpace_compiledCircuit (mode : ExtGateMode)
   have hgateFn_p := gateFn_logSpace mode C hgen hrPow hrPow_len hbounds
   have hcompileGates : ComputableInLogSpace
       (fun n => compileGates mode n (logSpaceParam C n) (C n)) encUnary (encList encGate) :=
-    ComputableInLogSpace.map_range .unary htotal_un hgateFn_p
+    ComputableInLogSpace.map_range htotal_un hgateFn_p
   have houtList := outWire_logSpace mode C hgen hrPow hrPow_len fun n => (hbounds n).1
   have hfull : ComputableInLogSpace
       (fun n => (n, (compileGates mode n (logSpaceParam C n) (C n),

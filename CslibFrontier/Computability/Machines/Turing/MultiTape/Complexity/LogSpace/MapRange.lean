@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Tabulation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.HaltsAt
+import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Tactic.Space
 
 /-!
@@ -26,8 +27,7 @@ A `QueryMachine` keeps only the binary loop counter `i`, the binary bound `count
 prefix `delimit (encNat i)` and the simulated configuration of the callback machine. It answers
 reads past the prefix directly from the read-only input tape holding `encA a`.
 
-The unary index version works for any input encoding. The earlier
-`ComputableInLogSpace.map_range` in `Tabulation` takes a tuple of unary parameters.
+The unary-index version accepts arbitrary input encodings.
 
 ## Main results
 
@@ -36,6 +36,9 @@ The unary index version works for any input encoding. The earlier
 * `Turing.MultiTapeTM.ComputableInLogSpace.flatMapBits_range` takes a unary count and index.
 * `Turing.MultiTapeTM.ComputableInLogSpace.flatMap_range_of_logSpace` concatenates a computed
   list per unary index. Each list can depend on the full input and may be empty.
+* `Turing.MultiTapeTM.ComputableInLogSpace.map_range` writes one result per unary index.
+* `Turing.MultiTapeTM.ComputableInLogSpace.mapWithInput` maps a computed list with access to the
+  original input.
 * `Turing.MultiTapeTM.computableInLogSpace_mapRangeBool`: tabulates a logspace Boolean callback
   `f : ℕ × α → Bool` (with binary index `encNat`) over `List.range (count a)` for any
   polynomially bounded, logspace-computable binary count.
@@ -438,5 +441,38 @@ theorem ComputableInLogSpace.flatMap_range_of_logSpace {α β : Type}
   refine (hcount.flatMapBits_range hf.encoding_comp).congr fun a => ?_
   exact List.flatMap_assoc (l := List.range (count a)) (f := fun i => f (a, i))
     (g := Cslib.Encoding.delimit ∘ enc)
+
+/-- Tabulate one result per unary index. The callback can read the entire input,
+with no restriction on how that input is encoded. -/
+theorem ComputableInLogSpace.map_range {α β : Type} {e : α ↪ List Bool} {enc : β ↪ List Bool}
+    {r : α → ℕ} {f : α × ℕ → β}
+    (hr : ComputableInLogSpace r e encUnary)
+    (hf : ComputableInLogSpace f (encProd e encUnary) enc) :
+    ComputableInLogSpace (fun a => (List.range (r a)).map fun i => f (a, i)) e (encList enc) := by
+  simpa only [List.map_eq_flatMap] using
+    hr.flatMap_range_of_logSpace (ComputableInLogSpace.listSingleton.comp' hf)
+
+namespace ComputableInLogSpace
+
+variable {α β γ : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool} {encC : γ ↪ List Bool}
+  {xs : α → List β}
+
+/-- Apply a callback to each element of a computed list, retaining access to the input.
+Each step recomputes one element by its index. -/
+@[fun_prop]
+theorem mapWithInput {f : α → β → γ}
+    (hx : ComputableInLogSpace xs encA (encList encB))
+    (hf : ComputableInLogSpace (fun p : α × β => f p.1 p.2) (encProd encA encB) encC) :
+    ComputableInLogSpace (fun a => (xs a).map (f a)) encA (encList encC) := by
+  rcases isEmpty_or_nonempty β with h | h
+  · exact (const []).congr_fun fun a => by simp [show xs a = [] from Subsingleton.elim _ _]
+  obtain ⟨d⟩ := h
+  have ha := fst encA encUnary
+  have hb := (optionGetD d).comp' ((hx.comp' ha).getElem?' (snd encA encUnary))
+  refine ((listLength.comp' hx).map_range (hf.comp' (ha.pair hb))).congr_fun fun a => ?_
+  simpa only [List.map_map, Function.comp_def, List.getD_eq_getElem?_getD] using
+    congrArg (List.map (f a)) (List.map_getD_range (xs a) d).symm
+
+end ComputableInLogSpace
 
 end Turing.MultiTapeTM

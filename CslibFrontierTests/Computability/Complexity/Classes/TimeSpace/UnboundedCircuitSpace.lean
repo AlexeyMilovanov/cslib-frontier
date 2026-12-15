@@ -8,11 +8,9 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Complexity.Classes.TimeSpace.UnboundedCircuitSpace.Evaluator
-import CslibFrontier.Computability.Complexity.Classes.TimeSpace.UnboundedCircuitSpace.TreeReduction
 import CslibFrontier.Computability.Complexity.Classes.TimeSpace.UnboundedCircuitSpace.UniformLowerBound
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Tabulation
-import Mathlib.Data.Fin.VecNotation
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.MapRange
 
 /-!
 # Tests for `UnboundedCircuitSpace`
@@ -115,7 +113,7 @@ example :
       (ComputableInLogSpace.unaryMul (ComputableInLogSpace.const 3) ComputableInLogSpace.id)
       (ComputableInLogSpace.const 3)).congr fun _ => rfl
   have hWires : ComputableInLogSpace (fun n : ℕ => List.range n) encUnary (encList encNat) :=
-    (ComputableInLogSpace.map_range .unary ComputableInLogSpace.id
+    (ComputableInLogSpace.map_range ComputableInLogSpace.id
       (ComputableInLogSpace.unaryToBinary (ComputableInLogSpace.snd encUnary encUnary))).congr
       fun n => by simp only [List.map_id']
   have hgen : Circuit.IsLogspaceUniform Unbounded.encExtOp C :=

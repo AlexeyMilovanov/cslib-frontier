@@ -13,15 +13,11 @@ public import CslibFrontier.Computability.Circuit.Boolean.UniformDepth
 import CslibFrontier.Computability.Circuit.Boolean.UniformFanIn
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Tabulation
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Routines
 import CslibFrontier.Computability.Complexity.Problems.STCON.Reduction
 import CslibFrontier.Computability.Circuit.Boolean.AltFormula
 import CslibFrontier.Computability.Circuit.Boolean.RepeatedSquaring.LogSpace
-import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Computability.Circuit.Boolean.Unbounded.LogSpace
 import CslibFrontier.Computability.Circuit.Encoding.MapOp
-import CslibFrontier.Computability.Circuit.Boolean.Substitution
 import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
 import CslibFrontier.Tactic.Space
@@ -302,7 +298,6 @@ private theorem finalWire_logspace (nD : ℕ) :
 private theorem acceptanceCircuit_uniform :
     Circuit.IsLogspaceUniform Unbounded.encOp (acceptanceCircuit ntm c) := by
   let D := radixExponent State c
-  let gates := Circuit.encGate Unbounded.encOp
   have hw : ComputableInLogSpace (fun p : ℕ × ℕ => routedWire ntm D p.1 p.2)
       (encProd encUnary encUnary) encNat := by
     obtain ⟨t, b, h, _⟩ := routedWire_budget ntm D
@@ -312,13 +307,8 @@ private theorem acceptanceCircuit_uniform :
   have hsq := computableInLogSpace_iterate_squareGateList
     (wire := routedWire ntm D)
     (vertices_logspace (k := k) D) (rounds_logspace (k := k) D) hw
-  have hneg : ComputableInLogSpace (fun n => List.ofFn fun i : Fin n =>
-      (Unbounded.Op.not, [i.val])) encUnary (encList gates) := by
-    apply (map_range .unary ComputableInLogSpace.id (pair (const Unbounded.Op.not)
-      (listCons (unaryToBinary (snd encUnary encUnary)) (const [])))).congr_fun
-    intro n
-    rw [List.map_range_eq_ofFn]
-  have hgs := listAppend (listAppend hneg (const constantLines)) hsq
+  have hgs := listAppend
+    (listAppend Unbounded.computableInLogSpace_inputNegations (const constantLines)) hsq
   have hout := listCons (finalWire_logspace ntm D) (const [])
   apply (pair (ComputableInLogSpace.id (encIn := encUnary)) (pair hgs hout)).congr
   intro n

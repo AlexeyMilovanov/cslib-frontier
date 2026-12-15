@@ -18,29 +18,20 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.No
 import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.RawControllerNeed
 import CslibFrontier.Foundations.Data.Nat.AffineBound
 import CslibFrontier.Foundations.Data.Nat.Log2
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Composition.SmallSpace
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.MapRange
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.CallBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.FirstHalt
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.TreeEval.Ary.Packed.AssignmentLabelsCorrect
-import CslibFrontier.Computability.TreeEval.Ary.Packed.Executable
 import CslibFrontier.Computability.TreeEval.Ary.Packed.ParametersSpace
 import CslibFrontier.Computability.TreeEval.Ary.Packed.QueryGateSpace
 import CslibFrontier.Computability.TreeEval.Ary.Packed.RawControllerOutput
 import CslibFrontier.Computability.TreeEval.Ary.Packed.RawControllerPoint
-import CslibFrontier.Computability.TreeEval.Ary.Packed.RawControllerQuery
 import CslibFrontier.Computability.TreeEval.Ary.Packed.RawControllerZero
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.LogSpace
 import CslibFrontier.Tactic.Space
-import Mathlib.Data.List.GetD
-import Mathlib.Data.Nat.Sqrt
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -72,8 +63,7 @@ unbounded-fan-in `{NOT, AND, OR, XOR}` circuit (`Unbounded.extSignature`,
     `UnboundedXorCircuitValue ∈ DSPACE encUnboundedXorCircuitValue (fun L => √(L · (⌊log₂ L⌋ + 1)))`
     bound.
   - `computableInSpace_eval_circuitValue` and `circuitValue_mem_DSPACE_sqrt`: fan-in-2 De Morgan
-    `CircuitValue` corollaries via logspace transducer gate remapping
-    (`Transducer.computableInLogSpace`) following [Shalunov2025].
+    `CircuitValue` corollaries via logspace gate remapping following [Shalunov2025].
 * **Scope**: block width (`BalancedParameters.blockWidth`), packed Cook–Mertz parameters
   (`RawController.Query`), and `QueryMachine` constants are formalization choices; this module
   handles `{NOT, AND, OR, XOR}` and De Morgan circuits (not arbitrary non-commutative unbounded
@@ -1905,232 +1895,6 @@ theorem unboundedXorCircuitValue_mem_DSPACE_sqrt :
 
 Following [Shalunov2025]. -/
 
-private inductive ParseOpQ where
-  | expectT (j : Fin 5)
-  | afterT (j : Fin 5)
-  | inBlock1 (j : Fin 5)
-  | inBlock2 (j : Fin 5)
-  | copyPair
-  | copyBit
-
-private instance : Finite ParseOpQ :=
-  Finite.of_injective
-    (fun q => match q with
-      | .expectT j => (0, j)
-      | .afterT j => (1, j)
-      | .inBlock1 j => (2, j)
-      | .inBlock2 j => (3, j)
-      | .copyPair => (4, 0)
-      | .copyBit => (5, 0) : ParseOpQ → Fin 6 × Fin 5)
-    (by rintro (j | j | j | j | _ | _) (k | k | k | k | _ | _) h <;> simp_all)
-
-private def midOpBits : Boolean.Op → List Bool
-  | .const false => [false, false]
-  | .const true => [false, true]
-  | .not => [true, false]
-  | .and => [true, true, true, true, true, false]
-  | .or => [true, true, true, true, true, true]
-
-private def parseOpStep : ParseOpQ → Bool → ParseOpQ × List Bool
-  | .expectT j, _ => (.afterT j, [])
-  | .afterT j, false =>
-    (.copyPair, if j = 0 then [false, false] else if j = 1 then [false, true]
-      else if j = 2 then [true, false] else if j = 3 then [false] else [])
-  | .afterT j, true =>
-    (.inBlock1 j, if j = 2 then [true, true] else if j = 3 then [true] else [])
-  | .inBlock1 j, _ => (.inBlock2 j, if j = 2 then [true, true] else [])
-  | .inBlock2 j, _ =>
-    (.expectT ⟨(j.val + 1) % 5, Nat.mod_lt _ (by decide)⟩, if j = 2 then [true] else [])
-  | .copyPair, true => (.copyBit, [true])
-  | .copyPair, false => (.expectT 0, [false])
-  | .copyBit, b => (.copyPair, [b])
-
-/-- Transducer 1: parses each doubly-framed unary De Morgan opcode in `encList Boolean.encGate`
-into its compact prefix code `midOpBits` while copying the framed wire list verbatim. -/
-private def parseOpT : Transducer Bool ParseOpQ where
-  q₀ := .expectT 0
-  step := parseOpStep
-  final _ := []
-  length_step_le q b := by
-    cases q with
-    | copyPair => cases b <;> decide
-    | copyBit => cases b <;> decide
-    | expectT j => cases b <;> fin_cases j <;> decide
-    | afterT j => cases b <;> fin_cases j <;> decide
-    | inBlock1 j => cases b <;> fin_cases j <;> decide
-    | inBlock2 j => cases b <;> fin_cases j <;> decide
-  length_final_le _ := by decide
-
-private def decodeOpStep : Fin 9 → Bool → Fin 9 × List Bool
-  | ⟨0, _⟩, false => (1, [true])
-  | ⟨0, _⟩, true => (2, [])
-  | ⟨1, _⟩, false => (7, [true, false])
-  | ⟨1, _⟩, true => (7, [false])
-  | ⟨2, _⟩, false => (7, [false])
-  | ⟨2, _⟩, true => (3, [true, true])
-  | ⟨3, _⟩, _ => (4, [true, true])
-  | ⟨4, _⟩, _ => (5, [true, true])
-  | ⟨5, _⟩, _ => (6, [true])
-  | ⟨6, _⟩, false => (7, [false])
-  | ⟨6, _⟩, true => (7, [true, false])
-  | ⟨7, _⟩, true => (8, [true])
-  | ⟨7, _⟩, false => (0, [false])
-  | ⟨8, _⟩, b => (7, [b])
-
-/-- Transducer 2: expands each `midOpBits op` into
-`List.replicate (deMorganToUnboundedXor op).toNat true ++ [false]`
-while copying the framed wire list verbatim. -/
-private def decodeOpT : Transducer Bool (Fin 9) where
-  q₀ := 0
-  step := decodeOpStep
-  final _ := []
-  length_step_le q b := by fin_cases q <;> cases b <;> decide
-  length_final_le _ := by decide
-
-private def expandUnaryStep (endBits : List Bool) : Fin 3 → Bool → Fin 3 × List Bool
-  | ⟨0, _⟩, true => (0, [true, true])
-  | ⟨0, _⟩, false => (1, endBits)
-  | ⟨1, _⟩, true => (2, [true])
-  | ⟨1, _⟩, false => (0, [false])
-  | ⟨2, _⟩, b => (1, [b])
-
-/-- Transducer 3/4: doubles the leading `true` run of each gate, replaces its `false` terminator
-with `endBits`, and copies the framed wire list verbatim. -/
-private def expandUnaryT (endBits : List Bool) (hend : endBits.length ≤ 2) :
-    Transducer Bool (Fin 3) where
-  q₀ := 0
-  step := expandUnaryStep endBits
-  final _ := []
-  length_step_le q b := by
-    fin_cases q <;> cases b <;> simp [expandUnaryStep, hend]
-  length_final_le _ := by decide
-
-private theorem parseOpT_step : parseOpT.step = parseOpStep := rfl
-
-private theorem decodeOpT_step : decodeOpT.step = decodeOpStep := rfl
-
-private theorem expandUnaryT_step (endBits : List Bool) (hend : endBits.length ≤ 2) :
-    (expandUnaryT endBits hend).step = expandUnaryStep endBits := rfl
-
-private theorem parseOpT_run_copy (bs tail : List Bool) :
-    parseOpT.run .copyPair (delimit bs ++ tail) = delimit bs ++ parseOpT.run (.expectT 0) tail := by
-  induction bs with
-  | nil => simp [delimit_nil, parseOpT_step, parseOpStep]
-  | cons b rest ih => simp [delimit_cons, parseOpT_step, parseOpStep, ih]
-
-private theorem decodeOpT_run_copy (bs tail : List Bool) :
-    decodeOpT.run 7 (delimit bs ++ tail) = delimit bs ++ decodeOpT.run 0 tail := by
-  induction bs with
-  | nil => simp [delimit_nil, decodeOpT_step, decodeOpStep]
-  | cons b rest ih => simp [delimit_cons, decodeOpT_step, decodeOpStep, ih]
-
-private theorem expandUnaryT_run_copy (endBits : List Bool) (hend : endBits.length ≤ 2)
-    (bs tail : List Bool) :
-    (expandUnaryT endBits hend).run 1 (delimit bs ++ tail) =
-      delimit bs ++ (expandUnaryT endBits hend).run 0 tail := by
-  induction bs with
-  | nil => simp [delimit_nil, expandUnaryT_step, expandUnaryStep]
-  | cons b rest ih => simp [delimit_cons, expandUnaryT_step, expandUnaryStep, ih]
-
-private theorem expandUnaryT_run_gate (endBits : List Bool) (hend : endBits.length ≤ 2)
-    (m : ℕ) (rest tail : List Bool) :
-    (expandUnaryT endBits hend).run 0 (List.replicate m true ++ [false] ++ delimit rest ++ tail) =
-      List.replicate (2 * m) true ++ endBits ++
-        delimit rest ++ (expandUnaryT endBits hend).run 0 tail := by
-  induction m with
-  | zero =>
-    simp [expandUnaryT_step, expandUnaryStep, expandUnaryT_run_copy, List.append_assoc]
-  | succ m ih =>
-    simp only [List.replicate_succ, List.cons_append, Transducer.run_cons, expandUnaryT_step,
-      expandUnaryStep, ih]
-    rw [show 2 * (m + 1) = 2 * m + 1 + 1 by omega, List.replicate_succ, List.replicate_succ]
-    simp only [List.cons_append, List.nil_append, List.append_assoc]
-
-private theorem delimit_delimit_encUnary (m : ℕ) (rest : List Bool) :
-    delimit (delimit (encUnary m) ++ rest) =
-      List.replicate (4 * m) true ++ [true, false] ++ delimit rest := by
-  induction m with
-  | zero => simp [encUnary_apply, delimit_nil, delimit_cons]
-  | succ m ih =>
-    rw [show 4 * (m + 1) = 4 * m + 1 + 1 + 1 + 1 by omega]
-    simp only [encUnary_apply, List.replicate_succ, delimit_cons, List.cons_append,
-      List.append_assoc] at ih ⊢
-    exact congrArg (true :: true :: true :: true :: ·) ih
-
-private theorem computableInLogSpace_mapDeMorganGates :
-    ComputableInLogSpace
-      (fun gs : List (Boolean.Op × List ℕ) =>
-        gs.map fun g => (deMorganToUnboundedXor g.1, g.2))
-      (encList Boolean.encGate) (encList (Circuit.encGate Unbounded.encExtOp)) := by
-  let t3 := expandUnaryT [false] (by decide)
-  let t4 := expandUnaryT [true, false] (by decide)
-  have h1 : ComputableInLogSpace (parseOpT.run parseOpT.q₀) encBits encBits :=
-    parseOpT.computableInLogSpace fun _ => rfl
-  have h2 : ComputableInLogSpace (decodeOpT.run decodeOpT.q₀) encBits encBits :=
-    decodeOpT.computableInLogSpace fun _ => rfl
-  have h3 : ComputableInLogSpace (t3.run t3.q₀) encBits encBits :=
-    t3.computableInLogSpace fun _ => rfl
-  have h4 : ComputableInLogSpace (t4.run t4.q₀) encBits encBits :=
-    t4.computableInLogSpace fun _ => rfl
-  have hrun1 (gs : List (Boolean.Op × List ℕ)) :
-      parseOpT.run (.expectT 0) (encList Boolean.encGate gs) =
-        gs.flatMap fun g => midOpBits g.1 ++ delimit (encList encNat g.2) := by
-    induction gs with
-    | nil => rfl
-    | cons g rest ih =>
-      rcases g with ⟨op, wires⟩
-      rw [encList_cons, List.flatMap_cons, ← ih]
-      change parseOpT.run (.expectT 0)
-        (delimit (delimit (encUnary op.toNat) ++ encList encNat wires) ++ _) = _
-      rcases op with (_ | _) | _ | _ | _ <;>
-        simp [Boolean.Op.toNat, encUnary_apply, delimit_cons, delimit_nil, parseOpT_step,
-          parseOpStep, midOpBits, parseOpT_run_copy]
-  have hrun2 (gs : List (Boolean.Op × List ℕ)) :
-      decodeOpT.run 0 (gs.flatMap fun g => midOpBits g.1 ++ delimit (encList encNat g.2)) =
-        gs.flatMap fun g => List.replicate (deMorganToUnboundedXor g.1).toNat true ++ [false] ++
-          delimit (encList encNat g.2) := by
-    induction gs with
-    | nil => rfl
-    | cons g rest ih =>
-      rcases g with ⟨op, wires⟩
-      rw [List.flatMap_cons, List.flatMap_cons, List.append_assoc, ← ih]
-      rcases op with (_ | _) | _ | _ | _ <;>
-        (simp only [midOpBits, List.cons_append, List.nil_append, Transducer.run_cons,
-          decodeOpT_step, decodeOpStep, decodeOpT_run_copy, List.append_assoc]; rfl)
-  have hrun3 (gs : List (Boolean.Op × List ℕ)) :
-      t3.run 0 (gs.flatMap fun g => List.replicate (deMorganToUnboundedXor g.1).toNat true ++
-          [false] ++ delimit (encList encNat g.2)) =
-        gs.flatMap fun g => List.replicate (2 * (deMorganToUnboundedXor g.1).toNat) true ++
-          [false] ++ delimit (encList encNat g.2) := by
-    induction gs with
-    | nil => rfl
-    | cons g rest ih =>
-      rw [List.flatMap_cons, List.flatMap_cons, ← ih]
-      exact expandUnaryT_run_gate [false] (by decide)
-        (deMorganToUnboundedXor g.1).toNat (encList encNat g.2) _
-  have hrun4 (gs : List (Boolean.Op × List ℕ)) :
-      t4.run 0 (gs.flatMap fun g => List.replicate (2 * (deMorganToUnboundedXor g.1).toNat) true ++
-          [false] ++ delimit (encList encNat g.2)) =
-        encList (Circuit.encGate Unbounded.encExtOp)
-          (gs.map fun g => (deMorganToUnboundedXor g.1, g.2)) := by
-    induction gs with
-    | nil => rfl
-    | cons g rest ih =>
-      rw [List.flatMap_cons, List.map_cons, encList_cons, ← ih,
-        expandUnaryT_run_gate [true, false] (by decide)
-          (2 * (deMorganToUnboundedXor g.1).toNat) (encList encNat g.2) _,
-        show 2 * (2 * (deMorganToUnboundedXor g.1).toNat) =
-          4 * (deMorganToUnboundedXor g.1).toNat by omega]
-      change _ = delimit (delimit (encUnary (deMorganToUnboundedXor g.1).toNat) ++
-        encList encNat g.2) ++ _
-      rw [delimit_delimit_encUnary]
-  have hcomp := (((h4.comp h3).comp h2).comp h1).comp
-    (ComputableInLogSpace.of_eq (encIn := encList Boolean.encGate) (encMid := encBits) fun _ => rfl)
-  refine hcomp.congr fun gs => ?_
-  change encList (Circuit.encGate Unbounded.encExtOp) _ =
-    t4.run 0 (t3.run 0 (decodeOpT.run 0 (parseOpT.run (.expectT 0) (encList Boolean.encGate gs))))
-  rw [hrun1, hrun2, hrun3, hrun4]
-
 /-- Mapping a De Morgan circuit instance into `UnboundedXorCircuitValueInstance` preserves output
 and exact gate count. -/
 @[expose] def embedDeMorganInstance (x : CircuitValueInstance) :
@@ -2155,13 +1919,14 @@ private theorem computableInLogSpace_embedDeMorganInstance :
       encCircuitValue
       (encProd (encProd encUnary (encProd (encList Boolean.encGate) (encList encNat))) encBits) :=
     ComputableInLogSpace.of_eq fun _ => rfl
-  have _ := computableInLogSpace_mapDeMorganGates
+  have hop : ComputableInLogSpace (fun op => deMorganToUnboundedXor op)
+      Boolean.encOp Unbounded.encExtOp := .of_finite _
   have hinner : ComputableInLogSpace
       (fun p : (ℕ × (List (Boolean.Op × List ℕ) × List ℕ)) × List Bool =>
         ((p.1.1, (p.1.2.1.map fun g => (deMorganToUnboundedXor g.1, g.2), p.1.2.2)), p.2))
       (encProd (encProd encUnary (encProd (encList Boolean.encGate) (encList encNat))) encBits)
       (encProd (encProd encUnary (Circuit.encCode Unbounded.encExtOp)) encBits) := by
-    logspace
+    fun_prop
   refine (hinner.comp hunpack).congr fun x => ?_
   change encProd (encProd encUnary (Circuit.encCode Unbounded.encExtOp)) encBits
     ((x.arity, (x.circuit.mapOp deMorganToUnboundedXor).code), List.ofFn x.input) = _

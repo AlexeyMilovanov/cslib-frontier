@@ -9,9 +9,8 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Words
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.MapRange
-import CslibFrontier.Foundations.Data.List.Blocks
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
 
 /-!
 # Logspace decoding of pairs and framed lists
@@ -45,14 +44,6 @@ theorem Decoder.list_logSpace {D : Decoder e} (h : ComputableInLogSpace D.decode
     ComputableInLogSpace D.list.decode encBits (encList e) := by
   have split : ComputableInLogSpace frames encBits (encList encBits) :=
     framesT.computableInLogSpace fun w => (framesT_run w).symm
-  suffices ComputableInLogSpace (List.map D.decode) (encList encBits) (encList e) from
-    this.comp' split
-  have field := (optionGetD []).comp'
-    (getElem?' (fst (encList encBits) encUnary) (snd (encList encBits) encUnary))
-  have emit := listSingleton.comp' (h.comp' field)
-  refine (listLength.flatMap_range_of_logSpace emit).congr_fun fun l => ?_
-  conv_lhs => rw [← List.map_getD_range l []]
-  rw [List.map_map, List.map_eq_flatMap]
-  rfl
+  exact split.mapWithInput (f := fun _ => D.decode) (h.comp' (snd encBits encBits))
 
 end Turing.MultiTapeTM

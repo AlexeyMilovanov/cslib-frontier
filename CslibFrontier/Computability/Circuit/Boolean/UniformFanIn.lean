@@ -10,15 +10,13 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.UniformDepth
 import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Computability.Circuit.SimulationDepth
-import CslibFrontier.Computability.Circuit.Iteration
 import CslibFrontier.Computability.Circuit.Encoding.Combinators
 import CslibFrontier.Computability.Circuit.Encoding.Simulation
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.MapRange
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Tabulation
-import CslibFrontier.Computability.Circuit.Pi
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
 import CslibFrontier.Foundations.Data.List.Lookup
 import Mathlib.Data.List.GetD
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Words
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
 import CslibFrontier.Tactic.LogSpace
 
@@ -531,7 +529,7 @@ private theorem code_simulate_fanInBlock {n : ℕ} (c : Circuit signature n 1) :
     let k := encodedLength c
     let B := blockLength k
     (c.simulate (fanInBlock k)).code =
-      (((List.range c.size).map fun i => (List.range B).map (gateEntry c i)).flatten,
+      ((List.range c.size).flatMap (fun i => (List.range B).map (gateEntry c i)),
         [Circuit.simulateWireNumber n B (c.outputs 0).toNat]) := by
   let k := encodedLength c
   let B := blockLength k
@@ -543,8 +541,7 @@ private theorem code_simulate_fanInBlock {n : ℕ} (c : Circuit signature n 1) :
   change (c.simulate (fanInBlock k)).code = _
   rw [Circuit.code_simulate_uniform _ _ hB]
   · apply Prod.ext
-    · simp only [← List.flatMap_def, ← List.map_coe_finRange_eq_range (n := c.size),
-        List.flatMap_map]
+    · simp only [← List.map_coe_finRange_eq_range (n := c.size), List.flatMap_map]
       apply List.flatMap_congr
       intro i _
       have hline : sourceLine c i = (c.program.lines i).code := c.program.getD_code i _
@@ -576,12 +573,11 @@ theorem isLogspaceUniform_toFanInTwo {C : (n : ℕ) → Circuit signature n 1}
   have hsize : ComputableInLogSpace (fun n => (C n).size) encUnary encUnary :=
     (ComputableInLogSpace.listLength.comp' (code_fl hC .id).fst').congr_fun
       fun n => (Circuit.length_code_fst _).symm
-  have hblock := ComputableInLogSpace.map_range (.pair .unary .unary)
+  have hblock := ComputableInLogSpace.map_range (e := encProd encUnary encUnary)
     (r := fun p : ℕ × ℕ => blockLength (encodedLength (C p.1))) (by fun_prop)
     (gateEntry_fl hC (n := fun p : (ℕ × ℕ) × ℕ => p.1.1) (i := fun p => p.1.2) (j := fun p => p.2)
       (by fun_prop) (by fun_prop) (by fun_prop))
-  have hg := (ComputableInLogSpace.listFlatten _).comp'
-    (ComputableInLogSpace.map_range .unary hsize hblock)
+  have hg := hsize.flatMap_range_of_logSpace hblock
   refine (ComputableInLogSpace.pair (ComputableInLogSpace.id (encIn := encUnary))
     (.pair hg (ComputableInLogSpace.listSingleton.comp' (outWire_fl hC)))).congr fun n => ?_
   simp only [Circuit.encCircuit_apply, toFanInTwo, code_simulate_fanInBlock]

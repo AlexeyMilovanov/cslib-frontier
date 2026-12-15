@@ -15,7 +15,7 @@ import CslibFrontier.Computability.Circuit.Boolean.DLOGTIMEUniformNC.Basic
 import CslibFrontier.Computability.Circuit.Boolean.DLOGTIMEUniformNC.LogSpaceCert
 import CslibFrontier.Computability.Circuit.Encoding.MapOp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Tabulation
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.MapRange
 import CslibFrontier.Tactic.LogSpace
 
 /-!
@@ -31,7 +31,7 @@ embeddings, depth reductions, hierarchy equalities, and strict constant-depth se
   (`DLOGTIMEUniformNC.LogSpaceCert`);
 * `LogspaceUniformNC i ⊆ LogspaceUniformAC i ⊆ LogspaceUniformTC i` and
   `LogspaceUniformAC i ⊆ LogspaceUniformACMod q i` via logspace gate-list remapping
-  (`ComputableInLogSpace.map_range`, `getElem?'`, and `optionGetD`);
+  (`ComputableInLogSpace.mapWithInput`);
 * `LogspaceUniformTC 0 ⊆ LogspaceUniformNC 1 ⊆ L`, `LogspaceUniformTCAll = LogspaceUniformNCAll`,
   `LogspaceUniformACModAll q = LogspaceUniformNCAll`, `LogspaceUniformAC 0 ⊊ LogspaceUniformTC 0`,
   and `LogspaceUniformAC 0 ⊊ LogspaceUniformACMod 2 0`.
@@ -76,16 +76,13 @@ open Cslib.Complexity _root_.Turing.MultiTapeTM
 
 namespace UniformTC
 
-/-! ### Logspace operation remapping on unary-encoded circuit families -/
+/-! ### Logspace operation remapping on circuit families -/
 
 /-- Map the operations of a logspace-uniform circuit family along a signature homomorphism `φ`
-whose unary operation-code map `f` is computable in logarithmic space in unary. -/
+whose operation map is computable in logarithmic space. -/
 private theorem computableInLogSpace_mapOpFamily {σ₁ σ₂ : Signature} (φ : σ₁.Hom σ₂)
     {encOp₁ : σ₁.Op ↪ List Bool} {encOp₂ : σ₂.Op ↪ List Bool}
-    (defaultOp : σ₁.Op) (toNat₁ : σ₁.Op → ℕ) (f : ℕ → ℕ)
-    (henc₁ : ∀ op, encOp₁ op = encUnary (toNat₁ op))
-    (henc₂ : ∀ op, encOp₂ (φ op) = encUnary (f (toNat₁ op)))
-    (hf : ComputableInLogSpace f encUnary encUnary)
+    (hop : ComputableInLogSpace (fun op => φ op) encOp₁ encOp₂)
     {C : ∀ n, Circuit σ₁ n 1}
     (hgen : ComputableInLogSpace (fun n => (⟨n, C n⟩ : Σ n, Circuit σ₁ n 1))
       encUnary (Circuit.encCircuit encOp₁ 1)) :
@@ -94,64 +91,20 @@ private theorem computableInLogSpace_mapOpFamily {σ₁ σ₂ : Signature} (φ :
   have hunpack : ComputableInLogSpace (fun n => (n, (C n).code)) encUnary
       (encProd encUnary (encProd (encList (Circuit.encGate encOp₁)) (encList encNat))) :=
     hgen.congr fun _ => rfl
-  have hgs : ComputableInLogSpace (fun n => (C n).code.1) encUnary
-      (encList (Circuit.encGate encOp₁)) :=
-    ComputableInLogSpace.fst' (ComputableInLogSpace.snd' hunpack)
-  have hout : ComputableInLogSpace (fun n => (C n).code.2) encUnary (encList encNat) :=
-    ComputableInLogSpace.snd' (ComputableInLogSpace.snd' hunpack)
-  have hlen : ComputableInLogSpace (fun n => (C n).code.1.length) encUnary encUnary :=
-    ComputableInLogSpace.listLength.comp hgs
-  have hgate1 : ComputableInLogSpace
-      (fun p : ℕ × ℕ => ((C p.1).code.1[p.2]?).getD (defaultOp, []))
-      (encProd encUnary encUnary) (Circuit.encGate encOp₁) :=
-    (ComputableInLogSpace.optionGetD (defaultOp, [])).comp
-      (ComputableInLogSpace.getElem?' (hgs.comp (ComputableInLogSpace.fst encUnary encUnary))
-        (ComputableInLogSpace.snd encUnary encUnary))
-  have hop1 : ComputableInLogSpace
-      (fun p : ℕ × ℕ => toNat₁ (((C p.1).code.1[p.2]?).getD (defaultOp, [])).1)
-      (encProd encUnary encUnary) encUnary :=
-    (ComputableInLogSpace.fst' hgate1).congr fun _ => (henc₁ _).symm
-  have hop2 : ComputableInLogSpace
-      (fun p : ℕ × ℕ => φ (((C p.1).code.1[p.2]?).getD (defaultOp, [])).1)
-      (encProd encUnary encUnary) encOp₂ :=
-    (hf.comp hop1).congr fun _ => henc₂ _
-  have hwires : ComputableInLogSpace
-      (fun p : ℕ × ℕ => (((C p.1).code.1[p.2]?).getD (defaultOp, [])).2)
-      (encProd encUnary encUnary) (encList encNat) :=
-    ComputableInLogSpace.snd' hgate1
-  have hgate2 : ComputableInLogSpace
-      (fun p : ℕ × ℕ =>
-        let g := ((C p.1).code.1[p.2]?).getD (defaultOp, [])
-        (φ g.1, g.2))
-      (encProd encUnary encUnary) (Circuit.encGate encOp₂) :=
-    ComputableInLogSpace.pair hop2 hwires
-  have hmapped : ComputableInLogSpace
-      (fun n => (C n).code.1.map fun g => (φ g.1, g.2))
-      encUnary (encList (Circuit.encGate encOp₂)) := by
-    refine (ComputableInLogSpace.map_range .unary hlen hgate2).congr_fun fun n => ?_
-    refine List.ext_getElem (by simp) fun i hi _ => ?_
-    have hi' : i < (C n).code.1.length := by simpa using hi
-    simp [List.getElem?_eq_getElem hi']
+  -- `mapWithInput` lets `fun_prop` apply this operation map to each gate, keeping the wires.
+  have hgs := hunpack.snd'.fst'
+  have hout := hunpack.snd'.snd'
   have hpair : ComputableInLogSpace
       (fun n => (n, ((C n).code.1.map fun g => (φ g.1, g.2), (C n).code.2)))
       encUnary
       (encProd encUnary (encProd (encList (Circuit.encGate encOp₂)) (encList encNat))) := by
-    logspace
+    fun_prop
   refine hpair.congr fun n => ?_
   change encProd encUnary (Circuit.encCode encOp₂) (n, ((C n).mapOp φ).code) = _
   rw [Circuit.code_mapOp]
 
-private def mapDeMorganToUnb (k : ℕ) : ℕ :=
-  if k = 0 then 2 else if k = 1 then 1 else if k = 2 then 0 else if k = 3 then 5 else 6
-
 private def mapUnbToExt (k : ℕ) : ℕ :=
   if k = 0 then 0 else if k % 2 = 1 then 3 * ((k - 1) / 2) + 1 else 3 * ((k - 1) / 2) + 2
-
-private theorem mapDeMorganToUnb_logSpace :
-    ComputableInLogSpace mapDeMorganToUnb encUnary encUnary :=
-  (ComputableInLogSpace.unaryBoundedMap 4 mapDeMorganToUnb).congr_fun fun k => by
-    dsimp only [mapDeMorganToUnb]
-    split_ifs <;> omega
 
 private theorem mapUnbToExt_logSpace :
     ComputableInLogSpace mapUnbToExt encUnary encUnary := by
@@ -174,21 +127,15 @@ private theorem computableInLogSpace_toExtFamily
       encUnary (Unbounded.encCircuit 1)) :
     ComputableInLogSpace
       (fun n => (⟨n, (C n).mapOp Unbounded.toExt⟩ : Σ n, Circuit Unbounded.extSignature n 1))
-      encUnary (Unbounded.encExtCircuit 1) :=
-  computableInLogSpace_mapOpFamily Unbounded.toExt .not Unbounded.Op.toNat mapUnbToExt
-    (fun _ => rfl)
-    (fun op => by
-      rcases op with _ | m | m
-      · rfl
-      · change encUnary (3 * m + 1) = encUnary (mapUnbToExt (2 * m + 1))
-        congr 1
-        dsimp only [mapUnbToExt]
-        split_ifs <;> omega
-      · change encUnary (3 * m + 2) = encUnary (mapUnbToExt (2 * m + 2))
-        congr 1
-        dsimp only [mapUnbToExt]
-        split_ifs <;> omega)
-    mapUnbToExt_logSpace hgen
+      encUnary (Unbounded.encExtCircuit 1) := by
+  refine computableInLogSpace_mapOpFamily Unbounded.toExt ?_ hgen
+  have hnum : ComputableInLogSpace Unbounded.Op.toNat Unbounded.encOp encUnary :=
+    .of_eq fun _ => rfl
+  refine (mapUnbToExt_logSpace.comp' hnum).congr fun op => ?_
+  change encUnary (Unbounded.ExtOp.ac op).toNat = encUnary (mapUnbToExt op.toNat)
+  apply congrArg encUnary
+  cases op <;> dsimp only [Unbounded.Op.toNat, Unbounded.ExtOp.toNat, mapUnbToExt] <;>
+    split_ifs <;> omega
 
 end UniformTC
 
@@ -222,9 +169,7 @@ theorem LogspaceUniformNC_subset_LogspaceUniformAC (i : ℕ) :
     LogspaceUniformNC i ⊆ LogspaceUniformAC i := by
   rintro L ⟨C, hgen, c, hC⟩
   have hgen' := UniformTC.computableInLogSpace_mapOpFamily Unbounded.deMorganToUnbounded
-    (encOp₂ := Unbounded.encOp) (.const false) Op.toNat UniformTC.mapDeMorganToUnb (fun _ => rfl)
-    (fun op => by rcases op with (_ | _) | _ | _ | _ <;> rfl)
-    UniformTC.mapDeMorganToUnb_logSpace hgen
+    (encOp₂ := Unbounded.encOp) (.of_finite _) hgen
   refine ⟨fun n => (C n).mapOp Unbounded.deMorganToUnbounded, hgen', c, fun n => ⟨?_, ?_⟩⟩
   · intro x
     rw [Circuit.eval_mapOp (I := interpretation)]

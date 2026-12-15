@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.MapRange
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Tabulation
 
 /-!
@@ -80,14 +81,19 @@ example : ComputableInLogSpace (fun w : List Bool => w.length ^ 2) encBits encNa
   fail_if_success fun_prop
   exact ComputableInLogSpace.unaryToBinary (by fun_prop)
 
+-- The callback reads a bit string, even though its index is unary.
+example : ComputableInLogSpace (fun w : List Bool => (List.range w.length).map fun i => w.take i)
+    encBits (encList encBits) :=
+  ComputableInLogSpace.map_range ComputableInLogSpace.bitsLength ComputableInLogSpace.bitsTake
+
 -- Flatten variable-length rows, including an empty row and rows that depend on both indices.
 example : ComputableInLogSpace (fun p : ℕ × ℕ => ((List.range p.1).map fun j =>
     (List.range j).map fun i => p.2 + i + j).flatten) (encProd encUnary encUnary)
     (encList encUnary) := by
   apply (ComputableInLogSpace.listFlatten encUnary).comp
-  apply ComputableInLogSpace.map_range (.pair .unary .unary) (r := Prod.fst)
+  apply ComputableInLogSpace.map_range (r := Prod.fst)
     (f := fun p : (ℕ × ℕ) × ℕ => (List.range p.2).map fun i => p.1.2 + i + p.2) (by fun_prop)
-  apply ComputableInLogSpace.map_range (.pair (.pair .unary .unary) .unary) (r := Prod.snd)
+  apply ComputableInLogSpace.map_range (r := Prod.snd)
     (f := fun p : ((ℕ × ℕ) × ℕ) × ℕ => p.1.1.2 + p.2 + p.1.2) (by fun_prop)
   fun_prop
 

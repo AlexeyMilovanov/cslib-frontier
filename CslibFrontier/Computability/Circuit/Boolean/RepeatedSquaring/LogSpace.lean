@@ -11,7 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.RepeatedSquaring.Encoding
 public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Encoding
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Tabulation
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.MapRange
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
 import CslibFrontier.Foundations.Data.List.Lookup
 
@@ -109,15 +109,13 @@ theorem computableInLogSpace_iterate_squareGateList
     have hop : ComputableInLogSpace
         (fun p : (ℕ × ℕ) × ℕ => Unbounded.Op.or (N p.1.1)) enc₂ Unbounded.encOp :=
       (unaryAdd (unaryMul (const 2) hN₂) (const 2)).congr fun _ => rfl
-    have coords : UnaryTupleEncoding enc₂ := .pair (.pair .unary .unary) .unary
-    exact listAppend (map_range coords hN₂ (hand n₃ r₃ o₃ k₃))
-      (listCons (pair hop (map_range coords hN₂ (hoperand n₃ r₃ o₃ k₃))) (const []))
+    exact listAppend (map_range hN₂ (hand n₃ r₃ o₃ k₃))
+      (listCons (pair hop (map_range hN₂ (hoperand n₃ r₃ o₃ k₃))) (const []))
   have hcells : ComputableInLogSpace (fun p : ℕ × ℕ => cells p.1 p.2) enc₁
       (encList gateEncoding) :=
-    (listFlatten gateEncoding).comp'
-      (map_range (.pair .unary .unary) (unaryMul (hN.comp' n₁) (hN.comp' n₁)) hblock)
+    (unaryMul (hN.comp' n₁) (hN.comp' n₁)).flatMap_range_of_logSpace hblock
   have hgates : ComputableInLogSpace gates encUnary (encList gateEncoding) :=
-    (listFlatten gateEncoding).comp' (map_range .unary hr hcells)
+    hr.flatMap_range_of_logSpace hcells
   apply hgates.congr_fun
   intro n
   simp only [gates, cells, block, andGate, operand, List.flatMap, List.map_range_eq_ofFn,
