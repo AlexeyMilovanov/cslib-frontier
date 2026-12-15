@@ -8,7 +8,6 @@ module
 -- upstream: candidate (Mathlib Data/List)
 
 public import CslibFrontier.Init
-import Mathlib.Data.List.Infix
 
 /-!
 # Literal positions in a flat-mapped list
@@ -16,6 +15,7 @@ import Mathlib.Data.List.Infix
 A position in a selected block is shifted by the length of the actual preceding blocks.
 The intervals are bounded, disjoint and exhaustive, even when some blocks are empty or
 values repeat. The getter retains the selected occurrence rather than locating its value.
+`List.exists_eq_append_cons_of_lt_sum_map` gives the corresponding split for weighted lists.
 -/
 
 public section
@@ -98,5 +98,21 @@ theorem exists_flatMap_prefix_add (l : List α) (f : α → List β) {index : �
       refine ⟨i + 1, by simpa only [length_cons] using Nat.succ_lt_succ hi, j, hj, ?_⟩
       simp only [take_succ_cons, flatMap_cons, length_append]
       omega
+
+/-- An index below the total weight of a list selects an element and an offset
+within its weight, following the weight of the preceding elements. -/
+theorem exists_eq_append_cons_of_lt_sum_map (l : List α)
+    (weight : α → ℕ) {i : ℕ} (hi : i < (l.map weight).sum) :
+    ∃ (before : List α) (x : α) (after : List α) (k : Fin (weight x)),
+      l = before ++ x :: after ∧ i = (before.map weight).sum + k.val := by
+  let block (x : α) := replicate (weight x) ()
+  have length (xs : List α) : (xs.flatMap block).length = (xs.map weight).sum := by
+    simp only [length_flatMap, block, length_replicate]
+  obtain ⟨j, hj, k, hk, offset⟩ :=
+    exists_flatMap_prefix_add l block (by rwa [length])
+  rw [length] at offset
+  refine ⟨l.take j, l[j], l.drop (j + 1), ⟨k, by simpa only [block, length_replicate] using hk⟩,
+    ?_, offset⟩
+  rw [← drop_eq_getElem_cons hj, take_append_drop]
 
 end List

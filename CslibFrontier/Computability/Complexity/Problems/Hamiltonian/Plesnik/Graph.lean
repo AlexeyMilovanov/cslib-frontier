@@ -82,19 +82,25 @@ private theorem emitGraph_destinationRows (g : SlotGraph (Fin k)) :
   simp only [arcs, List.map_flatMap, List.flatMap_map, List.map_map, Function.comp_def,
     destinationRows, List.length_map, List.length_finRange, ← List.map_coe_finRange_eq_range]
 
+/-- A listed arc from a numbered source selects an enabled slot and its numeric destination. -/
+theorem mem_listed_arc_from {g : SlotGraph (Fin k)} {u : Fin k} {v : ℕ} :
+    (u.val, v) ∈ (listed g).edges ↔
+      ∃ b, g.enabled u b = true ∧ (g.dest u b).val = v := by
+  constructor
+  · intro h
+    obtain ⟨⟨⟨a, b⟩, c⟩, edge, eq⟩ := List.mem_map.mp h
+    have source : a = u := Fin.ext (congrArg Prod.fst eq)
+    subst a
+    have ⟨live, dest⟩ := (mem_arcs _ _ _ _).mp edge
+    exact ⟨b, live, (congrArg Fin.val dest).trans (congrArg Prod.snd eq)⟩
+  · rintro ⟨b, live, rfl⟩
+    exact List.mem_map.mpr ⟨((u, b), g.dest u b), (mem_arcs _ _ _ _).mpr ⟨live, rfl⟩, rfl⟩
+
 /-- The listed edge between two ordinal labels exists exactly when a slot joins them. -/
 theorem mem_listed_arc {g : SlotGraph (Fin k)} {u v : Fin k} :
     (u.val, v.val) ∈ (listed g).edges ↔ g.adj u v := by
-  constructor
-  · intro h
-    obtain ⟨⟨⟨a, b⟩, c⟩, he, e⟩ := List.mem_map.mp h
-    have eu : a = u := Fin.ext (congrArg Prod.fst e)
-    have ev : c = v := Fin.ext (congrArg Prod.snd e)
-    subst a
-    subst c
-    exact ⟨b, (mem_arcs _ _ _ _).mp he⟩
-  · rintro ⟨b, hb⟩
-    exact List.mem_map.mpr ⟨((u, b), v), (mem_arcs _ _ _ _).mpr hb, rfl⟩
+  rw [mem_listed_arc_from]
+  simp only [SlotGraph.adj, Fin.val_inj]
 
 /-- The listed vertices are exactly the labels below the size of the slot graph. -/
 theorem mem_listed_vertex {g : SlotGraph (Fin k)} {v : Nat} :
