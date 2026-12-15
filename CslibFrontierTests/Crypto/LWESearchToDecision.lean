@@ -8,6 +8,7 @@ import CslibFrontier.Crypto.Computational.LWE.Basic
 import CslibFrontier.Crypto.Computational.LWE.Module
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Crypto.Computational.LWE.SearchToDecision
+import CslibFrontier.Crypto.Computational.LWE.SearchToDecision.Concrete
 import CslibFrontier.Crypto.Computational.LWE.SearchToDecision.Efficient
 import CslibFrontier.Crypto.Computational.LWE.Trapdoor.FRD
 import CslibFrontier.Crypto.Computational.LWE.Trapdoor.FRDPolyTime
@@ -310,6 +311,258 @@ theorem not_primeSearchLWE_const :
       fun _ => (2⁻¹ : ℝ≥0) := funext hsucc
   rw [heq] at hneg
   exact not_negligible_const (by norm_num) hneg
+
+/-! ### Tests for `SearchToDecision.Concrete` -/
+
+section ConcreteTests
+
+open Probability.ControlTime Turing.MultiTapeTM
+
+-- Concrete TV-error `< 1` operating regime at the realizable `1 / 2` blind-guess floor (`n = 1`,
+-- `q = 2`), verifying both `1 / 2 + TV < 1` and non-trivial `sqrt(log)` advantage `< 1`.
+example (noise : PMF (ZMod 2)) (adversary : ℕ → List Bool → ProbComp Bool)
+    (hs : (Game.succProbability (searchGame 1 (searchSamples 1 2 100 2) 2 noise
+      (reduceSearchToDecisionWord 0 1 2 2 100 20 adversary)) : ℝ) ≤ 1 / 2) :
+    (1 / 2 : ℝ) + searchToDecisionTVError 1 2 2 100 20 < 1 ∧
+      (Game.advantage
+        (distinguishingGame
+          (realEnsemble (fun _ => 1) (fun _ => 2) (fun _ => 2) (fun _ => noise) 0)
+          (adversary 0))
+        (distinguishingGame
+          (uniformEnsemble (fun _ => 1) (fun _ => 2) (fun _ => 2) 0)
+          (adversary 0)) : ℝ) < 1 := by
+  have hlt : (1 / 2 : ℝ) + searchToDecisionTVError 1 2 2 100 20 < 1 := by
+    dsimp only [searchToDecisionTVError]
+    norm_num
+  have hsqrt := advantage_le_sqrt_log_of_search_succ_le 0 adversary 100 20 (by omega) hs hlt
+  have hrhs : Real.sqrt (8 / (100 : ℝ) *
+      Real.log (2 * ((1 * 2 + 1 : ℕ) : ℝ) /
+        (1 - 1 / 2 - searchToDecisionTVError 1 2 2 100 20))) < 1 := by
+    rw [Real.sqrt_lt' one_pos]
+    have harg_lt : 2 * ((1 * 2 + 1 : ℕ) : ℝ) /
+        (1 - 1 / 2 - searchToDecisionTVError 1 2 2 100 20) < Real.exp 3 := by
+      have hexp1 : (8 / 3 : ℝ) ≤ Real.exp 1 := by
+        have hsum := Real.sum_le_exp_of_nonneg (by norm_num : (0 : ℝ) ≤ 1) 4
+        simp only [Finset.sum_range_succ, Finset.range_zero, Finset.sum_empty, zero_add,
+          Nat.factorial] at hsum
+        norm_num at hsum
+        exact hsum
+      have hpow : (8 / 3 : ℝ) ^ 3 ≤ (Real.exp 1) ^ 3 :=
+        pow_le_pow_left₀ (by norm_num) hexp1 3
+      rw [← Real.exp_natCast_mul] at hpow
+      have hexp : (18 : ℝ) < Real.exp 3 := by norm_num at hpow; linarith
+      dsimp only [searchToDecisionTVError]
+      have hval : 2 * ((1 * 2 + 1 : ℕ) : ℝ) /
+          (1 - 1 / 2 - ((100 * (2 * (1 + 1) + 1 * 2 * (1 + 2)) : ℕ) : ℝ) *
+            ((2 : ℝ) / 2 ^ 20)) < 18 := by
+        norm_num
+      linarith
+    have harg_pos : 0 < 2 * ((1 * 2 + 1 : ℕ) : ℝ) /
+        (1 - 1 / 2 - searchToDecisionTVError 1 2 2 100 20) := by
+      dsimp only [searchToDecisionTVError]
+      norm_num
+    have hlog := (Real.log_lt_iff_lt_exp harg_pos).mpr harg_lt
+    linarith
+  exact ⟨hlt, hsqrt.trans_lt hrhs⟩
+
+-- Amplified `43 / 80` bound exercised on `posGapDistinguisher` (`adv = 1 / 4`, `C = 4`).
+example :
+    (43 / 80 : ℝ) ≤ Game.succProbability (searchGame 1
+      (searchSamples 1 2 (searchAmpTrials 1 2 0 4) 1) 2 (PMF.pure 0)
+      (reduceSearchToDecisionWord 0 1 1 2 (searchAmpTrials 1 2 0 4)
+        (searchAmpWidth 1 1 2 0 (searchAmpTrials 1 2 0 4)) (fun _ => posGapDistinguisher))) := by
+  have hadv : (4 : ℝ)⁻¹ ≤ (Game.advantage
+      (distinguishingGame
+        (realEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 2) (fun _ => pure 0) 0)
+        posGapDistinguisher)
+      (distinguishingGame
+        (uniformEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 2) 0)
+        posGapDistinguisher) : ℝ) := by
+    rw [posGapDistinguisher_advantage]
+    norm_num
+  exact fortyThreeEightieths_le_searchGame_reduceSearchToDecisionWord (κ := 0) (C := 4)
+    (PMF.pure 0) (fun _ => posGapDistinguisher) (by omega) hadv
+
+-- Concrete, hypothesis-free `m = 0` recovery (`n = id`, `q = 2`) and `ControlProfile` extractions
+-- on `posGapDistinguisher` (`n = 2, m = 0, q = 2`).
+example :
+    PrimeSearchLWE id (fun _ => 0) (fun _ => 2) (fun _ => PMF.pure 0) ∧
+    (Game.advantage
+      (distinguishingGame (realEnsemble (fun _ => 2) (fun _ => 0) (fun _ => 2)
+        (fun _ => PMF.pure 0) 0) posGapDistinguisher)
+      (distinguishingGame (uniformEnsemble (fun _ => 2) (fun _ => 0) (fun _ => 2) 0)
+        posGapDistinguisher) : ℝ) < (4 : ℝ)⁻¹ := by
+  have hm0 : ComputableInPolyTime (fun _ : ℕ => 0) encUnary encUnary := ComputableInPolyTime.const 0
+  have hn2 : ComputableInPolyTime (fun _ : ℕ => 2) encUnary encUnary := ComputableInPolyTime.const 2
+  have hq2 : ComputableInPolyTime (fun _ : ℕ => 2) encUnary encUnary := ComputableInPolyTime.const 2
+  have hN100 : ComputableInPolyTime (fun _ : ℕ => 100) encUnary encUnary :=
+    ComputableInPolyTime.const 100
+  have hw20 : ComputableInPolyTime (fun _ : ℕ => 20) encUnary encUnary :=
+    ComputableInPolyTime.const 20
+  have hC4 : ComputableInPolyTime (fun _ : ℕ => 4) encUnary encUnary := ComputableInPolyTime.const 4
+  have hD : IsPPT encBool (fun _ => posGapDistinguisher) :=
+    (ComputableInPolyTime.decide_or
+      ((ComputableInPolyTime.snd encUnary encBits).decide_eq'
+        (ComputableInPolyTime.const (encMatrix 1 2 2 (Matrix.of ![![0, 0]]))))
+      ((ComputableInPolyTime.snd encUnary encBits).decide_eq'
+        (ComputableInPolyTime.const (encMatrix 1 2 2 (Matrix.of ![![0, 1]]))))).isPPTOn
+  have hconc0 : Game.SuccWithin
+      (fun (A : ℕ → List Bool → ProbComp (List Bool)) κ =>
+        searchGame κ 0 2 (PMF.pure 0) (A κ))
+      WithinPrimeSearchControl (fun κ _ => (1 / 2 : ℝ≥0) ^ κ) := by
+    intro κ _ solver _
+    have hle := succProbability_searchGame_m_zero_le κ 2 (PMF.pure 0) (solver κ)
+    simpa only [Nat.cast_ofNat, inv_pow, one_div] using hle
+  have hsearch_rec :
+      PrimeSearchLWE id (fun _ => 0) (fun _ => 2) (fun _ => PMF.pure 0) :=
+    primeSearchLWE_of_controlWithin id (fun _ => 0) (fun _ => 2) (fun _ => PMF.pure 0)
+      hconc0 (fun _ _ => negligible_geometric (by norm_num))
+  have hconc2 : Game.SuccWithin
+      (fun (A : ℕ → List Bool → ProbComp (List Bool)) κ =>
+        searchGame 2 0 2 (PMF.pure 0) (A κ))
+      WithinPrimeSearchControl (fun _ _ => (1 / 4 : ℝ≥0)) := by
+    intro κ _ solver _
+    have hle := succProbability_searchGame_m_zero_le 2 2 (PMF.pure 0) (solver κ)
+    norm_num at hle ⊢
+    exact hle
+  have hconc_samp : Game.SuccWithin
+      (fun (A : ℕ → List Bool → ProbComp (List Bool)) κ =>
+        searchGame 2 (searchSamples 2 2 100 0) 2 (PMF.pure 0) (A κ))
+      WithinPrimeSearchControl (fun _ _ => (1 / 4 : ℝ≥0)) := by
+    rw [show searchSamples 2 2 100 0 = 0 from mul_zero _]
+    exact hconc2
+  have hconc_amp : Game.SuccWithin
+      (fun (A : ℕ → List Bool → ProbComp (List Bool)) κ =>
+        searchGame 2 (searchSamples 2 2 (searchAmpTrials 2 2 κ 4) 0) 2 (PMF.pure 0) (A κ))
+      WithinPrimeSearchControl (fun _ _ => (1 / 4 : ℝ≥0)) := by
+    simp_rw [show ∀ κ, searchSamples 2 2 (searchAmpTrials 2 2 κ 4) 0 = 0 from fun _ => mul_zero _]
+    exact hconc2
+  obtain ⟨_, _, hsqrt⟩ := exists_controlProfile_advantage_le_sqrt_log_of_succWithin
+    hn2 hm0 hq2 hN100 hw20 hD
+  obtain ⟨_, _, hinv⟩ := exists_controlProfile_advantage_lt_inv_of_succWithin
+    hn2 hm0 hq2 hC4 hD
+  have htv_lt : (1 / 4 : ℝ) + searchToDecisionTVError 2 0 2 100 20 < 1 := by
+    dsimp only [searchToDecisionTVError]
+    norm_num
+  have _ := hsqrt (fun _ => PMF.pure 0) hconc_samp 0 (by decide) htv_lt
+  exact ⟨hsearch_rec, hinv (fun _ => PMF.pure 0) hconc_amp 0 (by decide) (by norm_num)⟩
+
+-- Concrete `m = 0` decision security (`primeDecisionLWE_m_zero`), constant-secret separation
+-- (`n = 0`), and `primeZeroSecretSolver` tightness (`n = 1, m = 0, q = 2`).
+example :
+    PrimeDecisionLWE (fun _ => 1) (fun _ => 0) (fun _ => 2) (fun _ => PMF.pure 0) ∧
+    (∀ κ : ℕ, Game.advantage
+      (distinguishingGame
+        (realEnsemble (fun _ => 1) (fun _ => 0) (fun _ => 2) (fun _ => PMF.pure 0) κ)
+        posGapDistinguisher)
+      (distinguishingGame
+        (uniformEnsemble (fun _ => 1) (fun _ => 0) (fun _ => 2) κ)
+        posGapDistinguisher) = 0) ∧
+    (∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+      ¬ Game.SuccWithin
+          (fun (A : ℕ → List Bool → ProbComp (List Bool)) κ =>
+            searchGame 1 0 2 (PMF.pure 0) (A κ))
+          WithinPrimeSearchControl (fun _ _ => 1 / 4)) ∧
+    ¬ PrimeSearchLWE (fun _ => 0) (fun _ => 0) (fun _ => 2) (fun _ => PMF.pure 0) ∧
+    (Game.succProbability (searchGame 1 0 2 (PMF.pure 0) (primeZeroSecretSolver (fun _ => 1) 0)) =
+      (1 / 2 : ℝ≥0)) := by
+  obtain ⟨B3, hB3, hzero_ref⟩ :=
+    exists_controlProfile_not_primeSearchLWE_succWithin (ComputableInPolyTime.const 1)
+  have hsolver_ppt : IsPPT encBits (primeZeroSecretSolver (fun _ => 1)) :=
+    isPPT_primeZeroSecretSolver (ComputableInPolyTime.const 1)
+  have _ := hsolver_ppt
+  have hzero_search :
+      ¬ PrimeSearchLWE (fun _ => 0) (fun _ => 0) (fun _ => 2) (fun _ => PMF.pure 0) :=
+    not_primeSearchLWE_of_nonnegl_inv_pow (fun _ => 0) (fun _ => 0) (fun _ => 2)
+      (fun _ => PMF.pure 0) (ComputableInPolyTime.const 0)
+      (by simpa [pow_zero] using not_negligible_const (c := (1 : ℝ≥0)) one_ne_zero)
+  have hsucc_eq : Game.succProbability
+      (searchGame 1 0 2 (PMF.pure 0) (primeZeroSecretSolver (fun _ => 1) 0)) = (1 / 2 : ℝ≥0) := by
+    simpa [one_div] using
+      succProbability_searchGame_primeZeroSecretSolver (fun _ => 1) (fun _ => 0) (fun _ => 2)
+        (fun _ => PMF.pure 0) 0
+  exact ⟨primeDecisionLWE_m_zero (fun _ => 1) (fun _ => 2) (fun _ => PMF.pure 0),
+    fun κ => by simp only [realEnsemble_m_zero_eq_uniformEnsemble, Game.advantage_self],
+    ⟨B3, hB3, hzero_ref (fun _ => 0) (fun _ => 2) (fun _ => PMF.pure 0) 0 (by norm_num)⟩,
+    hzero_search, hsucc_eq⟩
+
+-- Concrete noiseless `(1, 2, 2)` refutations (decision, range distinguisher, amplified search
+-- beating `1 / 2`, and contradiction of `primeDecisionLWE_of_primeSearchLWE_controlWithin`).
+example :
+    (1 / 2 : ℝ≥0) ≤ Game.advantage
+      (distinguishingGame
+        (realEnsemble (fun _ => 1) (fun _ => 2) (fun _ => 2) (fun _ => PMF.pure 0) 0)
+        (primeZeroNoiseRangeDist (fun _ => 1) (fun _ => 2) (fun _ => 2) 0))
+      (distinguishingGame
+        (uniformEnsemble (fun _ => 1) (fun _ => 2) (fun _ => 2) 0)
+        (primeZeroNoiseRangeDist (fun _ => 1) (fun _ => 2) (fun _ => 2) 0)) ∧
+    decodeZModRows 2 (encMatrix 2 2 2 (Matrix.of ![![(0 : ZMod 2), 1], ![1, 1]])) =
+      [[0, 1], [1, 1]] ∧
+    IsPPT encBool primeZeroNoiseFixedDist ∧
+    Game.advantage
+      (distinguishingGame
+        (realEnsemble (fun _ => 1) (fun _ => 2) (fun _ => 2) (fun _ => PMF.pure 0) 0)
+        (primeZeroNoiseFixedDist 0))
+      (distinguishingGame
+        (uniformEnsemble (fun _ => 1) (fun _ => 2) (fun _ => 2) 0)
+        (primeZeroNoiseFixedDist 0)) = (9 / 16 : ℝ≥0) ∧
+    (1 / 2 : ℝ) < Game.succProbability (searchGame 1
+      (searchSamples 1 2 (searchAmpTrials 1 2 0 2) 2) 2 (PMF.pure 0)
+      (reduceSearchToDecisionWord 0 1 2 2 (searchAmpTrials 1 2 0 2)
+        (searchAmpWidth 1 2 2 0 (searchAmpTrials 1 2 0 2)) primeZeroNoiseFixedDist)) ∧
+    (∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+      ¬ Game.IndistinguishableWithin
+          (fun (D : Distinguisher) κ =>
+            distinguishingGame
+              (realEnsemble (fun _ => 1) (fun _ => 2) (fun _ => 2) (fun _ => PMF.pure 0) κ)
+              (D κ))
+          (fun (D : Distinguisher) κ =>
+            distinguishingGame
+              (uniformEnsemble (fun _ => 1) (fun _ => 2) (fun _ => 2) κ)
+              (D κ))
+          WithinDistinguisherControl (fun _ _ => 1 / 2)) ∧
+    (∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+      ¬ Game.SuccWithin
+          (fun (A : ℕ → List Bool → ProbComp (List Bool)) κ =>
+            searchGame 1 (searchSamples 1 2 (searchAmpTrials 1 2 κ 2) 2) 2 (PMF.pure 0) (A κ))
+          WithinPrimeSearchControl (fun _ _ => 1 / 2)) ∧
+    ¬ (∀ M : ℕ → ℕ, ComputableInPolyTime M encUnary encUnary →
+        ∃ ε : ℕ → ControlProfile → ℝ≥0,
+          Game.SuccWithin
+            (fun (A : ℕ → List Bool → ProbComp (List Bool)) κ =>
+              searchGame 1 (M κ) 2 (PMF.pure 0) (A κ))
+            WithinPrimeSearchControl ε ∧
+          ∀ B : ControlProfile, PolynomiallyBounded B.profile → Negligible fun κ => ε κ B) := by
+  have hrange := one_sub_le_advantage_primeZeroNoiseRangeDist
+    (fun _ => 1) (fun _ => 2) (fun _ => 2) 0
+  have hhalf : (1 / 2 : ℝ≥0) ≤ (1 : ℝ≥0) - ((2 : ℕ) : ℝ≥0) ^ 1 / ((2 : ℕ) : ℝ≥0) ^ 2 := by
+    apply le_tsub_of_add_le_right
+    norm_num
+  have h43 := fortyThreeEightieths_le_searchGame_fixedZeroNoise 0
+  obtain ⟨B1, hB1, hdec⟩ :=
+    exists_controlProfile_not_primeDecisionLWE_indistinguishableWithin_fixedZeroNoise
+  obtain ⟨B2, hB2, hsrch⟩ := exists_controlProfile_not_primeSearchLWE_fixedZeroNoise
+  have hno_search : ¬ (∀ M : ℕ → ℕ, ComputableInPolyTime M encUnary encUnary →
+      ∃ ε : ℕ → ControlProfile → ℝ≥0,
+        Game.SuccWithin
+          (fun (A : ℕ → List Bool → ProbComp (List Bool)) κ =>
+            searchGame 1 (M κ) 2 (PMF.pure 0) (A κ))
+          WithinPrimeSearchControl ε ∧
+        ∀ B : ControlProfile, PolynomiallyBounded B.profile → Negligible fun κ => ε κ B) :=
+    fun hsearch => not_primeDecisionLWE_fixedZeroNoise
+      (primeDecisionLWE_of_primeSearchLWE_controlWithin (fun _ => 1) (fun _ => 2) (fun _ => 2)
+        (fun _ => PMF.pure 0) (ComputableInPolyTime.const 1) (ComputableInPolyTime.const 2)
+        (ComputableInPolyTime.const 2) hsearch)
+  have hdec_rows :
+      decodeZModRows 2 (encMatrix 2 2 2 (Matrix.of ![![(0 : ZMod 2), 1], ![1, 1]])) =
+        [[0, 1], [1, 1]] := by
+    simp only [decodeZModRows_encMatrix, List.ofFn_succ, List.ofFn_zero]
+    decide
+  exact ⟨hhalf.trans hrange, hdec_rows, isPPT_primeZeroNoiseFixedDist,
+    advantage_primeZeroNoiseFixedDist_eq 0, by linarith, ⟨B1, hB1, hdec 0 (by norm_num)⟩,
+    ⟨B2, hB2, hsrch 0 (by norm_num)⟩, hno_search⟩
+
+end ConcreteTests
 
 end CslibFrontierTests.Crypto.LWESearchToDecision
 
