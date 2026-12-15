@@ -260,6 +260,24 @@ class Audits(unittest.TestCase):
         self.assertEqual((by_id["1.6"].kind, by_id["1.6"].cls),
                          ("Theorem", "Covered, source corrected"))
 
+    def test_printed_items_keep_independent_counters(self):
+        import audits
+
+        text = """## Chapter 2. Arrays
+| Printed item | Source label | Statement | Disposition and Lean mapping |
+|---|---|---|---|
+| [Property 2.1](a#L1) | — | First statement. | **Missing.** No match found. |
+| [Corollary 2.1](a#L2) | `cor:test` | Second statement. | **Covered.** [`test_bound`](b.lean) |
+"""
+        rows, titles = audits.parse_with_chapters(text, book="ods")
+        self.assertEqual(titles, {2: "Arrays"})
+        self.assertEqual([(r.id, r.kind, r.raw_kind, r.cls) for r in rows], [
+            ("Property 2.1", "Lemma", "Property", "Not located"),
+            ("Corollary 2.1", "Theorem", "Corollary", "Covered"),
+        ])
+        self.assertEqual(rows[1].title, "Second statement.")
+        self.assertEqual(rows[1].theorems, ("test_bound",))
+
     def test_legacy_three_col_appendices_and_subparts(self):
         import audits
         text = """## Chapter 5: Space Complexity

@@ -241,6 +241,7 @@ def build(out: Path, H: h.History, census, charts: list[dict], sections: list[st
             "title": b.title,
             "short_title": b.short_title,
             "path": b.path,
+            "bib_key": b.bib_key,
             "summary": audits_mod.summarize_stats(audit_rows.get(b.key, [])),
         }
         for b in avail_books

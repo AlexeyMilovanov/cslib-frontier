@@ -55,6 +55,16 @@ BOOKS: tuple[Book, ...] = (
         exercises_path="results/goldreich-2007-exercises.md",
     ),
     Book(
+        key="ods",
+        path="results/morin-2019.md",
+        title="Open Data Structures",
+        short_title="Morin (ODS)",
+        authors="Pat Morin",
+        edition="2019 source revision",
+        bib_key="Morin2019ODS",
+        exercises_path="results/morin-2019-exercises.md",
+    ),
+    Book(
         key="nrtv",
         path="results/nrtv-2007.md",
         title="Nisan–Roughgarden–Tardos–Vazirani (2007), Algorithmic Game Theory",
@@ -274,7 +284,7 @@ _KIND_ALIASES: dict[str, str] = {
 }
 
 _KIND_PREFIX = re.compile(
-    r"^(Theorem|Proposition|Corollary|Lemma|Claim|Fact|Observation|Definition|Defn?\.|"
+    r"^(Theorem|Proposition|Corollary|Lemma|Property|Claim|Fact|Observation|Definition|Defn?\.|"
     r"Notation|Model|Construction|Algorithm|Protocol|Mechanism|Exercise|Ex\.|Problem|Prob\.|"
     r"Remark|Example|Open\s+Problem|Conjecture|Main\s+Result)\s+",
     re.IGNORECASE,
@@ -336,7 +346,7 @@ def _strip_trailing_routine_boilerplate(seg_note: str) -> str:
         cut = k - 1
     return body[:cut].strip()
 _CH_HEADING = re.compile(
-    r"^##\s+(?:Chapter\s+(\d+)(?:\s+exercises)?(?:\s*[:–—-]\s*(.*))?|"
+    r"^##\s+(?:Chapter\s+(\d+)(?:\s+exercises)?(?:\s*[:.–—-]\s*(.*))?|"
     r"Theory\s+exercises:\s*Chapter\s+(\d+)(?:\s*[:–—-]\s*(.*))?|"
     r"Appendix\s+([A-Z])(?:\s*[:–—-]\s*(.*))?)",
     re.IGNORECASE,
@@ -422,7 +432,7 @@ def classify(status: str) -> str:
         return "Covered"
     if st.startswith("partial"):
         return "Partial"
-    if "not located" in st:
+    if "not located" in st or st == "missing":
         return "Not located"
     if st.startswith("source issue") or st.startswith("source specification"):
         return "Source issue"
@@ -924,6 +934,8 @@ def parse_with_chapters(
             table_is_exercise = c0.startswith(("exercise", "problem"))
             if c0 in ("chapter", "book", "part", "section") or table_cols >= 5:
                 table_mode = "skip"
+            elif hdr[:3] == ["printed item", "source label", "statement"] and table_cols == 4:
+                table_mode = "printed"
             elif table_cols == 4 and any(k in c1 for k in ("kind", "type", "category")):
                 table_mode = "4col"
             elif table_cols == 4 and "class" in c2:
@@ -971,7 +983,15 @@ def parse_with_chapters(
             i += 1
             continue
 
-        if mode == "4col":
+        if mode == "printed":
+            if len(cells) < 4:
+                i += 1
+                continue
+            item_cell = _strip_md_links(cells[0])
+            page_cell, disp_cell = "", cells[3]
+            explicit_kind, explicit_raw = "", ""
+            is_ex = False
+        elif mode == "4col":
             if len(cells) < 4:
                 i += 1
                 continue
@@ -1013,6 +1033,9 @@ def parse_with_chapters(
             i += 1
             continue
 
+        if mode == "printed":
+            # Each source kind has its own counter: Lemma 2.1 and Theorem 2.1 both exist.
+            rid, title = item_cell, cells[2]
         if not title and before_bold:
             title = _clean_note(before_bold, limit=95)
         kind = explicit_kind or inferred_kind
