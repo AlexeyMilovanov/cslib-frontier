@@ -4903,6 +4903,7 @@ public import CslibFrontier.Computability.Complexity.Problems.TSP
 public import CslibFrontier.Computability.Machines.Turing.SingleTape.Copy
 public import CslibFrontier.Crypto.Primitives.OKVS
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.CriticalNumericEvaluation
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RecordLeafBatch
 public import CslibFrontier.Computability.Complexity.ProofSystem.ResolutionReflection
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.Certificates
 public import CslibFrontier.Computability.Circuit.Boolean.ShannonConstruction
