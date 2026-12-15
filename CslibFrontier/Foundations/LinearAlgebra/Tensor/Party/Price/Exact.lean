@@ -21,7 +21,9 @@ value `⊥` and converts the natural logarithm used by `PricedSpace.price` to ba
 
 `twoSite` constructs the two-point metric space cut model from
 [OpenAI2026EuclideanSpectrum, §§2.1–2.2], pricing a nonzero tensor by site distance times
-`log₂ rank`. `Cslib.PartyTensor.SpectralSpace` formalizes the spectral-space axioms of
+`log₂ rank`. The same price formula holds on any pair of sites in a space with exact
+wire prices (`HasExactWirePrices.priceBits_cut`). We deduce it here from the classification
+of two-party points. `Cslib.PartyTensor.SpectralSpace` formalizes the spectral-space axioms of
 [OpenAI2026HamiltonianPermanent, Section 2.1] (with cover subadditivity, pseudometric placements,
 and real price zero on the zero array) and builds a `PricedSpace` with exact
 wire prices (`SpectralSpace.toPricedSpace`).
@@ -35,7 +37,7 @@ wire prices (`SpectralSpace.toPricedSpace`).
 ## Main results
 
 * `Cslib.PartyTensor.PricedSpace.twoSite_hasExactWirePrices`,
-  `Cslib.PartyTensor.PricedSpace.twoSite_priceBits`,
+  `Cslib.PartyTensor.PricedSpace.HasExactWirePrices.priceBits_cut`,
   `Cslib.PartyTensor.PricedSpace.twoSite_point_isAdditive_iff`
 * `Cslib.PartyTensor.SpectralSpace.toPricedSpace_hasExactWirePrices`,
   `Cslib.PartyTensor.SpectralSpace.price_unit_two`
@@ -116,6 +118,24 @@ theorem HasExactWirePrices.priceBits_wire {P : PricedSpace K X} (h : P.HasExactW
     simp [unit_entry]
   simp only [priceBits, ite_eq_left hw, h.price_wire z a b hn, Real.logb, mul_div_assoc]
 
+/-- In any space with exact wire prices, placing the legs of a nonzero tensor at two
+sites costs their distance times the base-two logarithm of its flattening rank. Both
+sites may coincide and either fiber of the cut may be empty. -/
+theorem HasExactWirePrices.priceBits_cut {P : PricedSpace K X} (h : P.HasExactWirePrices)
+    (z : Fin 2 → X) (π : I → Fin 2) {t : PartyTensor K I} {x : ∀ i, t.Index i}
+    (hx : t.entry x ≠ 0) :
+    P.priceBits (z ∘ π) t =
+      ↑(dist (z 0) (z 1) * Real.logb 2 ((push π t).toMatrix.rank : ℝ)) := by
+  classical
+  have hn := push_entry_ne_zero π hx
+  have hr : 0 < (push π t).toMatrix.rank := by
+    apply (Nat.cast_pos (α := ℝ)).mp
+    rw [← SpectralPoint.matrixRank_apply]
+    exact zero_lt_one.trans_le ((SpectralPoint.matrixRank K).toUpperFunctional.one_le hn)
+  rw [← priceBits_push, priceBits, ite_eq_left ⟨_, hn⟩, price, SpectralPoint.apply_two,
+    ite_eq_right hr.ne', Real.log_rpow (Nat.cast_pos.mpr hr), ← mul_assoc, h.wire_eq_dist,
+    Real.logb, mul_div_assoc]
+
 end Cslib.PartyTensor.PricedSpace
 
 namespace Cslib.PartyTensor.PricedSpace
@@ -160,16 +180,6 @@ theorem twoSite_hasExactWirePrices (e : X ≃ Fin 2) : (twoSite K e).HasExactWir
   change _ * ((SpectralPoint.matrixRank K).pull (e ∘ z)).wireExponent a b = _
   rw [SpectralPoint.pull_wireExponent]
   exact dist_mul_wireExponent (K := K) e (z a) (z b)
-
-/-- For a nonzero placed tensor the price in bits is distance times log base two of the rank
-across the cut. -/
-theorem twoSite_priceBits (e : X ≃ Fin 2) {I : Type} [Fintype I] [DecidableEq I]
-    (z : I → X) {t : PartyTensor K I} {x : ∀ i, t.Index i} (h : t.entry x ≠ 0) :
-    (twoSite K e).priceBits z t =
-      ↑(dist (e.symm 0) (e.symm 1) * Real.logb 2 ((push (e ∘ z) t).toMatrix.rank : ℝ)) := by
-  classical
-  simp only [priceBits, ite_eq_left (show ∃ y, t.entry y ≠ 0 from ⟨x, h⟩), price,
-    twoSite, SpectralPoint.pull_apply, SpectralPoint.matrixRank_apply, Real.logb, mul_div_assoc]
 
 end TwoSite
 

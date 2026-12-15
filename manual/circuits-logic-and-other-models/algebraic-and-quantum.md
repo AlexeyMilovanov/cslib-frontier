@@ -200,6 +200,17 @@ groups words by their letter counts with a finite sum over fibers. Each multipli
 becomes the class of a diagonal tensor. With no parties there is no local map that can
 read a shared label, so this last identification requires the nonempty hypothesis.
 
+**Two parties over a field.**
+[Matrix rank](../../CslibFrontier/Foundations/LinearAlgebra/Tensor/Party/MatrixRank.lean)
+identifies the restriction classes with the natural numbers as an ordered semiring.
+A family covers a tensor exactly when the sum of its ranks reaches the target rank.
+For a spectral point with wire exponent `s`, a matrix of rank `r > 0` has value `r^s`.
+Rank zero always has value zero. Every `s` in `[0,1]` occurs exactly once. Only matrix
+rank itself is additive. In any space with
+[exact wire prices](../../CslibFrontier/Foundations/LinearAlgebra/Tensor/Party/Price/Exact.lean),
+placing a nonzero tensor on two sites costs their distance times the base-two logarithm
+of the rank across that cut, even when the sites coincide.
+
 **From wire prices to lower bounds.**
 The [three wires](../../CslibFrontier/Foundations/LinearAlgebra/Tensor/Party/MatrixMultiplication.lean)
 of a rectangular product carry the row, inner and column indices. A common label of size `m`

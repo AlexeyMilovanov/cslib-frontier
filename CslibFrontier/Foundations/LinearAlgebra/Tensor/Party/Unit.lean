@@ -68,6 +68,12 @@ theorem unit_entry_of_not {r : ℕ} {x : J → Fin r} (h : ¬ ∀ i j, x i = x j
     (unit K J r).entry x = 0 :=
   ite_eq_right h
 
+/-- The entries of the unit tensor with two legs (a wire before it is placed). -/
+theorem unit_two_entry {n : ℕ} (y : Fin 2 → Fin n) :
+    (unit K (Fin 2) n).entry y = if y 0 = y 1 then 1 else 0 := by
+  rw [unit_entry]
+  simp [Fin.forall_fin_two, eq_comm]
+
 omit [DecidableEq J] in
 /-- Entries of unit tensors at index tuples that are constant together are equal. -/
 theorem unit_entry_congr {L : Type} [Fintype L] {r r' : ℕ} {x : J → Fin r}

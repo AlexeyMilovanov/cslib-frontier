@@ -36,6 +36,9 @@ two-site prices on placements that use both sites are additive
 (`Cslib.PartyTensor.AdditiveSpectralPoint.matrixRank`,
 `Cslib.PartyTensor.AdditiveSpectralPoint.twoSite`).
 
+Over a field, matrix rank is the unique additive point on two parties. Each tensor is mutually
+restrictable with a unit tensor, where all additive points agree.
+
 Over a field, the additive points decide asymptotic restriction. This is the party-tensor
 instance of the comparison part of Strassen's spectral characterization [Strassen1988, Corollary
 2.6, pp. 114–115, and Theorem 3.2, p. 117], expressed by a fixed-`k` power bound and derived here
@@ -213,6 +216,12 @@ noncomputable def matrixRank (K : Type*) [Field K] : AdditiveSpectralPoint K (Fi
 theorem toSpectralPoint_matrixRank (K : Type*) [Field K] :
     (matrixRank K).toSpectralPoint = SpectralPoint.matrixRank K :=
   toSpectralPoint_ofIsAdditive _ _
+
+/-- Matrix rank is the only additive point on two parties over a field. -/
+instance {K : Type*} [Field K] : Subsingleton (AdditiveSpectralPoint K (Fin 2)) where
+  allEq F G := ext fun t => by
+    rw [apply_eq, G.apply_eq, (toAntisymmetrization_eq _ _ _).mpr (antisymmRel_unit_rank t),
+      toAntisymmetrization_unit, map_natCast, map_natCast]
 
 /-- The point of a two-site price model at a placement that uses both sites, as an additive
 point: the rank of the matrix across the cut between the two sites. -/

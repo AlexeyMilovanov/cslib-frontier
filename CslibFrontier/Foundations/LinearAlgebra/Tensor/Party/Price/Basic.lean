@@ -38,8 +38,6 @@ prices below a given function form a compact set.
   pseudometrics.
 * `Cslib.PartyTensor.IsPrice.comp`, `IsPrice.smul`, `Cslib.PartyTensor.isClosed_setOf_isPrice`,
   `Cslib.PartyTensor.isPrice_of_tendsto`, `Cslib.PartyTensor.isCompact_setOf_isPrice_le`.
-* `Cslib.PartyTensor.unit_two_entry` (over a commutative semiring): the entries of a unit tensor
-  with two legs.
 * `Cslib.PartyTensor.SpectralPoint.apply_wires`: a spectral point at a product of wires.
 
 ## References
@@ -276,16 +274,6 @@ end Field
 section CommSemiring
 
 variable {K : Type*} [CommSemiring K]
-
-/-- The entries of the unit tensor with two legs (a wire before it is placed). -/
-theorem unit_two_entry {n : ℕ} (y : Fin 2 → Fin n) :
-    (unit K (Fin 2) n).entry y = if y 0 = y 1 then 1 else 0 := by
-  have key : (∀ i j, y i = y j) ↔ y 0 = y 1 := by
-    simp only [Fin.forall_fin_two]
-    exact ⟨fun h => h.1.2, fun h => ⟨⟨trivial, h⟩, h.symm, trivial⟩⟩
-  by_cases h : y 0 = y 1
-  · rw [unit_entry_of (key.2 h), ite_eq_left h]
-  · rw [unit_entry_of_not (mt key.1 h), ite_eq_right h]
 
 variable {I E : Type} [Fintype I] [DecidableEq I] [Fintype E] [DecidableEq E]
 
