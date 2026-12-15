@@ -10176,6 +10176,7 @@ public import CslibFrontier.Foundations.Analysis.SpecialFunctions.MulMonotonePow
 public import CslibFrontier.Algorithms.WordRAM.NatGcd
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.UpperTriangularQuadratic
 public import CslibFrontier.Computability.Circuit.Boolean.FermatNegacyclicB2.Convolution
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CurveCuts
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Semantics
 public import CslibFrontier.Computability.WordRAM.AddressSpace.RegisterReduce
 public import CslibFrontier.Crypto.Computational.UniformChoice
