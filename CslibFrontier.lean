@@ -13962,6 +13962,7 @@ public import CslibFrontier.Crypto.Primitives.HQC.SupportProbability
 public import CslibFrontier.Computability.PolyTime.CSP.CrossAdjacentTransposition
 public import CslibFrontier.Computability.Circuit.Arithmetic.CircuitLowerBound
 public import CslibFrontier.Probability.MartonConditionalTransport.OneDim
+public import CslibFrontier.Foundations.Geometry.CAT0.PowerMidpoint
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DenseCase.Preprocess
 public import CslibFrontier.Crypto.Computational.ZeroKnowledge.Soundness
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Shadow
