@@ -73,6 +73,8 @@ is formalized or claimed here.
 * `ProbabilityTheory.roundedGaussian_eq_toPMF_map_floor`: `roundedGaussian q α` is the integer
   nearest to a continuous Gaussian of width `α q`, modulo `q` (the rounded Gaussian errors of
   [AnthropicLattices2026P04], Definition 1.1(c)).
+* `ProbabilityTheory.roundedGaussian_pi_toMeasure_eq_map`: `m` independent rounded Gaussians are
+  the coordinatewise rounding of `m` independent continuous Gaussians of width `α q`.
 * `ZLattice.div_inner_dualSubmodule_coe_unitAddCircle`: for `v ∈ L` and `x₀ ∈ L*`, `⟪v, x₀⟫ / q`
   modulo `1` depends only on `coefficientMod L b q v` and `dualSecret L b q x₀`.
 * `ZLattice.tvDist_regevSample_le` and `ZLattice.tvDist_regevSample_le_of_mul_norm_le`: exact
@@ -299,7 +301,8 @@ theorem roundMod_add_div (q : ℕ) [NeZero q] (k : ℤ) (e : ℝ) :
     rw [mul_add, mul_div_cancel₀ _ hq]
   rw [hmul, round_intCast_add, Int.cast_add]
 
-private theorem measurable_round : Measurable (round : ℝ → ℤ) := by
+/-- Nearest-integer rounding `round : ℝ → ℤ` is measurable. -/
+theorem measurable_round : Measurable (round : ℝ → ℤ) := by
   have hfun : (round : ℝ → ℤ) = fun x ↦ (⌊2 * x⌋ + 1) / 2 := funext round_eq_div
   rw [hfun]
   exact (measurable_of_countable (fun n : ℤ ↦ (n + 1) / 2)).comp
@@ -403,6 +406,22 @@ theorem roundedGaussian_eq_toPMF_map_floor (q : ℕ) [NeZero q] (α : ℝ) :
   apply PMF.toMeasure_injective
   rw [roundedGaussian_toMeasure, Measure.toPMF_toMeasure, hround,
     ← Measure.map_map hfloor (measurable_const_mul _), gaussianReal_map_const_mul, mul_zero, hvar]
+
+/-- The product of `m` independent rounded Gaussians `roundedGaussian q α` is the coordinatewise
+nearest-integer pushforward, modulo `q`, of `m` independent continuous Gaussians of width `α q`. -/
+theorem roundedGaussian_pi_toMeasure_eq_map (m q : ℕ) [NeZero q] (α : ℝ) :
+    (PMF.pi fun _ : Fin m => roundedGaussian q α).toMeasure =
+      (Measure.pi fun _ : Fin m => gaussianReal 0 (((α * q) ^ 2 / (2 * Real.pi)).toNNReal)).map
+        fun y i => ((round (y i) : ℤ) : ZMod q) := by
+  have hcoord : (roundedGaussian q α).toMeasure =
+      (gaussianReal 0 (((α * q) ^ 2 / (2 * Real.pi)).toNNReal)).map
+        fun x : ℝ => ((round x : ℤ) : ZMod q) := by
+    rw [roundedGaussian_eq_toPMF_map_floor q α, Measure.toPMF_toMeasure]
+    simp only [round_eq]
+  rw [PMF.toMeasure_pi]
+  simp only [hcoord]
+  exact (Measure.pi_map_pi fun _ =>
+    ((measurable_of_countable _).comp measurable_round).aemeasurable).symm
 
 /-- Rounding Haar probability measure (`volume`) on `UnitAddCircle` via `roundUnitAddCircle q`
 gives the uniform measure on `ZMod q`. -/

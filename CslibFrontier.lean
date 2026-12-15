@@ -14860,6 +14860,7 @@ public import CslibFrontier.Crypto.Primitives.Garbling.GateGadget.Reduction
 public import CslibFrontier.Foundations.Geometry.Polygonal.RoutePath
 public import CslibFrontier.Computability.PolyTime.CSP.BoundaryGroup
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Circuit
+public import CslibFrontier.Crypto.Computational.LWE.Regev.RoundedGaussian
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.LastBlock
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.ArgumentIndices
 public import CslibFrontier.Computability.Complexity.Classes.NQuasiP

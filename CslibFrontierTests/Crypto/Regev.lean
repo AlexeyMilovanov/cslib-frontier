@@ -9,10 +9,12 @@ module
 import CslibFrontier.Crypto.Computational.GPVIBE.Concrete
 import CslibFrontier.Crypto.Computational.Homomorphic.GSW.Parameters
 import CslibFrontier.Crypto.Computational.LWE.DualRegev.Concrete
+import CslibFrontier.Crypto.Computational.LWE.Regev.RoundedGaussian
 import CslibFrontier.Crypto.Computational.LWE.Regev.Security
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
+import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Tactic.NormNum
 
 /-!
@@ -180,6 +182,102 @@ example (hLWE : DecisionLWE Homomorphic.GSW.Parameters.dimension
     Homomorphic.GSW.Parameters.computableInPolyTime_width
     (Filter.Eventually.of_forall Homomorphic.GSW.Parameters.entropy_margin) hLWE
     keyAdversary keyAdversary_isPPT
+
+-- Non-vacuity witness for `decryptionError`: at `w = 4`, a constant quarter-modulus error `4`
+-- fails whenever the single binary coin is `true` (probability exactly `1 / 2`).
+private theorem witness_decryptionError_half :
+    decryptionError 1 1 4 (PMF.pure 4) false = 1 / 2 := by
+  rw [decryptionError_eq_apply_not, Bool.not_false]
+  have hlaw : decryptLaw 1 1 4 (PMF.pure 4) false =
+      (PMF.uniformOfFintype (Fin 1 → Bool)).map (fun x => x 0) := by
+    simp only [decryptLaw, keyPairLaw, eval_encrypt, PMF.monad_bind_eq_bind,
+      PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind, PMF.bind_map, Function.comp_def]
+    have hpi : PMF.pi (fun _ : Fin 1 => PMF.pure (4 : ZMod (2 ^ 4))) =
+        PMF.pure (fun _ : Fin 1 => (4 : ZMod (2 ^ 4))) := by
+      ext e
+      simp only [PMF.pi_apply, PMF.pure_apply, Fin.prod_univ_one]
+      by_cases h : e = fun _ => 4
+      · subst h
+        simp
+      · have h0 : e 0 ≠ 4 := fun h0 => h <| funext fun i => by
+          rw [Fin.eq_zero i]
+          exact h0
+        simp [h, h0]
+    rw [hpi]
+    simp only [PMF.pure_bind]
+    have hdec (s : Fin 1 → ZMod (2 ^ 4)) (B : Matrix (Fin 1) (Fin 1) (ZMod (2 ^ 4)))
+        (x : Fin 1 → Bool) :
+        decrypt s (encryptWithCoins (LWE.publicMatrix B s fun _ => 4) false x) = x 0 := by
+      have hres := encryptWithCoins_dotProduct_secretVector B s (fun _ => (4 : ℤ)) false x
+      have hmat : LWE.publicMatrix B s (fun _ => (4 : ZMod (2 ^ 4))) =
+          LWE.publicMatrixInt B s (fun _ => (4 : ℤ)) := rfl
+      rw [decrypt, hmat, hres]
+      have hx : x = ![x 0] := funext fun i => by
+        rw [Fin.eq_zero i]
+        rfl
+      rw [hx]
+      cases x 0 <;> decide
+    simp only [hdec, PMF.bind_const, PMF.map]
+    rfl
+  rw [hlaw, PMF.map_apply, tsum_fintype]
+  have hsum : (∑ b : Fin 1 → Bool,
+      @ite ENNReal (true = b 0) (Classical.propDecidable _)
+        (PMF.uniformOfFintype (Fin 1 → Bool) b) 0) = (2 : ENNReal)⁻¹ := by
+    rw [Finset.sum_eq_single (![true] : Fin 1 → Bool)]
+    · simp [PMF.uniformOfFintype_apply]
+    · intro x _ hne
+      have h0 : x 0 = false := by
+        cases hx : x 0
+        · rfl
+        · exact False.elim <| hne <| funext fun i => by
+            rw [Fin.eq_zero i]
+            exact hx
+      simp [h0]
+    · intro h
+      exact (h (Finset.mem_univ _)).elim
+  rw [hsum, ENNReal.toReal_inv, ENNReal.toReal_ofNat, one_div]
+
+-- Concrete non-trivial rounded-Gaussian decryption bound: at `w = 8, m = 1, α = 1 / 64, t = 2`,
+-- `decryptionError_roundedGaussian_le` certifies failure probability strictly below `1 / 1000`.
+private theorem witness_roundedGaussian_decryptionError_lt :
+    decryptionError 1 1 8 (ProbabilityTheory.roundedGaussian (2 ^ 8) (1 / 64)) false ≤
+      2 * Real.exp (-Real.pi * 2 ^ 2) ∧
+    2 * Real.exp (-Real.pi * 2 ^ 2) < 1 / 1000 := by
+  refine ⟨decryptionError_roundedGaussian_le (by norm_num) (by norm_num) (by norm_num)
+    (by norm_num) false, ?_⟩
+  have hpi : (12 : ℝ) < Real.pi * 2 ^ 2 := by linarith [Real.pi_gt_three]
+  have h2e : (2 : ℝ) ≤ Real.exp 1 := by linarith [Real.add_one_le_exp (1 : ℝ)]
+  have hexp12 : (4096 : ℝ) ≤ Real.exp 12 := by
+    calc (4096 : ℝ) = (2 : ℝ) ^ (12 : ℕ) := by norm_num
+      _ ≤ (Real.exp 1) ^ (12 : ℕ) := pow_le_pow_left₀ (by norm_num) h2e 12
+      _ = Real.exp 12 := by
+          rw [← Real.exp_natCast_mul]
+          norm_num
+  have hlt : Real.exp (-Real.pi * 2 ^ 2) < (4096 : ℝ)⁻¹ := by
+    rw [show -Real.pi * 2 ^ 2 = -(Real.pi * 2 ^ 2) by ring, Real.exp_neg]
+    exact inv_strictAnti₀ (by positivity) (hexp12.trans_lt (Real.exp_lt_exp.mpr hpi))
+  linarith
+
+-- Concrete values of the Corollary 1.4 parameter schedules and fixed-`k` IND-CPA instantiation.
+example :
+    sampleCount 2 4 = 44 ∧
+    sampleCount 2 4 * ((2 * 4 + 1) * 4) = 1584 ∧
+    growingFactor 1 16 = 2 ∧
+    growingFactor 2 16 = 4 := by
+  decide
+
+example (hLWE : DecisionLWE (fun n => 2 * n) (fun n => sampleCount 2 n) id
+      (fun n => ProbabilityTheory.roundedGaussian (2 ^ n) (noiseRate 2 n))) :
+    Negligible fun security => Game.advantage
+      (Encryption.publicKeyGame
+        (LWE.realEnsemble (fun n => 2 * n) (fun n => sampleCount 2 n) id
+          (fun n => ProbabilityTheory.roundedGaussian (2 ^ n) (noiseRate 2 n)) security)
+        (fun n => encryptSerialized (2 * n) (sampleCount 2 n) n) keyAdversary false security)
+      (Encryption.publicKeyGame
+        (LWE.realEnsemble (fun n => 2 * n) (fun n => sampleCount 2 n) id
+          (fun n => ProbabilityTheory.roundedGaussian (2 ^ n) (noiseRate 2 n)) security)
+        (fun n => encryptSerialized (2 * n) (sampleCount 2 n) n) keyAdversary true security) :=
+  indCPA_publicKeyGame_roundedGaussian_fixed_of_decisionLWE 2 hLWE keyAdversary keyAdversary_isPPT
 
 -- A stateful word-level adaptive multi-challenge adversary whose queries depend on the saved
 -- state and latest ciphertext word in the reverse transcript, updating the saved state at every
