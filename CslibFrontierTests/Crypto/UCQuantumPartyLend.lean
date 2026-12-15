@@ -11,6 +11,7 @@ import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Classical
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.LinkSemantics
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.Circuit
+import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.ImportedCalls
 import CslibFrontierTests.Crypto.UCPPT
 
 /-!
@@ -163,6 +164,45 @@ theorem partyLend_law (κ : ℕ) (z : List Bool) :
     DeviceState.evolve_one]
   simp only [measure_basis, PMF.pure_bind, PMF.pure_map]
   rfl
+
+/-! ### Counting imported calls
+
+A machine applies a gate to the caller's wire, draws a private coin and forwards the wire.
+Only the last operation consumes its imported-call allowance.
+-/
+
+namespace ImportedCalls
+
+private abbrev wires (_ : Unit) := Fin 1
+private abbrev reply (_ : Unit) := Unit
+private abbrev ports := QPorts (Empty ⊕ Fin 1) wires reply
+
+private noncomputable def forward : QMachine Empty wires reply wires reply where
+  State := Unit
+  init := pure ()
+  handle _ s := do
+    let _ ← ProbOracleComp.query (spec := ports)
+      (.inl ⟨1, Function.Embedding.inr, .unitary Gate.hadamard⟩)
+    let _ ← ProbOracleComp.sample (spec := ports) (ProbComp.unifFin 1)
+    let r ← ProbOracleComp.query (spec := ports) (.inr ⟨(), Function.Embedding.inr⟩)
+    pure (r, s)
+
+private theorem oneCall : ImportedBound forward 1 := by
+  intro q s
+  refine OracleComp.IsCostBounded.liftBind_iff.mpr ⟨Nat.zero_le _, fun _ => ?_⟩
+  refine OracleComp.IsCostBounded.liftBind_iff.mpr ⟨Nat.zero_le _, fun _ => ?_⟩
+  exact OracleComp.IsCostBounded.liftBind_iff.mpr ⟨le_rfl, fun _ => .pure _ _⟩
+
+example : ¬ ImportedBound forward 0 := by
+  intro h
+  have hgate := OracleComp.IsCostBounded.liftBind_iff.mp (h () ())
+  have hcoin := OracleComp.IsCostBounded.liftBind_iff.mp (hgate.2 ())
+  have hport := OracleComp.IsCostBounded.liftBind_iff.mp (hcoin.2 0)
+  exact Nat.not_succ_le_zero 0 hport.1
+
+example : ImportedBound (forward.comp forward) 1 := oneCall.comp oneCall
+
+end ImportedCalls
 
 end CslibFrontierTests.Crypto.UCQuantumPartyLend
 
