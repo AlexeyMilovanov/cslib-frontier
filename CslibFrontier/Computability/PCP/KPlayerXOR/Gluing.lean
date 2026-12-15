@@ -29,7 +29,7 @@ This module supplies the gluing, reading-sequence lexicographic descent, and ten
 Cauchy–Schwarz exponential-decay step toward parallel repetition for `k`-player XOR games over
 `𝔽_p` ([BravermanMinzer2026]). Assembling this step together with `Basic.lean` and
 `CommutingEmbedding.lean` into the top-level parallel-repetition decay theorem for
-`KPlayerXORGame` is a separate step.
+`KPlayerXORGame` remains open and is tracked in #12075.
 
 ## Main results
 

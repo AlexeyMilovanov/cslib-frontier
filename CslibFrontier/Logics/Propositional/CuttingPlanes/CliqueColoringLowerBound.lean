@@ -16,12 +16,16 @@ import CslibFrontier.Logics.Propositional.CuttingPlanes.CliqueColoring
 /-!
 # Unrestricted-Weight Cutting Planes Exponential Lower Bound on Clique–Coloring
 
-Proves **Pudlák's unrestricted-weight monotone integer-circuit feasible interpolation theorem**
-[Pudlak1997] and **unconditional exponential line-count lower bound** [Pudlak1997], [Krajicek1997]
-directly on canonical `Cslib.Logic.PL.CuttingPlanes` refutations of
-`Cslib.Logic.PL.CNF.cliqueColoring`:
+Steps toward **Pudlák's unrestricted-weight monotone real-circuit interpolation theorem** and
+**exponential cutting planes lower bound for clique–coloring** [Pudlak1997] (see also
+[Krajicek1997]), proved directly on canonical `Cslib.Logic.PL.CuttingPlanes` refutations of
+`Cslib.Logic.PL.CNF.cliqueColoring`. They are not the cited results: the interpolation step assumes
+that every inequality of `ΓA` depends on at most one shared variable (Pudlák's interpolation allows
+arbitrary nonnegative combinations of shared variables), and the lower bound holds along the sparse
+vertex-count schedule `rpN t` with exponent `(n / log² n) ^ (1 / 8)` rather than for all large `n`
+with Pudlák's exponent `(n / log n) ^ (1 / 3)`. The cited endpoints remain open in #12269.
 
-1. **Unrestricted-weight monotone integer interpolation (`IsProof.exists_monRealDAG_int`):**
+1. **Unit-shared monotone integer interpolation (`IsProof.exists_monRealDAG_int_of_unitShared`):**
    every canonical `CuttingPlanes.IsProof` refutation `ls` of `ΓA(x, y) ∪ ΓB(x, z)` with arbitrary
    unbounded integer coefficients—where each inequality of `ΓA` has nonnegative shared coefficients
    supported on at most one shared variable—compiles line-by-line into a `MonRealDAG m ℤ` of size at
@@ -29,10 +33,11 @@ directly on canonical `Cslib.Logic.PL.CuttingPlanes` refutations of
    (`¬ 0 ≤ D.eval v`). Addition compiles to `(· + ·)`, nonnegative scaling to `(c * ·)`, and
    Chvátal–Gomory rounded division to monotone floor division `(· / c)`.
 2. **Unconditional exponential lower bound (`two_pow_le_of_refutableInSize_cliqueColoring`):**
-   combining `IsProof.exists_monRealDAG_int` with `monRealDAG_clique_coloring_exp_lb` and
-   `MonRealDAG.binCount_le_size` shows that for every `t ≥ 1`, every canonical cutting planes
-   refutation of `(CNF.cliqueColoring (rpN t) (rpK t) (rpK t - 1)).toIneqs`—regardless of
-   coefficient magnitude—has at least `2 ^ (2 * rpR t)` lines.
+   combining `IsProof.exists_monRealDAG_int_of_unitShared` with
+   `monRealDAG_clique_coloring_exp_lb` and `MonRealDAG.binCount_le_size` shows that for every
+   `t ≥ 1`, every canonical cutting planes refutation of
+   `(CNF.cliqueColoring (rpN t) (rpK t) (rpK t - 1)).toIneqs`—regardless of coefficient
+   magnitude—has at least `2 ^ (2 * rpR t)` lines.
 3. **No polynomial refutation bound
    (`not_exists_polynomiallyBounded_refutableInSize_cliqueColoring`):** no `PolynomiallyBounded`
    function of `edgeCount (rpN t)` bounds the cutting planes refutation size of
@@ -40,13 +45,14 @@ directly on canonical `Cslib.Logic.PL.CuttingPlanes` refutations of
 
 ## Main results
 
-* `Cslib.Logic.PL.CuttingPlanes.IsProof.exists_monRealDAG_int`: Pudlák's unrestricted-weight
-  monotone integer-circuit interpolation [Pudlak1997].
+* `Cslib.Logic.PL.CuttingPlanes.IsProof.exists_monRealDAG_int_of_unitShared`: unrestricted-weight
+  monotone integer-circuit interpolation when each `ΓA` inequality has at most one shared variable,
+  a step after [Pudlak1997].
 * `Cslib.Logic.PL.CuttingPlanes.two_pow_le_of_refutableInSize_cliqueColoring`: exponential line
-  lower bound for unrestricted-weight cutting planes on `CNF.cliqueColoring` [Pudlak1997],
-  [Krajicek1997].
+  lower bound along `rpN t` for unrestricted-weight cutting planes on `CNF.cliqueColoring`, a step
+  after [Pudlak1997], [Krajicek1997].
 * `Cslib.Logic.PL.CuttingPlanes.not_exists_polynomiallyBounded_refutableInSize_cliqueColoring`:
-  superpolynomial separation for unrestricted-weight cutting planes [Pudlak1997], [Krajicek1997].
+  no polynomial refutation-size bound along `rpN t`, a step after the same results.
 
 ## References
 
@@ -427,13 +433,16 @@ private theorem prefixInterpolates_of_isProof
     obtain ⟨gates₀, h₀⟩ := ih
     exact prefixInterpolates_div h₀ hc hdvd hI
 
-/-- **Pudlák's unrestricted-weight monotone integer-circuit interpolation for canonical
-`Cslib.Logic.PL.CuttingPlanes.IsProof`** [Pudlak1997]. Given any canonical cutting planes
-refutation `ls` of `ΓA(x, y) ∪ ΓB(x, z)` with arbitrary unbounded integer coefficients where every
-inequality of `ΓA` has nonnegative shared coefficients (`hpos`) supported on at most one shared
-variable (`hunit`), there is a `MonRealDAG m ℤ` of size at most `ls.length` separating
-`ΓA`-extendible assignments (`0 ≤ D.eval u`) from `ΓB`-extendible assignments (`¬ 0 ≤ D.eval v`). -/
-public theorem IsProof.exists_monRealDAG_int
+/-- **Unit-shared monotone integer-circuit interpolation for canonical
+`Cslib.Logic.PL.CuttingPlanes.IsProof`**, a step after [Pudlak1997] and not Pudlák's
+interpolation theorem: Pudlák allows arbitrary nonnegative combinations of shared variables in
+`ΓA`, while this step assumes `hunit` (the faithful statement is tracked in #12269). Given any
+canonical cutting planes refutation `ls` of `ΓA(x, y) ∪ ΓB(x, z)` with arbitrary unbounded integer
+coefficients where every inequality of `ΓA` has nonnegative shared coefficients (`hpos`) supported
+on at most one shared variable (`hunit`), there is a `MonRealDAG m ℤ` of size at most `ls.length`
+separating `ΓA`-extendible assignments (`0 ≤ D.eval u`) from `ΓB`-extendible assignments
+(`¬ 0 ≤ D.eval v`). -/
+public theorem IsProof.exists_monRealDAG_int_of_unitShared
     {ΓA : Set (Ineq (Fin m ⊕ Y))} {ΓB : Set (Ineq (Fin m ⊕ Z))}
     {ls : List (Ineq (Fin m ⊕ (Y ⊕ Z)))}
     (h : IsProof (Ineq.relabel (Sum.map id Sum.inl) '' ΓA ∪
@@ -479,16 +488,18 @@ private theorem exists_monRealDAG_of_refutableInSize_cliqueColoring {n k r s : �
   rcases h with ⟨ls, hls, hc, hlen⟩
   rw [CNF.cliqueColoring, CNF.toIneqs_appendShared] at hls
   obtain ⟨hpos, hunit⟩ := CNF.clique_toIneqs_unit_monotone n k
-  obtain ⟨D, hDsz, hLeft, hRight⟩ := hls.exists_monRealDAG_int hc hpos hunit
+  obtain ⟨D, hDsz, hLeft, hRight⟩ := hls.exists_monRealDAG_int_of_unitShared hc hpos hunit
   refine ⟨D, hDsz.trans hlen, fun x hx => ?_, fun x hx => ?_⟩
   · obtain ⟨q, hq⟩ := (CNF.exists_eval_clique_iff x).2 hx
     exact hLeft x q ((CNF.holds_toIneqs_iff (Sum.elim x q) _).2 hq)
   · obtain ⟨z, hz⟩ := (CNF.exists_eval_coloring_iff x).2 hx
     exact hRight x z ((CNF.holds_toIneqs_iff (Sum.elim x z) _).2 hz)
 
-/-- **Pudlák's unconditional unrestricted-weight Cutting Planes exponential lower bound on
-canonical `Cslib.Logic.PL.CNF.cliqueColoring`** [Pudlak1997], [Krajicek1997]. For every `t ≥ 1`,
-every canonical cutting planes refutation of
+/-- **Unrestricted-weight Cutting Planes exponential lower bound on canonical
+`Cslib.Logic.PL.CNF.cliqueColoring` along the schedule `rpN t`**, a step after [Pudlak1997],
+[Krajicek1997] and not Pudlák's lower bound: it holds only at the vertex counts `rpN t`, with the
+sunflower exponent `(n / log² n) ^ (1 / 8)` instead of Pudlák's `(n / log n) ^ (1 / 3)` for all
+large `n` (tracked in #12269). For every `t ≥ 1`, every canonical cutting planes refutation of
 `(CNF.cliqueColoring (rpN t) (rpK t) (rpK t - 1)).toIneqs`—with arbitrary unbounded integer
 coefficients—has at least `2 ^ (2 * rpR t)` lines. -/
 public theorem two_pow_le_of_refutableInSize_cliqueColoring {t s : ℕ} (ht : 1 ≤ t)
@@ -498,9 +509,11 @@ public theorem two_pow_le_of_refutableInSize_cliqueColoring {t s : ℕ} (ht : 1 
   exact (monRealDAG_clique_coloring_exp_lb ht D 0 hLeft hRight).trans
     (D.binCount_le_size.trans hDsz)
 
-/-- **No polynomial upper bound for unrestricted-weight Cutting Planes on `CNF.cliqueColoring`**
-[Pudlak1997], [Krajicek1997]. No `PolynomiallyBounded` function `f` of `edgeCount (rpN t)` bounds
-the cutting planes refutation size of `CNF.cliqueColoring (rpN t) (rpK t) (rpK t - 1)`. -/
+/-- **No polynomial upper bound for unrestricted-weight Cutting Planes on `CNF.cliqueColoring`
+along `rpN t`**, a step after [Pudlak1997], [Krajicek1997] (see
+`two_pow_le_of_refutableInSize_cliqueColoring`; tracked in #12269). No `PolynomiallyBounded`
+function `f` of `edgeCount (rpN t)` bounds the cutting planes refutation size of
+`CNF.cliqueColoring (rpN t) (rpK t) (rpK t - 1)`. -/
 public theorem not_exists_polynomiallyBounded_refutableInSize_cliqueColoring :
     ¬ ∃ f : ℕ → ℕ, PolynomiallyBounded f ∧ ∀ t ≥ 1,
       RefutableInSize (CNF.cliqueColoring (rpN t) (rpK t) (rpK t - 1)).toIneqs

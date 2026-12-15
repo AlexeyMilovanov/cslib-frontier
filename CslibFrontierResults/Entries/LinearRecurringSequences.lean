@@ -40,8 +40,8 @@ register_result "lidl-niederreiter-hankel-determinant" where
     in the same module."
 
 register_result "lidl-niederreiter-period-eq-order" where
-  title := "The least period of a linear recurring sequence is the order of its minimal \
-    polynomial"
+  title := "The least period of a purely periodic linear recurring sequence is the order of its \
+    minimal polynomial"
   topic := "coding theory"
   sources := [
     { paper := LidlNiederreiter1997,
@@ -66,11 +66,12 @@ register_result "lidl-niederreiter-period-eq-order" where
     ultimately periodic sequences over a finite field, with the eventual period and the order \
     of the minimal polynomial after factoring out powers of X; the two statements agree for \
     purely periodic sequences, that is when the minimal polynomial has nonzero constant term \
-    (minimalPeriod_shift_pos_iff). Eventually periodic sequences are not treated."
+    (minimalPeriod_shift_pos_iff). Eventually periodic sequences are not treated; the \
+    ultimately periodic statement remains open (#12246)."
 
 register_result "lidl-niederreiter-period-of-sum" where
-  title := "The least period of a sum of sequences with pairwise coprime minimal polynomials is \
-    the lcm of their least periods"
+  title := "The least period of a sum of purely periodic sequences with pairwise coprime minimal \
+    polynomials is the lcm of their least periods"
   topic := "coding theory"
   sources := [
     { paper := LidlNiederreiter1997,
@@ -97,4 +98,4 @@ register_result "lidl-niederreiter-period-of-sum" where
     lcm of their least periods of pure periodicity (0 when a summand is not purely periodic); \
     the two-summand case is stated separately. Accepted deviation: the source speaks of the \
     least period of ultimately periodic sequences over a finite field; the two agree for \
-    purely periodic summands."
+    purely periodic summands. The ultimately periodic statement remains open (#12246)."

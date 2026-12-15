@@ -232,9 +232,9 @@ section
 
 Concrete witnesses exercising:
 
-* `IsProof.exists_monRealDAG_int` on an explicit cutting planes refutation over an infinite private
-  variable type `Y = ℕ` using `hyp`, `nonneg`, `add`, `smul`, and rounded `div`, witnessing strict
-  separation between a `ΓA`-extendible input and a `ΓB`-extendible input;
+* `IsProof.exists_monRealDAG_int_of_unitShared` on an explicit cutting planes refutation over an
+  infinite private variable type `Y = ℕ` using `hyp`, `nonneg`, `add`, `smul`, and rounded `div`,
+  witnessing strict separation between a `ΓA`-extendible input and a `ΓB`-extendible input;
 * paired non-vacuity and nontrivial lower bound (`16 ≤ s`) for
   `two_pow_le_of_refutableInSize_cliqueColoring` at `t = 1`;
 * instantiation of `not_exists_polynomiallyBounded_refutableInSize_cliqueColoring` against the
@@ -299,7 +299,7 @@ example :
   have hunit : ∀ E ∈ ΓA, ∀ i₁ i₂ : Fin 1,
       E.coeff (.inl i₁) ≠ 0 → E.coeff (.inl i₂) ≠ 0 → i₁ = i₂ :=
     fun _ _ i₁ i₂ _ _ => Subsingleton.elim i₁ i₂
-  obtain ⟨D, hsz, hA, hB⟩ := hproof.exists_monRealDAG_int
+  obtain ⟨D, hsz, hA, hB⟩ := hproof.exists_monRealDAG_int_of_unitShared
     (hdiv_eq ▸ List.mem_cons_self) hpos hunit
   have hcontra : ∀ {V : Type} (σ : V → Bool), (Ineq.contra : Ineq V).lhs σ = 0 := fun _ => by
     simp [Ineq.lhs_eq_finsuppSum]

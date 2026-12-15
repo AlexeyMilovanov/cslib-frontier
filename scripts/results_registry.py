@@ -261,7 +261,6 @@ LEGACY_UNVERIFIED_REVIEWED_IDS = frozenset({
     "monotone-nc-hierarchy-in-p",
     "naor-shamir-k-of-k-visual-crypto",
     "naor-shamir-two-of-n-visual-crypto",
-    "nash-williams-spanning-tree-packing",
     "non-shannon-infinite-families",
     "paterson-zwick-weighted-twig-shrinkage",
     "patrascu-demaine-partial-sums-lower-bound",

@@ -85,12 +85,10 @@ register_result "rado-transversal-duality" where
     directly)."
 
 register_result "nash-williams-spanning-tree-packing" where
-  title := "Nash-Williams–Tutte edge-disjoint spanning-tree packing theorem and 2k-edge-connected \
-    corollary"
+  title := "Simple-graph case of the Nash-Williams–Tutte edge-disjoint spanning-tree packing \
+    theorem and 2k-edge-connected corollary"
   topic := "combinatorics"
   sources := [
-    { paper := NashWilliams1961, theorem := unverified, locator := unverified },
-    { paper := Tutte1961, theorem := unverified, locator := unverified },
     { paper := Edmonds1965Lehman,
       theorem := "Theorem 2",
       locator := "J. Res. NBS 69B (1965), Section 2.2, p. 74" }
@@ -104,14 +102,16 @@ register_result "nash-williams-spanning-tree-packing" where
   ]
   review := .agentReviewed
   reviewNote := "Independent agent primary-source check by up-srccheck-batch-b against \
-    Edmonds1965Lehman NIST PDF (SHA-256 58a51bc6); NashWilliams1961/Tutte1961 unverified; \
-    not human review."
+    Edmonds1965Lehman NIST PDF (SHA-256 58a51bc6); not human review. The unverified \
+    NashWilliams1961 and Tutte1961 citations were moved to scope as historical credit."
   scope := "Finite nonempty simple graphs G : SimpleGraph V ([Fintype V] [DecidableEq V] \
     [Nonempty V] [DecidableRel G.Adj]) and k : ℕ. Characterizes k pairwise edge-disjoint spanning \
     trees of G via partitionCrossEdges G P ≥ k * (P.parts.card - 1) over all \
     P : Finpartition (Finset.univ : Finset V), deduces k edge-disjoint spanning trees when every \
     proper nonempty cut has at least 2k edges, and evaluates the exact packing threshold k ≤ n / 2 \
-    for K_n (n ≥ 2). Multigraphs are not modeled (simple graphs only)."
+    for K_n (n ≥ 2). Multigraphs are not modeled: this is the simple-graph case of the theorem, \
+    whose multigraph (and graphic-matroid) statement remains open (#12271). Historical credit: \
+    NashWilliams1961 and Tutte1961 (not inspected directly)."
 
 register_result "nash-williams-arboricity" where
   title := "Nash-Williams exact graph arboricity theorem and closed forms for complete, complete \

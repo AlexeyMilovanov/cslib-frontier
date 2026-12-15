@@ -215,25 +215,19 @@ private theorem isSimple_secondEigenvalue_le_of_rayleigh {V D : Type*} [Fintype 
   rw [div_mul_eq_mul_div, le_div_iff₀ hd_pos]
   exact le_of_mul_le_mul_left (by linarith) hn_pos
 
-/-- For any simple rotation map `R : Cslib.RotationMap V D` whose underlying simple graph satisfies
-`IsRamanujanBipartite R.toSimpleGraph |D|`, the normalized second eigenvalue satisfies
-`R.secondEigenvalue ≤ 2 √(|D| - 1) / |D|`. -/
+/-- For any simple rotation map `R : Cslib.RotationMap V D` of positive degree `|D|` whose
+underlying simple graph satisfies `IsRamanujanBipartite R.toSimpleGraph |D|`, the normalized second
+eigenvalue satisfies `R.secondEigenvalue ≤ 2 √(|D| - 1) / |D|`. The degree hypothesis `hD` keeps
+the normalization `/ |D|` away from the junk value `x / 0 = 0`. -/
 theorem Cslib.RotationMap.IsSimple.secondEigenvalue_le_of_isRamanujanBipartite
     {V D : Type*} [Fintype V] [DecidableEq V] [Fintype D] {R : Cslib.RotationMap V D}
-    (hR : R.IsSimple)
+    (hR : R.IsSimple) (hD : 0 < Fintype.card D)
     (hBip : Cslib.Ramanujan.IsRamanujanBipartite R.toSimpleGraph (Fintype.card D)) :
     R.secondEigenvalue ≤
       2 * Real.sqrt ((Fintype.card D : ℝ) - 1) / (Fintype.card D : ℝ) := by
   rcases subsingleton_or_nontrivial V with hV | hV
   · rw [R.secondEigenvalue_eq_zero_of_subsingleton]; positivity
-  · rcases Nat.eq_zero_or_pos (Fintype.card D) with hD | hD
-    · have : IsEmpty D := Fintype.card_eq_zero_iff.1 hD
-      rw [hD, Nat.cast_zero, div_zero]
-      refine R.secondEigenvalue_le_iff.2 fun f _ ↦ ?_
-      have hwalk0 : ∀ v : V, R.walk f v = 0 := fun v ↦ by
-        rw [Cslib.RotationMap.walk_apply, univ_eq_empty, expect_empty]
-      simp only [hwalk0, mul_zero, expect_const_zero, zero_mul, le_refl]
-    · exact isSimple_secondEigenvalue_le_of_rayleigh hR hD fun z hz ↦ hBip.rayleigh_le hz
+  · exact isSimple_secondEigenvalue_le_of_rayleigh hR hD fun z hz ↦ hBip.rayleigh_le hz
 
 /-! ### 2. Combinatorial and one-sided spectral bounds on `SimpleGraph` -/
 
