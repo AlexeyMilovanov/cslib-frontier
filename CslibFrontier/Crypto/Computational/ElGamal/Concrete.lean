@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.Control
 public import CslibFrontier.Crypto.Computational.DiffieHellman.WithKey.ControlConcrete
 public import CslibFrontier.Crypto.Computational.ElGamal.Decodable
 public import CslibFrontier.Crypto.Computational.ElGamal.KDF
+public import CslibFrontier.Crypto.Computational.ElGamal.KDFControl
 public import CslibFrontier.Crypto.Computational.Encryption.Hybrid.ControlConcrete
 public import CslibFrontier.Crypto.Computational.Encryption.StageControl
 public import CslibFrontier.Crypto.Game.Concrete
@@ -121,25 +122,6 @@ open scoped ENNReal NNReal
 /-! ### Finite-control KDF predicate -/
 
 section PrepareAndKDF
-
-/-- A key-derivation distinguisher over `F` runs within finite-control profile `B` on
-`F.encKDFInput`. -/
-abbrev WithinKDFControl (F : PrimeOrderGroupFamily) (n : ℕ) (B : ControlProfile)
-    (distinguisher : F.KDFDistinguisher) : Prop :=
-  WithinControlProfile F.encKDFInput encBool n B fun x =>
-    distinguisher x.secParam x.groupParameters x.leftPublic x.rightPublic x.key
-
-/-- Recover asymptotic `PrimeOrderGroupFamily.SecureKDF` from finite-control concrete
-`WithinKDFControl` bounds that are negligible for every polynomially bounded step profile. -/
-theorem kdf_of_controlWithin {F : PrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc}
-    {H : F.Desc × List Bool → List Bool} {msgLen : ℕ → ℕ} {ε : ℕ → ControlProfile → ℝ≥0}
-    (hKDF : Game.IndistinguishableWithin (F.kdfRealGame setup H) (F.kdfIdealGame setup msgLen)
-      (WithinKDFControl F) ε)
-    (hneg : ∀ b : ControlProfile, PolynomiallyBounded b.profile → Negligible fun n => ε n b) :
-    F.SecureKDF setup H msgLen := by
-  intro D hD
-  obtain ⟨b, hb, hw⟩ := exists_withinControlProfile_of_isPPTOn hD
-  exact negligible_of_le (hneg b hb) fun n => hKDF n b D (hw n)
 
 private theorem exists_withinControlProfile_kemToKDFDistinguisher {F : PrimeOrderGroupFamily} :
     ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
@@ -736,16 +718,6 @@ theorem not_indcpaControlWithin_elGamalBitEncryptProb (F : PrimeOrderGroupFamily
         (WithinStageControl encBool) ε :=
   Game.IndistinguishableWithin.not_of_lt n B (elGamalZeroExponentAdversary F desc) hw
     (hlt.trans_le (inv_order_sub_le_advantage_gameOn_elGamalBit_zeroExp F desc n))
-
-/-- Constant-KDF KEM distinguisher checking whether the encapsulated key equals
-`List.replicate k false`. -/
-@[expose] def constKdfKEMDistinguisher (k : ℕ) : Distinguisher :=
-  fun _ input => pure (decide (undelimit (dropDelimited input) = List.replicate k false))
-
-/-- `constKdfKEMDistinguisher k` is uniform strict PPT. -/
-theorem isPPT_constKdfKEMDistinguisher (k : ℕ) :
-    IsPPT encBool (constKdfKEMDistinguisher k) := by
-  realize_ppt [constKdfKEMDistinguisher]
 
 /-- Under the constant KDF `fun _ => List.replicate k false`, `constKdfKEMDistinguisher k` breaks
 Hashed ElGamal KEM with exact advantage `1 - (1 : ℝ≥0) / 2 ^ k`, witnessing that `SecureKDF` is

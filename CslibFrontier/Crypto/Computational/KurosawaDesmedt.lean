@@ -421,7 +421,8 @@ private theorem encodePublicKey_eq_encode (d : F.Desc) (u : F.Carrier d) (sk : S
   simp only [encodePublicKey, publicKey, PublicKey.toWords, SecretKeyNat.toSecretKey,
     projHashAux, projHash, F.smul_encode, F.add_encode]
 
-private theorem encodeDecaps_eq_encode (tagNat : F.Desc × List Bool × List Bool → ℕ) (d : F.Desc)
+/-- `encodeDecaps` agrees with `F.encode d ∘ decaps` on encoded ciphertext elements. -/
+theorem encodeDecaps_eq_encode (tagNat : F.Desc × List Bool × List Bool → ℕ) (d : F.Desc)
     (sk : SecretKeyNat) (u₁ u₂ : F.Carrier d) :
     encodeDecaps F tagNat d sk (F.encode d u₁) (F.encode d u₂) =
       F.encode d (decaps (tagOfNat F tagNat d) (sk.toSecretKey d) ⟨u₁, u₂⟩) := by
@@ -654,12 +655,15 @@ and `r ← F.sampleExp n d`, forms `pk = encodePublicKey F d (F.encode d u) sk` 
     let u₂ := F.smul (d, r, F.encode d u)
     D n (Encryption.encKEMChallenge (pk, (key, encCiphertextWords ⟨u₁, u₂⟩)))
 
-private theorem isPPTOn_sampleSecretKeyNatProb_ddh :
+/-- `sampleSecretKeyNatProb` on a `DDHInput` is uniform strict PPT. -/
+theorem isPPTOn_sampleSecretKeyNatProb_ddh :
     IsPPTOn F.encDDHInput encSecretKeyNat fun x =>
       sampleSecretKeyNatProb F x.secParam x.groupParameters := by
   realize_ppt [sampleSecretKeyNatProb]
 
-private theorem computableInPolyTime_pk_of_ddh {γ : Type} {encIn : γ ↪ List Bool}
+/-- Word-level encoding of `publicKey (sk.toSecretKey d) u` from `DDHInput` and `SecretKeyNat`
+is polynomial-time computable. -/
+theorem computableInPolyTime_pk_of_ddh {γ : Type} {encIn : γ ↪ List Bool}
     {x : γ → F.DDHInput} {sk : γ → SecretKeyNat}
     (hx : ComputableInPolyTime x encIn F.encDDHInput)
     (hsk : ComputableInPolyTime sk encIn encSecretKeyNat) :
@@ -672,7 +676,9 @@ private theorem computableInPolyTime_pk_of_ddh {γ : Type} {encIn : γ ↪ List 
       (F.encode (x a).groupParameters (x a).leftPublic) (sk a))
     encIn encBits).of_enc_eq fun a => (encodePublicKey_eq_encode F _ _ _).symm
 
-private theorem computableInPolyTime_ct_of_ddh {γ : Type} {encIn : γ ↪ List Bool}
+/-- Word-level encoding of a `DDHInput` ciphertext pair `(rightPublic, candidateShared)` is
+polynomial-time computable. -/
+theorem computableInPolyTime_ct_of_ddh {γ : Type} {encIn : γ ↪ List Bool}
     {x : γ → F.DDHInput} (hx : ComputableInPolyTime x encIn F.encDDHInput) :
     ComputableInPolyTime
       (fun a => encCiphertextWords (⟨(x a).rightPublic, (x a).candidateShared⟩ :

@@ -16,7 +16,8 @@ import CslibFrontier.Crypto.Protocols.DLEQVRF.Security
 import CslibFrontier.Crypto.Protocols.HMQV
 import CslibFrontier.Crypto.Computational.DamgardJurik
 import Mathlib.Tactic.NormNum.Prime
-import CslibFrontier.Crypto.Computational.KurosawaDesmedt
+import CslibFrontier.Crypto.Computational.KurosawaDesmedt.Concrete
+import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontierTests.Crypto.PrimeFieldGroups
 import CslibFrontier.Tactic.RealizePPT
 
@@ -672,8 +673,8 @@ Concrete `decide` and numeric boundary tests in `ZMod 7` (`PrimeFieldGroups.prim
 
 namespace CslibFrontierTests.Crypto.KurosawaDesmedt
 
-open Cslib Cslib.Crypto Cslib.Crypto.KurosawaDesmedt Probability
-  CslibFrontierTests.Crypto.PrimeFieldGroups
+open Cslib Cslib.Crypto Cslib.Crypto.KurosawaDesmedt Cslib.Crypto.PrimeOrderGroupFamily
+  Probability Turing.MultiTapeTM CslibFrontierTests.Crypto.PrimeFieldGroups
 open scoped NNReal
 
 /-- The prime `7` as group parameters. -/
@@ -758,6 +759,120 @@ example :
   refine ⟨hle, ?_⟩
   rw [hddh1, hddh2, hinv]
   norm_num
+
+/- ### Concrete finite-control slack, degenerate-KDF refutation, and order sharpness -/
+
+example :
+    kdRawSlack primeFields (fun _ => d₇) 5 < 1 ∧
+    kdKemSlack primeFields (fun _ => d₇) 6 < 1 ∧
+    (0 : ℝ≥0) < (primeFields.order d₇ : ℝ≥0)⁻¹ -
+      (primeFields.order d₇ : ℝ≥0)⁻¹ * (primeFields.order d₇ : ℝ≥0)⁻¹ ∧
+    ((primeFields.order d₇ : ℝ≥0)⁻¹ -
+      (primeFields.order d₇ : ℝ≥0)⁻¹ * (primeFields.order d₇ : ℝ≥0)⁻¹ =
+      Experiment.advantage
+        ((kdKEM primeFields d₇ tag₇).cpaExperiment
+          ((fun ζ : ZMod (primeFields.order d₇) => ζ • primeFields.generator d₇) <$>
+            ($ᵗ ZMod (primeFields.order d₇)))
+          (kdZeroCiphertextAdv primeFields 0 d₇) false)
+        ((kdKEM primeFields d₇ tag₇).cpaExperiment
+          ((fun ζ : ZMod (primeFields.order d₇) => ζ • primeFields.generator d₇) <$>
+            ($ᵗ ZMod (primeFields.order d₇)))
+          (kdZeroCiphertextAdv primeFields 0 d₇) true)) := by
+  refine ⟨?_, ?_, ?_, (advantage_kdKEM_zeroCiphertext_eq primeFields d₇ tag₇).symm⟩
+  · have hinv : (primeFields.order d₇ : ℝ≥0)⁻¹ = (7 : ℝ≥0)⁻¹ := rfl
+    simp only [kdRawSlack, hinv]
+    norm_num
+  · have hinv : (primeFields.order d₇ : ℝ≥0)⁻¹ = (7 : ℝ≥0)⁻¹ := rfl
+    simp only [kdKemSlack, hinv]
+    norm_num
+  · have hinv : (primeFields.order d₇ : ℝ≥0)⁻¹ = (7 : ℝ≥0)⁻¹ := rfl
+    rw [hinv]
+    norm_num
+
+example (tagNat : PrimeDesc × List Bool × List Bool → ℕ) :
+    IsPPT encBool (constKdfKEMDistinguisher 2) ∧
+    (kdZeroCiphertextAdv primeFields).IsPPT ∧
+    Game.advantage
+      (ProbComp.eval (Encryption.kemRealGame (kdKeyGenProb primeFields (fun _ => d₇))
+        (kdEncapsProb primeFields tagNat (fun _ => List.replicate 2 false) (fun _ => d₇))
+        (constKdfKEMDistinguisher 2) 0))
+      (ProbComp.eval (Encryption.kemIdealGame (fun _ => 2) (kdKeyGenProb primeFields (fun _ => d₇))
+        (kdEncapsProb primeFields tagNat (fun _ => List.replicate 2 false) (fun _ => d₇))
+        (constKdfKEMDistinguisher 2) 0)) = 1 - (1 : ℝ≥0) / 2 ^ 2 ∧
+    ∃ B : ControlTime.ControlProfile, PolynomiallyBounded B.profile ∧
+      ¬ Game.IndistinguishableWithin
+          (fun D m => ProbComp.eval (Encryption.kemRealGame (kdKeyGenProb primeFields (fun _ => d₇))
+            (kdEncapsProb primeFields tagNat (fun _ => List.replicate 2 false) (fun _ => d₇)) D m))
+          (fun D m => ProbComp.eval (Encryption.kemIdealGame (fun _ => 2)
+            (kdKeyGenProb primeFields (fun _ => d₇))
+            (kdEncapsProb primeFields tagNat (fun _ => List.replicate 2 false) (fun _ => d₇)) D m))
+          WithinDistinguisherControl
+          (fun _ B' => min (B'.profile 0 / 2 ^ 10 : ℝ≥0) (1 / 2 : ℝ≥0)) := by
+  refine ⟨isPPT_constKdfKEMDistinguisher 2, isPPT_kdZeroCiphertextAdv primeFields,
+    advantage_kemGame_constExtract_eq primeFields 2 tagNat (fun _ => d₇) 0, ?_⟩
+  obtain ⟨B, hB, hnot⟩ :=
+    not_kemEncapsProb_indistinguishableWithin_of_constExtract primeFields 2 tagNat (fun _ => d₇)
+  refine ⟨B, hB, hnot (ε := fun _ B' => min (B'.profile 0 / 2 ^ 10 : ℝ≥0) (1 / 2 : ℝ≥0)) 0 ?_⟩
+  refine (min_le_right _ _).trans_lt ?_
+  rw [← NNReal.coe_lt_coe, NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; push_cast; norm_num)]
+  norm_num
+
+example (d : ℕ → PrimeDesc)
+    (hDDH : Game.IndistinguishableWithin (primeFields.ddhRealGame fun m => PMF.pure (d m))
+      (primeFields.ddhRandomGame fun m => PMF.pure (d m)) (WithinDDHControl primeFields)
+      (fun n _ => ((2 : ℝ≥0) ^ n)⁻¹))
+    (hKDF : Game.IndistinguishableWithin
+      (primeFields.kdfRealGame (fun m => PMF.pure (d m)) Prod.snd)
+      (primeFields.kdfIdealGame (fun m => PMF.pure (d m)) (fun _ => 2))
+      (WithinKDFControl primeFields) (fun n _ => ((2 : ℝ≥0) ^ n)⁻¹)) :
+    (∀ D : Distinguisher, IsPPT encBool D →
+      Negligible fun n =>
+        Game.advantage
+          (ProbComp.eval (Encryption.kemRealGame (kdKeyGenProb primeFields d)
+            (kdEncapsProb primeFields (fun p => p.2.1.length) Prod.snd d) D n))
+          (ProbComp.eval (kdRawIdealGame primeFields (fun p => p.2.1.length) Prod.snd d D n))) ∧
+    Encryption.KEMINDCPA (fun _ => 2) (kdKeyGenProb primeFields d)
+      (kdEncapsProb primeFields (fun p => p.2.1.length) Prod.snd d) := by
+  let tagLen : PrimeDesc × List Bool × List Bool → ℕ := fun p => p.2.1.length
+  have htag : ComputableInPolyTime tagLen (encTagInput primeFields) encNat := by
+    realize_ppt [tagLen]
+  have hH : ComputableInPolyTime (Prod.snd : PrimeDesc × List Bool → List Bool)
+      (encProd primeFields.encDesc encBits) encBits := ComputableInPolyTime.snd _ _
+  have hDDH₁ : Game.IndistinguishableWithin (primeFields.ddhRealGame fun _ => PMF.pure d₇)
+      (primeFields.ddhRandomGame fun _ => PMF.pure d₇) (WithinDDHControl primeFields)
+      (fun _ _ => 1) := fun _ _ _ _ => Game.advantage_le_one _ _
+  have hKDF₁ : Game.IndistinguishableWithin
+      (primeFields.kdfRealGame (fun _ => PMF.pure d₇) Prod.snd)
+      (primeFields.kdfIdealGame (fun _ => PMF.pure d₇) (fun _ => 2)) (WithinKDFControl primeFields)
+      (fun _ _ => 1) := fun _ _ _ _ => Game.advantage_le_one _ _
+  obtain ⟨kW, sW, cW, dW, _, _, _, _, _, _, _, _, hraw⟩ :=
+    kdRaw_indistinguishableWithin_of_control htag hH hDDH₁
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hkem⟩ :=
+    kdEncapsProb_indistinguishableWithin_of_control htag hH hDDH₁ hKDF₁
+  obtain ⟨B, hB, hwB⟩ := ControlTime.exists_withinControlProfile_of_isPPTOn
+    (isPPT_constKdfKEMDistinguisher 2)
+  have hW₁ : ∃ k₀ s₀ c₀ d₀ : ℕ, 1 ≤ c₀ ∧ 1 ≤ d₀ ∧
+      WithinChallengeControl primeFields 0 (ControlTime.prepareControlProfile k₀ s₀ c₀ d₀ B)
+        (wordToChallengeAdv primeFields Prod.snd (constKdfKEMDistinguisher 2)) := by
+    obtain ⟨k₀, s₀, c₀, d₀, hc₀, hd₀, hlift⟩ :=
+      exists_withinControlProfile_wordToChallengeAdv primeFields hH
+    exact ⟨k₀, s₀, c₀, d₀, hc₀, hd₀, hlift 0 B _ (hwB 0)⟩
+  obtain ⟨_, _, _, _, _, _, hch⟩ := hW₁
+  obtain ⟨_, _, _, _, _, _, hddhA⟩ := exists_withinControlProfile_kdCPAToDDH primeFields htag
+  obtain ⟨_, _, _, _, _, _, hddhR⟩ := exists_withinControlProfile_kdCPAToDDHRand primeFields
+  obtain ⟨_, _, _, _, _, _, hkdfR⟩ := exists_withinControlProfile_kdRandToKDF primeFields
+  have _ := hddhA 0 _ _ hch
+  have _ := hddhR 0 _ _ hch
+  have _ := hkdfR 0 B _ (hwB 0)
+  have _ := ControlTime.polynomiallyBounded_samplePrepareSteps (c := 1) (d := 1)
+    (ControlTime.polynomiallyBounded_prepareSteps (c := cW) (d := dW) hB)
+  have _ := hraw 5 B (constKdfKEMDistinguisher 2) (hwB 5)
+  have _ := hkem 6 B (constKdfKEMDistinguisher 2) (hwB 6)
+  have hneg : ∀ b : ControlTime.ControlProfile, PolynomiallyBounded b.profile →
+      Negligible fun n => ((2 : ℝ≥0) ^ n)⁻¹ := fun _ _ => negligible_inv_two_pow
+  have _ := kdf_of_controlWithin hKDF hneg
+  exact ⟨kdRawKEM_indcpa_of_controlWithin hDDH hneg htag,
+    kemINDCPA_kdEncapsProb_of_controlWithin hDDH hneg hKDF hneg htag hH⟩
 
 end CslibFrontierTests.Crypto.KurosawaDesmedt
 
