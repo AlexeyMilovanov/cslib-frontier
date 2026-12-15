@@ -6464,6 +6464,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Incidence
 public import CslibFrontier.Logics.Propositional.CSP.Occurrence
 public import CslibFrontier.Computability.Circuit.FullCounting
 public import CslibFrontier.Logics.FirstOrder.Encoding
+public import CslibFrontier.Crypto.Protocols.MPC.WeakSecretSharing.Concrete
 public import CslibFrontier.Foundations.Quantum.LocalHamiltonian
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Expansion
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.SlotPush
