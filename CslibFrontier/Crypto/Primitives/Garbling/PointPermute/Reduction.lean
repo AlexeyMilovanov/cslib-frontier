@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Primitives.Garbling.PointPermute.Simulator
 public import CslibFrontier.Languages.Probabilistic.UniformNat
+import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.UniformRelabel
 import CslibFrontier.Tactic.PMFSwap
@@ -16,6 +17,7 @@ import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # The PRF reduction for the privacy of point-and-permute garbling
@@ -784,6 +786,36 @@ theorem isOraclePPT_prvSimReduction {P : ℕ → ℕ}
       ProbOracleComp.sample ((B k).guess state
         (some (hybViewWord family k query.fn.val query.input j kc sc rs)))) ?_
   realize_ppt [simCoinLen]
+
+private theorem isQueryBounded_iterate_replyStep (k c : ℕ) (init : List (List Bool)) :
+    ProbOracleComp.IsQueryBounded (OracleComp.iterate c (replyStep k) init) c := by
+  simpa [Nat.mul_one] using OracleComp.IsCostBounded.iterate (c := 1) (fun _ => by
+    unfold replyStep replyStepWord
+    exact (OracleComp.isCostBounded_map_iff (cost := Sum.elim (fun _ => 0) (fun _ => 1))
+      _ _ 1).mpr ((OracleComp.isCostBounded_map_iff (cost := Sum.elim (fun _ => 0) (fun _ => 1))
+        _ _ 1).mpr (ProbOracleComp.isCostBounded_query (fun _ => 1) _))) c init
+
+/-- If every valid circuit chosen by `(B k).choose ()` has at most `gateCap` gates, then
+`prvSimReduction family B P k []` makes at most `8 * gateCap` label-oracle queries. -/
+theorem isQueryBounded_prvSimReduction_of_gateCap (B : ℕ → PrvSimAdversary ValidCircuit σ)
+    (P : ℕ → ℕ) (k gateCap : ℕ)
+    (hgate : ∀ query state, (query, state) ∈ (ProbComp.eval ((B k).choose ())).support →
+      query.input.length = query.fn.val.n → query.fn.val.q ≤ gateCap) :
+    ProbOracleComp.IsQueryBounded (prvSimReduction family B P k []) (8 * gateCap) := by
+  refine ProbOracleComp.isQueryBounded_of_length_transcript_le
+    fun State oracle s s' result transcript hmem => ?_
+  supp_cases hmem [prvSimReduction, ProbOracleComp.runWith_sample_bind] with ⟨q, hq, hrest⟩
+  split_ifs at hrest with hx
+  · supp_cases hrest [ProbOracleComp.runWith_sample_bind] with
+      ⟨_, _, _, _, _, _, hrest2⟩
+    supp_cases hrest2 [ProbOracleComp.runWith_bind] with ⟨⟨rs, s₁, tr₁⟩, hrs, hlast⟩
+    supp_cases hlast [ProbOracleComp.runWith_sample]
+    have htr_le := ProbOracleComp.transcript_cost_le
+      (isQueryBounded_iterate_replyStep k _ []) oracle hrs
+    simp only [List.map_const', List.sum_replicate, smul_eq_mul, mul_one] at htr_le
+    exact htr_le.trans (Nat.mul_le_mul_left 8 (hgate q.1 q.2 hq hx))
+  · supp_cases hrest [ProbOracleComp.runWith_sample]
+    exact Nat.zero_le _
 
 end Efficiency
 

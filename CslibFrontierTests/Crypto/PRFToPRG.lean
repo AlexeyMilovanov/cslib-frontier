@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.Coins
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.Label
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.Label.Concrete
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.MultiKey
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.ToPRG
 import CslibFrontier.Crypto.Primitives.PRF.ToPRG
@@ -210,5 +211,102 @@ example :
         ProbOracleComp.run_map, ProbOracleComp.run_query, PRF.run_queryPoints, prfOracle,
         isEmptyTest, List.ofFn_succ]
     simp [prfRealGame, hrun]
+
+/-! ### 3. Concrete label security and 1-query refutations -/
+
+example :
+    (ProbOracleComp.simulate PRF.labelQuery
+      (ProbOracleComp.query ![false] :
+        ProbOracleComp (fun _ : BitString 1 => BitString 2 × Bool)
+          (BitString 2 × Bool))).IsQueryBounded 2 ∧
+    (labelReduction labelZeroTweakDist 1 []).IsQueryBounded 2 ∧
+    PRF.advantage (PRF.label (fun (b : Bool) (_ : BitString 1) => fun _ => b))
+      ((labelCodec 0).adapt ((fun _ _ => pure false : OracleDistinguisher) 0 [])) ≤ 0 ∧
+    PRF.advantage (PRF.label (id : (BitString 2 → BitString 2) → BitString 2 → BitString 2))
+      ((labelCodec 1).adapt (labelZeroTweakDist 1 [])) = 0 ∧
+    PRF.advantage (PRF.label (PRF.atLevel xorWordFamily 1))
+      ((labelCodec 0).adapt ((fun _ _ => pure false : OracleDistinguisher) 0 [])) ≤ 0 := by
+  have h1 :
+      (ProbOracleComp.query ![false] :
+        ProbOracleComp (fun _ : BitString 1 => BitString 2 × Bool)
+          (BitString 2 × Bool)).IsQueryBounded 1 :=
+    ProbOracleComp.isCostBounded_query (fun _ => 1) ![false]
+  have h_adapt0 :
+      ((labelCodec 0).adapt ((fun _ _ => pure false : OracleDistinguisher) 0 [])).IsQueryBounded
+        0 :=
+    (labelCodec 0).isQueryBounded_adapt (OracleComp.IsCostBounded.pure false 0)
+  have h_adapt1 : ((labelCodec 1).adapt (labelZeroTweakDist 1 [])).IsQueryBounded 1 :=
+    (labelCodec 1).isQueryBounded_adapt (isQueryBounded_labelZeroTweakDist 1 [])
+  have h_word_zero :
+      Game.IndistinguishableWithin
+        (fun A m => ProbComp.eval (prfRealGame id xorWordFamily A m))
+        (fun A m => ProbComp.eval (prfIdealGame id id A m))
+        Game.WithinQueries (fun _ q => if q = 0 then (0 : NNReal) else 1) := by
+    intro m q A hA
+    by_cases hq : q = 0
+    · subst hq
+      have hqb : ((OracleCodec.bitString m).adapt (A m [])).IsQueryBounded 0 :=
+        (OracleCodec.bitString m).isQueryBounded_adapt (by simpa [Game.WithinQueries] using hA)
+      dsimp only
+      simp only [↓reduceIte]
+      rw [← PRF.advantage_atLevel_adapt (fun _ _ h => by simp [xorWordFamily, h.symm.le]),
+        PRF.advantage_eq_zero_of_isQueryBounded_zero (PRF.atLevel xorWordFamily m) hqb]
+    · simp only [hq, ↓reduceIte]
+      exact Game.advantage_le_one _ _
+  refine ⟨PRF.isQueryBounded_simulate_labelQuery _ h1,
+    isQueryBounded_labelReduction labelZeroTweakDist 1 1 []
+      (isQueryBounded_labelZeroTweakDist 0 []),
+    PRF.advantage_label_le_of_isQueryBounded (n := 0) (q := 0) (ε := 0)
+      (fun (b : Bool) (_ : BitString 1) => fun _ => b)
+      (fun _ hB => by
+        simpa using (PRF.advantage_eq_zero_of_isQueryBounded_zero
+          (fun (b : Bool) (_ : BitString 1) => fun _ => b) (by simpa using hB)).le)
+      h_adapt0,
+    PRF.advantage_label_eq_zero_of_isKWiseIndependentHash
+      (Probability.isKWiseIndependentHash_id (X := BitString 2) (Y := BitString 2) 2) le_rfl
+      h_adapt1,
+    ?_⟩
+  simpa using PRF.advantage_label_atLevel_le_of_withinQueries
+    (W := fun _ _ => pure false) (n := 0) (q := 0)
+    (fun _ _ h => by simp [xorWordFamily, h.symm.le]) h_word_zero
+    (OracleComp.IsCostBounded.pure false 0)
+
+example :
+    (labelZeroTweakDist 0 []).IsQueryBounded 1 ∧
+    IsOraclePPT (Operation := Unit) encBool labelZeroTweakDist ∧
+    PRF.advantage
+      (PRF.label (PRF.atLevel (fun key _ => List.replicate key.length false) 1))
+      ((labelCodec 0).adapt (labelZeroTweakDist 0 [])) = (3 / 4 : NNReal) ∧
+    (¬ Game.IndistinguishableWithin
+      (fun W m => ProbComp.eval (PRF.realExperiment
+        (PRF.label (PRF.atLevel (fun key _ => List.replicate key.length false) (m + 1)))
+        ((labelCodec m).adapt (W m []))))
+      (fun W m => ProbComp.eval (PRF.idealExperiment ((labelCodec m).adapt (W m []))))
+      Game.WithinQueries (fun _ _ => (1 / 2 : NNReal))) ∧
+    (labelColourBitDist 0 []).IsQueryBounded 1 ∧
+    IsOraclePPT (Operation := Unit) encBool labelColourBitDist ∧
+    PRF.advantage
+      (PRF.label (PRF.atLevel
+        (fun key q => if q.headD false then List.replicate key.length false else key) 1))
+      ((labelCodec 0).adapt (labelColourBitDist 0 [])) = (1 / 2 : NNReal) ∧
+    (¬ Game.IndistinguishableWithin
+      (fun W m => ProbComp.eval (PRF.realExperiment
+        (PRF.label (PRF.atLevel
+          (fun key q => if q.headD false then List.replicate key.length false else key) (m + 1)))
+        ((labelCodec m).adapt (W m []))))
+      (fun W m => ProbComp.eval (PRF.idealExperiment ((labelCodec m).adapt (W m []))))
+      Game.WithinQueries (fun _ _ => (1 / 4 : NNReal))) := by
+  refine ⟨isQueryBounded_labelZeroTweakDist 0 [], isOraclePPT_labelZeroTweakDist, ?_, ?_,
+    isQueryBounded_labelColourBitDist 0 [], isOraclePPT_labelColourBitDist, ?_, ?_⟩
+  · rw [advantage_labelZeroTweakDist_zeroFamily 0, ← NNReal.coe_inj,
+      NNReal.coe_sub (NNReal.coe_le_coe.mp (by norm_num))]
+    norm_num
+  · refine not_label_indistinguishableWithin_zeroFamily (n := 0) (r := 1)
+      (isQueryBounded_labelZeroTweakDist 0 []) ?_
+    rw [← NNReal.coe_lt_coe, NNReal.coe_sub (NNReal.coe_le_coe.mp (by norm_num))]
+    norm_num
+  · exact advantage_labelColourBitDist_eq_half fun _ h => by simp [h]
+  · exact not_label_indistinguishableWithin_colourBit (n := 0) (r := 1)
+      (fun _ h => by simp [h]) (isQueryBounded_labelColourBitDist 0 []) (by norm_num)
 
 end CslibFrontierTests.Crypto.PRFToPRG

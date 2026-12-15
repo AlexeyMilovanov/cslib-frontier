@@ -371,6 +371,52 @@ private theorem computesInTimeOn_of_viewLenSimAdv :
 
 /-! ### 4. Concrete non-vacuity witness refutations -/
 
+private def testAndCircuit : ValidCircuit :=
+  ⟨⟨2, 1, 1, fun _ => 1, fun _ => 2, fun _ => (· && ·)⟩, by decide⟩
+
+private def testAndSimAdv : ℕ → PrvSimAdversary ValidCircuit Unit :=
+  fun _ => ⟨fun _ => pure (⟨testAndCircuit, [true, false]⟩, ()), fun _ _ => pure false⟩
+
+example :
+    ProbOracleComp.IsQueryBounded
+      (PointPermute.prvSimReduction (fun key _ => key) testAndSimAdv (fun _ => 3) 5 []) 8 ∧
+    (labelReduction
+      (PointPermute.prvSimReduction (fun key _ => key) testAndSimAdv (fun _ => 3))
+      (5 + 1) []).IsQueryBounded 16 ∧
+    Garbling.prvSimAdvantage (PointPermute.scheme fun key _ => key) phiTopo 5
+        (PointPermute.simWord (fun key _ => key) 5) (testAndSimAdv 5) =
+      dyadicSize 3 *
+        Game.advantage
+          (ProbComp.eval (prfRealGame id (fun key _ => key)
+            (labelReduction
+              (PointPermute.prvSimReduction (fun key _ => key) testAndSimAdv (fun _ => 3)))
+            (5 + 1)))
+          (ProbComp.eval (prfIdealGame id id
+            (labelReduction
+              (PointPermute.prvSimReduction (fun key _ => key) testAndSimAdv (fun _ => 3)))
+            (5 + 1))) := by
+  have hmem_eq :
+      ∀ query state, (query, state) ∈ (ProbComp.eval ((testAndSimAdv 5).choose ())).support →
+        query = ⟨testAndCircuit, [true, false]⟩ := by
+    rintro query state hmem
+    simp only [testAndSimAdv, ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff,
+      Prod.mk.injEq] at hmem
+    exact hmem.1
+  have hgate :
+      ∀ query state, (query, state) ∈ (ProbComp.eval ((testAndSimAdv 5).choose ())).support →
+        query.input.length = query.fn.val.n → query.fn.val.q ≤ 1 :=
+    fun q st hm _ => by rw [hmem_eq q st hm]; decide
+  have hP :
+      ∀ query state, (query, state) ∈ (ProbComp.eval ((testAndSimAdv 5).choose ())).support →
+        query.input.length = query.fn.val.n → query.fn.val.n + query.fn.val.q ≤ 3 :=
+    fun q st hm _ => by rw [hmem_eq q st hm]; decide
+  exact ⟨PointPermute.isQueryBounded_prvSimReduction_of_gateCap testAndSimAdv (fun _ => 3) 5 1
+      hgate,
+    PointPermute.isQueryBounded_labelReduction_prvSimReduction_of_gateCap (fun key _ => key)
+      testAndSimAdv (fun _ => 3) 5 1 hgate,
+    PointPermute.prvSimAdvantage_simWord_eq_dyadicSize_mul_prfAdvantage (fun key _ => key)
+      (fun _ _ _ => rfl) testAndSimAdv (fun _ => 3) 5 hP (by norm_num)⟩
+
 private theorem pointPermute_not_autWithin (family : List Bool → List Bool → List Bool) :
     ¬ Game.SuccWithin
       (fun (A : ℕ → AutAdversary ValidCircuit Unit) k =>

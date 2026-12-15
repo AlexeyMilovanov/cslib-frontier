@@ -159,6 +159,33 @@ def labelReduction (W : OracleDistinguisher) : OracleDistinguisher :=
 
 /-! ### Efficiency -/
 
+/-- Every execution of `labelReduction W m aux` makes at most `2 * q` external oracle queries
+whenever `W (m - 1) []` makes at most `q` queries. -/
+theorem isQueryBounded_labelReduction (W : OracleDistinguisher) (m q : ℕ) (aux : List Bool)
+    (hW : (W (m - 1) []).IsQueryBounded q) :
+    (labelReduction W m aux).IsQueryBounded (2 * q) := by
+  have h2 : OracleComp.IsCostBounded (Sum.elim (fun _ : ℕ => 0) (fun _ : Unit × List Bool => 2))
+      (W (m - 1) []) (2 * q) := by
+    simpa [Nat.two_mul] using
+      (hW.add hW).of_le fun x => by cases x <;> simp
+  refine ProbOracleComp.isCostBounded_simulate (cost := fun _ => 2) (cost' := fun _ => 1)
+    (fun req => ?_) h2
+  unfold labelHandler
+  split_ifs
+  · refine OracleComp.IsCostBounded.bind (n := 1) (m := 1)
+      ((OracleComp.isCostBounded_map_iff (cost := Sum.elim (fun _ => 0) (fun _ => 1))
+        (List.take m)
+        (ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), false :: req.2))
+        1).mpr (ProbOracleComp.isCostBounded_query (fun _ => 1) _))
+      fun value => ?_
+    exact (OracleComp.isCostBounded_map_iff (cost := Sum.elim (fun _ => 0) (fun _ => 1))
+      (value ++ ·) _ 1).mpr
+      ((OracleComp.isCostBounded_map_iff (cost := Sum.elim (fun _ => 0) (fun _ => 1))
+        (List.take 1)
+        (ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), true :: req.2))
+        1).mpr (ProbOracleComp.isCostBounded_query (fun _ => 1) _))
+  · exact OracleComp.IsCostBounded.pure [] 2
+
 /-- **Efficiency of the reduction.** For every uniform strict oracle-PPT label distinguisher `W`,
 `labelReduction W` is uniform strict oracle PPT. -/
 theorem isOraclePPT_labelReduction {W : OracleDistinguisher} (hW : IsOraclePPT encBool W) :
