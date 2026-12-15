@@ -236,21 +236,20 @@ private theorem mem_greedyLoop_of_le_of_subset {S : N → Finset M} {w : N → �
 /-- **Bundle-and-cost monotonicity of `SetCover.greedy`** ([BlumrosenNisan2007], Exercise 11.9(b),
 p. 299). -/
 theorem mem_greedy_of_le_of_subset {S : N → Finset M} {w : N → ℝ} {J : List N} {U : Finset M}
-    (hnd : J.Nodup) {i : N} {S' : Finset M} {c' : ℝ}
+    {i : N} {S' : Finset M} {c' : ℝ}
     (hc' : 0 ≤ c') (hle : c' ≤ w i) (hsub : S i ⊆ S')
     (hi : i ∈ greedy S w J U) :
     i ∈ greedy (Function.update S i S') (Function.update w i c') J U :=
-  let _ := hnd
   mem_greedyLoop_of_le_of_subset hc' hle hsub hi
 
 /-- **Cost monotonicity of `SetCover.greedy`** ([BlumrosenNisan2007], Exercise 11.9(b), p. 299):
 for fixed bundles `S`, lowering supplier `i`'s nonnegative bid preserves winning. -/
 theorem mem_greedy_of_le {S : N → Finset M} {w : N → ℝ} {J : List N} {U : Finset M}
-    (hnd : J.Nodup) {i : N} {c' : ℝ} (hc' : 0 ≤ c') (hle : c' ≤ w i)
+    {i : N} {c' : ℝ} (hc' : 0 ≤ c') (hle : c' ≤ w i)
     (hi : i ∈ greedy S w J U) :
     i ∈ greedy S (Function.update w i c') J U := by
   simpa only [Function.update_eq_self] using
-    mem_greedy_of_le_of_subset hnd hc' hle Finset.Subset.rfl hi
+    mem_greedy_of_le_of_subset hc' hle Finset.Subset.rfl hi
 
 end Monotonicity
 

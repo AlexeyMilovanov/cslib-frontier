@@ -961,7 +961,7 @@ example :
           (fun _ : Fin 2 => bimodal) (fun _ => 3) (1 / 3) v i)
         ∂Measure.pi (fun _ => bimodal) :=
   Vickrey.integral_profit_le_ironed_sellerReserve (fun _ => hasValueDensity_bimodal)
-    (by norm_num) mechanism_isDSIC mechanism_isIR
+    (1 / 3) mechanism_isDSIC mechanism_isIR
     (fun v _ => singleItemFeasible_subset_singleItemSimplex (allocation_mem_singleItemFeasible v))
     measurable_allocation
 
@@ -1177,7 +1177,7 @@ example :
     Vickrey.IsBayesNash.integral_sum_payment_le_ironed (fun _ => hasValueDensity_uniform)
       hbn hiir hsimplex hpay_int hm,
     Vickrey.IsBayesNash.integral_profit_le_ironed_sellerReserve (fun _ => hasValueDensity_uniform)
-      (by norm_num) hbn hiir hsimplex hpay_int hm,
+      (1 / 3) hbn hiir hsimplex hpay_int hm,
     Vickrey.integral_profit_le_sellerReserve (ι := Fin 1) hasValueDensity_uniform
       isRegular_uniform (by norm_num) hdsic hir hsimplex hm⟩
 
