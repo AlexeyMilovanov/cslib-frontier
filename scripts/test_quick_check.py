@@ -1701,11 +1701,14 @@ class QuickCheckTests(unittest.TestCase):
                      "guide/CslibFrontierGuide/NPCompleteness.lean", "guide/lakefile.toml",
                      "manual/programs-crypto-and-probability/assumptions.md",
                      "roadmap/area/plan.md", "docbuild/404.html", "policy/taste.md",
-                     "review/rubrics/reuse-and-scope.md"):
+                     "review/rubrics/reuse-and-scope.md", "NOTICE", "LICENSE", "CLAUDE.md",
+                     ".gitignore", ".gitattributes", "tools/viz/audits.py",
+                     "tools/hw/ctr-drbg8/build.sh", ".agents/notes.md", "sources/index.txt"):
             self.assertTrue(quick.lint_unaffected_path(path), path)
         for path in ("scripts/nolints.json", "scripts/NoLints.json", "scripts/QuickImports.lean",
                      "scripts/Foo.LEAN", ".github/Foo.lean", "manual/Data.lean",
-                     "review/Foo.lean", "CslibFrontierResults/data.txt", "lakefile.toml",
+                     "review/Foo.lean", "tools/Helper.lean", ".agents/Foo.lean",
+                     "CslibFrontierResults/data.txt", "lakefile.toml",
                      "lake-manifest.json", "lean-toolchain", "scripts/../lakefile.toml",
                      "scripts/./nolints.json", "/scripts/tool.py", "scripts//tool.py",
                      "guide/../scripts/nolints.json"):

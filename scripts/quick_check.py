@@ -652,8 +652,11 @@ def lint_unaffected_path(path: str) -> bool:
         return True
     if path.lower().endswith(".lean"):
         return False
+    if path in {"NOTICE", "LICENSE", "CLAUDE.md", ".gitignore", ".gitattributes"}:
+        return True
     return path.startswith((
-        ".github/", "scripts/", "manual/", "roadmap/", "policy/", "results/", "review/", "docbuild/",
+        ".github/", ".agents/", "scripts/", "manual/", "roadmap/", "policy/", "results/",
+        "review/", "docbuild/", "tools/", "sources/",
     ))
 
 
