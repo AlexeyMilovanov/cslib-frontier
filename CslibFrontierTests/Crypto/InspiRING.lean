@@ -7,19 +7,14 @@ Authors: Abdulrahman Diaa
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Computational.RLWE.InspiRING
+import CslibFrontier.Crypto.Computational.RLWE.InspiRING.Concrete
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.ENNRealToNNReal
-import CslibFrontier.Tactic.PPT
-import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Concrete Witnesses and Assumption Nonvacuity for InspiRING Ring Packing
 
 External-module computable checks, multi-premise non-vacuity witnesses, and assumption nonvacuity
-for `CslibFrontier.Crypto.Computational.RLWE.InspiRING`:
+for `CslibFrontier.Crypto.Computational.RLWE.InspiRING` and `InspiRING.Concrete`:
 
 1. **Direct computable evaluations** (proved by `decide` without theorem rewriting):
    negacyclic reversal inner-product embedding at `d = 4, q = 17` and direct offline
@@ -28,18 +23,18 @@ for `CslibFrontier.Crypto.Computational.RLWE.InspiRING`:
 2. **Concrete multi-premise witness at `d = 4, q = 17, b = 2, ℓ = 3`** (`witness_d4_q17`):
    verifies `(2^2 : ZMod 17)⁻¹ = 13`, CRS reuse via `pack_phase_encryptLWEQueries`, and nonzero
    KSK errors (`packNoise ≠ 0`) with sharp `ℓ_∞` noise bound `‖e_pack‖_∞ ≤ 432`.
-3. **Key-decoupling nonvacuity** (`not_automorphCircularSecure_zeroNoise`): proves
-   `¬ AutomorphCircularSecure` at `m = 1` (`d = 2`), `Q = 1`, `q = 2`, `b = 1`, `ℓ = 1` when
-   secret, KSK error, and query error are point-mass zero, with constant distinguishing advantage
-   `1 / 2`.
+3. **Key-decoupling nonvacuity & finite-control witnesses**
+   (`not_automorphCircularSecure_zeroNoise`, `inspiRINGKeyBundleSlack`, and zero-noise
+   `ControlProfile` refutations): reuses `advantage_circularZeroNoise_firstKsk5BodyZeroDist` to
+   prove `¬ AutomorphCircularSecure` at `m = 1` (`d = 2`), `Q = 1`, `q = 2`, `b = 1`, `ℓ = 1` with
+   advantage `1 / 2`, and checks the `< 1` slack transition and uniform zero-noise breaks.
 -/
 
 set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.InspiRING
 
-open Cslib Cslib.Crypto Cslib.Crypto.RLWE Cslib.Crypto.RLWE.InspiRING Probability
-  Turing.MultiTapeTM
+open Cslib Cslib.Crypto Cslib.Crypto.RLWE Cslib.Crypto.RLWE.InspiRING
 open scoped Matrix NNReal
 
 /-! ### Concrete Multi-Premise Witness at `d = 4, q = 17, b = 2, ℓ = 3` -/
@@ -171,141 +166,78 @@ private noncomputable def zeroKskErr : ℕ → PMF (Negacyclic (ZMod 2) (2 ^ 1))
 private noncomputable def zeroQueryErr : ℕ → PMF (Fin 1 → Fin (2 ^ 1) → ZMod 2) :=
   fun _ => PMF.pure 0
 
-private def firstKsk5BodyPos (_ : ℕ) (word : List Bool) : ProbComp Bool :=
-  let pair := (Decoder.pair Decoder.bits Decoder.bits).decode word
-  let arr := (Decoder.list (Decoder.list (Decoder.list (Decoder.list Decoder.nat)))).decode pair.1
-  pure (decide (0 < (((arr.headD []).headD []).getD 1 []).headD 0))
-
-private theorem firstKsk5BodyPos_ppt : IsPPT encBool firstKsk5BodyPos := by
-  have hdec1 := (Decoder.pair Decoder.bits Decoder.bits).computableInPolyTime
-  have hdecArr :=
-    (Decoder.list (Decoder.list (Decoder.list (Decoder.list Decoder.nat)))).computableInPolyTime
-  have hread : ComputableInPolyTime
-      (fun word =>
-        let arr :=
-          (Decoder.list (Decoder.list (Decoder.list (Decoder.list Decoder.nat)))).decode
-            ((Decoder.pair Decoder.bits Decoder.bits).decode word).1
-        decide (0 < (((arr.headD []).headD []).getD 1 []).headD 0))
-      encBits encBool := by
-    polytime
-  exact hread.isPPTOn.preprocess (by polytime)
-
-private theorem firstKsk5BodyPos_decode (kb : KeyBundle (2 ^ 1) 2 1)
-    (p : Matrix (Fin 1) (Fin 1) (Fin (2 ^ 1) → ZMod 2) × (Fin 1 → Fin (2 ^ 1) → ZMod 2)) :
-    decide (0 < (((((Decoder.list (Decoder.list (Decoder.list (Decoder.list Decoder.nat)))).decode
-      ((Decoder.pair Decoder.bits Decoder.bits).decode (encodeBase (kb, p))).1).headD []).headD
-      []).getD 1 []).headD 0) = decide (0 < (keyBundleArray kb 0 0 1 0).val) := by
-  rw [encodeBase, Decoder.decode_enc]
-  dsimp only
-  rw [encodeKeyBundle, Decoder.decode_enc]
-  rfl
-
-private theorem distinguishingGame_zeroReal (κ : ℕ) :
-    distinguishingGame
-      (circularRealEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 2) (fun _ => 1) (fun _ => 1)
-        zeroSecret zeroKskErr zeroQueryErr κ)
-      (firstKsk5BodyPos κ) = PMF.pure false := by
-  have h0 : Negacyclic.ofCoeffs (0 : Fin (2 ^ 1) → ZMod 2) = 0 := by ext i; rfl
-  have hbody (f : Fin 1 → Negacyclic (ZMod 2) (2 ^ 1) × Negacyclic (ZMod 2) (2 ^ 1))
-      (hf : (f 0).2 = 0) (kskNeg : KeySwitchKey (2 ^ 1) 2 1)
-      (p : Matrix (Fin 1) (Fin 1) (Fin (2 ^ 1) → ZMod 2) × (Fin 1 → Fin (2 ^ 1) → ZMod 2)) :
-      decide (0 < (((((Decoder.list (Decoder.list (Decoder.list (Decoder.list Decoder.nat)))).decode
-        ((Decoder.pair Decoder.bits Decoder.bits).decode
-          (encodeBase (⟨⟨fun j => ⟨(f j).1, (f j).2⟩⟩, kskNeg⟩, p))).1).headD []).headD
-        []).getD 1 []).headD 0) = false := by
-    rw [firstKsk5BodyPos_decode]
-    simp [keyBundleArray, hf]
-  rw [distinguishingGame_eq_bind]
-  unfold circularRealEnsemble realBaseLaw keyBundleLaw kskLaw
-    zeroSecret zeroKskErr zeroQueryErr firstKsk5BodyPos
-  simp only [pmf_norm, Pi.zero_apply, h0, mul_zero, map_zero, smul_zero, add_zero]
-  refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun f hf => ?_).trans
-    (PMF.bind_const _ _)
-  have hf0 : (f 0).2 = 0 := by
-    rw [PMF.mem_support_iff, PMF.pi_apply, Finset.prod_ne_zero_iff] at hf
-    have h0f := hf 0 (Finset.mem_univ 0)
-    rw [PMF.bind_apply] at h0f
-    obtain ⟨a, ha⟩ : ∃ a : Negacyclic (ZMod 2) (2 ^ 1),
-        (PMF.uniformOfFintype (Negacyclic (ZMod 2) (2 ^ 1))) a *
-          (PMF.pure (a, (0 : Negacyclic (ZMod 2) (2 ^ 1)))) (f 0) ≠ 0 := by
-      by_contra h
-      exact h0f (tsum_eq_zero_iff.mpr fun a => not_not.mp (not_exists.mp h a))
-    have hne : (PMF.pure (a, (0 : Negacyclic (ZMod 2) (2 ^ 1)))) (f 0) ≠ 0 :=
-      right_ne_zero_of_mul ha
-    rw [PMF.pure_apply] at hne
-    have heq : f 0 = (a, 0) := by
-      by_contra h
-      exact hne (ite_eq_right h)
-    exact congrArg Prod.snd heq
-  simp only [hbody f hf0, PMF.bind_const]
-
-private theorem eval_coord_uniform_keyBundle :
-    (PMF.uniformOfFintype (KeyBundle (2 ^ 1) 2 1)).map
-        (fun kb => keyBundleArray kb 0 0 1 0) =
-      PMF.uniformOfFintype (ZMod 2) := by
-  have hkb :
-      (PMF.uniformOfFintype (KeyBundle (2 ^ 1) 2 1)).map (fun kb => keyBundleArray kb 0 0 1 0) =
-        (PMF.uniformOfFintype (Fin 2 → Fin 1 → Fin 2 → Fin (2 ^ 1) → ZMod 2)).map
-          (fun arr => arr 0 0 1 0) := by
-    relabel_uniform (keyBundleArrayEquiv (2 ^ 1) 2 1)
-  calc (PMF.uniformOfFintype (KeyBundle (2 ^ 1) 2 1)).map
-          (fun kb => keyBundleArray kb 0 0 1 0)
-      = ((((PMF.uniformOfFintype (Fin 2 → Fin 1 → Fin 2 → Fin (2 ^ 1) → ZMod 2)).map
-          (fun f => f 0)).map (fun f => f 0)).map (fun f => f 1)).map (fun f => f 0) := by
-            rw [hkb]
-            simp only [PMF.map_comp]
-            rfl
-    _ = PMF.uniformOfFintype (ZMod 2) := by
-          rw [PMF.uniformOfFintype_pi_map_eval (0 : Fin 2),
-            PMF.uniformOfFintype_pi_map_eval (0 : Fin 1),
-            PMF.uniformOfFintype_pi_map_eval (1 : Fin 2),
-            PMF.uniformOfFintype_pi_map_eval (0 : Fin (2 ^ 1))]
-
-private theorem distinguishingGame_zeroHybrid_apply (κ : ℕ) :
-    distinguishingGame
-      (circularHybridEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 2) (fun _ => 1)
-        zeroSecret zeroQueryErr κ)
-      (firstKsk5BodyPos κ) true = 2⁻¹ := by
-  have hlaw :
-      distinguishingGame
-        (circularHybridEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 2) (fun _ => 1)
-          zeroSecret zeroQueryErr κ)
-        (firstKsk5BodyPos κ) =
-      (PMF.uniformOfFintype (ZMod 2)).map fun x => decide (0 < x.val) := by
-    rw [← eval_coord_uniform_keyBundle, PMF.map_comp, distinguishingGame_eq_bind]
-    unfold circularHybridEnsemble hybridBaseLaw firstKsk5BodyPos
-    simp only [pmf_norm, firstKsk5BodyPos_decode, PMF.bind_const]
-    rfl
-  rw [hlaw, PMF.map_apply, tsum_fintype]
-  have huniv : (Finset.univ : Finset (ZMod 2)) = {0, 1} := by decide
-  rw [huniv, Finset.sum_pair (by decide : (0 : ZMod 2) ≠ 1)]
-  have h0 : ¬ (true = decide (0 < (0 : ZMod 2).val)) := by decide
-  have h1 : true = decide (0 < (1 : ZMod 2).val) := by decide
-  rw [ite_eq_right h0, ite_eq_left h1, zero_add, PMF.uniformOfFintype_apply, ZMod.card,
-    Nat.cast_ofNat]
-
 /-- `InspiRING.AutomorphCircularSecure` fails at `m = 1` (`d = 2`), `Q = 1`, `q = 2`, `b = 1`,
 `ℓ = 1` when secret, KSK error, and query error are point-mass zero: inspecting the first body
-coefficient of `ksk5` achieves constant distinguishing advantage `1 / 2`. -/
+coefficient of `ksk5` via `firstKsk5BodyZeroDist` achieves constant advantage `1 / 2`. -/
 theorem not_automorphCircularSecure_zeroNoise :
     ¬ AutomorphCircularSecure (fun _ => 1) (fun _ => 1) (fun _ => 2) (fun _ => 1) (fun _ => 1)
       zeroSecret zeroKskErr zeroQueryErr := by
   intro hcirc
-  unfold AutomorphCircularSecure at hcirc
-  have hneg := hcirc firstKsk5BodyPos firstKsk5BodyPos_ppt
+  have hneg := hcirc firstKsk5BodyZeroDist isPPT_firstKsk5BodyZeroDist
   have hadv (κ : ℕ) : Game.advantage
       (distinguishingGame
         (circularRealEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 2) (fun _ => 1) (fun _ => 1)
-          zeroSecret zeroKskErr zeroQueryErr κ) (firstKsk5BodyPos κ))
+          zeroSecret zeroKskErr zeroQueryErr κ) (firstKsk5BodyZeroDist κ))
       (distinguishingGame
         (circularHybridEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 2) (fun _ => 1)
-          zeroSecret zeroQueryErr κ) (firstKsk5BodyPos κ)) = 2⁻¹ := by
-    rw [Game.advantage, distinguishingGame_zeroReal, Game.succProbability, Game.succProbability,
-      distinguishingGame_zeroHybrid_apply, PMF.pure_apply, ite_eq_right (by decide)]
-    apply NNReal.eq
-    rw [coe_nnDist, NNReal.dist_eq]
-    ennreal_to_nnreal
+          zeroSecret zeroQueryErr κ) (firstKsk5BodyZeroDist κ)) = 2⁻¹ := by
+    unfold zeroSecret zeroKskErr
+    rw [advantage_circularZeroNoise_firstKsk5BodyZeroDist (b := fun _ => 1) (ℓ := fun _ => 1)
+      zeroQueryErr (κ := κ) (by decide), ← NNReal.coe_inj, NNReal.coe_sub (by norm_num)]
     norm_num
   exact not_negligible_const (by norm_num) (hneg.congr hadv)
+
+/-! ### Finite-Control Concrete Slack Regime and Zero-Noise Refutations -/
+
+example :
+    1 < inspiRINGKeyBundleSlack 2 3 6 ∧ inspiRINGKeyBundleSlack 2 3 7 < 1 := by
+  simp only [inspiRINGKeyBundleSlack]
+  constructor
+  · rw [← NNReal.coe_lt_coe]
+    push_cast
+    norm_num
+  · rw [← NNReal.coe_lt_coe]
+    push_cast
+    norm_num
+
+example :
+    (∃ B : Probability.ControlTime.ControlProfile,
+      PolynomiallyBounded B.profile ∧
+        ¬ Game.IndistinguishableWithin
+          (fun W n => distinguishingGame
+            (circularRealEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 2) (fun _ => 1)
+              (fun _ => 1) zeroSecret zeroKskErr zeroQueryErr n) (W n))
+          (fun W n => distinguishingGame
+            (circularHybridEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 2) (fun _ => 1)
+              zeroSecret zeroQueryErr n) (W n))
+          WithinDistinguisherControl (fun _ _ => (1 / 4 : ℝ≥0))) ∧
+    (∃ B : Probability.ControlTime.ControlProfile,
+      PolynomiallyBounded B.profile ∧
+        ¬ Game.IndistinguishableWithin
+          (fun W n => distinguishingGame
+            (clientViewEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 2) (fun _ => 1)
+              (fun _ => 1) zeroSecret zeroKskErr zeroQueryErr (fun _ _ => 0) n) (W n))
+          (fun W n => distinguishingGame
+            (uniformViewEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 2) (fun _ => 1) n) (W n))
+          WithinDistinguisherControl (fun _ _ => (1 / 4 : ℝ≥0))) ∧
+    (∃ B : Probability.ControlTime.ControlProfile,
+      PolynomiallyBounded B.profile ∧
+        ¬ Game.IndistinguishableWithin
+          (fun W n => distinguishingGame
+            (clientViewEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 2) (fun _ => 1)
+              (fun _ => 1) zeroSecret zeroKskErr zeroQueryErr (fun _ _ => 0) n) (W n))
+          (fun W n => distinguishingGame
+            (clientViewEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 2) (fun _ => 1)
+              (fun _ => 1) zeroSecret zeroKskErr zeroQueryErr (fun _ _ => 1) n) (W n))
+          WithinDistinguisherControl (fun _ _ => (1 / 2 : ℝ≥0))) := by
+  obtain ⟨B₁, hB₁, hcirc⟩ := exists_withinDistinguisherControl_circularZeroNoise
+  obtain ⟨B₂, hB₂, hview⟩ := exists_withinDistinguisherControl_clientViewZeroNoise
+  obtain ⟨B₃, hB₃, hfix⟩ := exists_withinDistinguisherControl_fixedQueries_zeroNoise
+  have hlt : (1 / 4 : ℝ≥0) < 1 - ((2 : ℕ) : ℝ≥0)⁻¹ := by
+    rw [← NNReal.coe_lt_coe, NNReal.coe_sub (by norm_num)]
+    norm_num
+  refine ⟨⟨B₁, hB₁, hcirc zeroQueryErr 0 (by decide) hlt⟩,
+    ⟨B₂, hB₂, hview zeroKskErr 0 (by decide) hlt⟩,
+    ⟨B₃, hB₃, hfix zeroKskErr 0 (by decide) (by decide) (by norm_num)⟩⟩
 
 end CslibFrontierTests.Crypto.InspiRING

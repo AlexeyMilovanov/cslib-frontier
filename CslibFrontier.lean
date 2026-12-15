@@ -15879,6 +15879,7 @@ public import CslibFrontier.Crypto.Protocols.Labrador.GenericRing
 public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.SmallThreshold
 public import CslibFrontier.Crypto.Protocols.UC.ConcreteSecurity
 public import CslibFrontier.Computability.PCP.GenericComposition
+public import CslibFrontier.Crypto.Computational.RLWE.InspiRING.Concrete
 public import CslibFrontier.Foundations.Analysis.InnerProductSpace.Basic
 public import CslibFrontier.Probability.PMF.Union
 public import CslibFrontier.Computability.Complexity.Problems.CSP.Unique
