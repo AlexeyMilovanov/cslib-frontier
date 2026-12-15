@@ -58,6 +58,13 @@ import lines as sets and writes them in that order:
 `git config merge.leanagg.driver 'python3 scripts/resolve_aggregate_conflict.py %O %A %B'`.
 Without it, git merges them as text; regenerate them with `lake exe mk_all` rather than trusting a
 hand or `merge=union` merge.
+The [assumptions inventory](manual/programs-crypto-and-probability/assumptions.md) and the
+reduction-witness baseline (`scripts/reduction_witnesses_baseline.json`) also have opt-in
+entry-wise drivers (`assumptionsmd` and `witnessesjson`), which merge non-conflicting additions,
+edits and deletions and fail closed on conflicts or malformed schema:
+`git config merge.assumptionsmd.driver 'python3 scripts/resolve_assumptions_conflict.py --driver %O %A %B'`
+and
+`git config merge.witnessesjson.driver 'python3 scripts/resolve_witnesses_conflict.py --driver %O %A %B'`.
 
 Develop against representative clients and state the public contract: model or encodings,
 mathematical behavior, and resource or security claim. Test automation on ordinary expressions,
