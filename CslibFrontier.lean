@@ -5691,6 +5691,7 @@ public import CslibFrontier.Algorithms.Lean.MaxTwoSAT.GoemansWilliamson
 public import CslibFrontier.GameTheory.InterdomainRouting.GaoRexford
 public import CslibFrontier.GameTheory.Congestion.AsymmetricScheduling
 public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.Derandomization
+public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.BorderDeterminant
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.BucketOps.DeleteSwap
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigOLe
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Replacement.Realizes
@@ -10554,6 +10555,7 @@ public import CslibFrontier.GameTheory.Strategic.Universality.SimplexGame
 public import CslibFrontier.GameTheory.Bimatrix.BestResponsePolytope
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchySharedMidpoint
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.PartialTransposeCrossing.PsdSandwich
+public import CslibFrontier.Computability.Circuit.Arithmetic.Determinant.LinearForms
 public import CslibFrontier.Crypto.Computational.Encryption.KEMDEM
 public import CslibFrontier.MachineLearning.OnlineLearning.HighProbabilityOnlineToBatch
 public import CslibFrontier.GameTheory.NetworkFormation.FairConnection

@@ -8,6 +8,7 @@ module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.AllFields
+import CslibFrontier.Computability.Circuit.Arithmetic.Separation.BorderDeterminant
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flat.Rate
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.MainTheorem
 
@@ -142,3 +143,20 @@ register_result "valiant-border-all-fields" where
   scope := "Both clauses hold for Laurent-series approximation. At fixed characteristic one \
     threshold works for Hamiltonian cycle and, away from characteristic two, permanent \
     with constant 1/1600². Hamiltonian cycle witnesses noncontainment for every field."
+
+register_result "permanent-border-determinantal-rate" where
+  title := "Superpolynomial border determinantal complexity of the permanent"
+  topic := "algebraic complexity"
+  sources := [
+    { paper := AnthropicVPVNP2026, theorem := "Remark N.6",
+      locator := "11b6c7e3c927, N.5–6 p. 64, N.1 p. 62, Appendix Q Table 3 p. 67" }
+  ]
+  theorems := [Cslib.Circuits.Arithmetic.borderDeterminant_size_gt_of_charP]
+  review := .agentReviewed
+  reviewNote := "Independent Codex reviewer n6_audit compared the permanent clause, circuit \
+    model and characteristic quantifiers with the pinned paper and its formalization scope."
+  scope := "The permanent clause excludes characteristic two. The rate constant is \
+    1/(8 · 1600²), with one threshold per characteristic. Entries may be arbitrary affine \
+    forms over Laurent series. Only the output must approximate the target. We formalize \
+    the paper's deduction from N.5, omitted in the pinned Lean release, and deduce the same \
+    bound for Hamiltonian cycle in every characteristic. No orbit-closure claim is made."
