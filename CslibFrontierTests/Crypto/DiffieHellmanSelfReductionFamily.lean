@@ -7,6 +7,8 @@ Authors: Samuel Schlesinger
 module
 
 public import CslibFrontier.Crypto.Computational.DiffieHellman.SelfReduction.Family
+import CslibFrontier.Crypto.Computational.DiffieHellman.SelfReduction.Concrete
+import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Tactic.PPT
 import CslibFrontierTests.Crypto.PrimeOrderGroupFixture
@@ -277,5 +279,58 @@ theorem not_cdhWorstCase_const :
   have hneg := (F.cdh_of_worstCase hworst).discreteLog (guessZero F) (guessZero_isPPT F)
   simp only [succProbability_discreteLogGame_guessZero] at hneg
   exact not_negligible_const (inv_ne_zero (Nat.cast_ne_zero.mpr (F.prime_order d).ne_zero)) hneg
+
+section ConcreteTests
+
+open Probability.ControlTime
+
+example :
+    let d23 : SchnorrGroup.Desc :=
+      ⟨23, 11, 2, by decide, by decide, by decide, by decide, by decide⟩
+    let setup : ℕ → PMF schnorrGroups.Desc := fun _ => PMF.pure d23
+    ¬ Game.SuccWithin (schnorrGroups.dlWorstCaseGame setup (fun _ => 5))
+        (WithinDiscreteLogControl schnorrGroups) (fun _ _ => (1 / 32 : ℝ≥0)) ∧
+      ¬ Game.SuccWithin (schnorrGroups.cdhWorstCaseGame setup (fun _ => 5) (fun _ => 7))
+        (WithinCDHControl schnorrGroups) (fun _ _ => (1 / 32 : ℝ≥0)) := by
+  intro d23 setup
+  have hM : ∀ d ∈ (setup 6).support, schnorrGroups.order d ≤ 11 := by
+    intro d hd
+    rw [show (setup 6).support = {d23} from PMF.support_pure d23] at hd
+    rcases hd with rfl
+    rfl
+  obtain ⟨_, _, hdl⟩ := schnorrGroups.not_dlWorstCaseControlWithin_of_order_le
+  obtain ⟨_, _, hcdh⟩ := schnorrGroups.not_cdhWorstCaseControlWithin_of_order_le
+  exact ⟨hdl setup (fun _ => 5) 6 11 hM (lt_tsub_iff_right.mpr (by norm_num)),
+    hcdh setup (fun _ => 5) (fun _ => 7) 6 11 hM (lt_tsub_iff_right.mpr (by norm_num))⟩
+
+example :
+    let d23 : SchnorrGroup.Desc :=
+      ⟨23, 11, 2, by decide, by decide, by decide, by decide, by decide⟩
+    let setup : ℕ → PMF schnorrGroups.Desc := fun _ => PMF.pure d23
+    (schnorrGroups.cdhLeftMaskAdversary schnorrGroups.cdhGenSpikeAdversary).IsPPT ∧
+      schnorrGroups.cdhGenSpikeAdversary.IsPPT ∧
+      (11 : ℝ≥0)⁻¹ ≤ Game.succProbability (schnorrGroups.cdhGame setup
+        schnorrGroups.cdhGenSpikeAdversary 6) ∧
+      Game.succProbability (schnorrGroups.cdhWorstCaseGame setup (fun _ => 0) (fun _ => 0)
+        (schnorrGroups.cdhLeftMaskAdversary schnorrGroups.cdhGenSpikeAdversary) 6) = 0 ∧
+      (1 / 32 : ℝ≥0) < Game.succProbability (schnorrGroups.cdhWorstCaseGame setup
+        (fun _ => 0) (fun _ => 0)
+        (schnorrGroups.cdhSelfReduceAdversary schnorrGroups.cdhGenSpikeAdversary) 6) := by
+  intro d23 setup
+  have hM : ∀ d ∈ (setup 6).support, schnorrGroups.order d ≤ 11 := by
+    intro d hd
+    rw [show (setup 6).support = {d23} from PMF.support_pure d23] at hd
+    rcases hd with rfl
+    rfl
+  have hlt : (1 / 32 : ℝ≥0) < (11 : ℝ≥0)⁻¹ - 2 / 2 ^ 6 := lt_tsub_iff_right.mpr (by norm_num)
+  exact ⟨schnorrGroups.isPPT_cdhLeftMaskAdversary schnorrGroups.isPPT_cdhGenSpikeAdversary,
+    schnorrGroups.isPPT_cdhGenSpikeAdversary,
+    schnorrGroups.inv_le_succProbability_cdhGame_cdhGenSpikeAdversary setup hM,
+    schnorrGroups.succProbability_cdhWorstCase_cdhLeftMask_zeroRight setup (fun _ => 0) 6,
+    hlt.trans_le (tsub_le_iff_right.mpr
+      ((schnorrGroups.inv_le_succProbability_cdhGame_cdhGenSpikeAdversary setup hM).trans
+        (schnorrGroups.succProbability_cdhGame_le_cdhWorstCaseGame setup _ _ _ 6)))⟩
+
+end ConcreteTests
 
 end CslibFrontierTests.Crypto.DiffieHellmanSelfReductionFamily

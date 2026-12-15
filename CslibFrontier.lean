@@ -3183,6 +3183,7 @@ public import CslibFrontier.Foundations.Combinatorics.GroupSurvival
 public import CslibFrontier.Foundations.Data.Code.RegularSyndrome
 public import CslibFrontier.Probability.MarkovChain.LampComparison
 public import CslibFrontier.Computability.QueryComplexity.PaturiSymmetric.Basic
+public import CslibFrontier.Crypto.Computational.DiffieHellman.SelfReduction.Concrete
 public import CslibFrontier.Computability.Complexity.FineGrained.SatisfiabilityHypothesis
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Key
 public import CslibFrontier.Computability.Circuit.Boolean.RossmanClique.FirstOrderHierarchy
