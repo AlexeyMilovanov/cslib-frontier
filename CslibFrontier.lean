@@ -12110,6 +12110,7 @@ public import CslibFrontier.Computability.Complexity.Classes.PCP.Adaptive
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.ETRCounting
 public import CslibFrontier.Foundations.Data.List.NodupFlatMap
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.SparseDepthTwoSharpSAT.Extraction
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.ChartEquation
 public import CslibFrontier.DataStructure.FusionTree.WordRAM.Binary
 public import CslibFrontier.Foundations.BooleanAnalysis.PTFIntegerWeight.DualRail
 public import CslibFrontier.Computability.Complexity.FineGrained.SearchStep
