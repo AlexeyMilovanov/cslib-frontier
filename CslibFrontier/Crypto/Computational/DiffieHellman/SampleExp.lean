@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.DiffieHellman
 public import CslibFrontier.Crypto.Game.CloseTo
+public import CslibFrontier.Languages.Probabilistic.Vector
 public import CslibFrontier.Probability.IID
 import CslibFrontier.Languages.Probabilistic.UniformNat.Residue
 import CslibFrontier.Languages.Probabilistic.UniformNat.Support
@@ -38,6 +39,9 @@ nested binds, the shape their clients use.
   as a tuple `PMF.iid`, with loss at most `m / 2 ^ n`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.closeTo_replicate_sampleExp`: sampling `t` exponents via
   `F.sampleExp (n + t) d` is within statistical distance `1 / 2 ^ n` of uniform canonical residues.
+* `Cslib.Crypto.PrimeOrderGroupFamily.closeTo_replicateFin_sampleExp`: sampling `r` exponents via
+  `OracleComp.replicateFin r (F.sampleExp n d)` and casting modulo `F.order d` is within
+  statistical distance `r / 2 ^ n` of uniform on `Fin r → ZMod (F.order d)`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.advantage_bind_sampleExp_of_eq_of_ne`: two `ZMod q`-indexed
   game families agreeing off a single bad point have advantage at most `q⁻¹ + 1 / 2 ^ n` under
   `sampleExp`.
@@ -157,6 +161,34 @@ theorem closeTo_replicate_sampleExp (n t : ℕ) (d : F.Desc) :
   simpa only [sampleExp, Turing.MultiTapeTM.encNat_apply, Nat.size_eq_bits_len,
     ENNReal.coe_div (pow_ne_zero n two_ne_zero), ENNReal.coe_one, ENNReal.coe_pow,
     ENNReal.coe_ofNat] using (ProbComp.closeTo_replicate_sampleModNat_add_size t n (F.order d)).symm
+
+/-- Sampling `r` independent exponents via `F.sampleExp n d` and casting to `ZMod (F.order d)`
+is within statistical distance `r / 2 ^ n` of uniform on `Fin r → ZMod (F.order d)`. -/
+theorem closeTo_replicateFin_sampleExp (n : ℕ) (d : F.Desc) (r : ℕ) :
+    CloseTo (PMF.uniformOfFintype (Fin r → ZMod (F.order d)))
+      ((ProbComp.eval (OracleComp.replicateFin r (F.sampleExp n d))).map
+        fun v i => (v i : ZMod (F.order d)))
+      (((r : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
+  have hprime : Fact (F.order d).Prime := ⟨F.prime_order d⟩
+  have hunif : Probability.PMF.piFin (fun _ : Fin r => PMF.uniformOfFintype (ZMod (F.order d))) =
+      PMF.uniformOfFintype (Fin r → ZMod (F.order d)) := by
+    simpa only [ProbComp.eval_uniform] using
+      (ProbComp.eval_pi_eq_piFin
+        (fun _ : Fin r => ProbComp.uniform (ZMod (F.order d)))).symm.trans
+        ProbComp.eval_pi_uniform
+  have hmap : ((ProbComp.eval (OracleComp.replicateFin r (F.sampleExp n d))).map
+      fun v i => (v i : ZMod (F.order d))) =
+      Probability.PMF.piFin fun _ : Fin r =>
+        (ProbComp.eval (F.sampleExp n d)).map (Nat.cast : ℕ → ZMod (F.order d)) := by
+    rw [OracleComp.replicateFin_eq_pi,
+      ← ProbComp.eval_pi_map (fun _ : Fin r => F.sampleExp n d)
+        (fun _ (u : ℕ) => (u : ZMod (F.order d))),
+      ProbComp.eval_pi_eq_piFin]
+    simp only [ProbComp.eval_map]
+  rw [← hunif, hmap]
+  have hpi := CloseTo.piFin (fun _ : Fin r => F.closeTo_uniform_sampleExp n d)
+  refine hpi.mono (le_of_eq ?_)
+  rw [← ENNReal.coe_natCast r, ← ENNReal.coe_mul, mul_one_div]
 
 /-- Two `ZMod (F.order d)`-indexed game families that agree outside a single point `x₀` have
 `Game.advantage` at most `(F.order d)⁻¹ + 1 / 2 ^ n` under `F.sampleExp n d`. -/

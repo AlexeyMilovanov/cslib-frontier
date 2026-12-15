@@ -19,11 +19,9 @@ import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.CloseTo
-import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.UniformPi
 import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.GameHop
@@ -966,37 +964,6 @@ private theorem bbsRedPost_qsdhWin_of_verify (P : DecodablePairingGroupFamily) (
 
 /-! ### Statistical oracle hops and tape equivalence -/
 
-private theorem closeTo_eval_replicateFin_sampleExp (P : DecodablePairingGroupFamily) (n : ℕ)
-    (d : P.G₀.Desc) (r : ℕ) :
-    CloseTo (PMF.uniformOfFintype (Fin r → ZMod (P.G₀.order d)))
-      ((ProbComp.eval (OracleComp.replicateFin r (P.G₀.sampleExp n d))).map
-        fun v i => (v i : ZMod (P.G₀.order d)))
-      (((r : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
-  have hunif : Probability.PMF.piFin (fun _ : Fin r => PMF.uniformOfFintype (ZMod (P.G₀.order d))) =
-      PMF.uniformOfFintype (Fin r → ZMod (P.G₀.order d)) := by
-    simpa only [ProbComp.eval_uniform] using
-      (ProbComp.eval_pi_eq_piFin
-        (fun _ : Fin r => ProbComp.uniform (ZMod (P.G₀.order d)))).symm.trans
-        ProbComp.eval_pi_uniform
-  have hmap : ((ProbComp.eval (OracleComp.replicateFin r (P.G₀.sampleExp n d))).map
-      fun v i => (v i : ZMod (P.G₀.order d))) =
-      Probability.PMF.piFin fun _ : Fin r =>
-        (ProbComp.eval (P.G₀.sampleExp n d)).map (Nat.cast : ℕ → ZMod (P.G₀.order d)) := by
-    rw [OracleComp.replicateFin_eq_pi,
-      ← ProbComp.eval_pi_map (fun _ : Fin r => P.G₀.sampleExp n d)
-        (fun _ (u : ℕ) => (u : ZMod (P.G₀.order d))),
-      ProbComp.eval_pi_eq_piFin]
-    exact congrArg Probability.PMF.piFin (funext fun i => ProbComp.eval_map _ _)
-  rw [← hunif, hmap]
-  have hcomp : ∀ _ : Fin r,
-      CloseTo (PMF.uniformOfFintype (ZMod (P.G₀.order d)))
-        ((ProbComp.eval (P.G₀.sampleExp n d)).map (Nat.cast : ℕ → ZMod (P.G₀.order d)))
-        ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) := fun _ => by
-    simpa only [ENNReal.coe_div (pow_ne_zero n two_ne_zero), ENNReal.coe_one, ENNReal.coe_pow,
-      ENNReal.coe_ofNat] using P.G₀.closeTo_uniform_sampleExp n d
-  simpa only [Fintype.card_fin, nsmul_eq_mul, ← ENNReal.coe_natCast, ← ENNReal.coe_mul,
-    mul_one_div] using CloseTo.piFin hcomp
-
 private noncomputable def bbsUniformFunctionOracle (P : DecodablePairingGroupFamily) (n : ℕ)
     (d : P.G₀.Desc) (r : ℕ)
     (params : Params (P.G₀.Carrier d) (P.G₁.Carrier d) (P.GT.Carrier d) (P.G₀.order d) r)
@@ -1175,7 +1142,7 @@ private theorem bbsVectorEufCmaFixed_closeTo_uniform (P : DecodablePairingGroupF
         (ProbComp.eval (OracleComp.replicateFin (r + 3) (P.G₀.sampleExp n d)))).bind cont)
       ((((r + 3 : ℕ) : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
     simpa only [add_zero] using
-      (closeTo_eval_replicateFin_sampleExp P n d (r + 3)).bind (fun v _ => CloseTo.refl (cont v))
+      (P.G₀.closeTo_replicateFin_sampleExp n d (r + 3)).bind (fun v _ => CloseTo.refl (cont v))
   have hrhs : ((PMF.map (fun v i => (v i : ZMod q))
         (ProbComp.eval (OracleComp.replicateFin (r + 3) (P.G₀.sampleExp n d)))).bind cont) =
       bbsVectorEufCmaFixed P d r adversary n := by
@@ -1915,7 +1882,7 @@ private theorem bbsQsdhExp_closeTo_vecGame (P : DecodablePairingGroupFamily) (r 
   rw [hlhs, hrhs]
   peel_binds
   simpa only [add_zero] using
-    (closeTo_eval_replicateFin_sampleExp P n d (qMax + 2 * r + 4)).bind
+    (P.G₀.closeTo_replicateFin_sampleExp n d (qMax + 2 * r + 4)).bind
       (fun v _ => CloseTo.refl (runVec x b jStar v))
 
 private theorem qsdhIdealVecGame_two_mul_apply_true (P : DecodablePairingGroupFamily)
@@ -1959,10 +1926,7 @@ private theorem decodeMsgVector_eq_some_iff_natList {q r : ℕ} [Fact q.Prime] (
       rw [← (natListDecoder.decode_eq_some_iff w mNats).mp hdec, hmList]; rfl
     exact ⟨m, by rw [hw]; exact decodeMsgVector_encode m, hmList, hw⟩
   · rintro ⟨m, _, rfl, rfl⟩
-    refine ⟨natListDecoder.decode_enc _, List.length_ofFn, ?_⟩
-    simp only [List.all_eq_true, List.mem_ofFn, forall_exists_index, forall_apply_eq_imp_iff,
-      decide_eq_true_eq]
-    exact fun i => ZMod.val_lt (m i)
+    exact ⟨natListDecoder.decode_enc _, List.length_ofFn, list_ofFn_zmodVal_all_lt m⟩
 
 private noncomputable def bbsStateProj (q : ℕ) (st : List (ℕ × List ℕ)) :
     List (ZMod q × List Bool) :=

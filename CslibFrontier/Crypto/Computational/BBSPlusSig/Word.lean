@@ -8,11 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.DiffieHellman
+public import CslibFrontier.Crypto.Computational.MsgVector
 public import CslibFrontier.Crypto.Computational.Pairing.Decodable
 public import CslibFrontier.Crypto.Computational.BBSPlusSig
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Partial
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 import CslibFrontier.Computability.Probabilistic.Vector
+import CslibFrontier.Crypto.Computational.DiscreteLog.WordArithmetic
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -172,10 +174,6 @@ private def partialDecoderOfStruct {F S : Type} {encF : F ↪ List Bool} {encS :
     | none => rfl
     | some x => simp [encSilentOption_some, henc, hleft]
 
-/-- Canonical strict partial decoder for `List ℕ`. -/
-def natListDecoder : PartialDecoder (encList encNat) :=
-  PartialDecoder.list (PartialDecoder.ofDecoder Decoder.nat)
-
 private def groupTripleDecoder : PartialDecoder encGroupTripleWord :=
   partialDecoderOfStruct
     (PartialDecoder.pair (PartialDecoder.ofDecoder Decoder.bits)
@@ -205,138 +203,12 @@ def sigPayloadDecoder : PartialDecoder encSigPayloadWord :=
     (fun (aW, eN, sN) => ⟨aW, eN, sN⟩) (fun s => (s.aWord, s.eNat, s.sNat))
     (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
 
-/-- Encode a block of `r` field scalars `m : Fin r → ZMod q` canonically as `encList encNat`. -/
-@[expose] def encodeMsgVector {q r : ℕ} (m : Fin r → ZMod q) : List Bool :=
-  encList encNat (List.ofFn fun i => (m i).val)
-
-/-- Boolean recognizer for canonical encoded `r`-message vectors modulo `q`. -/
-@[expose] def isMsgVector (q r : ℕ) (w : List Bool) : Bool :=
-  match natListDecoder.decode w with
-  | none => false
-  | some xs => (xs.length == r) && xs.all (· < q)
-
-/-- Decode a canonical `r`-message vector modulo `q`. -/
-@[expose] def decodeMsgVector (q r : ℕ) (w : List Bool) : Option (Fin r → ZMod q) :=
-  match natListDecoder.decode w with
-  | none => none
-  | some xs =>
-    if hlen : xs.length = r then
-      if xs.all (· < q) then
-        some (fun i => (xs[i.val]'(by omega) : ZMod q))
-      else none
-    else none
-
-/-- `isMsgVector q r w` holds iff `decodeMsgVector q r w` succeeds. -/
-theorem isMsgVector_eq_isSome_decodeMsgVector (q r : ℕ) (w : List Bool) :
-    isMsgVector q r w = (decodeMsgVector q r w).isSome := by
-  dsimp only [isMsgVector, decodeMsgVector]
-  cases natListDecoder.decode w with
-  | none => rfl
-  | some xs =>
-    by_cases hlen : xs.length = r
-    · cases hall : xs.all (· < q) <;> simp [hlen, hall]
-    · simp [hlen]
-
-/-- Decoding a canonically encoded `r`-message vector modulo `q ≠ 0` recovers the original
-vector. -/
-theorem decodeMsgVector_encode {q r : ℕ} [NeZero q] (m : Fin r → ZMod q) :
-    decodeMsgVector q r (encodeMsgVector m) = some m := by
-  have hdec : natListDecoder.decode (encodeMsgVector m) = some (List.ofFn fun i => (m i).val) :=
-    natListDecoder.decode_enc _
-  have hall : (List.ofFn fun i : Fin r => (m i).val).all (· < q) = true := by
-    simp only [List.all_eq_true, List.mem_ofFn, decide_eq_true_eq]
-    rintro _ ⟨i, rfl⟩
-    exact ZMod.val_lt (m i)
-  simp only [decodeMsgVector, hdec, List.length_ofFn, ↓reduceDIte, hall, ↓reduceIte]
-  congr 1
-  ext i
-  simp
-
-/-- Canonicality of message-vector encoding: any word decoding to `m` equals
-`encodeMsgVector m`. -/
-theorem encodeMsgVector_eq_of_decode_eq_some {q r : ℕ} {w : List Bool}
-    {m : Fin r → ZMod q} (h : decodeMsgVector q r w = some m) :
-    w = encodeMsgVector m := by
-  simp only [decodeMsgVector] at h
-  match hdec : natListDecoder.decode w with
-  | none => simp [hdec] at h
-  | some xs =>
-    simp only [hdec] at h
-    split_ifs at h with hlen hall
-    · have hm := Option.some.inj h
-      have hxs : xs = List.ofFn fun i : Fin r => (m i).val := by
-        apply List.ext_getElem (by simp [hlen])
-        intro j hj1 hj2
-        have hlt : xs[j] < q := by
-          rw [List.all_eq_true] at hall
-          simpa using hall xs[j] (List.getElem_mem hj1)
-        have hmi := congrFun hm ⟨j, by omega⟩
-        dsimp only at hmi
-        rw [List.getElem_ofFn, ← hmi, ZMod.val_natCast, Nat.mod_eq_of_lt hlt]
-      unfold encodeMsgVector
-      rw [← hxs]
-      exact ((natListDecoder.decode_eq_some_iff w xs).mp hdec).symm
-
 /-! ### Bounded `G₀` linear combination helper -/
 
-/-- Encoded `G₀` linear combination `acc + ∑ i < k, ms[i] • hs[i]`. -/
-private def addScaledList₀ (P : PairingGroupFamily) (d : P.G₀.Desc) :
-    ℕ → List Bool → List ℕ → List (List Bool) → List Bool
-  | 0, acc, _, _ => acc
-  | k + 1, acc, ms, hs =>
-    let term := P.G₀.smul (d, ms.headD 0, hs.headD [])
-    addScaledList₀ P d k (P.G₀.add (d, acc, term)) ms.tail hs.tail
-
-@[local fun_prop]
-private theorem computableInPolyTime_addScaledList₀ (P : PairingGroupFamily) {α : Type}
-    {enc : α ↪ List Bool} {d : α → P.G₀.Desc} {acc : α → List Bool} {ms : α → List ℕ}
-    {hs : α → List (List Bool)} :
-    ∀ k : ℕ,
-      ComputableInPolyTime d enc P.G₀.encDesc →
-      ComputableInPolyTime acc enc encBits →
-      ComputableInPolyTime ms enc (encList encNat) →
-      ComputableInPolyTime hs enc (encList encBits) →
-      ComputableInPolyTime (fun x => addScaledList₀ P (d x) k (acc x) (ms x) (hs x)) enc encBits
-  | 0, _, hacc, _, _ => by simpa [addScaledList₀] using hacc
-  | k + 1, hd, hacc, hms, hhs => by
-    unfold addScaledList₀
-    exact computableInPolyTime_addScaledList₀ P k hd (by realize_ppt) (by realize_ppt)
-      (by realize_ppt)
-
-private theorem addScaledList₀_ofFn (P : PairingGroupFamily) (d : P.G₀.Desc) :
-    ∀ (k : ℕ) (acc : P.G₀.Carrier d) (m : Fin k → ZMod (P.G₀.order d))
-      (h : Fin k → P.G₀.Carrier d),
-      addScaledList₀ P d k (P.G₀.encode d acc)
-          (List.ofFn fun i => (m i).val) (List.ofFn fun i => P.G₀.encode d (h i)) =
-        P.G₀.encode d (acc + ∑ i : Fin k, m i • h i)
-  | 0, acc, _, _ => by simp [addScaledList₀]
-  | k + 1, acc, m, h => by
-    have hhead_m : (List.ofFn fun i : Fin (k + 1) => (m i).val).headD 0 = (m 0).val := by
-      rw [List.headD_eq_head?, List.ofFn_succ]; rfl
-    have hhead_h :
-        (List.ofFn fun i : Fin (k + 1) => P.G₀.encode d (h i)).headD [] =
-          P.G₀.encode d (h 0) := by
-      rw [List.headD_eq_head?, List.ofFn_succ]; rfl
-    have htail_m :
-        (List.ofFn fun i : Fin (k + 1) => (m i).val).tail =
-          List.ofFn fun i : Fin k => (m i.succ).val := by
-      rw [List.ofFn_succ, List.tail_cons]
-    have htail_h :
-        (List.ofFn fun i : Fin (k + 1) => P.G₀.encode d (h i)).tail =
-          List.ofFn fun i : Fin k => P.G₀.encode d (h i.succ) := by
-      rw [List.ofFn_succ, List.tail_cons]
-    have hstep :
-        P.G₀.add (d, P.G₀.encode d acc, P.G₀.smul (d, (m 0).val, P.G₀.encode d (h 0))) =
-          P.G₀.encode d (acc + m 0 • h 0) := by
-      rw [P.G₀.smul_encode, ZMod.natCast_zmod_val, P.G₀.add_encode]
-    simp only [addScaledList₀, hhead_m, hhead_h, htail_m, htail_h, hstep]
-    rw [addScaledList₀_ofFn P d k (acc + m 0 • h 0) (fun i => m i.succ) (fun i => h i.succ),
-      Fin.sum_univ_succ, add_assoc]
-
-private theorem addScaledList₀_msgCommit (P : PairingGroupFamily) (d : P.G₀.Desc) (r : ℕ)
+private theorem addScaledList_msgCommit (P : PairingGroupFamily) (d : P.G₀.Desc) (r : ℕ)
     (g₀ h₀ : P.G₀.Carrier d) (h : Fin r → P.G₀.Carrier d)
     (s : ZMod (P.G₀.order d)) (m : Fin r → ZMod (P.G₀.order d)) :
-    addScaledList₀ P d (r + 1) (P.G₀.encode d g₀)
+    P.G₀.addScaledList d (r + 1) (P.G₀.encode d g₀)
         (s.val :: List.ofFn fun i => (m i).val)
         (P.G₀.encode d h₀ :: List.ofFn fun i => P.G₀.encode d (h i)) =
       P.G₀.encode d (msgCommit (toBBSParams P d r g₀ h₀ h) s m) := by
@@ -344,8 +216,8 @@ private theorem addScaledList₀_msgCommit (P : PairingGroupFamily) (d : P.G₀.
       P.G₀.add (d, P.G₀.encode d g₀, P.G₀.smul (d, s.val, P.G₀.encode d h₀)) =
         P.G₀.encode d (g₀ + s • h₀) := by
     rw [P.G₀.smul_encode, ZMod.natCast_zmod_val, P.G₀.add_encode]
-  simp only [addScaledList₀, List.headD_cons, List.tail_cons, hstep]
-  exact addScaledList₀_ofFn P d r (g₀ + s • h₀) m h
+  simp only [PrimeOrderGroupFamily.addScaledList, List.headD_cons, List.tail_cons, hstep]
+  exact P.G₀.addScaledList_ofFn d r (g₀ + s • h₀) m h
 
 /-! ### Word-level BBS+ key generation, signing, and verification -/
 
@@ -495,8 +367,7 @@ noncomputable def bbsVectorSign (P : DecodablePairingGroupFamily) (n : ℕ)
       let sRaw ← P.G₀.sampleExp n d
       let eNat := (nonzeroModOrOne q (xNat + eRaw) + (q - xNat % q)) % q
       let sNat := sRaw % q
-      let commitWord := addScaledList₀ P.toPairingGroupFamily d (r + 1) g₀Word
-        (sNat :: mNats) (h₀Word :: hWords)
+      let commitWord := P.G₀.addScaledList d (r + 1) g₀Word (sNat :: mNats) (h₀Word :: hWords)
       let invExp := BinaryGcd.modInv ((xNat + eNat) % q) q
       let aWord := P.G₀.smul (d, invExp, commitWord)
       return encSigPayloadWord ⟨aWord, eNat, sNat⟩
@@ -525,8 +396,7 @@ def bbsVectorVerify (P : DecodablePairingGroupFamily) (d : P.G₀.Desc) (r : ℕ
     if P.isElem₀ (d, g₀Word) && P.isElem₀ (d, h₀Word) && (hWords.length == r) &&
         hWords.all (fun w => P.isElem₀ (d, w)) && (mNats.length == r) &&
         mNats.all (· < q) && P.isElem₀ (d, aWord) && (eNat < q) && (sNat < q) then
-      let commitWord := addScaledList₀ P.toPairingGroupFamily d (r + 1) g₀Word
-        (sNat :: mNats) (h₀Word :: hWords)
+      let commitWord := P.G₀.addScaledList d (r + 1) g₀Word (sNat :: mNats) (h₀Word :: hWords)
       let g₁Word := P.G₁.encode d (P.G₁.generator d)
       let rhsPK := P.G₁.add (d, xWord, P.G₁.smul (d, eNat, g₁Word))
       P.pairEncoded (d, aWord, rhsPK) == P.pairEncoded (d, commitWord, g₁Word)
@@ -564,10 +434,7 @@ theorem bbsVectorVerify_encode_iff (P : DecodablePairingGroupFamily) (d : P.G₀
       some (List.ofFn fun i => (m i).val) := natListDecoder.decode_enc _
   have hsigDec : sigPayloadDecoder.decode sigWord =
       some ⟨P.G₀.encode d sig.A, sig.e.val, sig.s.val⟩ := sigPayloadDecoder.decode_enc _
-  have hallM : (List.ofFn fun i : Fin r => (m i).val).all (· < P.G₀.order d) = true := by
-    simp only [List.all_eq_true, List.mem_ofFn, decide_eq_true_eq]
-    rintro _ ⟨i, rfl⟩
-    exact ZMod.val_lt (m i)
+  have hallM := list_ofFn_zmodVal_all_lt m
   have his : ∀ x : P.G₀.Carrier d, P.isElem₀ (d, P.G₀.encode d x) = true :=
     fun x => P.toDecodableG₀.isElem_encode d x
   have hallH : (List.ofFn fun i : Fin r => P.G₀.encode d (h i)).all
@@ -575,7 +442,7 @@ theorem bbsVectorVerify_encode_iff (P : DecodablePairingGroupFamily) (d : P.G₀
     simp only [List.all_eq_true, List.mem_ofFn]
     rintro _ ⟨i, rfl⟩
     exact his (h i)
-  have hcomm := addScaledList₀_msgCommit P.toPairingGroupFamily d r g₀ h₀ h sig.s m
+  have hcomm := addScaledList_msgCommit P.toPairingGroupFamily d r g₀ h₀ h sig.s m
   have hrhs : P.G₁.add (d, P.G₁.encode d pk,
       P.G₁.smul (d, sig.e.val, P.G₁.encode d (P.G₁.generator d))) =
       P.G₁.encode d (pk + sig.e • P.G₁.generator d) := by
@@ -653,8 +520,7 @@ private theorem bbsVectorSign_word_cast_eq (P : DecodablePairingGroupFamily)
     let sNat := sRaw % q
     let e : ZMod q := (if (eRaw : ZMod q) + x = 0 then 1 else (eRaw : ZMod q) + x) - x
     encSigPayloadWord ⟨P.G₀.smul (d, BinaryGcd.modInv ((x.val + eNat) % q) q,
-      addScaledList₀ P.toPairingGroupFamily d (r + 1) (P.G₀.encode d g₀)
-        (sNat :: List.ofFn fun i => (m i).val)
+      P.G₀.addScaledList d (r + 1) (P.G₀.encode d g₀) (sNat :: List.ofFn fun i => (m i).val)
         (P.G₀.encode d h₀ :: List.ofFn fun i => P.G₀.encode d (h i))), eNat, sNat⟩ =
       encSigPayloadWord ⟨P.G₀.encode d (signVal params x m e (sRaw : ZMod q)).A,
         e.val, ((sRaw : ZMod q)).val⟩ := by
@@ -694,7 +560,7 @@ private theorem bbsVectorSign_word_cast_eq (P : DecodablePairingGroupFamily)
     rw [BinaryGcd.modInv_eq_zmod_inv_val hqPos hcop, ZMod.natCast_zmod_val, ZMod.natCast_mod,
       Nat.cast_add, ZMod.natCast_zmod_val, heCast]
   have hsVal : sNat = ((sRaw : ZMod q)).val := by simp [sNat, ZMod.val_natCast]
-  have hcomm := addScaledList₀_msgCommit P.toPairingGroupFamily d r g₀ h₀ h (sRaw : ZMod q) m
+  have hcomm := addScaledList_msgCommit P.toPairingGroupFamily d r g₀ h₀ h (sRaw : ZMod q) m
   rw [← hsVal] at hcomm
   rw [hcomm, P.G₀.smul_encode, hinv, heVal, hsVal]
   rfl
@@ -717,10 +583,7 @@ theorem bbsVectorSign_eval_eq (P : DecodablePairingGroupFamily) (n : ℕ)
   have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
   have : NeZero (P.G₀.order d) := ⟨hprime.elim.ne_zero⟩
   intro q params skWord
-  have hallM : (List.ofFn fun i : Fin r => (m i).val).all (· < P.G₀.order d) = true := by
-    simp only [List.all_eq_true, List.mem_ofFn, decide_eq_true_eq]
-    rintro _ ⟨i, rfl⟩
-    exact ZMod.val_lt (m i)
+  have hallM := list_ofFn_zmodVal_all_lt m
   have hmDec : natListDecoder.decode (encodeMsgVector m) =
       some (List.ofFn fun i => (m i).val) := natListDecoder.decode_enc _
   dsimp only [bbsVectorSign]
@@ -790,27 +653,6 @@ section ConcreteChecks
 private example : nonzeroModOrOne 7 0 = 1 ∧ nonzeroModOrOne 7 7 = 1 ∧
     nonzeroModOrOne 7 4 = 4 := by
   decide
-
-private example :
-    isMsgVector 7 2 (encList encNat [3, 6]) = true ∧
-    isMsgVector 7 2 (encList encNat [3, 7]) = false ∧
-    isMsgVector 7 2 (encList encNat [3]) = false := by
-  simp only [isMsgVector, natListDecoder.decode_enc]
-  decide
-
-private example :
-    (decodeMsgVector 7 2 (encodeMsgVector (q := 7) ![3, 6])).map (fun m => ![m 0, m 1]) =
-      some ![3, 6] ∧
-    decodeMsgVector 7 2 (encList encNat [3, 7]) = none := by
-  constructor
-  · rw [decodeMsgVector_encode]
-    decide
-  · have his : isMsgVector 7 2 (encList encNat [3, 7]) = false := by
-      simp only [isMsgVector, natListDecoder.decode_enc]
-      decide
-    rw [isMsgVector_eq_isSome_decodeMsgVector, Option.isSome_eq_false_iff,
-      Option.isNone_iff_eq_none] at his
-    exact his
 
 end ConcreteChecks
 

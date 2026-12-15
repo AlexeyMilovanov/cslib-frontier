@@ -35,6 +35,8 @@ with `ZMod q` correctness lemmas and uniform `ComputableInPolyTime` certificates
 * `Cslib.Crypto.PrimeOrderGroupFamily.dotProductNat`: modular dot product `∑ a_i * b_i % q`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.groupMsmWord`: multi-scalar multiplication over encoded
   group elements and natural-number scalars.
+* `Cslib.Crypto.PrimeOrderGroupFamily.addScaledList`: fixed-arity unrolled word-level group linear
+  combination over `F.Desc`.
 -/
 
 public section
@@ -435,5 +437,60 @@ theorem computableInPolyTime_groupMsmWord_on {α : Type} {enc : α ↪ List Bool
     (size := fun a => c * ((F.encDesc (d a)).length + 1) ^ k)
     (by growth_poly)
     (fun a _ _ _ ⟨g, hg⟩ => by simpa [← hg] using hlen (d a) g)).1.of_enc_eq fun _ => rfl
+
+/-- Fixed-arity word-level linear combination `acc + ∑ i < k, ms[i] • elems[i]` over `F.Desc`,
+unrolling `k` steps without requiring `Set.range (F.encode d)` on `elems`. -/
+@[expose] def addScaledList (d : F.Desc) :
+    ℕ → List Bool → List ℕ → List (List Bool) → List Bool
+  | 0, acc, _, _ => acc
+  | k + 1, acc, ms, elems =>
+    let term := F.smul (d, ms.headD 0, elems.headD [])
+    addScaledList d k (F.add (d, acc, term)) ms.tail elems.tail
+
+/-- `addScaledList` is uniformly computable in polynomial time for each fixed arity `k`. -/
+@[fun_prop]
+theorem computableInPolyTime_addScaledList {α : Type} {enc : α ↪ List Bool}
+    {d : α → F.Desc} {acc : α → List Bool} {ms : α → List ℕ} {elems : α → List (List Bool)} :
+    ∀ k : ℕ,
+      ComputableInPolyTime d enc F.encDesc →
+      ComputableInPolyTime acc enc encBits →
+      ComputableInPolyTime ms enc (encList encNat) →
+      ComputableInPolyTime elems enc (encList encBits) →
+      ComputableInPolyTime (fun x => F.addScaledList (d x) k (acc x) (ms x) (elems x)) enc encBits
+  | 0, _, hacc, _, _ => by simpa [addScaledList] using hacc
+  | k + 1, hd, hacc, hms, helems => by
+    unfold addScaledList
+    exact computableInPolyTime_addScaledList k hd (by realize_ppt) (by realize_ppt)
+      (by realize_ppt)
+
+/-- On canonically encoded `Fin k` scalar and element vectors, `addScaledList` computes
+`acc + ∑ i : Fin k, m i • g i`. -/
+theorem addScaledList_ofFn (d : F.Desc) :
+    ∀ (k : ℕ) (acc : F.Carrier d) (m : Fin k → ZMod (F.order d)) (g : Fin k → F.Carrier d),
+      F.addScaledList d k (F.encode d acc)
+          (List.ofFn fun i => (m i).val) (List.ofFn fun i => F.encode d (g i)) =
+        F.encode d (acc + ∑ i : Fin k, m i • g i)
+  | 0, acc, _, _ => by simp [addScaledList]
+  | k + 1, acc, m, g => by
+    have hhead_m : (List.ofFn fun i : Fin (k + 1) => (m i).val).headD 0 = (m 0).val := by
+      rw [List.headD_eq_head?, List.ofFn_succ]; rfl
+    have hhead_g :
+        (List.ofFn fun i : Fin (k + 1) => F.encode d (g i)).headD [] = F.encode d (g 0) := by
+      rw [List.headD_eq_head?, List.ofFn_succ]; rfl
+    have htail_m :
+        (List.ofFn fun i : Fin (k + 1) => (m i).val).tail =
+          List.ofFn fun i : Fin k => (m i.succ).val := by
+      rw [List.ofFn_succ, List.tail_cons]
+    have htail_g :
+        (List.ofFn fun i : Fin (k + 1) => F.encode d (g i)).tail =
+          List.ofFn fun i : Fin k => F.encode d (g i.succ) := by
+      rw [List.ofFn_succ, List.tail_cons]
+    have hstep :
+        F.add (d, F.encode d acc, F.smul (d, (m 0).val, F.encode d (g 0))) =
+          F.encode d (acc + m 0 • g 0) := by
+      rw [F.smul_encode, ZMod.natCast_zmod_val, F.add_encode]
+    simp only [addScaledList, hhead_m, hhead_g, htail_m, htail_g, hstep]
+    rw [addScaledList_ofFn d k (acc + m 0 • g 0) (fun i => m i.succ) (fun i => g i.succ),
+      Fin.sum_univ_succ, add_assoc]
 
 end Cslib.Crypto.PrimeOrderGroupFamily

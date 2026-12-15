@@ -5521,6 +5521,7 @@ public import CslibFrontier.Foundations.Probability.ProductDensity
 public import CslibFrontier.Computability.Streaming.MisraGries
 public import CslibFrontier.Crypto.Protocols.PolynomialCommitment.LigeroEvalIOP
 public import CslibFrontier.Computability.Complexity.Classes.Time
+public import CslibFrontier.Crypto.Computational.MsgVector
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandRead
 public import CslibFrontier.Computability.Distributed.PartialSynchrony.Liveness
 public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.CycleBlocks
