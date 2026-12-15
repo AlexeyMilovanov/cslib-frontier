@@ -4293,6 +4293,7 @@ public import CslibFrontier.Crypto.Computational.PedersenCommitment.Concrete
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.IssuerBridgePolyTime.Core
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.VertexSectors
 public import CslibFrontier.Computability.Circuit.NNF.Negation.UpperBound
+public import CslibFrontier.Crypto.Computational.BBGHIBE.Concrete
 public import CslibFrontier.DataStructure.Dictionary.Minimap
 public import CslibFrontier.Computability.Complexity.FineGrained.OVToLCS
 public import CslibFrontier.Computability.Automata.MPDA.Underapprox
