@@ -516,7 +516,7 @@ private theorem derandomizeStep_spec [∀ i, Nonempty (S i)] (G : CostGame ι S)
       obtain ⟨ih_mix, ih_eq, ih_le⟩ := derandomizeStep_spec G y e hp k (Nat.le_of_succ_le hk)
       refine ⟨fun j => ?_, fun j hj => ?_, (chooseBestPure_le G y ih_mix _).trans ih_le⟩
       · rcases eq_or_ne j (e ⟨k, hk⟩) with rfl | hji
-        · simpa [derandomizeStep] using isMixedStrategy_single _
+        · simp [derandomizeStep]
         · simpa [derandomizeStep, update_of_ne hji] using ih_mix j
       · rcases Nat.lt_succ_iff_lt_or_eq.1 hj with hlt | heq
         · have hne : e j ≠ e ⟨k, hk⟩ := fun h => by
@@ -929,8 +929,7 @@ theorem ellipsoidAgainstHope_approx (G : CostGame ι S) {B ε : ℝ}
       have hdev (c) := G.abs_deviationCost_le (fun j => (hp j).nonneg)
         (fun j => (hp j).sum_eq_one) (hcost i) c
       rw [productDeviationVec_apply, abs_mul, abs_of_nonneg ((hp i).nonneg a)]
-      exact (mul_le_mul ((single_le_sum (fun c _ => (hp i).nonneg c) (mem_univ a)).trans_eq
-        (hp i).sum_eq_one) (abs_sub _ _) (abs_nonneg _) zero_le_one).trans
+      exact (mul_le_mul ((hp i).le_one a) (abs_sub _ _) (abs_nonneg _) zero_le_one).trans
         (by linarith [hdev a, hdev b])
     · have h := mul_le_mul_of_nonneg_left (le_max_right a₁ a₂) hr_pos.le
       rw [hr_max, mul_div_assoc', div_le_one hε] at h

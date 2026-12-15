@@ -789,9 +789,8 @@ theorem isESS_relabel {α β : Type*} [Fintype α] [Fintype β]
     {G₁ : BimatrixGame α α} {G₂ : BimatrixGame β β} (e : α ≃ β)
     (hA : ∀ i j, G₁.A i j = G₂.A (e i) (e j)) {s : β → ℝ} :
     G₁.IsESS (s ∘ e) ↔ G₂.IsESS s := by
-  have hmix : ∀ x : β → ℝ, IsMixedStrategy (x ∘ e) ↔ IsMixedStrategy x := fun x => by
-    simp only [isMixedStrategy_iff, Function.comp_apply, e.forall_congr_left,
-      Equiv.apply_symm_apply, Fintype.sum_equiv e _ _ (fun _ => rfl)]
+  have hmix : ∀ x : β → ℝ, IsMixedStrategy (x ∘ e) ↔ IsMixedStrategy x :=
+    isMixedStrategy_comp_equiv e
   have hpay : ∀ x y : β → ℝ, G₁.payoff₁ (x ∘ e) (y ∘ e) = G₂.payoff₁ x y := fun x y => by
     simp only [payoff₁_eq_dotProduct, dotProduct, mulVec, Function.comp_apply, hA]
     exact Fintype.sum_equiv e _ _ fun i => by

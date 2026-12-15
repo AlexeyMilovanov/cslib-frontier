@@ -308,13 +308,10 @@ theorem convex_correlatedEquilibriumPolytope [Fintype ι] [∀ i, Fintype (S i)]
     Convex ℝ {w : (∀ i, S i) → ℝ | IsMixedStrategy w ∧
       ∀ i (δ : S i → S i), ∑ s, w s * G.cost i s ≤ ∑ s, w s * G.cost i (update s i (δ (s i)))} := by
   rintro w₁ ⟨hw₁, hce₁⟩ w₂ ⟨hw₂, hce₂⟩ a b ha hb hab
-  refine ⟨isMixedStrategy_iff.2 ⟨fun s => ?_, ?_⟩, fun i δ => ?_⟩
-  · exact add_nonneg (mul_nonneg ha (hw₁.nonneg s)) (mul_nonneg hb (hw₂.nonneg s))
-  · simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul, sum_add_distrib, ← mul_sum,
-      hw₁.sum_eq_one, hw₂.sum_eq_one, mul_one, hab]
-  · simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul, add_mul, mul_assoc, sum_add_distrib,
-      ← mul_sum]
-    linarith [mul_le_mul_of_nonneg_left (hce₁ i δ) ha, mul_le_mul_of_nonneg_left (hce₂ i δ) hb]
+  refine ⟨convex_setOf_isMixedStrategy hw₁ hw₂ ha hb hab, fun i δ => ?_⟩
+  simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul, add_mul, mul_assoc, sum_add_distrib,
+    ← mul_sum]
+  linarith [mul_le_mul_of_nonneg_left (hce₁ i δ) ha, mul_le_mul_of_nonneg_left (hce₂ i δ) hb]
 
 end ConvexCE
 

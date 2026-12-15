@@ -962,7 +962,7 @@ theorem nearestGridStrategy_mem_binaryTauGrid {m : ℕ} (hm : 1 ≤ m) (x : Bool
 /-- For a mixed strategy `x : Bool → ℝ` and `1 ≤ m`, `⌊m * x false + 1 / 2⌋₊ ≤ m`. -/
 private theorem floor_mul_add_half_le {m : ℕ} {x : Bool → ℝ} (hx : IsMixedStrategy x) :
     ⌊(m : ℝ) * x false + 1 / 2⌋₊ ≤ m := by
-  have hx1 : x false ≤ 1 := by linarith [hx.bool_apply_false, hx.nonneg true]
+  have hx1 : x false ≤ 1 := hx.le_one false
   exact Nat.lt_succ_iff.mp ((Nat.floor_lt' (Nat.succ_ne_zero m)).mpr (by cast_nlinarith))
 
 private theorem abs_mul_sub_floor_le_half {m : ℕ} {x : Bool → ℝ} (hx : IsMixedStrategy x) :

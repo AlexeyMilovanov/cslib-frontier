@@ -312,8 +312,7 @@ theorem IsIdentical.expectedLoad_le_two_mul_optMakespan {G : LoadBalancingGame �
     have hle_k (k : M) : G.expectedLoad p j ≤ G.expectedLoad p k + G.weight i := by
       have hNE := ((G.isMixedNash_iff p).mp hp).2 i j hij k
       rw [hId j, hId k, div_one] at hNE
-      have hpij_le1 : p i j ≤ 1 :=
-        hp1 i ▸ single_le_sum (fun m _ => (hp.1 i).nonneg m) (mem_univ j)
+      have hpij_le1 : p i j ≤ 1 := (hp.1 i).le_one j
       nlinarith [(hp.1 i).nonneg k, G.weight_nonneg i]
     have hload := G.sum_speed_mul_expectedLoad hp1
     simp_rw [hId _, one_mul] at hload

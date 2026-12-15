@@ -339,14 +339,9 @@ theorem isApproxNash_half_dmp [DecidableEq M] [DecidableEq N]
       (Pi.single j₀ 1) := by
   set x : M → ℝ := (1 / 2 : ℝ) • Pi.single i₀ 1 + (1 / 2 : ℝ) • Pi.single i₁ 1
   set y : N → ℝ := Pi.single j₀ 1
-  have hx : IsMixedStrategy x := by
-    refine isMixedStrategy_iff.2 ⟨fun i => ?_, ?_⟩
-    · exact add_nonneg
-        (mul_nonneg (by norm_num) ((isMixedStrategy_single i₀).nonneg i))
-        (mul_nonneg (by norm_num) ((isMixedStrategy_single i₁).nonneg i))
-    · simp only [x, Pi.add_apply, Pi.smul_apply, smul_eq_mul, sum_add_distrib, ← mul_sum,
-        (isMixedStrategy_single i₀).sum_eq_one, (isMixedStrategy_single i₁).sum_eq_one]
-      norm_num
+  have hx : IsMixedStrategy x :=
+    convex_setOf_isMixedStrategy (isMixedStrategy_single i₀) (isMixedStrategy_single i₁)
+      (by norm_num) (by norm_num) (by norm_num)
   have hAy (i : M) : (G.A *ᵥ y) i = G.A i j₀ := (dotProduct_single ..).trans (mul_one _)
   have hpay₁ : G.payoff₁ x y = (1 / 2) * G.A i₀ j₀ + (1 / 2) * G.A i₁ j₀ := by
     rw [payoff₁_eq_dotProduct]

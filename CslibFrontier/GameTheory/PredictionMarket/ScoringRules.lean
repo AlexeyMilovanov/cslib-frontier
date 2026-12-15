@@ -115,12 +115,8 @@ abbrev openProbSimplex (Ω : Type*) [Fintype Ω] : Set (Ω → ℝ) :=
   {p | IsMixedStrategy p ∧ ∀ ω, 0 < p ω}
 
 /-- The closed probability simplex is convex. -/
-theorem convex_probSimplex : Convex ℝ (probSimplex Ω) := by
-  intro p hp q hq a b ha hb hab
-  refine isMixedStrategy_iff.2 ⟨fun ω => add_nonneg (mul_nonneg ha (hp.nonneg ω))
-    (mul_nonneg hb (hq.nonneg ω)), ?_⟩
-  simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul, sum_add_distrib, ← mul_sum, hp.sum_eq_one,
-    hq.sum_eq_one, mul_one, hab]
+theorem convex_probSimplex : Convex ℝ (probSimplex Ω) :=
+  convex_setOf_isMixedStrategy
 
 /-- The open probability simplex is convex. -/
 theorem convex_openProbSimplex : Convex ℝ (openProbSimplex Ω) := by
@@ -467,14 +463,12 @@ theorem isStrictlyProper_quadraticScore {Ω : Type*} [Fintype Ω] :
 [FriedmanResnickSami2007, Exercise 27.7, p. 697]). -/
 theorem quadraticScore_bounds {Ω : Type*} [Fintype Ω] {p : Ω → ℝ} (hp : IsMixedStrategy p)
     (ω : Ω) : -1 ≤ (quadraticScore Ω).score p ω ∧ (quadraticScore Ω).score p ω ≤ 1 := by
-  have hp_le_one (i : Ω) : p i ≤ 1 :=
-    (single_le_sum (fun j _ => hp.nonneg j) (mem_univ i)).trans_eq hp.sum_eq_one
   simp only [quadraticScore_score]
   refine ⟨?_, by
     nlinarith [single_le_sum (fun i _ => sq_nonneg (p i)) (mem_univ ω), sq_nonneg (p ω - 1)]⟩
   have hsum_le : ∑ i, p i ^ 2 ≤ 1 :=
     calc ∑ i, p i ^ 2
-        ≤ ∑ i, p i := sum_le_sum fun i _ => by nlinarith [hp.nonneg i, hp_le_one i]
+        ≤ ∑ i, p i := sum_le_sum fun i _ => by nlinarith [hp.nonneg i, hp.le_one i]
       _ = 1 := hp.sum_eq_one
   linarith [hp.nonneg ω]
 

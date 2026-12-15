@@ -41,6 +41,7 @@ def pdCost (i : Fin 2) (s : Fin 2 → Bool) : ℝ :=
   | true, false => if i = 0 then -9 else 0
   | true, true => -1
 
+/-- The Prisoner's Dilemma as a two-player binary cost game. -/
 def pd : CostGame (Fin 2) (fun _ => Bool) := ⟨pdCost⟩
 
 /-- The exact potential of [MondererShapley1996], Section 2, negated for costs. -/
@@ -197,5 +198,25 @@ example : pd.IsMixedNash (fun _ => Pi.single true 1) ∧
     ¬ pd.IsMixedNash (fun _ => Pi.single false 1) :=
   ⟨pd_isPureNash_defect.isMixedNash, fun h =>
     pd_not_isPureNash_cooperate ((pd.isMixedNash_single_iff fun _ => false).1 h)⟩
+
+/-! ### Scoped `grind` smoke tests for `IsMixedStrategy` and `boolMixedTrue` -/
+
+section MixedStrategyAPI
+
+open scoped Cslib.GameTheory
+
+example (p : Convexity.StdSimplex ℝ Bool) :
+    (isMixedStrategy_weights p).toStdSimplex = p := by
+  grind
+
+example {x : Bool → ℝ} (hx : IsMixedStrategy x) :
+    x true + x false = 1 := by
+  grind
+
+example {p : ℝ} (hp : 0 ≤ p) (hp1 : p ≤ 1) :
+    IsMixedStrategy (boolMixedTrue p) ∧ boolMixedTrue p true = p := by
+  grind
+
+end MixedStrategyAPI
 
 end CslibFrontierTests.GameTheory.Strategic

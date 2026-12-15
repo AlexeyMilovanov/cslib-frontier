@@ -150,13 +150,10 @@ theorem IsMaximinOptimal.isMaximinFeasible {A : Matrix M N ℝ} {x : M → ℝ} 
 private theorem convex_isMaximinFeasible (A : Matrix M N ℝ) (v : ℝ) :
     Convex ℝ {x : M → ℝ | IsMaximinFeasible A x v} := by
   rintro x₁ ⟨hx₁, hle₁⟩ x₂ ⟨hx₂, hle₂⟩ a b ha hb hab
-  refine ⟨isMixedStrategy_iff.2 ⟨fun i => ?_, ?_⟩, fun j => ?_⟩
-  · exact add_nonneg (mul_nonneg ha (hx₁.nonneg i)) (mul_nonneg hb (hx₂.nonneg i))
-  · simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul, sum_add_distrib, ← mul_sum,
-      hx₁.sum_eq_one, hx₂.sum_eq_one, mul_one, hab]
-  · have hv : a * v + b * v = v := by rw [← add_mul, hab, one_mul]
-    simp only [add_vecMul, smul_vecMul, Pi.add_apply, Pi.smul_apply, smul_eq_mul]
-    linarith [mul_le_mul_of_nonneg_left (hle₁ j) ha, mul_le_mul_of_nonneg_left (hle₂ j) hb]
+  refine ⟨convex_setOf_isMixedStrategy hx₁ hx₂ ha hb hab, fun j => ?_⟩
+  have hv : a * v + b * v = v := by rw [← add_mul, hab, one_mul]
+  simp only [add_vecMul, smul_vecMul, Pi.add_apply, Pi.smul_apply, smul_eq_mul]
+  linarith [mul_le_mul_of_nonneg_left (hle₁ j) ha, mul_le_mul_of_nonneg_left (hle₂ j) hb]
 
 end MaximinDefs
 

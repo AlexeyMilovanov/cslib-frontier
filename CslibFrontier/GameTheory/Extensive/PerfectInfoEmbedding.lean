@@ -649,8 +649,7 @@ theorem toExtensiveTree_isMixedNash_iff {ι : Type u} [Fintype ι] [DecidableEq 
       (funext (Function.apply_update (fun j => (e j).symm) sE' i sE))
   change T.toExtensiveTree.toCostGame.IsMixedNash μ' ↔ _
   refine and_congr (forall_congr' fun i => ?_) (forall_congr' fun i => ?_)
-  · simp only [isMixedStrategy_iff, μ', (e i).symm.sum_comp (μ i)]
-    exact and_congr ((e i).symm.forall_congr_right (q := fun b => 0 ≤ μ i b)) Iff.rfl
+  · exact isMixedStrategy_comp_equiv (e i).symm (μ i)
   · simpa only [hevalMixed, hdevCost] using (e i).symm.forall_congr_right
       (q := fun a => T.toCostGame.expectedCost μ i ≤ T.toCostGame.deviationCost μ i a)
 

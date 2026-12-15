@@ -295,12 +295,14 @@ theorem isMixedNash_iff_unique (I : InspectionGameSpec)
     · cases b <;> simp only [↓reduceIte, Bool.false_eq_true] <;> linarith only [h0f_eq, ha_eq]
     · cases b <;> simp only [↓reduceIte, Bool.false_eq_true] <;> linarith only [h1f_eq, hq_eq]
   · rintro ⟨hm0, hm1⟩
-    have hbm (i : Fin 2) : mix i = boolMixed (1 - if i = 0 then aStar else qStar) := by
-      fin_cases i <;> funext b <;> cases b <;> simp [hm0, hm1, boolMixed]
+    have hbm (i : Fin 2) : mix i = boolMixedTrue (if i = 0 then aStar else qStar) := by
+      fin_cases i <;> funext b <;> cases b <;> simp [hm0, hm1, boolMixedTrue]
     have hpos (i : Fin 2) : ∀ b, 0 < mix i b := by
-      rw [hbm i, forall_pos_boolMixed_iff]
-      fin_cases i <;> constructor <;> simp <;> linarith only [ha.1, ha.2, hq.1, hq.2]
-    have hsum (i : Fin 2) : ∑ b, mix i b = 1 := hbm i ▸ boolMixed_sum_eq_one _
+      rw [hbm i, forall_pos_boolMixedTrue_iff]
+      fin_cases i
+      · exact ha
+      · exact hq
+    have hsum (i : Fin 2) : ∑ b, mix i b = 1 := hbm i ▸ boolMixedTrue_sum_eq_one _
     refine (I.toCostGame.isTotallyMixedNash_iff.2 ⟨hpos, hsum, fun i a b => ?_⟩).1
     obtain ⟨hA0, hA1, hD0, hD1⟩ := I.inspection_deviationCost_eval mix
       fun j => isMixedStrategy_iff.2 ⟨fun c => (hpos j c).le, hsum j⟩

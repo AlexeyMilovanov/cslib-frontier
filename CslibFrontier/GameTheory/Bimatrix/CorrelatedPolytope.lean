@@ -14,7 +14,6 @@ public import CslibFrontier.GameTheory.Strategic.Correlated
 public import Mathlib.Analysis.Convex.Extreme
 public import Mathlib.Analysis.Convex.Hull
 public import Mathlib.LinearAlgebra.Matrix.Notation
-import CslibFrontier.Foundations.Analysis.Convex.StdSimplex
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Finsupp.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -312,12 +311,12 @@ theorem isCorrelated_iff_toCostGame (G : BimatrixGame M N) (P : Matrix M N ℝ) 
         update_of_ne Bool.false_ne_true, mul_neg, sum_neg_distrib, neg_le_neg_iff]
         using hcol j j'
   · rintro ⟨hw, hsw⟩
-    let σ : StdSimplex ℝ (∀ b, PureStrategy M N b) :=
-      .ofFintype (jointWeight P) hw.nonneg hw.sum_eq_one
-    exact (G.isCorrelated_jointMatrix_iff σ).2 fun b δ => by
+    have hjm : jointMatrix hw.toStdSimplex = P :=
+      Matrix.ext fun i j => weights_toStdSimplex hw (pureProfile i j)
+    exact hjm ▸ (G.isCorrelated_jointMatrix_iff hw.toStdSimplex).2 fun b δ => by
       rw [Finsupp.sum_fintype _ _ (fun _ => zero_mul _),
         Finsupp.sum_fintype _ _ (fun _ => zero_mul _)]
-      exact hsw b δ
+      simpa only [weights_toStdSimplex] using hsw b δ
 
 omit [Fintype M] in
 private theorem sum_vecMulVec_mul_A (x : M → ℝ) (y : N → ℝ) (A : Matrix M N ℝ) (i k : M) :

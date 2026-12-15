@@ -481,11 +481,12 @@ theorem isMixedNash_irrationalThreePlayerGame_iff {p : Fin 3 → Bool → ℝ} :
     cases b <;> simp only [irrationalThreePlayerEq_true, irrationalThreePlayerEq_false] <;>
       linarith [(hp.1 i).bool_apply_false]
   · rintro rfl
-    have hbm (i : Fin 3) : irrationalThreePlayerEq i = boolMixed (2 - Real.sqrt 2) :=
-      funext fun b => b.casesOn rfl (by simp [irrationalThreePlayerEq, boolMixed]; ring)
+    have hbm (i : Fin 3) : irrationalThreePlayerEq i = boolMixedTrue α :=
+      funext fun b => b.casesOn (by simp [irrationalThreePlayerEq, boolMixedTrue, α]; ring) rfl
     have hpos (i : Fin 3) : ∀ b, 0 < irrationalThreePlayerEq i b :=
-      hbm i ▸ forall_pos_boolMixed_iff.2 ⟨sub_pos.2 sqrt_two_bounds.2, by linarith [hα_pos]⟩
-    have hsum (i : Fin 3) : ∑ b, irrationalThreePlayerEq i b = 1 := hbm i ▸ boolMixed_sum_eq_one _
+      hbm i ▸ forall_pos_boolMixedTrue_iff.2 ⟨hα_pos, by linarith [sqrt_two_bounds.2]⟩
+    have hsum (i : Fin 3) : ∑ b, irrationalThreePlayerEq i b = 1 :=
+      hbm i ▸ boolMixedTrue_sum_eq_one _
     refine (irrationalThreePlayerGame.isTotallyMixedNash_iff.2 ⟨hpos, hsum, fun i a b => ?_⟩).1
     cases a <;> cases b <;>
       simp only [irrationalThreePlayerGame_deviationCost_false,

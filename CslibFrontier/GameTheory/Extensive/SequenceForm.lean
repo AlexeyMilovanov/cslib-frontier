@@ -975,8 +975,7 @@ theorem mem_extremePoints_isRealizationPlan_iff [DecidableEq ι] [∀ j h, Finty
     · have hrest := (sum_eq_zero_iff_of_nonneg fun t _ => hμ.nonneg t).1 (by linarith)
       rw [hplan, ← add_sum_erase univ _ (mem_univ s), hs1, one_smul,
         sum_eq_zero fun t ht => by simp [hrest t ht], add_zero]
-    · have hs_lt : μ s < 1 := lt_of_le_of_ne
-        (by simpa [hμ.sum_eq_one] using single_le_sum (fun t _ => hμ.nonneg t) (mem_univ s)) hs1
+    · have hs_lt : μ s < 1 := lt_of_le_of_ne (hμ.le_one s) hs1
       have hrem : 0 < 1 - μ s := sub_pos.2 hs_lt
       let y : SeqVar T i → ℝ :=
         (1 - μ s)⁻¹ • ∑ t ∈ univ.erase s, μ t • T.pureToRealizationPlan i t

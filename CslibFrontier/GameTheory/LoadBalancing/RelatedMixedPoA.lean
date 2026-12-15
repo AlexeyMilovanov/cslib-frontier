@@ -135,9 +135,7 @@ private theorem expectedLoad_le_of_isMixedNash_pos (G : LoadBalancingGame ι M) 
     (hp : G.toCostGame.IsMixedNash p) {i : ι} {j : M} (hij : 0 < p i j) (k : M) :
     G.expectedLoad p j ≤ G.expectedLoad p k + G.weight i / G.speed k := by
   have hNE := ((G.isMixedNash_iff p).mp hp).2 i j hij k
-  have hpij_le1 : p i j ≤ 1 := by
-    rw [← (hp.1 i).sum_eq_one]
-    exact single_le_sum (fun m _ => (hp.1 i).nonneg m) (mem_univ j)
+  have hpij_le1 : p i j ≤ 1 := (hp.1 i).le_one j
   have h1 : 0 ≤ (1 - p i j) * (G.weight i / G.speed j) :=
     mul_nonneg (sub_nonneg.mpr hpij_le1) (div_nonneg (G.weight_nonneg i) (G.speed_pos j).le)
   have h2 : (1 - p i k) * (G.weight i / G.speed k) ≤ G.weight i / G.speed k := by
