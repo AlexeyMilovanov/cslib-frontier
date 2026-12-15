@@ -19,6 +19,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
+import Mathlib.Algebra.Polynomial.Eval.Degree
 
 /-!
 # Logspace-reduction closure of `CL`

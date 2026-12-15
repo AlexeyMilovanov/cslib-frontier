@@ -11,7 +11,9 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.UniformNC
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Rat
 public import Mathlib.Algebra.MvPolynomial.Basic
+public import Mathlib.Algebra.MvPolynomial.Degrees
 public import Mathlib.Algebra.MvPolynomial.Eval
+public import Mathlib.Algebra.MvPolynomial.Rename
 public import Mathlib.Analysis.Calculus.ContDiff.Defs
 import CslibFrontier.Computability.Circuit.Boolean.UniformFanIn
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log

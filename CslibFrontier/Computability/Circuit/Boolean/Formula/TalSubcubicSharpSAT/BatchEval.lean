@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.TalSubcubicSharpSAT.StageDefs
+public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 
 import CslibFrontier.Computability.Circuit.Boolean.Formula.HastadShrinkage
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.NthRoot

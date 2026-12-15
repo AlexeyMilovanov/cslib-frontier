@@ -21,6 +21,7 @@ import CslibFrontier.Foundations.Data.Nat.Clog
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.Space
+import Mathlib.Tactic.IntervalCases
 
 /-!
 # Uniform De Morgan circuits for exact integer matrix powering

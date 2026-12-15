@@ -4867,6 +4867,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Wor
 public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.Queries
 public import CslibFrontier.Computability.Complexity.Classes.Space.Quantitative
 public import CslibFrontier.Foundations.Probability.SecondMoment
+public import CslibFrontier.Languages.Probabilistic.OracleComp
 public import CslibFrontier.Computability.BranchingProgram.TimeSpace
 public import CslibFrontier.Foundations.Probability.Bonferroni
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Aggregation

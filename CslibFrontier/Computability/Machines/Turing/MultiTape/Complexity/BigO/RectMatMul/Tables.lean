@@ -27,6 +27,7 @@ import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
+import Mathlib.Data.Nat.Choose.Bounds
 import Mathlib.Tactic.Linarith
 
 /-!

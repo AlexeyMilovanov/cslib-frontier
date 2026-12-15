@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.RelayStations
 import CslibFrontier.Foundations.Geometry.Orthogonal.Separation
 import CslibFrontier.Tactic.LinarithCast
+import Mathlib.Order.SuccPred.Int
 
 /-!
 # Routing from the last relay column to the variable stations

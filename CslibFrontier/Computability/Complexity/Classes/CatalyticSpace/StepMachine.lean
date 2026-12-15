@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.StepModel
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram
+public import Mathlib.Algebra.Polynomial.Degree.Defs
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.SpaceNormalForm
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.OnWords
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.TransformsTapes
@@ -37,6 +38,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.WhileCond
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.WhileInput
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
+import Mathlib.Algebra.Polynomial.Eval.Degree
 
 /-!
 # Clean-space catalytic step machines and catalytic counter programs

@@ -18,6 +18,7 @@ public import Mathlib.Data.ENat.Basic
 public import Mathlib.Data.Set.Card
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Foundations.Data.BitString.ShortWords
+import Mathlib.Data.ENat.Lattice
 
 /-!
 # Additive random-access `KT` complexity on `Turing.MultiTapeMachine`

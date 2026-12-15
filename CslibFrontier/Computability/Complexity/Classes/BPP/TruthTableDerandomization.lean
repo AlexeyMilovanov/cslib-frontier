@@ -10,6 +10,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification
 public import CslibFrontier.Computability.Complexity.Classes.BPP
 public import CslibFrontier.Computability.Complexity.Reduction.TruthTable
 public import CslibFrontier.Computability.Languages.Slice
+public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 
 import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.Schedule
 import CslibFrontier.Computability.Circuit.Boolean.PolynomialTime
