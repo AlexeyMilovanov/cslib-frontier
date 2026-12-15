@@ -802,8 +802,9 @@ Anthropic.
 The AI-authored [paper](https://github.com/anthropics/formal-math/blob/11b6c7e3c927df2658f513b6b68ea7f8929c62c5/vp-vnp/paper.pdf) and [Lean development](https://github.com/anthropics/formal-math/blob/11b6c7e3c927df2658f513b6b68ea7f8929c62c5/vp-vnp/Paper/Tensors.lean) are pinned at `11b6c7e`.
 Definition A.1 and Lemma A.2 (p. 19, `lem_exponents`) give the unit power law, wire pseudometric and tree bound over fields.
 [WireExponent](../CslibFrontier/Foundations/LinearAlgebra/Tensor/Party/WireExponent.lean) extends those statements to commutative semirings.
-The inventory entry covers these statements only.
-The paper's separation claim is outside its scope.
+[Tensor restriction](../CslibFrontierResults/Entries/TensorRestriction.lean) also covers duality and extension.
+[Arithmetic separation](../CslibFrontierResults/Entries/ValiantSeparation.lean) records the flat case, the real permanent (L.1), the all-fields exact separation (M.3–M.4) and the border bound (N.5).
+The [comparison](../CslibFrontierTests/ArithmeticVpVnpEquivalence.lean) derives all five external statements, counting input nodes as well as gates.
 
 <a id="apostolicobreslauergalil95"></a>
 ## apostolicobreslauergalil95
