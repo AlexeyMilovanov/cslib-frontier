@@ -333,6 +333,19 @@ private theorem soundGame_interactiveSimGuessProver (simComp : Y → C → ProbC
   congr 1 with c
   by_cases hv : P.verify y tz.1 c tz.2 = true <;> simp [hv]
 
+/-- **Exact `1 / |C|` challenge-guessing prover attack**: whenever `(t₀, z₀)` is accepted by `P`
+at `c₀` and no other challenge in `C`, `P.interactiveFixedProver t₀ z₀` succeeds in `P.soundGame y`
+with exact probability `(Fintype.card C : ℝ≥0)⁻¹`. -/
+theorem succProbability_soundGame_fixedProver_of_unique {y : Y} {t₀ : T} {c₀ : C} {z₀ : Z}
+    (hiff : ∀ c, P.Accepts y t₀ c z₀ ↔ c = c₀) (n : ℕ) :
+    Game.succProbability (P.soundGame y (P.interactiveFixedProver t₀ z₀) n) =
+      (Fintype.card C : ℝ≥0)⁻¹ := by
+  classical
+  rw [P.soundGame_interactiveFixedProver, Game.succProbability,
+    Probability.PMF.map_apply_eq_of_unique _ (a₀ := c₀) (decide_eq_true ((hiff c₀).mpr rfl))
+      fun c _ hc => (hiff c).mp (of_decide_eq_true hc)]
+  simp [PMF.uniformOfFintype_apply]
+
 /-- **Exact `1 / |C|` challenge-guessing prover attack**: under `SpecialSoundness` on a false
 statement `y ∉ Interactive.language (Function.swap R)`, any pair `(t₀, z₀)` accepting at guessed
 challenge `c₀` makes `P.interactiveFixedProver t₀ z₀` win `P.soundGame y` with exact probability
@@ -342,14 +355,9 @@ theorem succProbability_soundGame_fixedProver_of_specialSoundness
     (h : P.SpecialSoundness R extract) {y : Y} (hy : y ∉ Interactive.language (Function.swap R))
     {t₀ : T} {c₀ : C} {z₀ : Z} (hacc : P.Accepts y t₀ c₀ z₀) (n : ℕ) :
     Game.succProbability (P.soundGame y (P.interactiveFixedProver t₀ z₀) n) =
-      (Fintype.card C : ℝ≥0)⁻¹ := by
-  classical
-  have hiff : ∀ c, P.Accepts y t₀ c z₀ ↔ c = c₀ := fun c =>
-    ⟨fun hc => by by_contra hne; exact hy (h.exists_witness hne hc hacc), fun hc => hc ▸ hacc⟩
-  rw [P.soundGame_interactiveFixedProver, Game.succProbability,
-    Probability.PMF.map_apply_eq_of_unique _ (a₀ := c₀) (decide_eq_true ((hiff c₀).mpr rfl))
-      fun c _ hc => (hiff c).mp (of_decide_eq_true hc)]
-  simp [PMF.uniformOfFintype_apply]
+      (Fintype.card C : ℝ≥0)⁻¹ :=
+  P.succProbability_soundGame_fixedProver_of_unique (fun c =>
+    ⟨fun hc => by by_contra hne; exact hy (h.exists_witness hne hc hacc), fun hc => hc ▸ hacc⟩) n
 
 /-- **Exact `1 / |C|` simulator-backed guessing attack**: when `simComp y c₀` emits accepting
 conversations on `c₀`, `P.interactiveSimGuessProver simComp y c₀` succeeds in `P.soundGame y` with

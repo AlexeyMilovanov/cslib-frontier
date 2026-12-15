@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Efficient.Concrete
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Efficient
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Signature
 import CslibFrontier.Crypto.Negligible.InversePolynomial
+import CslibFrontier.Crypto.Protocols.SigmaProtocol.Concrete
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.RealizePPT
@@ -150,20 +151,20 @@ theorem inv_two_pow_le_succProbability_lyubashevskyAcceptance_guessing (p : Lyub
       Game.succProbability
         (wordAcceptanceGame lyubashevskyFamily lyubashevskyEncoding p y
           lyubashevskyGuessingProver n) := by
-  classical
   have hacc : AcceptsWord lyubashevskyFamily lyubashevskyEncoding p y
       (lyubashevskyEncoding.commitment p 0) (fun _ => false)
       (lyubashevskyEncoding.response p (some 0)) :=
     ⟨0, some 0, rfl, rfl, accepts_zero_false p.n p.m p.k p.q p.γ p.β hβ y⟩
-  have hle : ((2 ^ p.k : ℝ≥0∞)⁻¹) ≤
-      (wordAcceptanceGame lyubashevskyFamily lyubashevskyEncoding p y
-        lyubashevskyGuessingProver n) true := by
-    rw [wordAcceptanceGame, acceptanceGame, lyubashevskyGuessingProver]
-    simp only [ProbComp.eval_pure, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.pure_bind,
-      PMF.bind_apply]
-    refine le_trans ?_ (le_tsum _ (fun _ : Fin p.k => false))
-    simp [hacc, Probability.PMF.uniformOfFintype_apply]
-  ennreal_to_nnreal [Game.succProbability] using hle
+  simpa only [wordAcceptanceGame, Fintype.card_fun, Fintype.card_fin, Fintype.card_bool,
+    Nat.cast_pow, Nat.cast_ofNat] using
+    inv_card_le_succProbability_acceptanceGame_of_word (P := lyubashevskyFamily)
+      (enc := lyubashevskyEncoding) lyubashevskyGuessingProver
+      (c₀ := fun _ : Fin p.k => false)
+      (show lyubashevskyGuessingProver.commit p (lyubashevskyEncoding.statement p y) =
+        pure (lyubashevskyEncoding.commitment p 0, []) from rfl)
+      (show lyubashevskyGuessingProver.respond p []
+        (lyubashevskyEncoding.challenge p (fun _ => false)) =
+        pure (lyubashevskyEncoding.response p (some 0)) from rfl) hacc
 
 /-- **Tightness of the `1 / 2 ^ p.k` extraction error**: whenever `p.β ≤ p.γ`,
 `lyubashevskyGuessingProver` refutes any `Game.SuccWithin` bound strictly below `(2 ^ p.k : ℝ≥0)⁻¹`

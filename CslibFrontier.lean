@@ -10624,6 +10624,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.I
 public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.StepModel
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FixedBatch
 public import CslibFrontier.Crypto.Computational.SIS.Module.MatrixSampling
+public import CslibFrontier.Crypto.Computational.LinearSigmaProtocol.Concrete
 public import CslibFrontier.Foundations.Combinatorics.Expander.PathInterpolation
 public import CslibFrontier.GameTheory.ResourceAllocation.ProjectedEuler.Basic
 public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.AmpGeneratorDeMorgan

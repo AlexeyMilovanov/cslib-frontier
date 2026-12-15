@@ -120,6 +120,15 @@ theorem linearProbFamily_complete {Y N C : ℕ × F.Desc → Type}
     ((s : ZMod (F.order i.2)) + ι i c • x)
   simp only [linear_accepts_iff, map_add, map_smul, hxy]
 
+/-- Verification equation for `linearProbFamily`: `ψ i y z = t + ι i c • u i y`. -/
+@[simp] theorem linearProbFamily_accepts_iff {Y N C : ℕ × F.Desc → Type}
+    [∀ i, AddCommGroup (N i)] [∀ i, Module (ZMod (F.order i.2)) (N i)] [∀ i, DecidableEq (N i)]
+    (ψ : ∀ i, Y i → ZMod (F.order i.2) →ₗ[ZMod (F.order i.2)] N i)
+    (u : ∀ i, Y i → N i) (ι : ∀ i : ℕ × F.Desc, C i ↪ ZMod (F.order i.2))
+    (i : ℕ × F.Desc) {y : Y i} {t : N i} {c : C i} {z : ZMod (F.order i.2)} :
+    (F.linearProbFamily ψ u ι i).Accepts y t c z ↔ ψ i y z = t + ι i c • u i y :=
+  linear_accepts_iff (ψ i) (u i) (ι i)
+
 /-- When `sim` realizes a perfect simulator for `linear (ψ i) (u i) (ι i)` up to `1 / 2 ^ n`, its
 output is within statistical distance `2 / 2 ^ n` of the honest transcript of `linearProbFamily`
 on every valid pair and challenge. -/

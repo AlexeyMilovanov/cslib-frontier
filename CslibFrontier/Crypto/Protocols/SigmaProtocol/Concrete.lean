@@ -413,6 +413,33 @@ private theorem succProbability_acceptanceGame_of_word
     ProbComp.eval_pure, PMF.pure_bind, hdec, PMF.bind_const, Game.succProbability, PMF.pure_apply,
     ↓reduceIte, ENNReal.toNNReal_one]
 
+/-- **Single-challenge `acceptanceGame` lower bound**: if `A` deterministically commits to
+`tWord` with empty state and responds `zWord` on challenge `c₀`, and `(tWord, c₀, zWord)` is
+accepted by `P i`, then `A` wins `acceptanceGame P enc A i y (PMF.uniformOfFintype (C i))` with
+probability at least `(Fintype.card (C i) : ℝ≥0)⁻¹`. -/
+theorem inv_card_le_succProbability_acceptanceGame_of_word
+    {I : Type} {X Y T C Z : I → Type}
+    {P : ∀ i, SigmaProtocol (X i) (Y i) (T i) (C i) (Z i)}
+    {enc : Encoding I Y T C Z} (A : MaliciousProver I) {i : I}
+    [Fintype (C i)] [Nonempty (C i)] {y : Y i}
+    {c₀ : C i} {tWord zWord : List Bool}
+    (hcommit : A.commit i (enc.statement i y) = pure (tWord, []))
+    (hrespond : A.respond i [] (enc.challenge i c₀) = pure zWord)
+    (hacc : AcceptsWord P enc i y tWord c₀ zWord) :
+    (Fintype.card (C i) : ℝ≥0)⁻¹ ≤
+      Game.succProbability (acceptanceGame P enc A i y (PMF.uniformOfFintype (C i))) := by
+  classical
+  have hle :
+      (Fintype.card (C i) : ℝ≥0∞)⁻¹ ≤
+        (acceptanceGame P enc A i y (PMF.uniformOfFintype (C i))) true := by
+    simp only [acceptanceGame, hcommit, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
+      ProbComp.eval_pure, PMF.pure_bind]
+    rw [PMF.bind_apply]
+    refine le_trans ?_ (le_tsum _ c₀)
+    rw [hrespond, ProbComp.eval_pure, PMF.pure_bind]
+    simp [hacc, PMF.uniformOfFintype_apply]
+  ennreal_to_nnreal [Game.succProbability] using hle
+
 /-- Non-vacuity boundary refutation: if the challenge space at `(idx n₀)` has cardinality `1` and
 `(t, c₀, z)` is accepting for the unique challenge `c₀`, `constantProver` convinces the verifier
 with probability `1`, refuting `Game.SuccWithin` for every bound `ε n₀ r₀ < 1`. -/

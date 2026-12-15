@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.SchnorrProtocol
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.ProofOfKnowledge
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
+import CslibFrontier.Crypto.Computational.LinearSigmaProtocol.Concrete
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Probability.Rewinding
@@ -414,20 +415,16 @@ theorem advantage_chvzkGame_andProof_schnorrProbFamily_le {σ : Type} (setup : �
         (fun m => (setup m).map (m, ·))
         (andSimulator F.schnorrSimulator F.schnorrSimulator) A n) ≤
       4 / 2 ^ n := by
-  refine ((simulatorRealizedBy_andSimulator F.simulatorRealizedBy_schnorrSimulator
-    F.simulatorRealizedBy_schnorrSimulator).advantage_chvzkGame_le_of_closeTo_transcript
-    (P := fun j => (F.schnorrFamily j).andProof (F.schnorrFamily j))
-    (P' := fun i => (F.schnorrProbFamily i).andProof (F.schnorrProbFamily i))
-    (εP := 2 / 2 ^ n) (εS := 2 / 2 ^ n)
-    (fun j => andProof_specialHVZK (F.efficientSpecialHVZK_schnorr_ideal.specialHVZK j)
-      (F.efficientSpecialHVZK_schnorr_ideal.specialHVZK j))
-    (fun i hi x y _ c => by
-      supp_cases hi with ⟨d, -, rfl⟩
-      exact F.closeTo_transcript_andProof_schnorrProbFamily (n, d) x y c)
-    (fun i hi => by
-      supp_cases hi
-      rw [← ENNReal.add_div, one_add_one_eq_two]
-      exact le_of_eq (by simp)) A).trans_eq (by ext; push_cast; ring)
+  refine (F.indistinguishableWithin_chvzkGame_linearProbFamily_andProof setup
+    (fun j => F.efficientSpecialHVZK_schnorr_ideal.specialHVZK j)
+    (fun j => F.efficientSpecialHVZK_schnorr_ideal.specialHVZK j)
+    F.simulatorRealizedBy_schnorrSimulator F.simulatorRealizedBy_schnorrSimulator
+    (εS₀ := fun n (_ : Unit) => (1 / 2 : ℝ≥0) ^ n)
+    (εS₁ := fun n (_ : Unit) => (1 / 2 : ℝ≥0) ^ n)
+    (fun _ _ _ _ => by simp) (fun _ _ _ _ => by simp)
+    (Within := fun _ (_ : Unit) _ => True) n () A trivial).trans_eq ?_
+  simp [one_div]
+  ring
 
 /-- **Computational special HVZK of the conjunction of two fair-coin Schnorr protocols** (original
 instantiation combining [BonehShoup2023], Example 19.3, p. 774, and Theorem 19.18, pp. 787–788,
