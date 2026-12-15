@@ -18,7 +18,7 @@ import CslibFrontier.Tactic.UpdateSimp
 
 Compiles singleton deletion (`n = 1 → 1` or `1 → 0`) on `delete u` into the parameter-free
 (`¬ReadsWidth`) native `SCode rResize` subroutine `deleteLastOneCode`, proving its `O(1)`
-deterministic `SingleExec` specification `deleteLastOneCode_demonicExec`.
+deterministic `SingleExec` specification `deleteLastOneCode_exec`.
 
 ## Main definitions
 
@@ -30,7 +30,7 @@ deterministic `SingleExec` specification `deleteLastOneCode_demonicExec`.
 ## Main results
 
 * `not_readsWidth_deleteLastOneCode`: `deleteLastOneCode` does not inspect the ambient word width.
-* `deleteLastOneCode_demonicExec`: deterministic `SingleExec` specification collapsing to the
+* `deleteLastOneCode_exec`: deterministic `SingleExec` specification collapsing to the
   8-word empty `CompactedRep` on key match and preserving `CompactedSplitRep` and `inEpochPotential`
   on key miss within `deleteLastOneCharge` instructions.
 -/
@@ -293,14 +293,14 @@ private theorem deleteLastHitTailCode_exec {U V w N n_init base : ℕ} {x y : SD
     fun addr haddr =>
       (hz_lt8 addr (Nat.lt_add_right _ haddr)).trans (hy₄_lt5 addr (Nat.lt_add_right _ haddr))⟩
 
-/-- **Deterministic Singleton Delete (`deleteLastOneCode_demonicExec`):**
+/-- **Deterministic Singleton Delete (`deleteLastOneCode_exec`):**
 From an active singleton epoch (`n = 1`, `EpochValid U 1 N`) at `base` with seed `θ`:
 * when `(s_abs u).isSome` (`Function.update s_abs u none = Dictionary.empty U`), `deleteLastOneCode`
   collapses to the 8-word empty `CompactedRep U V w 0 0 0` in `≤ deleteLastOneCharge` steps;
 * when `¬(s_abs u).isSome` (`Function.update s_abs u none = s_abs`), `deleteLastOneCode` preserves
   `CompactedSplitRep` with the **same** seed `θ` and unchanged `inEpochPotential` in
   `≤ deleteLastOneCharge` steps. -/
-theorem deleteLastOneCode_demonicExec {U V w N n_init base : ℕ}
+theorem deleteLastOneCode_exec {U V w N n_init base : ℕ}
     {θ : QuotHashSeed U N} {s_abs : Dictionary.State U} (u : Fin U) {x : SData rResize}
     (hx : SingleBounded w x) (hev : EpochValid U 1 N)
     (hfr : x.frontier = base + compactedEpochWords U V w N 1)

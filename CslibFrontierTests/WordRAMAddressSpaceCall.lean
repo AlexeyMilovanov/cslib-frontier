@@ -57,7 +57,7 @@ private def sliceAdapters : ∀ i, AddressSpaceAdapter singleSig (sliceSig i) .a
 private def sliceRegMap : Fin 3 → Fin 10 := fun i => ⟨i.val, by omega⟩
 
 private def sliceCallee : Program sliceSig .additive 3 :=
-  [ .grow 0 .tail rfl
+  [ .op (.grow 0 .tail rfl)
   , .op (.load 1 .inp 0)
   , .op (.store .tail rfl 0 1)
   , .op (.const 2 1)
@@ -74,17 +74,20 @@ private theorem sliceCallee_halts {s : AddressSpaceStore SlicePort}
     (halias : s .inpAlias = s .inp) (hout : (s .out).frontier = 1)
     (htail : (s .tail).frontier = 0)
     (h0 : (s .inp).mem 0 = 12) (h1 : (s .inp).mem 1 = 30) :
-    DemonicHaltsPeak 8 sliceCallee (.init s)
+    HaltsPeak 8 sliceCallee (.init s)
       (fun fin peak => (fin .out).read? 0 = some 42 ∧ (fin .tail).frontier = 0 ∧ peak .tail ≤ 1)
       10 := by
-  refine .grow rfl (by simp [State.init, Data.init, htail, Fits]) fun v t₁ hp₁ => ?_
-  obtain ⟨hv, rfl⟩ := AddressSpace.push?_eq_some.mp hp₁
+  let d0 := (Data.init (r := 3) s).setAddressSpace .tail
+    ⟨(s .tail).width, (s .tail).frontier + 1, Function.update (s .tail).mem (s .tail).frontier 0⟩
+    |>.set 0 (s .tail).frontier
+  refine .op (x := d0) rfl
+    (by simp [d0, Op.eval, State.init, Data.init, AddressSpace.push?, htail, Fits]) ?_
   have hr0 : (s .inp).read? 0 = some 12 := by simp [AddressSpace.read?, hinp, h0]
   have hr1 : (s .inpAlias).read? 1 = some 30 := by simp [halias, AddressSpace.read?, hinp, h1]
   let t₂ : AddressSpace :=
-    ⟨(s .tail).width, 1, Function.update (Function.update (s .tail).mem 0 v) 0 12⟩
+    ⟨(s .tail).width, 1, Function.update (Function.update (s .tail).mem 0 0) 0 12⟩
   have hwTail : (⟨(s .tail).width, (s .tail).frontier + 1,
-      Function.update (s .tail).mem (s .tail).frontier v⟩ : AddressSpace).write? 0 12 =
+      Function.update (s .tail).mem (s .tail).frontier 0⟩ : AddressSpace).write? 0 12 =
       some t₂ := by
     simp [AddressSpace.write?, htail, hw .tail, Fits, t₂]
   let tOut : AddressSpace := ⟨(s .out).width, 1, Function.update (s .out).mem 0 42⟩
@@ -92,12 +95,9 @@ private theorem sliceCallee_halts {s : AddressSpaceStore SlicePort}
     simp [AddressSpace.write?, hout, hw .out, Fits, tOut]
   let t₃ : AddressSpace := ⟨(s .tail).width, 0, Function.update t₂.mem 0 0⟩
   have hpop : t₂.pop? = some t₃ := by simp [AddressSpace.pop?, t₂, t₃]
-  let d0 := (Data.init (r := 3) s).setAddressSpace .tail
-    ⟨(s .tail).width, (s .tail).frontier + 1, Function.update (s .tail).mem (s .tail).frontier v⟩
-    |>.set 0 (s .tail).frontier
   refine .op (x := d0.set 1 12) rfl
-    (by simp [d0, Op.eval, Data.init, Data.set, Data.setAddressSpace, htail, hr0, Data.put, Fits,
-      State.init]) ?_
+    (by simp [d0, Op.eval, Data.init, Data.set, Data.setAddressSpace, htail, hr0, Data.put,
+      Fits]) ?_
   let d1 := (d0.set 1 12).setAddressSpace .tail t₂
   refine .op (x := d1) rfl
     (by
@@ -159,7 +159,7 @@ example {callerPost : AddressSpaceStore Unit → Prop}
       (y.addressSpaces ()).read? 4 = some 42 → (y.addressSpaces ()).mem 0 = 91 →
       (y.addressSpaces ()).mem 3 = 92 → (y.addressSpaces ()).mem 5 = 93 → y.regs 9 = 123 →
       callerPost y.addressSpaces) :
-    DemonicHaltsPeak 8 sliceCaller ⟨0, ⟨sliceCallerRegs, fun _ => sliceCallerAddressSpace⟩⟩
+    HaltsPeak 8 sliceCaller ⟨0, ⟨sliceCallerRegs, fun _ => sliceCallerAddressSpace⟩⟩
       (fun fin peak => callerPost fin ∧ peak () ≤ 7) (3 + 3 * 10 + 1) := by
   let x : Data Unit 10 := ⟨sliceCallerRegs, fun _ => sliceCallerAddressSpace⟩
   have hinv : ∀ i, (sliceAdapters i).inv x := by
@@ -220,37 +220,37 @@ example {callerPost : AddressSpaceStore Unit → Prop}
 
 /-! ## Tail-slice underflow and fixed-slice bounds-check fault witnesses -/
 
-example (fill : Unit → ℕ) :
+example :
     let prog := ((sliceAdapters .tail).shrink rfl).assemble 0
     let x : Data Unit 10 := ⟨sliceCallerRegs, fun _ => sliceCallerAddressSpace⟩
     let x₁ := x.set 8 6
-    stepWith 8 fill prog ⟨0, x⟩ = .next ⟨1, x₁⟩ ∧
-      stepWith 8 fill prog ⟨1, x₁⟩ = .next ⟨2, x₁⟩ ∧
-      stepWith 8 fill prog ⟨2, x₁⟩ = .fault := by
+    step 8 prog ⟨0, x⟩ = .next ⟨1, x₁⟩ ∧
+      step 8 prog ⟨1, x₁⟩ = .next ⟨2, x₁⟩ ∧
+      step 8 prog ⟨2, x₁⟩ = .fault := by
   have h := tailSlice_shrink_underflow (w := 8) (target := ()) (m := .readWrite .full)
     (σ_p := singleSig) (by decide) rfl addId (base := (7 : Fin 10)) (tmp := (8 : Fin 10))
-    (by decide) fill (caller := ((sliceAdapters .tail).shrink rfl).assemble 0) (pc := 0)
+    (by decide) (caller := ((sliceAdapters .tail).shrink rfl).assemble 0) (pc := 0)
     (x := ⟨sliceCallerRegs, fun _ => sliceCallerAddressSpace⟩) ⟨[], [], rfl, by simp⟩ (by decide)
   refine h.resolve_left ?_
   simp [sliceAdapters, AddressSpaceAdapter.tailSlice, Code.assemble, Cslib.Program.Code.assemble,
-    Atom.toInstr, stepWith, Op.eval, Data.put, sliceCallerAddressSpace,
+    Atom.toInstr, step, Op.eval, Data.put, sliceCallerAddressSpace,
     AddressSpace.ofList, Fits]
 
-example (fill : Unit → ℕ) :
+example :
     let prog := ((sliceAdapters .inp).load 0 4).assemble 0
     let x : Data Unit 10 := ⟨sliceCallerRegs, fun _ => sliceCallerAddressSpace⟩
     let x₁ := x.set 8 6
-    stepWith 8 fill prog ⟨0, x⟩ = .next ⟨1, x⟩ ∧
-      stepWith 8 fill prog ⟨1, x⟩ = .next ⟨2, x₁⟩ ∧
-      stepWith 8 fill prog ⟨2, x₁⟩ = .fault := by
+    step 8 prog ⟨0, x⟩ = .next ⟨1, x⟩ ∧
+      step 8 prog ⟨1, x⟩ = .next ⟨2, x₁⟩ ∧
+      step 8 prog ⟨2, x₁⟩ = .fault := by
   obtain ⟨hs0, hrest⟩ := fixedSlice_load_oob (w := 8) (target := ()) (m := .readOnly)
     (σ_p := singleSig) (by decide) (by decide) addId (base := (3 : Fin 10)) (len := (4 : Fin 10))
-    (tmp := (8 : Fin 10)) (d := (0 : Fin 10)) (a := (4 : Fin 10)) (by decide) (by decide) fill
+    (tmp := (8 : Fin 10)) (d := (0 : Fin 10)) (a := (4 : Fin 10)) (by decide) (by decide)
     (caller := ((sliceAdapters .inp).load 0 4).assemble 0) (pc := 0)
     (x := ⟨sliceCallerRegs, fun _ => sliceCallerAddressSpace⟩) ⟨[], [], rfl, by simp⟩ le_rfl
   refine ⟨hs0, hrest.resolve_left ?_⟩
   simp [sliceAdapters, AddressSpaceAdapter.fixedSlice, Code.assemble, Cslib.Program.Code.assemble,
-    Atom.toInstr, stepWith, Op.eval, Data.put, sliceCallerAddressSpace,
+    Atom.toInstr, step, Op.eval, Data.put, sliceCallerAddressSpace,
     AddressSpace.ofList, Fits]
 
 example :
@@ -259,7 +259,7 @@ example :
     let callee : Program (fun _ : Unit => .readOnly) .additive 1 := [.op (.load 0 () 0), .halt]
     let compiled := compileCall adapters (fun _ => (0 : Fin 2)) callee 0
     compiled.length = 4 ∧
-      DemonicHaltsPeak 8 (compiled ++ [.halt]) ⟨0, ⟨![9, 7], fun _ => AddressSpace.ofList 8 [42]⟩⟩
+      HaltsPeak 8 (compiled ++ [.halt]) ⟨0, ⟨![9, 7], fun _ => AddressSpace.ofList 8 [42]⟩⟩
         (fun fin peak => (fin ()).read? 0 = some 42 ∧ peak () = 1) (1 + 1 * 2 + 1) := by
   let adapters : ∀ _ : Unit, AddressSpaceAdapter singleSig .readOnly .additive 2 :=
     fun _ => AddressSpaceAdapter.passthrough () .readOnly (by decide) .additive 2
@@ -271,7 +271,7 @@ example :
   have hvalid : AdaptersValid adapters regMap ![9, 7] :=
     ⟨fun a b _ => Subsingleton.elim a b, fun _ _ h => h, fun _ _ h => h,
       fun _ _ _ h => h.elim, fun _ _ h => absurd rfl h⟩
-  have hcallee : DemonicHaltsPeak 8 callee (.init fun _ => AddressSpace.ofList 8 [42])
+  have hcallee : HaltsPeak 8 callee (.init fun _ => AddressSpace.ofList 8 [42])
       (fun _ _ => True ∧ ∀ _ : Unit, True) 2 :=
     .op (x := (Data.init (r := 1) fun _ => AddressSpace.ofList 8 [42]).set 0 42) rfl
       (by simp [State.init, Data.init, Op.eval, AddressSpace.ofList, AddressSpace.read?, Data.put,
@@ -295,7 +295,7 @@ private abbrev stackSig : AddressSpaceSig ThreeAddressSpacePort :=
 private def pushCode : Code stackSig .additive 3 :=
   .seq (.op (.const 1 1)) <|
   .seq (.op (.load 1 ThreeAddressSpacePort.input 1)) <|
-  .seq (.grow 0 ThreeAddressSpacePort.state rfl) <|
+  .seq (.op (.grow 0 ThreeAddressSpacePort.state rfl)) <|
   .op (.store ThreeAddressSpacePort.state rfl 0 1)
 
 private def popCode : Code stackSig .additive 3 :=
@@ -337,7 +337,7 @@ private theorem stackPush_sound {s : AddressSpaceStore ThreeAddressSpacePort} (h
     (htag : (s ThreeAddressSpacePort.input).read? 0 = some 0)
     (hlen : 2 ≤ (s ThreeAddressSpacePort.input).frontier)
     (hcap : (s ThreeAddressSpacePort.state).frontier + 1 < 256) :
-    DemonicHalts 8 stackCode.program (.init s)
+    Halts 8 stackCode.program (.init s)
       ((stackSpec.toProblemSpec fun _ => True).post s) 10 := by
   have hvalFit : (s ThreeAddressSpacePort.input).mem 1 < 256 := by
     simpa [Fits, hiw] using (hb ThreeAddressSpacePort.input).1 1 (by omega)
@@ -356,19 +356,13 @@ private theorem stackPush_sound {s : AddressSpaceStore ThreeAddressSpacePort} (h
     apply seqOp (y := x3) (n := 2)
     · simp [x3, x2, x1, Op.eval, Data.init, Data.set, AddressSpace.read?,
         show 1 < (s ThreeAddressSpacePort.input).frontier by omega, Data.put, Fits, hvalFit]
-    refine CodeExecPeak.seq (n₁ := 1) (n₂ := 1) (mid := fun y _ => ∃ v t₁,
-      (s ThreeAddressSpacePort.state).push? v = some t₁ ∧
-        y = (x3.setAddressSpace ThreeAddressSpacePort.state t₁).set 0
-          (s ThreeAddressSpacePort.state).frontier)
-      (post := fun z _ => _)
-      (CodeExecPeak.grow (by simpa [x3, x2, x1, Data.init, Data.set, Fits] using hcap)
-        fun v t₁ hp₁ => ⟨v, t₁, hp₁, rfl⟩) fun y _ ⟨v, t₁, hp₁, hy⟩ => ?_
-    subst hy
-    obtain ⟨-, rfl⟩ := AddressSpace.push?_eq_some.mp hp₁
     let t₁' : AddressSpace :=
       ⟨(s ThreeAddressSpacePort.state).width, (s ThreeAddressSpacePort.state).frontier + 1,
         Function.update (s ThreeAddressSpacePort.state).mem
-          (s ThreeAddressSpacePort.state).frontier v⟩
+          (s ThreeAddressSpacePort.state).frontier 0⟩
+    apply seqOp (y := (x3.setAddressSpace ThreeAddressSpacePort.state t₁').set 0
+      (s ThreeAddressSpacePort.state).frontier) (n := 1)
+    · simp [x3, x2, x1, t₁', Op.eval, Data.init, Data.set, AddressSpace.push?, Fits, hcap]
     let t₂ : AddressSpace :=
       ⟨(s ThreeAddressSpacePort.state).width, (s ThreeAddressSpacePort.state).frontier + 1,
         Function.update t₁'.mem (s ThreeAddressSpacePort.state).frontier
@@ -400,7 +394,7 @@ private theorem stackPop_sound {s : AddressSpaceStore ThreeAddressSpacePort} (hb
     (hne : 1 ≤ (s ThreeAddressSpacePort.state).frontier)
     (hcap : (s ThreeAddressSpacePort.state).frontier < 256)
     (hout : 1 ≤ (s ThreeAddressSpacePort.output).frontier) :
-    DemonicHalts 8 stackCode.program (.init s)
+    Halts 8 stackCode.program (.init s)
       ((stackSpec.toProblemSpec fun _ => True).post s) 10 := by
   have htopFit :
       (s ThreeAddressSpacePort.state).mem ((s ThreeAddressSpacePort.state).frontier - 1) < 256 := by
@@ -472,7 +466,7 @@ private def popCall : AddressSpaceStore Unit × AddressSpaceStore Unit :=
   (fun _ => AddressSpace.ofList 8 [1], fun _ => AddressSpace.ofList 8 [0])
 
 example :
-    DemonicRunSeq 8 stackImpl.opProg stackImpl.opTime (fun _ => AddressSpace.empty 8)
+    RunSeq 8 stackImpl.opProg stackImpl.opTime (fun _ => AddressSpace.empty 8)
       [pushCall 10, pushCall 25, popCall]
       (fun stFin outs => (stFin ()).toList = [10] ∧
         ∃ o₁ o₂ o₃, outs = [o₁, o₂, o₃] ∧ (o₃ ()).read? 0 = some 25) := by
@@ -500,7 +494,7 @@ example :
     exact ⟨fun _ => AddressSpace.bounded_ofList_iff.mpr (by decide),
       fun _ => AddressSpace.bounded_ofList_iff.mpr (by decide),
       ⟨hw₂, rfl, rfl, Or.inr ⟨rfl, by omega, by omega, by decide⟩⟩, fun _ _ _ _ _ _ => trivial⟩
-  refine DemonicRunSeq.mono
+  refine RunSeq.mono
     (stackImpl.runSeq hbEmpty (stackImpl.init_inv _ hbEmpty rfl)
       [pushCall 10, pushCall 25, popCall] hcalls) ?_ fun _ => le_rfl
   intro stFin outs ⟨_, _, htr⟩
@@ -528,7 +522,7 @@ example :
 example :
     let init := threeAddressSpaceStore (AddressSpace.ofList 8 [10]) (AddressSpace.ofList 8 [1])
       (AddressSpace.ofList 8 [0])
-    DemonicRunSeq 8 stackImpl.opProg stackImpl.opTime (dsState init) [pushCall 7]
+    RunSeq 8 stackImpl.opProg stackImpl.opTime (dsState init) [pushCall 7]
       (fun stFin _ => (stFin ()).toList = [10, 7]) := by
   let init := threeAddressSpaceStore (AddressSpace.ofList 8 [10]) (AddressSpace.ofList 8 [1])
     (AddressSpace.ofList 8 [0])

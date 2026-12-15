@@ -31,8 +31,7 @@ declarations) exercising `CslibFrontier.DataStructure.WordRAM.AddressSpace`:
    the `bufImpl`, `bufObliv`, and `coinImpl` witnesses, and an `r = 0, w = 0` boundary, exercising
    width-read preservation, `reduceStateTransition`, `reduceStateTransitionGrow`,
    `reduceRandStateTransition`, `reduceRandStateTransitionGrow`, `reduceObliviousSequence`, and
-   `reduceObliviousSequenceGrow` through `seq_program_amortized` and `seq_toExecProgramDist`
-   (including arbitrary adaptive growth-fill adversaries).
+   `reduceObliviousSequenceGrow` through `seq_program_amortized` and `seq_toExecProgramDist`.
 -/
 
 namespace CslibFrontierTests.DataStructure.WordRAMAddressSpace
@@ -50,10 +49,12 @@ private theorem seqOp {resizeMode : ResizeMode} {B : Basis} {r w n₂ : ℕ}
     {post : Data ThreeAddressSpacePort r → (ThreeAddressSpacePort → ℕ) → Prop}
     (ho : o.eval w x = some y)
     (hc : CodeExecPeak w c₂ y
-      (fun z pk => post z fun p => max ((x.addressSpaces p).frontier) (pk p)) n₂) :
+      (fun z pk => post z fun p =>
+        max (max (x.addressSpaces p).frontier (y.addressSpaces p).frontier) (pk p)) n₂) :
     CodeExecPeak w (.seq (.op o) c₂) x post (n₂ + 1) :=
   (CodeExecPeak.seq (CodeExecPeak.op (post := fun z pk =>
-      z = y ∧ pk = fun p => (x.addressSpaces p).frontier) ho ⟨rfl, rfl⟩)
+      z = y ∧ pk = fun p => max (x.addressSpaces p).frontier (y.addressSpaces p).frontier)
+      ho ⟨rfl, rfl⟩)
     fun _ _ ⟨hy, hp⟩ => hy ▸ hp ▸ hc).mono (fun _ _ h => h) (Nat.add_comm 1 n₂).le
 
 private theorem bounded_tag_val (v : Fin 16) : (AddressSpace.ofList 8 [0, v.val]).Bounded := by
@@ -89,7 +90,7 @@ private def bufCode : DSCode .full .exact 2 where
   opCode :=
     .seq (.op (.load 0 .input 0))
       (.branch (.eq 0 1)
-        (.seq (.grow 0 .state rfl)
+        (.seq (.op (.grow 0 .state rfl))
           (.seq (.op (.const 1 1))
             (.seq (.op (.load 1 .input 1))
               (.op (.store .state rfl 0 1)))))
@@ -142,20 +143,13 @@ private theorem buf_push_exec {n : ℕ} {st : AddressSpace} (v : Fin 16)
       AddressSpace.ofList, AddressSpace.read?, Data.put, fits_zero]
   refine ⟨y, ?_, ⟨fun a ha => ?_, fun a ha => ?_⟩, by simp [y, st'], by simp [y, st']⟩
   · refine seqOp h1 (.branch_pos (by simp [Cond.Holds, x1, Data.init, Data.set]) ?_)
-    refine (CodeExecPeak.seq
-      (CodeExecPeak.grow (by simpa [x1, Data.init, Data.set, s0, callStore, threeAddressSpaceStore,
-          packDSStore, hf] using hfit)
-        (post := fun z pk => ∃ fill t', st.push? fill = some t' ∧
-          z = (x1.setAddressSpace .state t').set 0 n ∧ pk = fun p => (z.addressSpaces p).frontier)
-        fun fill t' ht' => ⟨fill, t', by simpa [x1, Data.init, Data.set, s0, callStore,
-          threeAddressSpaceStore, packDSStore] using ht', by simp [x1, Data.init, Data.set, s0,
-          callStore, threeAddressSpaceStore, packDSStore, hf], rfl⟩) ?_).mono
-      (fun _ _ h => h) (Nat.add_comm 1 3).le
-    rintro _ _ ⟨fill, t', ht', rfl, rfl⟩
-    obtain ⟨_, rfl⟩ := AddressSpace.push?_eq_some.mp ht'
     let xg : Data ThreeAddressSpacePort 2 :=
       (x1.setAddressSpace .state ⟨st.width, st.frontier + 1,
-        Function.update st.mem st.frontier fill⟩).set 0 n
+        Function.update st.mem st.frontier 0⟩).set 0 n
+    have hg : Op.eval (σ := ThreeAddressSpaceSig (.readWrite .full)) (B := .exact)
+        8 (.grow 0 .state rfl) x1 = some xg := by
+      simp [Op.eval, xg, x1, Data.init, Data.set, s0, callStore, threeAddressSpaceStore,
+        packDSStore, AddressSpace.push?, hf, hfit, fits_zero]
     have h2 : Op.eval (σ := ThreeAddressSpaceSig (.readWrite .full)) (B := .exact)
         8 (.const 1 1) xg = some (xg.set 1 1) := by
       simp [Op.eval, Data.put, h1fit]
@@ -170,10 +164,10 @@ private theorem buf_push_exec {n : ℕ} {st : AddressSpace} (v : Fin 16)
       · simp [Op.eval, xg, x1, y, Data.init, Data.set, Data.setAddressSpace, s0, callStore,
           threeAddressSpaceStore, AddressSpace.write?, hw, hf, hv8,
           Function.update_idem, st']
-    refine seqOp h2 (seqOp h3 (.op h4 ⟨rfl, fun p => by
-      cases p <;> simp [xg, x1, s0, callStore, threeAddressSpaceStore, packDSStore, Data.init,
-        Data.set, Data.setAddressSpace, bufEncode, AddressSpace.ofList, zeroAddressSpace,
-        threeAddressSpacePeak, hf]⟩))
+    refine seqOp hg (seqOp h2 (seqOp h3 (.op h4 ⟨rfl, fun p => by
+      cases p <;> simp [y, st', xg, x1, s0, callStore, threeAddressSpaceStore, packDSStore,
+        Data.init, Data.set, Data.setAddressSpace, bufEncode, AddressSpace.ofList, zeroAddressSpace,
+        threeAddressSpacePeak, hf]⟩)))
   · by_cases hEq : a = n
     · simpa [y, st', hEq] using hv8
     · simp only [y, st', Function.update_self] at ha ⊢
@@ -215,7 +209,7 @@ private theorem buf_len_exec {n : ℕ} {st : AddressSpace}
   refine ⟨y, ?_, by simp [y, bufDecode, out', AddressSpace.read?], hst ▸ hb, hst ▸ hw, hst ▸ hf⟩
   exact seqOp h1 (.branch_neg (by simp [Cond.Holds, x1, Data.init, Data.set])
     (seqOp h2 (seqOp h3 (.op h4 ⟨rfl, fun p => by
-      cases p <;> simp [x1, s0, callStore, threeAddressSpaceStore, packDSStore, Data.init,
+      cases p <;> simp [y, out', x1, s0, callStore, threeAddressSpaceStore, packDSStore, Data.init,
         Data.set, bufEncode, AddressSpace.ofList, zeroAddressSpace, threeAddressSpacePeak, hf]⟩))))
 
 private abbrev bufImpl : StateTransitionImpl bufCode bufSpec 8 8 0 :=
@@ -269,7 +263,7 @@ example :
 
 example :
     ∃ fin₀ tr s_fin st_fin t_prog,
-      DemonicHaltsPeak 8 bufCode.initProg (.init bufImpl.initStore)
+      HaltsPeak 8 bufCode.initProg (.init bufImpl.initStore)
         (fun store peak => store = fin₀ ∧ ∀ p, peak p ≤ bufImpl.initPeakBound p) 1 ∧
       bufImpl.ExecProgramSteps bufCode.opProg 0 (fin₀ .state)
         [.push ⟨5, by decide⟩, .len] tr s_fin st_fin t_prog ∧
@@ -443,14 +437,16 @@ private theorem coin_init_code :
         simp [Op.eval, x1, postFn, Data.init, Data.set, Data.setAddressSpace, init, callStore,
           threeAddressSpaceStore, packDSStore, zeroAddressSpace, AddressSpace.write?, hk8,
           Function.update_idem]
-      simpa only [Nat.cast_one] using CodeExecDist.of_codeExecPeak (.op hev ⟨rfl, hpeak⟩)
+      simpa only [Nat.cast_one] using CodeExecDist.of_codeExecPeak (.op hev ⟨rfl, fun p => by
+        cases p <;> simp [x1, postFn, init, Data.set, Data.init, callStore, threeAddressSpaceStore,
+          packDSStore, zeroAddressSpace, AddressSpace.empty, threeAddressSpacePeak]⟩)
     · rw [PMF.bind_map]
       exact PMF.bind_pure_comp (fun k : Fin 2 => postFn (x1.set 1 k.val)) (ProbComp.unifFin 1).eval
   have h0 : CodeExecDist (σ := ThreeAddressSpaceSig (.readWrite .fixed)) (B := .standard)
       8 (.op (.const 1 1)) (.init init) (threeAddressSpacePeak 1 0 0) 1 (PMF.pure x1) := by
     simpa only [Nat.cast_one] using
       CodeExecDist.of_codeExecPeak (w := 8) (x := Data.init (r := 2) init)
-        (.op (by simp [Op.eval, Data.put, h1, x1]) ⟨rfl, hpeak⟩)
+        (.op (by simp [Op.eval, Data.put, h1, x1]) ⟨rfl, fun p => max_le (hpeak p) (hpeak p)⟩)
   exact (CodeExecDist.seq_pure h0 hrest).congr_dist rfl (by norm_num)
 
 private theorem coin_step_code {st : AddressSpace} (hw : st.width = 8) (hf : st.frontier = 1) :
@@ -495,17 +491,21 @@ private theorem coin_step_code {st : AddressSpace} (hw : st.width = 8) (hf : st.
         simp [Op.eval, x1, x2, st1, postFn, Data.init, Data.set, Data.setAddressSpace, s0,
           callStore, threeAddressSpaceStore, packDSStore, zeroAddressSpace, AddressSpace.write?,
           h1, Function.update_idem]
-      refine (CodeExecDist.seq_pure (.of_codeExecPeak (.op hev1 ⟨rfl, hpeak⟩))
+      refine (CodeExecDist.seq_pure
+          (.of_codeExecPeak (.op hev1 ⟨rfl, fun q => max_le (hpeak q) (hpeak2 q)⟩))
         (CodeExecDist.seq_pure
-          (.of_codeExecPeak (.op (by simp [Op.eval, Data.put, h1]) ⟨rfl, hpeak2⟩))
-          (.of_codeExecPeak (.op hev3 ⟨rfl, hpeak2⟩)))).congr_dist rfl (by norm_num)
+          (.of_codeExecPeak (.op (y := x2.set 1 1) (by simp [Op.eval, Data.put, h1])
+            ⟨rfl, fun q => max_le (hpeak2 q) (hpeak2 q)⟩))
+          (.of_codeExecPeak (.op hev3 ⟨rfl, fun q => max_le (hpeak2 q) (by
+            cases q <;> simp [postFn, s0, callStore, threeAddressSpaceStore, packDSStore,
+              AddressSpace.empty, threeAddressSpacePeak])⟩)))).congr_dist rfl (by norm_num)
     · rw [PMF.bind_map]
       exact PMF.bind_pure_comp (fun k : Fin 2 => postFn (x1.set 1 k.val)) (ProbComp.unifFin 1).eval
   have h0 : CodeExecDist (σ := ThreeAddressSpaceSig (.readWrite .fixed)) (B := .standard)
       8 (.op (.const 1 1)) (.init s0) (threeAddressSpacePeak 1 0 1) 1 (PMF.pure x1) := by
     simpa only [Nat.cast_one] using
       CodeExecDist.of_codeExecPeak (w := 8) (x := Data.init (r := 2) s0)
-        (.op (by simp [Op.eval, Data.put, h1, x1]) ⟨rfl, hpeak⟩)
+        (.op (by simp [Op.eval, Data.put, h1, x1]) ⟨rfl, fun p => max_le (hpeak p) (hpeak p)⟩)
   exact (CodeExecDist.seq_pure h0 hrest).congr_dist rfl (by norm_num)
 
 private def coinRep (θ : Fin 2) (_ : Unit) (st : AddressSpace) : Prop :=
@@ -630,7 +630,9 @@ section RegisterReduce
 
 open Cslib.WordRAM.RegisterReduce
   (exactAdditiveSimExact exactAdditiveSimStandard arity_le_two_exact arity_le_two_standard)
-open Cslib.WordRAM.AddressSpace.RegisterReduce (dilation clearCost growZeroCost)
+open Cslib.WordRAM.AddressSpace.RegisterReduce
+  (dilation clearCost growZeroCost growZeroPrefix growZeroPrefix_init_execPeak growZeroPrefix_size
+    emb shiftPeak)
 open Cslib.DataStructure.WordRAM.AddressSpace.RegisterReduce
 
 private def latchCode : DSCode .full .exact 3 where
@@ -672,7 +674,10 @@ private abbrev latchImpl : StateTransitionImpl latchCode pingSpec 4 6 () :=
         simp [Op.eval, x1, y, st1, s0, Data.init, Data.set, Data.setAddressSpace, callStore,
           threeAddressSpaceStore, packDSStore, zeroAddressSpace, AddressSpace.write?,
           show Fits 6 1 by decide]
-      refine ⟨y, seqOp h1 (.op h2 ⟨rfl, fun p => by cases p <;> exact le_rfl⟩),
+      refine ⟨y, seqOp h1 (.op h2 ⟨rfl, fun p => by
+          cases p <;> simp [y, st1, x1, s0, Data.setAddressSpace, Data.set, Data.init, callStore,
+            threeAddressSpaceStore, packDSStore, zeroAddressSpace, AddressSpace.empty,
+            threeAddressSpacePeak]⟩),
         ⟨⟨fun a ha => ?_, fun a ha => ?_⟩, by simp [y, Data.setAddressSpace, st1],
           by simp [y, Data.setAddressSpace, st1], by simp [y, Data.setAddressSpace, st1]⟩, le_rfl⟩
       · simp only [y, Data.setAddressSpace, Function.update_self, st1] at ha ⊢
@@ -698,8 +703,9 @@ private abbrev latchImpl : StateTransitionImpl latchCode pingSpec 4 6 () :=
         simp [y, x1, s0, Data.setAddressSpace, Data.set, Data.init, callStore,
           threeAddressSpaceStore, packDSStore]
       refine ⟨y, 2, seqOp h1 (.op h2 ⟨rfl, fun p => by
-          cases p <;> simp [x1, s0, Data.set, Data.init, callStore, threeAddressSpaceStore,
-            packDSStore, zeroAddressSpace, AddressSpace.empty, threeAddressSpacePeak, hf]⟩),
+          cases p <;> simp [y, out1, x1, s0, Data.setAddressSpace, Data.set, Data.init, callStore,
+            threeAddressSpaceStore, packDSStore, zeroAddressSpace, AddressSpace.empty,
+            threeAddressSpacePeak, hf]⟩),
         by simp [y, out1, Data.setAddressSpace, AddressSpace.read?],
         hst.symm ▸ ⟨hb, hw, hf, hm⟩, le_rfl⟩)
 
@@ -716,7 +722,7 @@ example :
     let C' := reduceStateTransition exactAdditiveSimExact arity_le_two_exact (by decide) latchImpl
     C'.initFrontier = 4 ∧
       ∃ fin₀ tr s_fin st_fin t_prog,
-        DemonicHaltsPeak 4 (reduceDSCode exactAdditiveSimExact latchCode).initProg
+        HaltsPeak 4 (reduceDSCode exactAdditiveSimExact latchCode).initProg
           (.init C'.initStore)
           (fun store peak => store = fin₀ ∧ ∀ p, peak p ≤ C'.initPeakBound p) 26 ∧
         C'.ExecProgramSteps (reduceDSCode exactAdditiveSimExact latchCode).opProg
@@ -744,9 +750,9 @@ example :
       (by decide) latchImpl
     C'.initFrontier = 1 ∧
       ∃ fin₀ tr s_fin st_fin t_prog,
-        DemonicHaltsPeak 4 (reduceDSCodeGrow exactAdditiveSimExact latchCode).initProg
+        HaltsPeak 4 (reduceDSCodeGrow exactAdditiveSimExact latchCode).initProg
           (.init C'.initStore)
-          (fun store peak => store = fin₀ ∧ ∀ p, peak p ≤ C'.initPeakBound p) 34 ∧
+          (fun store peak => store = fin₀ ∧ ∀ p, peak p ≤ C'.initPeakBound p) 30 ∧
         C'.ExecProgramSteps (reduceDSCodeGrow exactAdditiveSimExact latchCode).opProg
           () (fin₀ .state) [()] tr s_fin st_fin t_prog ∧
         HasZeroPrefix 3 st_fin ∧ st_fin.mem 3 = 1 ∧ t_prog ≤ 26 := by
@@ -769,9 +775,9 @@ private abbrev bufRedGrow :=
 example :
     bufRedGrow.initFrontier = 0 ∧
       ∃ fin₀ tr s_fin st_fin t_prog,
-        DemonicHaltsPeak 8 (reduceDSCodeGrow exactAdditiveSimExact bufCode).initProg
+        HaltsPeak 8 (reduceDSCodeGrow exactAdditiveSimExact bufCode).initProg
           (.init bufRedGrow.initStore)
-          (fun store peak => store = fin₀ ∧ ∀ p, peak p ≤ bufRedGrow.initPeakBound p) 12 ∧
+          (fun store peak => store = fin₀ ∧ ∀ p, peak p ≤ bufRedGrow.initPeakBound p) 9 ∧
         bufRedGrow.ExecProgramSteps (reduceDSCodeGrow exactAdditiveSimExact bufCode).opProg
           0 (fin₀ .state) [.push ⟨5, by decide⟩, .len] tr s_fin st_fin t_prog ∧
         st_fin.frontier = 3 ∧ t_prog ≤ 120 := by
@@ -822,7 +828,7 @@ example :
     exact ⟨by omega, hm⟩
   · simpa [C', reduceRandStateTransition] using hamort
 
-example (adv : Adv ThreeAddressSpacePort 2) :
+example :
     let C' := reduceRandStateTransitionGrow exactAdditiveSimExact arity_le_two_exact
       (by decide) latchImpl.toRandomized
     let P' := reduceDSCodeGrow exactAdditiveSimExact latchCode
@@ -830,11 +836,11 @@ example (adv : Adv ThreeAddressSpacePort 2) :
       ∃ (ν₀ : PMF (Unit × AddressSpaceStore ThreeAddressSpacePort))
         (ν_final : PMF (CoupledState Unit Unit (AddressSpaceStore ThreeAddressSpacePort)))
         (T_prog C_ops : ℝ≥0∞),
-        ExecProgramDist 4 P'.initProg ⟨0, .init C'.initStore⟩ C'.initPeakBound 34
+        ExecProgramDist 4 P'.initProg ⟨0, .init C'.initStore⟩ C'.initPeakBound 30
           (ν₀.map Prod.snd) ∧
-        (⨆ t : ℕ, (evalRand 4 adv P'.initProg t ⟨0, .init C'.initStore⟩).toOuterMeasure
+        (⨆ t : ℕ, (evalRand 4 P'.initProg t ⟨0, .init C'.initStore⟩).toOuterMeasure
           (Outcome.haltedSet ThreeAddressSpacePort 2)) = 1 ∧
-        (∀ t store, .halt store ∈ (evalRand 4 adv P'.initProg t ⟨0, .init C'.initStore⟩).support →
+        (∀ t store, .halt store ∈ (evalRand 4 P'.initProg t ⟨0, .init C'.initStore⟩).support →
           HasZeroPrefix 3 (store .state) ∧ (store .state).mem 3 = 1) ∧
         C'.ExecProgramSteps P'.opProg [()] (ν₀.map (CoupledState.lift ())) ν_final T_prog C_ops ∧
         T_prog ≤ C_ops + 1 := by
@@ -847,7 +853,7 @@ example (adv : Adv ThreeAddressSpacePort 2) :
     hinit.mono (by
       norm_num [C', reduceRandStateTransitionGrow, StateTransitionImpl.toRandomized, dilation,
         clearCost, growZeroCost]),
-    hinit.almostSurelyHalts adv, fun t store hmem => ?_, hex, ?_⟩
+    hinit.almostSurelyHalts, fun t store hmem => ?_, hex, ?_⟩
   · obtain ⟨p, hp, rfl⟩ := (PMF.mem_support_map_iff ..).mp (hinit.mem_support_of_halted hmem)
     obtain ⟨hzp, _, _, _, hm⟩ := hinit_supp p hp
     exact ⟨hzp, hm⟩
@@ -892,7 +898,7 @@ example :
     norm_num at hcost
     exact hcost
 
-example (adv : Adv ThreeAddressSpacePort 2) :
+example :
     let S := bufSpec.toObliviousSequenceSpec 0
     let C' := reduceObliviousSequenceGrow exactAdditiveSimExact arity_le_two_exact le_rfl bufObliv
     let P' := reduceDSCodeGrow exactAdditiveSimExact bufCode
@@ -900,9 +906,9 @@ example (adv : Adv ThreeAddressSpacePort 2) :
       ∃ (ν₀ : PMF (LatentState C'.Latent (AddressSpaceStore ThreeAddressSpacePort)))
         (ν_final : PMF (SeqOutcome C'.Latent S.Result (AddressSpaceStore ThreeAddressSpacePort)))
         (T_prog : ℝ≥0∞),
-        ExecProgramDist 8 P'.initProg ⟨0, .init C'.initStore⟩ C'.initPeakBound 12
+        ExecProgramDist 8 P'.initProg ⟨0, .init C'.initStore⟩ C'.initPeakBound 9
           (ν₀.map LatentState.data) ∧
-        (⨆ t : ℕ, (evalRand 8 adv P'.initProg t ⟨0, .init C'.initStore⟩).toOuterMeasure
+        (⨆ t : ℕ, (evalRand 8 P'.initProg t ⟨0, .init C'.initStore⟩).toOuterMeasure
           (Outcome.haltedSet ThreeAddressSpacePort 2)) = 1 ∧
         Randomized.ExecProgramSteps S C'.Latent 8 8 8 C'.spaceBound C'.peakSpaceBound
           C'.encodeOp C'.outLen C'.decodeOp P'.opProg [] [.push ⟨5, by decide⟩, .len]
@@ -914,7 +920,7 @@ example (adv : Adv ThreeAddressSpacePort 2) :
     C'.seq_toExecProgramDist [.push ⟨5, by decide⟩, .len] (by decide)
       ⟨trivial, fun _ _ _ => ⟨trivial, fun _ _ _ => trivial⟩⟩
       ⟨by decide, by decide, trivial⟩
-  refine ⟨rfl, ν₀, ν_final, T_prog, ?_, hinit.almostSurelyHalts adv, hex, hcon, ?_⟩
+  refine ⟨rfl, ν₀, ν_final, T_prog, ?_, hinit.almostSurelyHalts, hex, hcon, ?_⟩
   · exact hinit.mono (by
       norm_num [C', reduceObliviousSequenceGrow, bufObliv, StateTransitionImpl.toRandomized,
         Randomized.StateTransitionImpl.toObliviousSequenceImpl, dilation, clearCost, growZeroCost])
@@ -945,7 +951,7 @@ example :
     let C' := reduceStateTransitionGrow exactAdditiveSimExact arity_le_two_exact le_rfl C₀
     C'.initFrontier = 0 ∧ C'.initTime = 0 ∧ C'.charge () () = 0 ∧
       ∃ fin₀ tr s_fin st_fin t_prog,
-        DemonicHaltsPeak 0 (reduceDSCodeGrow exactAdditiveSimExact P₀).initProg
+        HaltsPeak 0 (reduceDSCodeGrow exactAdditiveSimExact P₀).initProg
           (.init C'.initStore)
           (fun store peak => store = fin₀ ∧ ∀ p, peak p ≤ C'.initPeakBound p) 1 ∧
         C'.ExecProgramSteps (reduceDSCodeGrow exactAdditiveSimExact P₀).opProg
@@ -962,6 +968,31 @@ example :
     growZeroCost, StateTransitionSpec.canonicalTranscript,
     StateTransitionSpec.totalCostTranscript] at hbound
   exact ⟨rfl, rfl, rfl, fin₀, tr, s_fin, st_fin, t_prog, hinit, hsteps, by omega⟩
+
+-- `r = 0` boundary: `growZeroPrefix` executes unconditionally on a nonzero, non-fitting bank.
+example :
+    let st : AddressSpaceStore ThreeAddressSpacePort :=
+      callStore (AddressSpace.ofList 4 [7, 9]) (.empty 0) 0 0
+    (growZeroPrefix (σ := ThreeAddressSpaceSig (.readWrite .full)) (B := .exact)
+      .state rfl 0).size = 0 ∧
+    (growZeroPrefix (σ := ThreeAddressSpaceSig (.readWrite .full)) (B := .exact)
+      .state rfl 3).size = 4 ∧
+    CodeExecPeak (σ := ThreeAddressSpaceSig (.readWrite .full)) (B := .exact) 0
+      (growZeroPrefix .state rfl 0) (.init st)
+      (fun u pk => u = emb .state (Data.init (r := 0) st) ∧
+        pk = shiftPeak 0 .state (fun t => (st t).frontier)) 0 ∧
+    CodeExecPeak (σ := ThreeAddressSpaceSig (.readWrite .full)) (B := .exact) 0
+      (growZeroPrefix .state rfl 0) (.init (callStore (zeroAddressSpace 4 2) (.empty 0) 0 0))
+      (fun u pk => u = .init (callStore (zeroAddressSpace 4 2) (.empty 0) 0 0) ∧
+        ∀ p, pk p ≤ (callStore (zeroAddressSpace 4 2) (.empty 0) 0 0 p).frontier) 0 :=
+  ⟨growZeroPrefix_size (σ := ThreeAddressSpaceSig (.readWrite .full))
+      ThreeAddressSpacePort.state rfl 0,
+    growZeroPrefix_size (σ := ThreeAddressSpaceSig (.readWrite .full))
+      ThreeAddressSpacePort.state rfl 3,
+    growZeroPrefix_init_execPeak (σ := ThreeAddressSpaceSig (.readWrite .full)) (r := 0)
+      ThreeAddressSpacePort.state rfl (fun h => absurd h (Nat.lt_irrefl 0))
+      (fun h => absurd h (Nat.lt_irrefl 0)),
+    growZeroPrefix_callStore_execPeak (r := 0) (.empty 0) (fun h => absurd h (Nat.lt_irrefl 0))⟩
 
 end RegisterReduce
 

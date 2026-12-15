@@ -31,7 +31,7 @@ named register aliases `mBase..mCnt`, and parameter-free exchange/linear cost fa
 ## Main results
 
 * `rEpoch_le_rResize`, `le_rResize_160`, `epochEmb_injective`, `mReg_ne`, `mGrow_nodup`:
-  register-space bounds, injectivity, and distinctness of `growZeroCode` registers.
+  register-space bounds, injectivity, and distinctness of `growCode` registers.
 -/
 
 public section
@@ -117,9 +117,9 @@ noncomputable abbrev mCnt : Fin rResize := mReg 13
 @[simp] theorem epochEmb_rOutTag : epochEmb rOutTag = mOutTag := Fin.ext (by simp)
 @[simp] theorem epochEmb_rOutVal : epochEmb rOutVal = mOutVal := Fin.ext (by simp)
 
-theorem mGrow_nodup : ([mK, mRes, mCur, mIdx, mZero, mOne] : List (Fin rResize)).Nodup := by
+theorem mGrow_nodup : ([mK, mRes, mCur, mIdx, mOne] : List (Fin rResize)).Nodup := by
   simp only [List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, List.nodup_nil, and_true,
-    mK, mRes, mCur, mIdx, mZero, mOne, mReg_inj]
+    mK, mRes, mCur, mIdx, mOne, mReg_inj]
   decide
 
 /-- Combined parameter-free exchange factor dominating `inEpochFactor` and all migration

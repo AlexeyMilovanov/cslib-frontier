@@ -309,7 +309,7 @@ theorem compInsertHit_dict_spec {metaBase itemBase U V w N m_items : ℕ}
     hs_fix'_eq.symm ▸ hcpl_wv⟩
 
 /-- Dictionary-level specification of Phase 2b (miss path: `found ≠ 1`, executed after
-`growZeroCode` extends `s` to `s_grown` with `s_grown.mem = s.mem` and `n + 1 ≤ m_cap`) of split
+`growCode` extends `s` to `s_grown` with `s_grown.mem = s.mem` and `n + 1 ≤ m_cap`) of split
 compacted insertion (`compInsertAppendNewGenProg`). -/
 theorem compInsertMiss_dict_spec {metaBase itemBase U V w N m_cap : ℕ}
     {θ : QuotHashSeed U N} {s_abs : Dictionary.State U} {s_fix s s_grown : Memory.State}

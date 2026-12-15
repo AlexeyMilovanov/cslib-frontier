@@ -24,7 +24,7 @@ public section
 namespace Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
 
 open Cslib.WordRAM Cslib.WordRAM.Realization
-open Cslib.WordRAM.AddressSpace (growZeroCode growZeroCode_not_readsWidth growZeroPost)
+open Cslib.WordRAM.AddressSpace (growCode growCode_not_readsWidth growPost)
 open Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.Dictionary
 open Cslib.DataStructure.Dictionary.Dynamic
@@ -44,7 +44,7 @@ private noncomputable def initFirstParamsCode : SCode rResize :=
   .seq (.op (.const mCnt 1)) <|
   .seq (AddressSpace.Code.ofCode () sCanWrite (wTargetCap.code mFr srcTargetCap tmpTargetCap)) <|
   .seq (.op (.const mK 55)) <|
-  .seq (growZeroCode () sCanGrow mK mRes mCur mIdx mZero mOne) <|
+  .seq (growCode () sCanGrow mK mRes mCur mIdx mOne) <|
   .seq (.op (.const mCur 63)) <|
   .seq (.op (.exactBin .add mFr mBase mCur)) <|
   .seq (.op (.copy mTmpA mBase)) <|
@@ -58,7 +58,7 @@ private noncomputable def initFirstGrowCode : SCode rResize :=
   .seq (.op (.exactBin .add mItemBase mBase mOffNew)) <|
   .seq (.op (.exactBin .add mPeakFront mItemBase mIwNew)) <|
   .seq (.op (.exactBin .sub mK mPeakFront mFr)) <|
-  .seq (growZeroCode () sCanGrow mK mRes mCur mIdx mZero mOne) <|
+  .seq (growCode () sCanGrow mK mRes mCur mIdx mOne) <|
   .seq (.op (.copy mFr mPeakFront)) <|
   .seq (.op (.const mCur 225))
        (.op (.exactBin .add mHashBase mBase mCur))
@@ -72,7 +72,7 @@ theorem not_readsWidth_initFirstSetupCode : ¬initFirstSetupCode.ReadsWidth := b
   have hb1 := not_readsWidth_loadBlockUpTo mBase mCur mNewHp offHashParams 18 (by decide)
   have hb2 := not_readsWidth_loadBlockUpTo mBase mCur mNewCp offCompParams 35 (by decide)
   simp [initFirstSetupCode, initFirstParamsCode, initFirstGrowCode,
-    AddressSpace.Op.ReadsWidth, AddressSpace.Op.exactBin, growZeroCode_not_readsWidth, hb1, hb2]
+    AddressSpace.Op.ReadsWidth, AddressSpace.Op.exactBin, growCode_not_readsWidth, hb1, hb2]
 
 private theorem initFirstParamsCode_exec {U V w base : ℕ} {x : SData rResize}
     (hx : SingleBounded w x)
@@ -121,14 +121,14 @@ private theorem initFirstParamsCode_exec {U V w base : ℕ} {x : SData rResize}
   obtain ⟨s₄, hex_tc, hs₄b, hs₄m, hs₄f, -, hs₄_nn, hf₄⟩ :=
     exec_wTargetCap hs₃b hfr_le rfl (by simp [s₃, s₂, hfr]) hhdr
       (by rw [hfr]; omega) hhdr.pos_U ((hf₃ _ rfl).trans hbase) (by simp [s₃])
-  -- 2. `mK := 55; growZeroCode` (`frontier = base + 63`)
+  -- 2. `mK := 55; growCode` (`frontier = base + 63`)
   have h63_le : base + 63 ≤ fr₁ := by rw [hfr₁_eq]; omega
   obtain ⟨hex₅, hs₅b⟩ := SingleExec.const_bdd mK 55 hs₄b (hs₄f.le.trans hfr_le) (by fits)
   set s₅ := s₄.set mK 55
   obtain ⟨hex_gz1, hs₆b, hs₆m, hs₆f, hf₆⟩ :=
-    exec_growZero 55 hs₅b (by fits) (by simp [s₅]) (by simp [s₅, hs₄f, hfr])
+    exec_grow 55 hs₅b (by fits) (by simp [s₅]) (by simp [s₅, hs₄f, hfr])
       h63_le (by fits)
-  set s₆ := growZeroPost () mK mRes mCur mIdx mZero mOne s₅
+  set s₆ := growPost () mK mRes mCur mIdx mOne s₅
   -- 3. `mCur := 63; mFr := mBase + mCur; mTmpA := mBase; wWriteParams`
   have hf_6 : MigFrame _ x s₆ := ((hf₃.trans hf₄).trans MigFrame.of_set).trans hf₆
   have hs₆_base : s₆.regs mBase = base := (hf_6 _ rfl).trans hbase
@@ -235,9 +235,9 @@ private theorem initFirstGrowCode_exec {U V w base : ℕ} {x s₁₀ : SData rRe
     (by simp [y₂, y₁, hs₁₀_fr])
   set y₃ : SData _ := y₂.set mK (fr₁ - (base + 63))
   obtain ⟨hex_gz, hy₄b, hy₄m, hy₄f, hf₄⟩ :=
-    exec_growZero (fr₁ - (base + 63)) hy₃b (by fits) (by simp [y₃])
+    exec_grow (fr₁ - (base + 63)) hy₃b (by fits) (by simp [y₃])
       (by rw [show y₃.frontier = base + 63 from hs₁₀f, Nat.add_sub_of_le h63_le]) le_rfl hfit_peak
-  set y₄ := growZeroPost () mK mRes mCur mIdx mZero mOne y₃
+  set y₄ := growPost () mK mRes mCur mIdx mOne y₃
   obtain ⟨hex₅, hy₅b⟩ := SingleExec.copy_bdd mFr mPeakFront fr₁ hy₄b hy₄f.le
     ((hf₄ _ rfl).trans (by simp [y₃, y₂]))
   set y₅ := y₄.set mFr fr₁
@@ -255,7 +255,7 @@ private theorem initFirstGrowCode_exec {U V w base : ℕ} {x s₁₀ : SData rRe
   have hiw_lin : iw₁ ≤ 4 :=
     (compactedItemWords_le_linear (U := U) (V := V) (w := w) (N := N₁) (n := 1) hw hU.le hV).trans
       (by decide)
-  have hc_gz : 5 * (fr₁ - (base + 63)) + 7 ≤ 4750 := by omega
+  have hc_gz : 4 * (fr₁ - (base + 63)) + 5 ≤ 4750 := by omega
   have hex_all :=
     hex₁.seq_eq (hex₂.seq_eq (hex₃.seq_eq
       ((hex_gz.mono hc_gz (fun _ h => h)).seq_eq (hex₅.seq_eq (hex₆.seq_eq hex₇)))))

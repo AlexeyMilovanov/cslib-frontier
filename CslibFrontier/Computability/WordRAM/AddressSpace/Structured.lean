@@ -15,19 +15,18 @@ public import CslibFrontier.Computability.WordRAM.AddressSpace.Defs
 # Structured control flow for address-space-based word RAMs
 
 This module instantiates `Cslib.Program.Code` with primitive address-space-machine atoms
-(`Cslib.WordRAM.AddressSpace.Atom`, covering flat data operations, address space growth, and random
-sampling) and register comparisons (`Cslib.WordRAM.Cond`). Assembly
+(`Cslib.WordRAM.AddressSpace.Atom`, covering flat data operations and random sampling) and register
+comparisons (`Cslib.WordRAM.Cond`). Assembly
 (`Cslib.WordRAM.AddressSpace.Code.assemble`) and syntax translations
 (`Cslib.WordRAM.AddressSpace.Code.mapPort`, `Cslib.WordRAM.AddressSpace.Code.weaken`,
 `Cslib.WordRAM.AddressSpace.Code.mapSimulates`) delegate directly to `Cslib.Program.Code.assemble`
 and `Cslib.Program.Code.map` without duplicating the structured syntax tree or layout logic.
 
-Deterministic grow-free and `rand`-free programs reuse `Cslib.Program.Exec` via
-`Cslib.WordRAM.AddressSpace.instructionSet` and `Cslib.WordRAM.AddressSpace.flatMachine`. Programs
-that also invoke `Atom.grow` are verified compositionally with
-`Cslib.WordRAM.AddressSpace.CodeExecPeak`, matching the exact branch and loop instruction layout of
-`Cslib.Program.Code.assemble` while tracking step bounds and per-address-space peak frontiers under
-demonic growth.
+Deterministic `rand`-free programs reuse `Cslib.Program.Exec` via
+`Cslib.WordRAM.AddressSpace.instructionSet` and `Cslib.WordRAM.AddressSpace.flatMachine`, and are
+verified compositionally with `Cslib.WordRAM.AddressSpace.CodeExecPeak`, matching the exact branch
+and loop instruction layout of `Cslib.Program.Code.assemble` while tracking step bounds and
+per-address-space peak frontiers.
 
 This module is original infrastructure for tracking issue `#13293` and stays independent of
 `Cslib.DataStructure.StateTransitionSpec`.
@@ -49,7 +48,8 @@ This module is original infrastructure for tracking issue `#13293` and stays ind
   `Cslib.WordRAM.AddressSpace.Code.mapSimulates`: port reindexing, capability weakening, and basis
   translation defined through `Cslib.Program.Code.map`.
 * `Cslib.WordRAM.AddressSpace.CodeExecPeak`, `Cslib.WordRAM.AddressSpace.CodeExec`: compositional
-  big-step demonic structured execution tracking step bounds and per-address-space peak frontiers.
+  big-step deterministic structured execution tracking step bounds and per-address-space peak
+  frontiers.
 
 ## Main results
 
@@ -57,8 +57,7 @@ This module is original infrastructure for tracking issue `#13293` and stays ind
   `Cslib.WordRAM.AddressSpace.Code.assemble_eq_flatMachine`,
   `Cslib.WordRAM.AddressSpace.Code.assemble_mapSimulates`,
   `Cslib.WordRAM.AddressSpace.Code.program_mapSimulates`: assembled length equality, agreement with
-  `Cslib.Program.Code.assemble` on `flatMachine w fill σ B r`, and commutation with basis
-  simulation.
+  `Cslib.Program.Code.assemble` on `flatMachine w σ B r`, and commutation with basis simulation.
 * `Cslib.WordRAM.AddressSpace.Code.readsWidth_assemble`,
   `Cslib.WordRAM.AddressSpace.Code.readsWidth_program`,
   `Cslib.WordRAM.AddressSpace.Atom.readsWidth_of_mapSimulates`,
@@ -70,6 +69,8 @@ This module is original infrastructure for tracking issue `#13293` and stays ind
   `Cslib.WordRAM.AddressSpace.contains_loop_body`,
   `Cslib.WordRAM.AddressSpace.contains_loop_back`,
   `Cslib.WordRAM.AddressSpace.contains_loopUntil_back`: assembled-block layout projection lemmas.
+* `Cslib.WordRAM.AddressSpace.CodeExecPeak.op_grow`: single-step forward rule for `Op.grow` with
+  exact post-grow peak frontiers.
 * `Cslib.WordRAM.AddressSpace.CodeExecPeak.frontier_le`,
   `Cslib.WordRAM.AddressSpace.CodeExecPeak.frontier_eq`,
   `Cslib.WordRAM.AddressSpace.CodeExecPeak.exists_post`,
@@ -87,9 +88,9 @@ This module is original infrastructure for tracking issue `#13293` and stays ind
   `Cslib.WordRAM.AddressSpace.CodeExecPeak.mapSimulates`: zero-overhead transport along atom,
   condition, state, and peak-frontier maps, specialized to pointwise `≤` on `AddressSpaceSig` and
   `Basis.Simulates`.
-* `Cslib.WordRAM.AddressSpace.CodeExecPeak.of_program_exec`: lifting deterministic, grow-free and
-  `rand`-free `Cslib.Program.Exec` derivations into `CodeExecPeak` with exact initial peak
-  frontiers.
+* `Cslib.WordRAM.AddressSpace.CodeExecPeak.of_program_exec`: lifting `Cslib.Program.Exec`
+  derivations for programs syntactically free of `Op.grow` (with `Atom.rand` excluded whenever
+  executed by `instructionSet.eval`) into `CodeExecPeak` with exact initial peak frontiers.
 -/
 
 public section
@@ -104,9 +105,6 @@ variable {ι : Type*} {σ σ₁ σ₂ : AddressSpaceSig ι} {B B' : Basis} {r : 
 inductive Atom {ι : Type*} (σ : AddressSpaceSig ι) (B : Basis) (r : ℕ) where
   /-- Execute a flat data instruction. -/
   | op (o : Op σ B r)
-  /-- Append one demonically initialized cell to growable address space `t` and write its index into
-  `d`. -/
-  | grow (d : Fin r) (t : ι) (ht : (σ t).canGrow = true)
   /-- Sample uniformly from `[0, regs src]` into register `dst` under randomized semantics. -/
   | rand (dst src : Fin r)
 
@@ -121,12 +119,11 @@ namespace Atom
 instance : DecidablePred (ReadsWidth (σ := σ) (B := B) (r := r)) := fun a =>
   match a with
   | .op o => inferInstanceAs (Decidable o.ReadsWidth)
-  | .grow .. | .rand .. => isFalse id
+  | .rand .. => isFalse id
 
 /-- Lower a primitive atom to its flat `Instr`. -/
 @[expose] def toInstr : Atom σ B r → Instr σ B r
   | .op o => .op o
-  | .grow d t ht => .grow d t ht
   | .rand dst src => .rand dst src
 
 /-- Reindex the address space ports referenced by a primitive structured atom along `f`. -/
@@ -134,9 +131,6 @@ instance : DecidablePred (ReadsWidth (σ := σ) (B := B) (r := r)) := fun a =>
     {σ₁ : AddressSpaceSig ι₁} {σ₂ : AddressSpaceSig ι₂}
     (f : ι₁ → ι₂) (hle : ∀ i, σ₁ i ≤ σ₂ (f i)) : Atom σ₁ B r → Atom σ₂ B r
   | .op o => .op (o.mapPort f hle)
-  | .grow d t ht =>
-    let ⟨_, hgrow, _⟩ := hle t
-    .grow d (f t) (hgrow ht)
   | .rand dst src => .rand dst src
 
 /-- Weaken the address space capability signature of a primitive atom along `hσ`. -/
@@ -146,7 +140,6 @@ instance : DecidablePred (ReadsWidth (σ := σ) (B := B) (r := r)) := fun a =>
 /-- Translate basis operations inside a primitive atom along basis simulation `φ`. -/
 @[expose] def mapSimulates (φ : B.Simulates B') : Atom σ B r → Atom σ B' r
   | .op o => .op (o.mapSimulates φ)
-  | .grow d t ht => .grow d t ht
   | .rand dst src => .rand dst src
 
 /-- An atom translated along a simulation reads the CPU word width only if the original atom
@@ -155,7 +148,7 @@ theorem readsWidth_of_mapSimulates (φ : B.Simulates B') {a : Atom σ B r}
     (h : (a.mapSimulates φ).ReadsWidth) : a.ReadsWidth := by
   cases a with
   | op o => exact Op.readsWidth_of_mapSimulates φ h
-  | grow | rand => exact h
+  | rand => exact h
 
 end Atom
 
@@ -170,10 +163,6 @@ namespace Code
 
 /-- Execute a single flat data instruction `o`. -/
 @[match_pattern] abbrev op (o : Op σ B r) : Code σ B r := Cslib.Program.Code.op (.op o)
-
-/-- Append one cell to growable address space `t` and place its index in register `d`. -/
-@[match_pattern] abbrev grow (d : Fin r) (t : ι) (ht : (σ t).canGrow = true) : Code σ B r :=
-  Cslib.Program.Code.op (.grow d t ht)
 
 /-- Sample uniformly from `[0, regs src]` into register `dst` under randomized semantics. -/
 @[match_pattern] abbrev rand (dst src : Fin r) : Code σ B r :=
@@ -209,11 +198,6 @@ instance decidableReadsWidth (c : Code σ B r) : Decidable c.ReadsWidth :=
 
 /-- `Code.op o` reads the CPU word width iff `o` does. -/
 @[simp] theorem readsWidth_op (o : Op σ B r) : (op o).ReadsWidth ↔ o.ReadsWidth := by
-  simp [ReadsWidth, Atom.ReadsWidth]
-
-/-- `Code.grow` does not read the CPU word width. -/
-@[simp] theorem readsWidth_grow (d : Fin r) (t : ι) (ht : (σ t).canGrow = true) :
-    ¬(grow (B := B) d t ht).ReadsWidth := by
   simp [ReadsWidth, Atom.ReadsWidth]
 
 /-- `Code.rand` does not read the CPU word width. -/
@@ -281,7 +265,7 @@ theorem cond_holds_congr_mem (c : Cond r) (regs : Fin r → ℕ) (mem : ℕ → 
     c.Holds ⟨regs, fun _ => 0⟩ ↔ c.Holds ⟨regs, mem⟩ := by
   cases c <;> rfl
 
-/-- Deterministic `Cslib.Program.InstructionSet` at CPU width `w`. Growth and random atoms have no
+/-- Deterministic `Cslib.Program.InstructionSet` at CPU width `w`. Random atoms have no
 deterministic transition and evaluate to `none`. -/
 @[expose] def instructionSet [DecidableEq ι] (w : ℕ) (σ : AddressSpaceSig ι) (B : Basis) (r : ℕ) :
     Cslib.Program.InstructionSet where
@@ -290,33 +274,33 @@ deterministic transition and evaluate to `none`. -/
   Test := Cond r
   eval
     | .op o, x => o.eval w x
-    | .grow .., _ | .rand .., _ => none
+    | .rand .., _ => none
   Holds c x := c.Holds ⟨x.regs, fun _ => 0⟩
 
 /-- `Cslib.Program.FlatMachine` wiring `Atom.toInstr`, `Instr.jump`, and `Instr.branch` to
-deterministic `stepWith w fill` transitions. -/
-@[expose] def flatMachine [DecidableEq ι] (w : ℕ) (fill : ι → ℕ) (σ : AddressSpaceSig ι) (B : Basis)
+deterministic `step w` transitions. -/
+@[expose] def flatMachine [DecidableEq ι] (w : ℕ) (σ : AddressSpaceSig ι) (B : Basis)
     (r : ℕ) : Cslib.Program.FlatMachine (instructionSet w σ B r) where
   Instr := Instr σ B r
   op := Atom.toInstr
   goto := .jump
   jumpIf := .branch
-  Step p s t := stepWith w fill p ⟨s.1, s.2⟩ = .next ⟨t.1, t.2⟩
+  Step p s t := step w p ⟨s.1, s.2⟩ = .next ⟨t.1, t.2⟩
   step_op := fun {p pc a x y} hp he => by
     cases a with
     | op o =>
       have ho : o.eval w x = some y := he
       simp only [Atom.toInstr] at hp
-      simp [stepWith, hp, ho]
-    | grow | rand => cases he
+      simp [step, hp, ho]
+    | rand => cases he
   step_goto := fun hp => by
-    simp [stepWith, hp]
+    simp [step, hp]
   step_jumpIf_pos := fun {p pc label c x} hp hc => by
     have hc' : c.Holds ⟨x.regs, fun _ => 0⟩ := hc
-    simp [stepWith, hp, hc']
+    simp [step, hp, hc']
   step_jumpIf_neg := fun {p pc label c x} hp hc => by
     have hc' : ¬c.Holds ⟨x.regs, fun _ => 0⟩ := hc
-    simp [stepWith, hp, hc']
+    simp [step, hp, hc']
 
 namespace Code
 
@@ -339,10 +323,9 @@ namespace Code
   Cslib.Program.Code.length_assemble _ _ _
 
 /-- `Code.assemble` produces the same instruction list as `Cslib.Program.Code.assemble` on
-`flatMachine w fill σ B r` for every word width `w` and growth fill selector `fill`. -/
-theorem assemble_eq_flatMachine [DecidableEq ι] (w : ℕ) (fill : ι → ℕ)
-    (c : Code σ B r) (pc : ℕ) :
-    c.assemble pc = Cslib.Program.Code.assemble (flatMachine w fill σ B r) c pc := by
+`flatMachine w σ B r` for every word width `w`. -/
+theorem assemble_eq_flatMachine [DecidableEq ι] (w : ℕ) (c : Code σ B r) (pc : ℕ) :
+    c.assemble pc = Cslib.Program.Code.assemble (flatMachine w σ B r) c pc := by
   induction c generalizing pc with
   | skip | op => rfl
   | seq _ _ ih₁ ih₂ =>
@@ -379,9 +362,9 @@ theorem readsWidth_assemble (c : Code σ B r) (pc : ℕ) :
   classical
   have hatom (a : Atom σ B r) : a.toInstr.ReadsWidth ↔ a.ReadsWidth := by
     cases a <;> rfl
-  rw [Program.ReadsWidth, ReadsWidth, ← not_iff_not, assemble_eq_flatMachine 0 (fun _ => 0)]
+  rw [Program.ReadsWidth, ReadsWidth, ← not_iff_not, assemble_eq_flatMachine 0]
   push Not
-  exact (Cslib.Program.Code.forall_mem_assemble_iff (flatMachine 0 (fun _ => 0) σ B r) c pc
+  exact (Cslib.Program.Code.forall_mem_assemble_iff (flatMachine 0 σ B r) c pc
     (fun i => ¬i.ReadsWidth) (fun _ => id) (fun _ _ => id)).trans
     (forall₂_congr fun a _ => (hatom a).not)
 
@@ -393,32 +376,23 @@ theorem readsWidth_program (c : Code σ B r) :
 
 end Code
 
-/-! ## Compositional demonic execution with peak frontiers -/
+/-! ## Compositional execution with peak frontiers -/
 
-/-- Big-step demonic execution of a structured address space program `c` from data `x` at CPU width
-`w`, establishing `post` on the exit data and pointwise per-address-space peak frontiers within
-`bound` flat instructions matching `Cslib.Program.Code.assemble`. -/
+/-- Big-step deterministic execution of a structured address space program `c` from data `x` at CPU
+width `w`, establishing `post` on the exit data and pointwise per-address-space peak frontiers
+within `bound` flat instructions matching `Cslib.Program.Code.assemble`. -/
 inductive CodeExecPeak [DecidableEq ι] (w : ℕ) :
     Code σ B r → Data ι r → (Data ι r → (ι → ℕ) → Prop) → ℕ → Prop where
   /-- Empty code finishes in `0` steps with current frontiers as peaks. -/
   | skip {x : Data ι r} {post : Data ι r → (ι → ℕ) → Prop} :
       post x (fun t => (x.addressSpaces t).frontier) →
       CodeExecPeak w .skip x post 0
-  /-- A succeeding flat data operation finishes in `1` step with pre-step frontiers as peaks
-  (data operations never enlarge any address space frontier). -/
+  /-- A succeeding flat data operation finishes in `1` step with the pointwise maximum of pre-step
+  and post-step frontiers as peaks. -/
   | op {o : Op σ B r} {x y : Data ι r} {post : Data ι r → (ι → ℕ) → Prop} :
       o.eval w x = some y →
-      post y (fun t => (x.addressSpaces t).frontier) →
+      post y (fun t => max (x.addressSpaces t).frontier (y.addressSpaces t).frontier) →
       CodeExecPeak w (.op o) x post 1
-  /-- Growing address space `t` finishes in `1` step when the incremented frontier fits in `w` bits
-  and `post` holds for every fitting initial cell word `v`. -/
-  | grow {d : Fin r} {t : ι} {ht : (σ t).canGrow = true} {x : Data ι r}
-      {post : Data ι r → (ι → ℕ) → Prop} :
-      Fits w ((x.addressSpaces t).frontier + 1) →
-      (∀ v t', (x.addressSpaces t).push? v = some t' →
-        let y := (x.setAddressSpace t t').set d (x.addressSpaces t).frontier
-        post y (fun i => (y.addressSpaces i).frontier)) →
-      CodeExecPeak w (.grow d t ht) x post 1
   /-- Sequential composition adds step bounds and takes pointwise maxima of peak frontiers. -/
   | seq {c₁ c₂ : Code σ B r} {x : Data ι r}
       {mid post : Data ι r → (ι → ℕ) → Prop} {n₁ n₂ : ℕ} :
@@ -478,10 +452,25 @@ inductive CodeExecPeak [DecidableEq ι] (w : ℕ) :
       b₁ ≤ b₂ →
       CodeExecPeak w c x post₂ b₂
 
-/-- Compositional demonic execution ignoring peak frontier bounds. -/
+/-- Compositional deterministic execution ignoring peak frontier bounds. -/
 abbrev CodeExec [DecidableEq ι] (w : ℕ) (c : Code σ B r) (x : Data ι r)
     (post : Data ι r → Prop) (bound : ℕ) : Prop :=
   CodeExecPeak w c x (fun y _ => post y) bound
+
+/-- Execute `Op.grow d t ht` when the incremented frontier of `t` fits in `w` bits, appending a
+zero-initialized cell, writing the previous frontier to `d`, and recording the post-grow frontiers
+as exact peaks. -/
+theorem CodeExecPeak.op_grow [DecidableEq ι] {w : ℕ} {x : Data ι r} {d : Fin r} {t : ι}
+    {ht : (σ t).canGrow = true} (hfit : Fits w ((x.addressSpaces t).frontier + 1)) :
+    CodeExecPeak (σ := σ) (B := B) w (.op (.grow d t ht)) x
+      (fun y peak =>
+        y = (x.setAddressSpace t
+          ⟨(x.addressSpaces t).width, (x.addressSpaces t).frontier + 1,
+            Function.update (x.addressSpaces t).mem (x.addressSpaces t).frontier 0⟩).set d
+          (x.addressSpaces t).frontier ∧
+        ∀ i, peak i = (y.addressSpaces i).frontier) 1 :=
+  .op (Op.eval_grow_eq_some.mpr ⟨hfit, _, AddressSpace.push?_eq_some.mpr ⟨fits_zero _, rfl⟩, rfl⟩)
+    ⟨rfl, fun i => by by_cases hit : i = t <;> simp [Data.set, Data.setAddressSpace, hit]⟩
 
 /-- Extract the right operand block from a contained assembled sequence. -/
 theorem contains_seq_right {p : Program σ B r} {c₁ c₂ : Code σ B r} {pc : ℕ}
@@ -530,11 +519,11 @@ theorem contains_loopUntil_back {p : Program σ B r} {cond : Cond r} {body : Cod
 private theorem branch_step [DecidableEq ι] {w pc target nextPc b₁ b₂ : ℕ} {p : Program σ B r}
     {cond : Cond r} {x : Data ι r} {post : AddressSpaceStore ι → (ι → ℕ) → Prop}
     (hbr : p[pc]? = some (.branch cond target))
-    (hnext : DemonicHaltsPeak w p ⟨nextPc, x⟩ post b₁)
+    (hnext : HaltsPeak w p ⟨nextPc, x⟩ post b₁)
     (hgo : (if cond.Holds ⟨x.regs, fun _ => 0⟩ then target else pc + 1) = nextPc)
     (hb : b₁ + 1 ≤ b₂) :
-    DemonicHaltsPeak w p ⟨pc, x⟩ post b₂ :=
-  (DemonicHaltsPeak.branch hbr (hgo ▸ hnext)).mono (fun _ _ h => h) hb
+    HaltsPeak w p ⟨pc, x⟩ post b₂ :=
+  (HaltsPeak.branch hbr (hgo ▸ hnext)).mono (fun _ _ h => h) hb
 
 private theorem assemble_sound_iter [DecidableEq ι] {w pc bodyPc n₁ n₂ contBound bodySize : ℕ}
     {p : Program σ B r} {cond : Cond r} {target : ℕ} {x : Data ι r}
@@ -544,14 +533,14 @@ private theorem assemble_sound_iter [DecidableEq ι] {w pc bodyPc n₁ n₂ cont
     (hback : p[bodyPc + bodySize]? = some (.jump pc))
     (ihb : ∀ {post' : AddressSpaceStore ι → (ι → ℕ) → Prop} {cb : ℕ},
       (∀ y peak₁, mid y peak₁ →
-        DemonicHaltsPeak w p ⟨bodyPc + bodySize, y⟩
+        HaltsPeak w p ⟨bodyPc + bodySize, y⟩
           (fun fin peak₂ => post' fin (fun t => max (peak₁ t) (peak₂ t))) cb) →
-      DemonicHaltsPeak w p ⟨bodyPc, x⟩ post' (n₁ + cb))
+      HaltsPeak w p ⟨bodyPc, x⟩ post' (n₁ + cb))
     (ihl : ∀ y peak₁, mid y peak₁ →
-      DemonicHaltsPeak w p ⟨pc, y⟩
+      HaltsPeak w p ⟨pc, y⟩
         (fun fin peak₂ => post fin (fun t => max (peak₁ t) (peak₂ t))) (n₂ + contBound)) :
-    DemonicHaltsPeak w p ⟨pc, x⟩ post (n₁ + n₂ + 2 + contBound) := by
-  refine (DemonicHaltsPeak.branch hbr (bound := n₁ + (n₂ + contBound + 1)) ?_).mono
+    HaltsPeak w p ⟨pc, x⟩ post (n₁ + n₂ + 2 + contBound) := by
+  refine (HaltsPeak.branch hbr (bound := n₁ + (n₂ + contBound + 1)) ?_).mono
     (fun _ _ h => h) (by omega)
   rw [hgo]
   exact ihb fun y peak₁ hy => .jump hback (ihl y peak₁ hy)
@@ -565,8 +554,7 @@ theorem CodeExecPeak.frontier_le [DecidableEq ι] {w bound : ℕ} {c : Code σ B
       (fun y peak => post y peak ∧ ∀ t, (y.addressSpaces t).frontier ≤ peak t) bound := by
   induction hc with
   | skip h => exact .skip ⟨h, fun _ => le_rfl⟩
-  | op heval h => exact .op heval ⟨h, fun t => Op.eval_frontier_le heval t⟩
-  | grow hfit h => exact .grow hfit fun v t' hpush => ⟨h v t' hpush, fun _ => le_rfl⟩
+  | op heval h => exact .op heval ⟨h, fun _ => Nat.le_max_right _ _⟩
   | seq _ _ ih₁ ih₂ =>
     exact .seq ih₁ fun y peak₁ ⟨hy, _⟩ =>
       (ih₂ y peak₁ hy).mono (fun _ _ ⟨hz, hle⟩ =>
@@ -586,34 +574,26 @@ theorem CodeExecPeak.frontier_le [DecidableEq ι] {w bound : ℕ} {c : Code σ B
   | mono _ hpost hb ih => exact ih.mono (fun y peak ⟨hy, hle⟩ => ⟨hpost y peak hy, hle⟩) hb
 
 /-- **Assembly soundness.** Any `CodeExecPeak` derivation for `c` embeds inside any flat program
-`p` containing `c.assemble pc` at `pc`, composing with any continuation `DemonicHaltsPeak` starting
-at `pc + c.size` by adding step bounds and taking pointwise peak maxima. -/
+`p` containing `c.assemble pc` at `pc`, composing with any continuation `HaltsPeak` starting at
+`pc + c.size` by adding step bounds and taking pointwise peak maxima. -/
 theorem CodeExecPeak.assemble_sound [DecidableEq ι] {w pc bound contBound : ℕ}
     {c : Code σ B r} {x : Data ι r} {p : Program σ B r}
     {mid : Data ι r → (ι → ℕ) → Prop} {post : AddressSpaceStore ι → (ι → ℕ) → Prop}
     (hp : Cslib.Program.Contains p pc (c.assemble pc))
     (hc : CodeExecPeak w c x mid bound)
     (hcont : ∀ y peak₁, mid y peak₁ →
-      DemonicHaltsPeak w p ⟨pc + c.size, y⟩
+      HaltsPeak w p ⟨pc + c.size, y⟩
         (fun fin peak₂ => post fin (fun t => max (peak₁ t) (peak₂ t))) contBound) :
-    DemonicHaltsPeak w p ⟨pc, x⟩ post (bound + contBound) := by
+    HaltsPeak w p ⟨pc, x⟩ post (bound + contBound) := by
   induction hc generalizing pc post contBound with
   | skip h =>
     simpa only [Cslib.Program.Code.size, Nat.add_zero, Nat.zero_add] using
-      DemonicHaltsPeak.max_init_frontier_iff.mp (hcont _ _ h)
-  | op heval h =>
-    exact (DemonicHaltsPeak.op hp.head heval (hcont _ _ h)).mono (fun _ _ h => h) (by omega)
-  | @grow d t _ x _ hfit h =>
-    refine (DemonicHaltsPeak.grow hp.head hfit (bound := contBound) fun v t' hpush => ?_).mono
-      (fun _ _ h => h) (by omega)
-    obtain ⟨-, rfl⟩ := AddressSpace.push?_eq_some.mp hpush
-    refine (hcont _ _ (h v _ hpush)).le_peak.mono (fun _ peak ⟨hp', hle⟩ => ?_) le_rfl
-    rwa [show (fun i => max (x.addressSpaces i).frontier (peak i)) = _ from funext fun i =>
-      (Nat.max_eq_right (by
-        rcases eq_or_ne i t with rfl | hne
-        · exact (Nat.le_succ _).trans (by simpa [Data.set, Data.setAddressSpace] using (hle i).1)
-        · simpa [Data.set, Data.setAddressSpace, Function.update_of_ne hne] using (hle i).1)).trans
-        (Nat.max_eq_right (hle i).1).symm]
+      HaltsPeak.max_init_frontier_iff.mp (hcont _ _ h)
+  | @op _ x y _ heval h =>
+    refine (HaltsPeak.op (bound := contBound) hp.head heval ?_).mono (fun _ _ h => h) (by omega)
+    exact (HaltsPeak.max_init_frontier_iff
+      (post := fun fin peak => post fin (fun t => max (x.addressSpaces t).frontier (peak t)))).mp
+      (by simpa only [Cslib.Program.Code.size, Nat.max_assoc] using hcont y _ h)
   | @seq c₁ c₂ _ _ _ _ _ _ _ ih₁ ih₂ =>
     rw [Nat.add_assoc]
     exact ih₁ hp.append_left fun y peak₁ hy =>
@@ -630,8 +610,8 @@ theorem CodeExecPeak.assemble_sound [DecidableEq ι] {w pc bound contBound : ℕ
         simpa only [Cslib.Program.Code.size, Nat.add_assoc] using hcont y peak hy))
       (by simp [hcond]) (by omega)
   | loop_exit hcond h =>
-    have hskip : DemonicHaltsPeak w p ⟨pc + _ + 3, _⟩ post contBound :=
-      DemonicHaltsPeak.max_init_frontier_iff.mp
+    have hskip : HaltsPeak w p ⟨pc + _ + 3, _⟩ post contBound :=
+      HaltsPeak.max_init_frontier_iff.mp
         (by simpa only [Cslib.Program.Code.size, Nat.add_assoc] using hcont _ _ h)
     exact branch_step hp.head (.jump hp.cons_tail.head hskip) (by simp [hcond]) (by omega)
   | @loop_iter _ body _ _ _ _ _ hcond _ _ ihb ihl =>
@@ -639,8 +619,8 @@ theorem CodeExecPeak.assemble_sound [DecidableEq ι] {w pc bound contBound : ℕ
       (ihb (contains_loop_body hp)) fun y peak₁ hy => ihl y peak₁ hy hp fun z peak₂ hz => by
         simpa only [← Nat.max_assoc] using hcont z _ hz
   | loopUntil_exit hcond h =>
-    have hskip : DemonicHaltsPeak w p ⟨pc + _ + 2, _⟩ post contBound :=
-      DemonicHaltsPeak.max_init_frontier_iff.mp
+    have hskip : HaltsPeak w p ⟨pc + _ + 2, _⟩ post contBound :=
+      HaltsPeak.max_init_frontier_iff.mp
         (by simpa only [Cslib.Program.Code.size, Nat.add_assoc] using hcont _ _ h)
     exact branch_step hp.head hskip (by simp [hcond]) (by omega)
   | @loopUntil_iter _ body _ _ _ _ _ hcond _ _ ihb ihl =>
@@ -656,7 +636,7 @@ trailing `Instr.halt`. -/
 theorem CodeExecPeak.program_halts [DecidableEq ι] {w bound : ℕ} {c : Code σ B r}
     {x : Data ι r} {post : Data ι r → (ι → ℕ) → Prop}
     (hc : CodeExecPeak w c x post bound) :
-    DemonicHaltsPeak w c.program ⟨0, x⟩ (fun fin peak => ∃ y, y.addressSpaces = fin ∧ post y peak)
+    HaltsPeak w c.program ⟨0, x⟩ (fun fin peak => ∃ y, y.addressSpaces = fin ∧ post y peak)
       (bound + 1) := by
   have hp : Cslib.Program.Contains c.program 0 (c.assemble 0) := ⟨[], [.halt], rfl, rfl⟩
   refine hc.frontier_le.assemble_sound hp fun y peak ⟨hy, hle⟩ => .halt (by simp [Code.program]) ?_
@@ -675,14 +655,12 @@ theorem CodeExecPeak.frontier_eq [DecidableEq ι] {w bound : ℕ} {c : Code σ B
   cases hy z _ hz
   exact le_antisymm (hle t hg).1 (hge t hs)
 
-/-- Every `CodeExecPeak` derivation has at least one reachable post state and peak vector (using
-`0` as the fill word for any growth step). -/
+/-- Every `CodeExecPeak` derivation has a reachable post state and peak vector. -/
 theorem CodeExecPeak.exists_post [DecidableEq ι] {w bound : ℕ} {c : Code σ B r}
     {x : Data ι r} {post : Data ι r → (ι → ℕ) → Prop} (h : CodeExecPeak w c x post bound) :
     ∃ y peak, post y peak := by
   induction h with
   | skip hp | op _ hp | loop_exit _ hp | loopUntil_exit _ hp => exact ⟨_, _, hp⟩
-  | grow _ hp => exact ⟨_, _, hp 0 _ (AddressSpace.push?_eq_some.mpr ⟨fits_zero _, rfl⟩)⟩
   | seq _ _ ih₁ ih₂ | loop_iter _ _ _ ih₁ ih₂ | loopUntil_iter _ _ _ ih₁ ih₂ =>
     obtain ⟨y, peak, hy⟩ := ih₁
     obtain ⟨z, peak₂, hz⟩ := ih₂ y peak hy
@@ -701,9 +679,6 @@ theorem CodeExecPeak.post_bounded [DecidableEq ι] {w bound : ℕ} {c : Code σ 
   induction hc with
   | skip hp => exact .skip ⟨hp, hx⟩
   | op he hp => exact .op he ⟨hp, Op.eval_bounded hx he⟩
-  | @grow _ t _ _ _ hfit hp =>
-    exact .grow hfit fun v t' hpush => ⟨hp v t' hpush,
-      (hx.setAddressSpace ((hx.2 t).push? hpush)).set (hfit.of_le (Nat.le_succ _))⟩
   | seq _ _ ih₁ ih₂ => exact .seq (ih₁ hx) fun y p ⟨hy, hby⟩ => ih₂ y p hy hby
   | branch_pos hc _ ih => exact .branch_pos hc (ih hx)
   | branch_neg hc _ ih => exact .branch_neg hc (ih hx)
@@ -760,13 +735,6 @@ theorem CodeExecPeak.map {ι₁ : Type*} {ι₂ : Type*} [DecidableEq ι₁] [De
       peakMap (fun i => max (p₁ i) (p₂ i)))
     (hop : ∀ (o : Op σ₁ B r₁) (a b : Data ι₁ r₁), o.eval w a = some b →
       ∃ o' : Op σ₂ B' r₂, fAtom (.op o) = .op o' ∧ o'.eval w (state a) = some (state b))
-    (hgrow : ∀ (d : Fin r₁) (t : ι₁) (ht : (σ₁ t).canGrow = true),
-      ∃ (d' : Fin r₂) (t' : ι₂) (ht' : (σ₂ t').canGrow = true),
-        fAtom (.grow d t ht) = .grow d' t' ht' ∧
-        (∀ a : Data ι₁ r₁, (state a).addressSpaces t' = a.addressSpaces t) ∧
-        ∀ (a : Data ι₁ r₁) (bank : AddressSpace),
-          state ((a.setAddressSpace t bank).set d (a.addressSpaces t).frontier) =
-            ((state a).setAddressSpace t' bank).set d' (a.addressSpaces t).frontier)
     (hcond : ∀ (cd : Cond r₁) (a : Data ι₁ r₁),
       (fCond cd).Holds ⟨(state a).regs, fun _ => 0⟩ ↔ cd.Holds ⟨a.regs, fun _ => 0⟩)
     (h : CodeExecPeak w c x post bound) :
@@ -786,17 +754,12 @@ theorem CodeExecPeak.map {ι₁ : Type*} {ι₂ : Type*} [DecidableEq ι₁] [De
       (fun _ _ ⟨z₁, p₂, hz, hz_eq, hp₂⟩ => ⟨z₁, _, hz, hz_eq, hp₂ ▸ hmax p₁ p₂⟩) le_rfl
   induction h with
   | skip hp => exact .skip ⟨_, _, hp, rfl, hfront _⟩
-  | @op o _ _ _ heval hp =>
-    obtain ⟨o', hf, heval'⟩ := hop o _ _ heval
+  | @op o a b _ heval hp =>
+    obtain ⟨o', hf, heval'⟩ := hop o a b heval
     simpa only [Cslib.Program.Code.map, hf] using
-      CodeExecPeak.op heval' ⟨_, _, hp, rfl, hfront _⟩
-  | @grow d t ht a _ hfit hp =>
-    obtain ⟨d', t', ht', hf, hbank, hst⟩ := hgrow d t ht
-    rw [Cslib.Program.Code.map, hf]
-    refine .grow (hbank a ▸ hfit) fun v bank hpush => ?_
-    have heq := hst a bank
-    rw [hbank a] at hpush ⊢
-    exact ⟨_, _, hp v bank hpush, heq.symm, by simpa only [← heq] using hfront _⟩
+      CodeExecPeak.op heval' ⟨_, _, hp, rfl, by
+        simpa only [← hfront a, ← hfront b] using
+          hmax (fun i => (a.addressSpaces i).frontier) (fun i => (b.addressSpaces i).frontier)⟩
   | seq _ _ ih₁ ih₂ => exact .seq ih₁ (join ih₂)
   | branch_pos hc _ ih => exact .branch_pos ((hcond _ _).mpr hc) ih
   | branch_neg hc _ ih => exact .branch_neg (mt (hcond _ _).mp hc) ih
@@ -815,9 +778,6 @@ theorem CodeExecPeak.weaken [DecidableEq ι] {w bound : ℕ} {c : Code σ₁ B r
     CodeExecPeak w (c.weaken hσ) x post bound :=
   (h.map (Atom.weaken hσ) id id id (fun _ => rfl) (fun _ _ => rfl)
     (fun o _ _ he => ⟨o.weaken hσ, rfl, by simpa using he⟩)
-    (fun d t ht =>
-      let ⟨_, hgrow, _⟩ := hσ t
-      ⟨d, t, hgrow ht, rfl, fun _ => rfl, fun _ _ => rfl⟩)
     (fun _ _ => Iff.rfl)).mono (fun _ _ ⟨_, _, hp, rfl, rfl⟩ => hp) le_rfl
 
 /-- Translating a structured program along a basis simulation preserves `CodeExecPeak` with zero
@@ -828,13 +788,15 @@ theorem CodeExecPeak.mapSimulates [DecidableEq ι] {w bound : ℕ} {c : Code σ 
     CodeExecPeak w (c.mapSimulates φ) x post bound :=
   (h.map (Atom.mapSimulates φ) id id id (fun _ => rfl) (fun _ _ => rfl)
     (fun o _ _ he => ⟨o.mapSimulates φ, rfl, Op.eval_mapSimulates_of_some φ he⟩)
-    (fun d t ht => ⟨d, t, ht, rfl, fun _ => rfl, fun _ _ => rfl⟩)
     (fun _ _ => Iff.rfl)).mono (fun _ _ ⟨_, _, hp, rfl, rfl⟩ => hp) le_rfl
 
-/-- Lift a deterministic, grow-free and `rand`-free `Cslib.Program.Exec` derivation into
-`CodeExecPeak`, preserving the initial per-address-space frontiers as exact peaks. -/
+/-- Lift a `Cslib.Program.Exec` derivation for a program `c` syntactically free of `Op.grow`
+(`∀ d t ht, Atom.op (.grow d t ht) ∉ c.ops`, including untaken branches and loop bodies) into
+`CodeExecPeak`, preserving the initial per-address-space frontiers as exact peaks. `Atom.rand` is
+excluded whenever executed by `instructionSet.eval`. -/
 theorem CodeExecPeak.of_program_exec [DecidableEq ι] {w n : ℕ} {c : Code σ B r}
-    {x y₀ : Data ι r} (h : Cslib.Program.Exec (instructionSet w σ B r) c x y₀ n) :
+    {x y₀ : Data ι r} (hng : ∀ d t ht, Atom.op (.grow d t ht) ∉ c.ops)
+    (h : Cslib.Program.Exec (instructionSet w σ B r) c x y₀ n) :
     CodeExecPeak w c x (fun y peak => y = y₀ ∧ peak = fun t => (x.addressSpaces t).frontier) n := by
   let P (a b y : Data ι r) (peak : ι → ℕ) : Prop :=
     y = b ∧ peak = (fun t => (a.addressSpaces t).frontier) ∧
@@ -847,19 +809,31 @@ theorem CodeExecPeak.of_program_exec [DecidableEq ι] {w n : ℕ} {c : Code σ B
     exact ih₂.mono (fun _ _ ⟨hz, hpk, hle₂⟩ =>
       ⟨hz, hpk ▸ funext fun t => Nat.max_eq_left (hle₁ t),
         fun t => (hle₂ t).trans (hle₁ t)⟩) le_rfl
-  refine (Cslib.Program.Exec.rec (I := instructionSet w σ B r)
-    (motive := fun c a b n _ => CodeExecPeak w c a (P a b) n)
-    (skip := .skip ⟨rfl, rfl, fun _ => le_rfl⟩)
-    (op := fun {a _ _} ho => match a, ho with
-      | .op _, ho => .op ho ⟨rfl, rfl, Op.eval_frontier_le ho⟩)
-    (seq := fun _ _ ih₁ ih₂ => ih₁.seq (join ih₂))
-    (branch_pos := fun hc _ ih => ih.branch_pos hc)
-    (branch_neg := fun hc _ ih => ih.branch_neg hc)
-    (loop_exit := fun hc => .loop_exit hc ⟨rfl, rfl, fun _ => le_rfl⟩)
-    (loop_iter := fun hc _ _ ihb ihl => ihb.loop_iter hc (join ihl))
-    (loopUntil_exit := fun hc => .loopUntil_exit hc ⟨rfl, rfl, fun _ => le_rfl⟩)
-    (loopUntil_iter := fun hc _ _ ihb ihl => ihb.loopUntil_iter hc (join ihl))
-    h).mono (fun _ _ ⟨hy, hp, _⟩ => ⟨hy, hp⟩) le_rfl
+  have hmain : (∀ d t ht, Atom.op (.grow d t ht) ∉ c.ops) → CodeExecPeak w c x (P x y₀) n :=
+    Cslib.Program.Exec.rec (I := instructionSet w σ B r)
+      (motive := fun c a b n _ =>
+        (∀ d t ht, Atom.op (.grow d t ht) ∉ c.ops) → CodeExecPeak w c a (P a b) n)
+      (skip := fun _ => .skip ⟨rfl, rfl, fun _ => le_rfl⟩)
+      (op := fun {a u v} ho hng' => by
+        cases a with
+        | rand => cases ho
+        | op o =>
+          have hle t := Op.eval_frontier_le_of_ne_grow ho fun d ht h =>
+            hng' d t ht (h.symm ▸ List.mem_singleton_self _)
+          exact .op ho ⟨rfl, funext fun t => Nat.max_eq_left (hle t), hle⟩)
+      (seq := fun _ _ ih₁ ih₂ hng' =>
+        (ih₁ fun d t ht hm => hng' d t ht (List.mem_append_left _ hm)).seq
+          (join (ih₂ fun d t ht hm => hng' d t ht (List.mem_append_right _ hm))))
+      (branch_pos := fun hc _ ih hng' =>
+        (ih fun d t ht hm => hng' d t ht (List.mem_append_left _ hm)).branch_pos hc)
+      (branch_neg := fun hc _ ih hng' =>
+        (ih fun d t ht hm => hng' d t ht (List.mem_append_right _ hm)).branch_neg hc)
+      (loop_exit := fun hc _ => .loop_exit hc ⟨rfl, rfl, fun _ => le_rfl⟩)
+      (loop_iter := fun hc _ _ ihb ihl hng' => (ihb hng').loop_iter hc (join (ihl hng')))
+      (loopUntil_exit := fun hc _ => .loopUntil_exit hc ⟨rfl, rfl, fun _ => le_rfl⟩)
+      (loopUntil_iter := fun hc _ _ ihb ihl hng' => (ihb hng').loopUntil_iter hc (join (ihl hng')))
+      h
+  exact (hmain hng).mono (fun _ _ ⟨hy, hp, _⟩ => ⟨hy, hp⟩) le_rfl
 
 end Cslib.WordRAM.AddressSpace
 

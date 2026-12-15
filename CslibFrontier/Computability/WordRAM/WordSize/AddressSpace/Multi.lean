@@ -353,11 +353,7 @@ def compileMultiWithRand (isExact : Bool) (C : ℕ) {r k : ℕ} (portIdx : ι �
     compilePortOp (multiLayout r (3 * C) k) (compileOpMulti isExact C)
       (clearASMultiAll r (3 * C) k)
       (fun dst s => .seq (storeKeptToLimbs dst s) (clearASMultiAll r (3 * C) k))
-      portIdx baseOf o
-  | Cslib.Program.Code.op (.grow dst t hg) =>
-    .seq (.seq (storeKeptToLimbs dst (asMultiSizeReg r (3 * C) k (portIdx t)))
-      (growPortCode (multiLayout r (3 * C) k) (portIdx t) (baseOf t) t hg))
-      (clearASMultiAll r (3 * C) k)
+      storeKeptToLimbs portIdx baseOf o
   | Cslib.Program.Code.op (.rand dst s) => compileRand dst s
   | Cslib.Program.Code.seq c₁ c₂ =>
     .seq (compileMultiWithRand isExact C portIdx baseOf compileRand c₁)
@@ -728,16 +724,17 @@ private theorem storeKept_sim [DecidableEq ι] {C r k w₁ w₂ maxBits v : ℕ}
 
 private theorem growAtom_exec [DecidableEq ι] {C r k w₁ w₂ maxBits : ℕ}
     {portIdx : ι → Fin k} {baseOf : ι → ℕ} {t : ι}
-    {hg : (σ t).canGrow = true} {dst : Fin r} {src : AddressSpace.Data ι r}
+    {hg : (σ t).canGrow = true} {dst : Fin r} {src : AddressSpace.Data ι r} {t' : AddressSpace}
     {tgt : AddressSpace.Data ι (asMultiRegs r (3 * C) k)}
     {post : AddressSpace.Data ι r → (ι → ℕ) → Prop}
     (hpInj : Function.Injective portIdx) (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
     (hrel : ASMultiRel r (3 * C) k w₁ w₂ portIdx baseOf src tgt)
     (hfitEnd : Fits w₂ (baseOf t + packedWords ((src.addressSpaces t).frontier + 1) w₁ w₂))
     (hfitS : Fits w₁ ((src.addressSpaces t).frontier + 1))
-    (hp : ∀ v t', (src.addressSpaces t).push? v = some t' →
-      let y := (src.setAddressSpace t t').set dst (src.addressSpaces t).frontier
-      post y (fun i => (y.addressSpaces i).frontier)) :
+    (hpush : (src.addressSpaces t).push? 0 = some t')
+    (hp : post ((src.setAddressSpace t t').set dst (src.addressSpaces t).frontier)
+      (fun i => max (src.addressSpaces i).frontier
+        ((src.setAddressSpace t t').addressSpaces i).frontier)) :
     CodeExecPeak w₂
       (.seq (.seq (storeKeptToLimbs dst (asMultiSizeReg r (3 * C) k (portIdx t)))
         (growPortCode (multiLayout r (3 * C) k) (portIdx t) (baseOf t) t hg))
@@ -755,7 +752,7 @@ private theorem growAtom_exec [DecidableEq ι] {C r k w₁ w₂ maxBits : ℕ}
     hrel (hrel.size_eq t) (by fits)
   exact (withClear_exec
     (growPort_exec hpInj hC (@multiRegRel_congr r (3 * C) k w₂) hsk (multiRel_iff.mp hru₀)
-      hu₀as hu₀sz hfitEnd hfitS₂ hp)
+      hu₀as hu₀sz hfitEnd hfitS₂ hpush hp)
     (fun h => clearASMultiAll_execPeak (σ := σ) (multiRel_iff.mpr h))).mono_bound (by omega)
 
 /-! ## Structured simulation and synced loops -/
@@ -977,13 +974,9 @@ private theorem compileMulti_exec_aux [DecidableEq ι] {isExact : Bool}
     exact compilePortOp_exec hpInj (by omega) hC (@multiRegRel_congr r (3 * C) k w₂)
       (multiFlatOpSim hw₂ hC hbits) (compileOpMulti_load_storeFree isExact C)
       (fun h => clearASMultiAll_execPeak (σ := σ) (multiRel_iff.mpr h)) le_rfl (by omega)
-      (fun _ _ _ => storeKept_sim hw₂ hC hr) hfitEnd (multiRel_iff.mp hr)
+      (fun _ _ _ => storeKept_sim hw₂ hC hr)
+      (fun _ _ _ _ => growAtom_exec hpInj hw₂ hC hr) hfitEnd (multiRel_iff.mp hr)
       (hpeak _ _ hp (AddressSpace.Op.eval_bounded hr.src_bounded he)) he hp
-  | @grow _ t _ _ _ hfitS hp =>
-    refine ⟨fun hr => ?_, trivial⟩
-    rw [compileMultiWithRand, Nat.mul_one]
-    have hleS := grow_le_peak hr.src_bounded (by fits) hp hpeak
-    exact growAtom_exec hpInj hw₂ hC hr (fits_packed_mono (hfitEnd t) hleS) hfitS hp
   | seq _ h₂ ih₁ ih₂ =>
     simp only [asMaxConstBits, Nat.max_le] at hbits
     exact ⟨fun hr => compileMultiWithRand_seq .. ▸ Nat.mul_add _ _ _ ▸
@@ -1223,7 +1216,7 @@ private def exCode : AddressSpace.Code exSig (wordBasis true) 3 :=
   .seq (.op (.const 1 1)) <|
   .seq (.op (.load 0 false 1)) <|
   .branch (.lt 1 0)
-    (.seq (.grow 1 true rfl) <|
+    (.seq (.op (.grow 1 true rfl)) <|
      .seq (.op (.store true rfl 1 0)) <|
      .seq (.op (.addressSpaceLen 1 true)) <|
      .seq (.op (.addressSpaceWidth 2 false)) <|
@@ -1239,10 +1232,8 @@ private theorem exCode_exec : CodeExecPeak 5 exCode exSrc exPost 8 := by
   refine CodeExecPeak.mono_bound (b₁ := 1 + (1 + ((1 + (1 + (1 + (1 + 1)))) + 1))) ?_ le_rfl
   refine CodeExecPeak.seq_eq_same (CodeExecPeak.const (by decide)) (fun _ => le_rfl) ?_
   refine CodeExecPeak.seq_eq_same (y := (exSrc.set 1 1).set 0 18)
-    (.op (y := (exSrc.set 1 1).set 0 18) rfl ⟨rfl, fun _ => rfl⟩) (fun _ => le_rfl) ?_
+    (.op (y := (exSrc.set 1 1).set 0 18) rfl ⟨rfl, fun _ => max_self _⟩) (fun _ => le_rfl) ?_
   refine CodeExecPeak.branch_pos (by decide) (CodeExecPeak.grow_seq (by decide) ?_)
-  intro v t' hpush
-  obtain ⟨-, rfl⟩ := AddressSpace.push?_eq_some.mp hpush
   refine CodeExecPeak.mono_bound (b₁ := 1 + (1 + (1 + 1))) ?_ (by decide)
   refine CodeExecPeak.seq_eq_same
     (CodeExecPeak.store (show 0 < 1 by decide) (show Fits 5 18 by decide))
@@ -1250,7 +1241,8 @@ private theorem exCode_exec : CodeExecPeak 5 exCode exSrc exPost 8 := by
   refine CodeExecPeak.seq_eq_same
     (CodeExecPeak.addressSpaceLen (show Fits 5 1 by decide)) (fun _ => le_rfl) ?_
   refine CodeExecPeak.seq_eq_same
-    (.op (AddressSpace.Data.put_eq_some.mpr ⟨show Fits 5 5 by decide, rfl⟩) ⟨rfl, fun _ => rfl⟩)
+    (.op (AddressSpace.Data.put_eq_some.mpr ⟨show Fits 5 5 by decide, rfl⟩)
+      ⟨rfl, fun _ => max_self _⟩)
     (fun _ => le_rfl) ?_
   exact (CodeExecPeak.shrink (show 1 ≤ 1 by decide)).mono (fun _ pk ⟨hz, hpk⟩ => hz ▸
     ⟨rfl, rfl, rfl, rfl, (hpk false).le, (hpk true).le⟩) le_rfl

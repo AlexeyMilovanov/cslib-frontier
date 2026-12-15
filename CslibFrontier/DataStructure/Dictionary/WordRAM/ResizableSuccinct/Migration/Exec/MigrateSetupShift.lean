@@ -23,7 +23,7 @@ public section
 namespace Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
 
 open Cslib.WordRAM Cslib.WordRAM.Realization
-open Cslib.WordRAM.AddressSpace (growZeroCode growZeroCode_not_readsWidth growZeroPost)
+open Cslib.WordRAM.AddressSpace (growCode growCode_not_readsWidth growPost)
 open Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.Dictionary
 open Cslib.DataStructure.Dictionary.Dynamic
@@ -40,7 +40,7 @@ open scoped BigOperators ENNReal
 /-- Second half of `migrateSetupCode`: grows `[x.frontier, peakF)` with zeroed words, shifts old
 items rightward to `mOldItemDst`, writes new header/params at `mNewMeta`, and sets `mHashBase`. -/
 noncomputable def migrateSetupShiftCode : SCode rResize :=
-  .seq (growZeroCode () sCanGrow mK mRes mCur mIdx mZero mOne) <|
+  .seq (growCode () sCanGrow mK mRes mCur mIdx mOne) <|
   .seq (.op (.copy mFr mPeakFront)) <|
   .seq (AddressSpace.Code.ofCode () sCanWrite (wCopyRight.code mFr srcCopyRight tmpCopyRight)) <|
   .seq (.op (.copy mTmpA mNewMeta)) <|
@@ -51,7 +51,7 @@ noncomputable def migrateSetupShiftCode : SCode rResize :=
 
 theorem not_readsWidth_migrateSetupShiftCode : ¬migrateSetupShiftCode.ReadsWidth := by
   simp [migrateSetupShiftCode, AddressSpace.Op.ReadsWidth, AddressSpace.Op.exactBin,
-    growZeroCode_not_readsWidth]
+    growCode_not_readsWidth]
 
 theorem migrateSetupShiftCode_exec {U V w N_old n n_init base : ℕ}
     {θ_old : QuotHashSeed U N_old} {s_abs : Dictionary.State U} {x s₈ : SData rResize}
@@ -144,9 +144,9 @@ theorem migrateSetupShiftCode_exec {U V w N_old n n_init base : ℕ}
     hfit_ar.of_le (((Nat.le_trans (by decide) h225_new).trans (Nat.le_add_left _ _)).trans
       (Nat.le_add_right _ _))
   obtain ⟨hex_gz, hs₉b, -, hs₉f, hf₉⟩ :=
-    exec_growZero (peakF - x.frontier) hs₈b hfit_1 hs₈_k
+    exec_grow (peakF - x.frontier) hs₈b hfit_1 hs₈_k
       (by rw [hs₈f, Nat.add_sub_of_le hfr_le_peak]) le_rfl hfit_peak
-  set s₉ := growZeroPost () mK mRes mCur mIdx mZero mOne s₈
+  set s₉ := growPost () mK mRes mCur mIdx mOne s₈
   obtain ⟨hex_fr10, hs₁₀b⟩ := SingleExec.copy_bdd mFr mPeakFront peakF hs₉b hs₉f.le
     ((hf₉ _ rfl).trans hs₈_pf)
   set s₁₀ := s₉.set mFr peakF
@@ -216,7 +216,7 @@ theorem migrateSetupShiftCode_exec {U V w N_old n n_init base : ℕ}
   have hpeak_lin := migratePeakWords_le_linear (V := V) hw hsplit₈.root_hdr.fits_U hV hn hev
   have hiwo_lin := compactedItemWords_le_linear (U := U) (V := V) (w := w) (N := N_old) (n := n)
     hw hU.le hV
-  have hc_gz : 5 * (peakF - x.frontier) + 7 ≤ 7570 * n + 4437 := by
+  have hc_gz : 4 * (peakF - x.frontier) + 5 ≤ 7570 * n + 4437 := by
     have hsub : peakF - x.frontier ≤ migratePeakWords U V w N_old n := by
       rw [hfr]; dsimp only [peakF]
       rw [Nat.add_sub_add_left]; exact Nat.sub_le _ _

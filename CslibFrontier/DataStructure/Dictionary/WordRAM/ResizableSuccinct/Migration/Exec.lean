@@ -16,7 +16,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.M
 # Native `SCode` Epoch-Migration, First-Epoch Initialization, and Last-Delete Subroutines
 
 Compiles the verified `Memory.Prog` subroutines from `Migration.ParamsCompute` and
-`Migration.StreamStep` together with `growZeroCode`, `shrinkCode`, and `resampleHashCode` into
+`Migration.StreamStep` together with `growCode`, `shrinkCode`, and `resampleHashCode` into
 parameter-free (`¬ReadsWidth`) native `SCode rResize` epoch-transition programs on the
 **single resizable address space**:
 
@@ -47,7 +47,7 @@ parameter-free (`¬ReadsWidth`) native `SCode rResize` epoch-transition programs
 * `migrateActiveCode_codeExecDist`: `CodeExecDist` specification for single-address-space
   `1 · OPT` capacity doubling and halving.
 * `initFirstEpochCode_codeExecDist`: `CodeExecDist` specification for `0 → 1` epoch creation.
-* `deleteLastOneCode_demonicExec`: `SingleExec` specification for `n = 1` deletion and empty
+* `deleteLastOneCode_exec`: `SingleExec` specification for `n = 1` deletion and empty
   collapse.
 
 ## References

@@ -42,7 +42,7 @@ and 6.1, Lemma 24][BenderFarachColtonKuszmaulKuszmaulLiu2022]), and word-granula
    `InEpoch`)**:
    * When empty (`n_t = 0`), the dictionary occupies only the 8-word persistent root header
      `[U - 1, V - 1, w, keyBits U, valBits V, 0, 0, 0]` at `[0, 8)` in the `.state` address space
-     (`initCode` embeds directly via `Code.mapPort` in `initSteps = 69` deterministic instructions
+     (`initCode` embeds directly via `Code.mapPort` in `initSteps = 59` deterministic instructions
      with zero wrapper overhead). Storing `U - 1` and `V - 1` supports full-word value ranges
      `V = 2 ^ w` without overflowing `w`-bit words.
    * When active (`1 ≤ n_t ≤ N ≤ min (4 * n_t) U`), metadata sits at `[0, offCompItems U w N)`
@@ -70,8 +70,8 @@ and 6.1, Lemma 24][BenderFarachColtonKuszmaulKuszmaulLiu2022]), and word-granula
      `.state`, and finishes with a 4-instruction output epilogue (`resizableCharge + 9` expected
      amortized instructions per operation).
    * The operation sequence `ops : List (Dynamic.Op U)` is oblivious (fixed before initialization
-     randomness), while newly grown `.state` words are filled adversarially under `CodeExecDist`
-     and immediately zeroed by `growZeroCode`.
+     randomness). Single-cell `Op.grow` is zero-initialized, appending a `0` word at the current
+     frontier.
 4. **Program specialization**:
    * `(subroutineCode U V w).opCode = resizableAddressSpaceOpCode` does not depend on `(U, V, w)`.
      `initCode U V w` depends on `(U, V, w)` only through the five header constants written to
@@ -80,7 +80,7 @@ and 6.1, Lemma 24][BenderFarachColtonKuszmaulKuszmaulLiu2022]), and word-granula
 
 ## Main definitions
 
-* `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct.initSteps`, `initCode`: 69-instruction
+* `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct.initSteps`, `initCode`: 59-instruction
   empty-dictionary initializer allocating and populating the 8-word root header.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct.subroutineCode`,
   `subroutineCodeStandard`: three-address-space `DSCode .full` bundles over `Basis.exact` and
@@ -96,7 +96,7 @@ and 6.1, Lemma 24][BenderFarachColtonKuszmaulKuszmaulLiu2022]), and word-granula
 * `not_readsWidth_initCode`, `not_readsWidth_subroutineCode`,
   `not_readsWidth_subroutineCodeStandard`: width-independence (`¬ReadsWidth`) of `initCode`,
   `subroutineCode`, and `subroutineCodeStandard`.
-* `initCode_demonicExec`: deterministic `SingleExec` specification for `initCode`.
+* `initCode_exec`: deterministic `SingleExec` specification for `initCode`.
 * `epochSpaceBound_le_succinctWords`, `w_mul_epochSpaceBound_le_bits`: resting `1 · OPT` word and
   bit footprint bounds (`Dynamic.succinctWords 1355 441 U V w n_t`) along any valid prefix.
 * `epochPeakSpaceBound_le_succinctWords`, `epochPeakSpaceBound_inEpoch_le_succinctWords`,
@@ -129,8 +129,8 @@ public section
 namespace Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
 
 open Cslib.WordRAM
-open Cslib.WordRAM.AddressSpace (CodeExecDist ThreeAddressSpacePort growZeroCode
-  growZeroCode_not_readsWidth growZeroPost)
+open Cslib.WordRAM.AddressSpace (CodeExecDist ThreeAddressSpacePort growCode
+  growCode_not_readsWidth growPost)
 open Cslib.DataStructure
 open Cslib.DataStructure.WordRAM.AddressSpace
 open Cslib.DataStructure.WordRAM.AddressSpace.Randomized
@@ -143,9 +143,9 @@ open scoped ENNReal
 
 /-! ## Section 1: Empty-Dictionary Initializer (`initCode`) and `DSCode` -/
 
-/-- Exact instruction budget (`69` steps) for `initCode U V w`. -/
+/-- Exact instruction budget (`59` steps) for `initCode U V w`. -/
 @[expose]
-def initSteps : ℕ := 69
+def initSteps : ℕ := 59
 
 private noncomputable def initStoreConstCode (off val : ℕ) : SCode rResize :=
   .seq (.op (.const mRes val)) (storeAtOffCode mBase mRes mCur off)
@@ -179,7 +179,7 @@ private theorem initStoreConstCode_exec {w L_peak base off val : ℕ} {x : SData
 `[U - 1, V - 1, w, keyBits U, valBits V, 0, 0, 0]`. -/
 noncomputable def initCode (U V w : ℕ) : SCode rResize :=
   .seq (.op (.const mK 8)) <|
-  .seq (growZeroCode () sCanGrow mK mRes mCur mIdx mZero mOne) <|
+  .seq (growCode () sCanGrow mK mRes mCur mIdx mOne) <|
   .seq (.op (.copy mBase mRes)) <|
   .seq (initStoreConstCode 0 (U - 1)) <|
   .seq (initStoreConstCode 1 (V - 1)) <|
@@ -189,14 +189,14 @@ noncomputable def initCode (U V w : ℕ) : SCode rResize :=
 
 /-- `initCode U V w` does not inspect the ambient word width via `Op.width`. -/
 theorem not_readsWidth_initCode (U V w : ℕ) : ¬(initCode U V w).ReadsWidth := by
-  simp [initCode, AddressSpace.Op.ReadsWidth, growZeroCode_not_readsWidth,
+  simp [initCode, AddressSpace.Op.ReadsWidth, growCode_not_readsWidth,
     not_readsWidth_initStoreConstCode]
 
 /-- Deterministic `SingleExec` specification for `initCode U V w`: from any `w`-bounded state
-`x₀` at `x₀.frontier = base` with `Fits w (base + 8)`, `initCode U V w` runs in `initSteps = 69`
+`x₀` at `x₀.frontier = base` with `Fits w (base + 8)`, `initCode U V w` runs in `initSteps = 59`
 instructions within peak frontier `base + 8`, establishes `EpochRep` for `EpochState.empty U` and
 `LatentSeed.empty U`, and preserves caller memory `[0, base)`. -/
-theorem initCode_demonicExec {U V w base : ℕ} {x₀ : SData rResize}
+theorem initCode_exec {U V w base : ℕ} {x₀ : SData rResize}
     (hx₀ : SingleBounded w x₀) (hfr₀ : x₀.frontier = base)
     (hU_pos : 0 < U) (hU : Fits w U) (hV_pos : 0 < V) (hV : V ≤ 2 ^ w)
     (hfit₈ : Fits w (base + 8)) :
@@ -210,17 +210,17 @@ theorem initCode_demonicExec {U V w base : ℕ} {x₀ : SData rResize}
   obtain ⟨hs_k8, hx₁b⟩ := SingleExec.const_bdd mK 8 hx₀ hL₀ (by fits)
   have hx₁_fr : x₁.frontier = base := hfr₀
   have hx₁_k : x₁.regs mK = 8 := by simp [x₁]
-  -- Step 2: `growZeroCode () sCanGrow mK mRes mCur mIdx mZero mOne` (47 steps)
-  let x₂ : SData _ := growZeroPost () mK mRes mCur mIdx mZero mOne x₁
+  -- Step 2: `growCode () sCanGrow mK mRes mCur mIdx mOne` (37 steps)
+  let x₂ : SData _ := growPost () mK mRes mCur mIdx mOne x₁
   have hs_gz : SingleExec w (base + 8)
-      (growZeroCode () sCanGrow mK mRes mCur mIdx mZero mOne) x₁ 47 (· = x₂) :=
-    (SingleExec.growZero hx₁b mGrow_nodup (by fits) (by rw [hx₁_fr, hx₁_k])
+      (growCode () sCanGrow mK mRes mCur mIdx mOne) x₁ 37 (· = x₂) :=
+    (SingleExec.grow hx₁b mGrow_nodup (by fits) (by rw [hx₁_fr, hx₁_k])
       (by rwa [hx₁_fr, hx₁_k])).mono (by rw [hx₁_k]) fun _ h => h
   have hx₂_fr : x₂.frontier = base + 8 := by simp [x₂, hx₁_fr, hx₁_k]
   have hx₂_res : x₂.regs mRes = base := by
-    simpa [x₂, growZeroPost, SData.frontier] using hx₁_fr
+    simpa [x₂, growPost, SData.frontier] using hx₁_fr
   have hx₂b : SingleBounded w x₂ :=
-    hx₁b.growZeroPost (by fits) (by rwa [hx₁_fr, hx₁_k])
+    hx₁b.growPost (by fits) (by rwa [hx₁_fr, hx₁_k])
   -- Step 3: `mBase := mRes` (1 step)
   let x₃ : SData _ := x₂.set mBase base
   obtain ⟨hs_cp, hx₃b⟩ := SingleExec.copy_bdd mBase mRes base hx₂b hx₂_fr.le hx₂_res
@@ -476,7 +476,7 @@ private theorem obliviousImpl_init_exec {U V w : ℕ}
   have hx₀ : SingleBounded w x₀ :=
     ⟨AddressSpace.Data.bounded_init w (fun () => bounded_zeroAddressSpace w 0), rfl, fits_zero w⟩
   obtain ⟨y, hex_init, hrep_y, _⟩ :=
-    initCode_demonicExec (base := 0) hx₀ rfl hU_pos hU hV_pos hV hfit₀
+    initCode_exec (base := 0) hx₀ rfl hU_pos hU hV_pos hV hfit₀
   have hdist1 : CodeExecDist w (initCode U V w) x₀ (fun _ => 8) initSteps (PMF.pure y) :=
     CodeExecDist.of_codeExecPeak hex_init
   have hdist := hdist1.mapPort (σ₂ := AddressSpace.ThreeAddressSpaceSig (.readWrite .full))
@@ -548,7 +548,7 @@ private theorem obliviousImpl_steps_exec {U V w : ℕ}
   exact (le_self_add (a := T_ops)).trans hcost_fin
 
 /-- Reusable `AddressSpace.Randomized.ObliviousSequenceImpl` certificate over `Basis.exact` for the
-resizable succinct dynamic dictionary (`initTime = 69`, `initPotential = 0`, constant per-operation
+resizable succinct dynamic dictionary (`initTime = 59`, `initPotential = 0`, constant per-operation
 charge `resizableCharge + 9`, resting space `epochSpaceBound`, peak space `epochPeakSpaceBound`).
 -/
 @[expose]
@@ -592,7 +592,7 @@ noncomputable abbrev obliviousImplStandard {U V w : ℕ}
 For any key universe `0 < U < 2 ^ w`, value range `0 < V ≤ 2 ^ w`, word width `w` with `Fits w 8`,
 and oblivious admissible operation sequence `ops` whose `1 · OPT` stepwise peak footprint
 `stepSuccinctPeakWords` (`Dynamic.succinctWords 2699 888 U V w (max n_t n_{t+1})`) fits in `w` bits,
-`subroutineCode U V w` initializes in `initSteps = 69` steps within `8` `.state` words, executes
+`subroutineCode U V w` initializes in `initSteps = 59` steps within `8` `.state` words, executes
 `ops` under `AddressSpace.Randomized.ExecSteps`, rests at `.state` frontier at most
 `Dynamic.succinctWords 1355 441 U V w n_fin` (`1 · OPT`), reproduces the exact canonical dictionary
 transcript, and runs `ops` in post-initialization expected time at most

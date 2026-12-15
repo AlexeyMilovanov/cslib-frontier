@@ -29,7 +29,7 @@ operational dispatchers:
      `x.frontier` into `rFr`, evaluates `h_q`, and runs `compQueryWithHashGenProg`;
    * `inEpochInsertCode`: searches `(b, m)` via `compInsertSearchWithHashGenProg`, updates the
      existing slot in place via `compWritePhysValGenProg` on a hit, and on a miss grows the item
-     stream by `Δ ≤ 2` zeroed words via `growZeroCode`, appends the new slot via
+     stream by `Δ ≤ 2` zeroed words via `growCode`, appends the new slot via
      `compInsertAppendNewGenProg`, and increments `n` at `base + 6`;
    * `inEpochDeleteCode`: returns immediately when `n = 0`, and otherwise executes two-phase
      deletion (`compDeletePrepWithHashGenProg`, second hash evaluation on `q_last`, and
@@ -37,7 +37,7 @@ operational dispatchers:
      `shrinkCode` and decrementing `n` at `base + 6` when `found = 1`;
    * `inEpochOpCode`: unified per-operation dispatcher branching on `rTag`.
 2. **Operational Invariant, `1 · OPT` Peak Space, and Expected Amortized $O(1)$ Cost**:
-   * `inEpochOpCode_active_demonicExec` and `inEpochOpCode_demonicExec`: preserve
+   * `inEpochOpCode_active_exec` and `inEpochOpCode_exec`: preserve
      `CompactedSplitRep` (with the same latent seed `θ`) and `CompactedRep` across every
      `InEpochValid` operation;
    * `inEpochPeakWords_le_succinctWords` and `inEpochOpCode_peakFrontierLe`: bound the hardware
@@ -63,7 +63,7 @@ operational dispatchers:
 
 * `not_readsWidth_inEpochOpCode`: `inEpochOpCode` does not inspect the ambient word width `w`.
 * `inEpochPeakWords_le_succinctWords`: `inEpochPeakWords` is bounded by `1 · OPT` succinct words.
-* `inEpochOpCode_active_demonicExec`, `inEpochOpCode_demonicExec`: deterministic `SingleExec`
+* `inEpochOpCode_active_exec`, `inEpochOpCode_exec`: deterministic `SingleExec`
   preserving `CompactedSplitRep` / `CompactedRep` with `O(1 + probeExcess)` potential-amortized
   step bound.
 * `inEpochOpCode_codeExecDist`, `inEpochOpCode_peakFrontierLe`: non-vacuous distributional
@@ -83,8 +83,8 @@ public section
 namespace Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
 
 open Cslib.WordRAM Cslib.WordRAM.Realization
-open Cslib.WordRAM.AddressSpace (CodeExecDist PeakFrontierLe growZeroCode
-  growZeroCode_not_readsWidth growZeroPost shrinkCode shrinkCode_not_readsWidth shrinkPost)
+open Cslib.WordRAM.AddressSpace (CodeExecDist PeakFrontierLe growCode
+  growCode_not_readsWidth growPost shrinkCode shrinkCode_not_readsWidth shrinkPost)
 open Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.Dictionary
 open Cslib.DataStructure.Dictionary.Dynamic
@@ -116,7 +116,7 @@ noncomputable def inEpochQueryCode : SCode rEpoch :=
 
 private noncomputable def inEpochInsertMissTailCode : SCode rEpoch :=
   .seq (AddressSpace.Code.ofCode () sCanWrite (wGrowDelta.code rFr srcGrowDelta tmpGrowDelta)) <|
-  .seq (growZeroCode () sCanGrow rK rRes rCur rIdx rZero rOne) <|
+  .seq (growCode () sCanGrow rK rRes rCur rIdx rOne) <|
   .seq (.op (.exactBin .add rFr rFr rK)) <|
   .seq (AddressSpace.Code.ofCode () sCanWrite (wInsAppend.code rFr srcInsAppend tmpInsAppend)) <|
   .seq (.op (.const rOne 1)) <|
@@ -125,7 +125,7 @@ private noncomputable def inEpochInsertMissTailCode : SCode rEpoch :=
 
 /-- In-epoch insert operational code (`SCode rEpoch`, parameter-free):
 searches `(b, m)` via `compInsertSearchWithHashGenProg`, overwrites the value in place on a hit,
-and on a miss grows `[0, frontier)` by `Δ ≤ 2` zeroed words (`growZeroCode`), appends the new
+and on a miss grows `[0, frontier)` by `Δ ≤ 2` zeroed words (`growCode`), appends the new
 entry (`compInsertAppendNewGenProg`), and increments `n` at `base + 6`. -/
 noncomputable def inEpochInsertCode : SCode rEpoch :=
   .seq (loadAtOffCode rBase rCnt rCur 6) <|
@@ -191,7 +191,7 @@ theorem not_readsWidth_inEpochQueryCode : ¬inEpochQueryCode.ReadsWidth := by
 theorem not_readsWidth_inEpochInsertCode : ¬inEpochInsertCode.ReadsWidth := by
   simp [inEpochInsertCode, inEpochInsertMissTailCode, AddressSpace.Op.ReadsWidth,
     AddressSpace.Op.exactBin, not_readsWidth_loadAtOffCode, not_readsWidth_loadActiveCtxCode,
-    not_readsWidth_evalKeyHashCode, growZeroCode_not_readsWidth, not_readsWidth_storeAtOffCode,
+    not_readsWidth_evalKeyHashCode, growCode_not_readsWidth, not_readsWidth_storeAtOffCode,
     (wInsSearch.code_spec rFr srcKeyHashOp tmpInsSearch
       tmpInsSearch_inj srcKeyHashOp_ne_tmpInsSearch tmpInsSearch_ne_rFr srcKeyHashOp_ne_rFr).1,
     (wWriteVal.code_spec rFr srcWriteVal tmpWriteVal
@@ -503,7 +503,7 @@ private theorem activeKeyHash_exec {U V w N n n_init base L_peak : ℕ}
 
 /-- Shared postcondition of the per-operation active execution theorems (`inEpochQueryCode`,
 `inEpochInsertCode`, `inEpochDeleteCode`), leaving 10 instructions of slack for top-level
-`rTag` dispatch in `inEpochOpCode_active_demonicExec`. -/
+`rTag` dispatch in `inEpochOpCode_active_exec`. -/
 private def ActiveOpPost {U : ℕ} (V w N n_init base L_peak : ℕ)
     (θ : QuotHashSeed U N) (s_abs : Dictionary.State U) (o : Dynamic.Op U)
     (c : SCode rEpoch) (x : SData rEpoch) : Prop :=
@@ -592,34 +592,33 @@ private theorem inEpochInsertMissTailCode_exec {U V w N n n_init base L_peak : �
   have hfr_plus_Δ : x₆.frontier + Δ = base + compactedEpochWords U V w N (n + 1) := by
     have := compactedItemWords_mono (U := U) (V := V) (w := w) (N := N) (by omega : n ≤ n + 1)
     rw [hx₆f, hx_ff, hce_pos0, hce_pos1]; dsimp only [Δ]; omega
-  have hex_gz := SingleExec.growZero (L := L_peak) hr₆.bdd rGrow_nodup (by fits)
+  have hex_gz := SingleExec.grow (L := L_peak) hr₆.bdd rGrow_nodup (by fits)
     (by rw [hx₆_k, hfr_plus_Δ]; exact hL_peak) (by rw [hx₆_k, hfr_plus_Δ]; exact hfit_peak)
-  set x₇ := growZeroPost () rK rRes rCur rIdx rZero rOne x₆
+  set x₇ := growPost () rK rRes rCur rIdx rOne x₆
   set x₈ : SData _ := x₇.set rFr (base + compactedEpochWords U V w N (n + 1))
   have hx₈_ff : x₈.frontier = base + compactedEpochWords U V w N (n + 1) := by
     change x₆.frontier + x₆.regs rK = _; rw [hx₆_k, hfr_plus_Δ]
   obtain ⟨hex_add_fr, hx₈b⟩ := SingleExec.add_bdd (x := x₇) rFr rFr rK
     (base + compactedEpochWords U V w N (n + 1))
-    (hr₆.bdd.growZeroPost (by fits) (by rw [hx₆_k, hfr_plus_Δ]; exact hfit_peak))
-    (hx₈_ff.le.trans hL_peak) (by simp [x₇, growZeroPost, hr₆.fr, hx₆_k, hfr_plus_Δ]) hfit_peak
+    (hr₆.bdd.growPost (by fits) (by rwa [hx₆_k, hfr_plus_Δ]))
+    (hx₈_ff.le.trans hL_peak) (by simp [x₇, growPost, hr₆.fr, hx₆_k, hfr_plus_Δ]) hfit_peak
   have hr₈ : EpochRegs U V w N n base x₈ :=
     hr₆.of_pres hx₈b
       (by simp only [x₈, AddressSpace.Data.set_regs, Function.update_self]; exact hx₈_ff.symm)
       fun _ hreg => by
-        simp only [x₈, x₇, growZeroPost, AddressSpace.Data.set_regs,
+        simp only [x₈, x₇, growPost, AddressSpace.Data.set_regs,
           Function.update_of_ne (hreg.ne_eReg (c := 1) (by decide)),
           Function.update_of_ne (hreg.ne_eReg (c := 9) (by decide)),
           Function.update_of_ne (hreg.ne_eReg (c := 10) (by decide)),
           Function.update_of_ne (hreg.ne_eReg (c := 8) (by decide)),
-          Function.update_of_ne (hreg.ne_eReg (c := 12) (by decide)),
-          Function.update_of_ne (hreg.ne_eReg (c := 11) (by decide))]
-  have hx₈_pres : ∀ {c : Fin 88}, c ∉ ({1, 7, 8, 9, 10, 11, 12} : Finset (Fin 88)) →
+          Function.update_of_ne (hreg.ne_eReg (c := 12) (by decide))]
+  have hx₈_pres : ∀ {c : Fin 88}, c ∉ ({1, 7, 8, 9, 10, 12} : Finset (Fin 88)) →
       x₈.regs (eReg c) = x.regs (eReg c) := by
     intro c hmem
     simp only [Finset.mem_insert, Finset.mem_singleton, not_or] at hmem
     have h6 := hframe_gd (eReg c) (eReg_ne hmem.1)
       (tmpGrowDelta_ne_reg (eReg_lt_88 c) (eReg_ne hmem.2.1))
-    simp [x₈, x₇, growZeroPost, hmem, h6]
+    simp [x₈, x₇, growPost, hmem, h6]
   have hmem8 : x₈.mem = x.mem := hx₆m
   have henv_grown : CompEpochEnv U V w N base (base + offCompItems U w N) (n + 1)
       ⟨x₈.mem, x₈.frontier⟩ :=
@@ -1162,14 +1161,14 @@ private theorem opDispatch_exec {U w L_peak base : ℕ} {o : Dynamic.Op U} {x : 
       exact (s_z0.seq_eq (s_o1.seq_eq (.branch_neg (by simp [harg.1])
         (.branch_neg (by simp [harg.1]) hex)))).mono (by omega) fun _ h => h
 
-/-- **Active-Epoch Seeded Operational Execution (`inEpochOpCode_active_demonicExec`):**
+/-- **Active-Epoch Seeded Operational Execution (`inEpochOpCode_active_exec`):**
 For any active epoch (`0 < n`, latent seed `θ : QuotHashSeed U N`) and any `o : Dynamic.Op U`
 satisfying `InEpochValid V N s_abs o`, `inEpochOpCode` executes deterministically in `steps`
 instructions, keeps the hardware frontier `≤ base + inEpochPeakWords V w N n s_abs o` at every
 step, decodes the exact `Dynamic.spec` result, preserves `CompactedSplitRep` at the **same** latent
 seed `θ`, preserves `rBase` and caller memory `< base`, and satisfies the potential-amortized step
 bound `steps + Φ(y) ≤ Φ(x) + inEpochBaseCharge + (12 * inEpochFactor) * probeExcess`. -/
-theorem inEpochOpCode_active_demonicExec {U V w N n n_init base : ℕ}
+theorem inEpochOpCode_active_exec {U V w N n n_init base : ℕ}
     {θ : QuotHashSeed U N} {s_abs : Dictionary.State U} (o : Dynamic.Op U) {x : SData rEpoch}
     (hx : SingleBounded w x) (hn : 0 < n) (hev : EpochValid U n N)
     (hval : InEpochValid V N s_abs o)
@@ -1218,12 +1217,12 @@ theorem inEpochOpCode_active_demonicExec {U V w N n n_init base : ℕ}
   exact ⟨y, _, hdisp hex, hdec, hyb, hyf, hsplit_y, hy_base, hbelow,
     by unfold inEpochBaseCharge at hcost ⊢; omega⟩
 
-/-- **In-Epoch Compacted Representation Execution (`inEpochOpCode_demonicExec`):**
+/-- **In-Epoch Compacted Representation Execution (`inEpochOpCode_exec`):**
 For every resting `CompactedRep U V w N n n_init base s_abs x` (both `n = 0` and `0 < n`) and every
 `o : Dynamic.Op U` satisfying `InEpochValid V N s_abs o`, `inEpochOpCode` executes without faulting
 under peak hardware frontier `base + inEpochPeakWords V w N n s_abs o`, returns the `Dynamic.spec`
 output via `decode o`, and preserves `CompactedRep`, `rBase`, and caller memory `< base`. -/
-theorem inEpochOpCode_demonicExec {U V w N n n_init base : ℕ}
+theorem inEpochOpCode_exec {U V w N n n_init base : ℕ}
     {s_abs : Dictionary.State U} (o : Dynamic.Op U) {x : SData rEpoch}
     (hrep : CompactedRep U V w N n n_init base s_abs x)
     (hval : InEpochValid V N s_abs o)
@@ -1289,14 +1288,14 @@ theorem inEpochOpCode_demonicExec {U V w N n n_init base : ℕ}
         by simp [y, x₃, hbase], fun _ _ => rfl⟩
   · obtain ⟨θ, hsplit⟩ := hrep.active_inv hn
     obtain ⟨y, steps, hex, hdec, hyb, hyf, hsplit_y, hy_base, hbelow, _⟩ :=
-      inEpochOpCode_active_demonicExec o hrep.bounded hn hrep.epoch_inv hval hrep.frontier_eq
+      inEpochOpCode_active_exec o hrep.bounded hn hrep.epoch_inv hval hrep.frontier_eq
         hsplit hbase harg hfit
     exact ⟨y, steps, hex, hdec, compactedRep_of_split hyb hyf hval.2 hsplit_y, hy_base, hbelow⟩
 
 /-- **In-Epoch Distributional Execution (`inEpochOpCode_codeExecDist`):**
-Lifts `inEpochOpCode_demonicExec` directly to `CodeExecDist`, certifying fault-freedom across all
-adaptive adversaries, exact `CompactedRep` preservation, and `1 · OPT` peak hardware frontier
-bounded by `base + Dynamic.succinctWords 1355 441 U V w (max n n')`. -/
+Lifts `inEpochOpCode_exec` directly to `CodeExecDist`, certifying fault-freedom, exact
+`CompactedRep` preservation, and `1 · OPT` peak hardware frontier bounded by
+`base + Dynamic.succinctWords 1355 441 U V w (max n n')`. -/
 theorem inEpochOpCode_codeExecDist {U V w N n n_init base : ℕ}
     {s_abs : Dictionary.State U} (o : Dynamic.Op U) {x : SData rEpoch}
     (hrep : CompactedRep U V w N n n_init base s_abs x)
@@ -1314,7 +1313,7 @@ theorem inEpochOpCode_codeExecDist {U V w N n n_init base : ℕ}
       (∀ addr < base, y.mem addr = x.mem addr) := by
   obtain ⟨hw, _, _⟩ := rootHeaderValid_bounds hrep.bounded hrep.root_hdr
   obtain ⟨y, steps, hex, hdec, hy_rep, hy_base, hbelow⟩ :=
-    inEpochOpCode_demonicExec o hrep hval hbase harg hfit
+    inEpochOpCode_exec o hrep hval hbase harg hfit
   have hle_succ := Nat.add_le_add_left
     (inEpochPeakWords_le_succinctWords hw hrep.fits_U hrep.pos_U hrep.pos_V hrep.epoch_inv hval)
     base
@@ -1371,7 +1370,7 @@ theorem inEpochOpCode_expected_amortized {U V w N n n_init base : ℕ}
         (∑' θ, μ θ * (inEpochPotential U w N base (xOf θ) : ℝ≥0∞)) + inEpochCharge := by
   intro s_abs' n' μ
   choose yOf stepsOf hspec using fun θ =>
-    inEpochOpCode_active_demonicExec o (hx_bdd θ) hn hev hval (hx_fr θ) (hx_split θ)
+    inEpochOpCode_active_exec o (hx_bdd θ) hn hev hval (hx_fr θ) (hx_split θ)
       (hx_base θ) (hx_arg θ) hfit
   refine ⟨yOf, stepsOf, fun θ => ?_, ?_⟩
   · obtain ⟨h1, h2, h3, h4, h5, h6, h7, _⟩ := hspec θ

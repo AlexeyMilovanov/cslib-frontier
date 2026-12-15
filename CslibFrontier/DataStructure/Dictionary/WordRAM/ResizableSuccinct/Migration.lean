@@ -157,8 +157,8 @@ private theorem addressSpaceEncodeWords_fits {U V w : ℕ} {s_abs : Dictionary.S
     rcases hx with rfl | rfl | rfl
     exacts [by fits, u.isLt.trans hU, fits_zero w]
 
-/-- Lift `inEpochOpCode_active_demonicExec` from `Fin rEpoch` to `Fin rResize` along `epochEmb`. -/
-private theorem inEpochOpCode_rename_active_demonicExec {U V w N n n_init base : ℕ}
+/-- Lift `inEpochOpCode_active_exec` from `Fin rEpoch` to `Fin rResize` along `epochEmb`. -/
+private theorem inEpochOpCode_rename_active_exec {U V w N n n_init base : ℕ}
     {θ : QuotHashSeed U N} {s_abs : Dictionary.State U} (o : Dynamic.Op U) {x : SData rResize}
     (hx : SingleBounded w x) (hn : 0 < n) (hev : EpochValid U n N)
     (hval : InEpochValid V N s_abs o)
@@ -185,7 +185,7 @@ private theorem inEpochOpCode_rename_active_demonicExec {U V w N n n_init base :
             probeExcess N (qStage1 U N θ.top) (polyStage2 U N) θ.bot
               (Dictionary.dom s_abs) (opKey o) := by
   obtain ⟨y, steps, hex, hdec, hyb, hyf, hsplit_y, hy_base, hbelow, hcost⟩ :=
-    inEpochOpCode_active_demonicExec o (hx.comap epochEmb) hn hev hval hfr hsplit
+    inEpochOpCode_active_exec o (hx.comap epochEmb) hn hev hval hfr hsplit
       (by simpa using hbase) (argMatch_comp_epochEmb o x.regs harg) hfit
   refine ⟨y.extend epochEmb x, steps, hex.rename_eq epochEmb_injective, ?_,
     hyb.extend hx.regs_fits, hyf, hsplit_y, ?_, hbelow, hcost⟩
@@ -1135,7 +1135,7 @@ private theorem exec_migrate_then_inEpoch {U V w base overhead : ℕ}
   have hev_tc : EpochValid U n N_new := epochValid_targetCap (hn_le.trans hNU)
   choose zFin stepsOp hop_spec using fun θ_new : QuotHashSeed U N_new => by
     obtain ⟨hb, hzf, hsp, hb_reg, ht_eq, hu_eq, hv_eq, _⟩ := hmid_all θ_new
-    exact inEpochOpCode_rename_active_demonicExec o hb hn hev_tc ⟨hval, hev'⟩ hzf hsp hb_reg
+    exact inEpochOpCode_rename_active_exec o hb hn hev_tc ⟨hval, hev'⟩ hzf hsp hb_reg
       (harg.congr ht_eq hu_eq hv_eq) (hfit_peak.of_le hle_in)
   set μ_u := PMF.uniformOfFintype (QuotHashSeed U N_new)
   let extMid (y : SData rResize) : QuotHashSeed U N_new :=
@@ -1208,7 +1208,7 @@ private theorem StepCert.inEpoch {U V w base overhead : ℕ}
   have hev' : EpochValid U (Dictionary.dom (st.step V o).dict).card st.cap :=
     hcap_same ▸ (epochAnchorInv_step hrep.compacted_rep.pos_U hanc hval).1
   obtain ⟨z, stepsOp, hex, hdec, hzb, hzf, hsplit_z, hz_base, hbel_z, hcost⟩ :=
-    inEpochOpCode_rename_active_demonicExec o hx hn hanc.1 ⟨hval, hev'⟩
+    inEpochOpCode_rename_active_exec o hx hn hanc.1 ⟨hval, hev'⟩
       (hfr_eq.trans hrep.compacted_rep.frontier_eq) (hmem ▸ hfr_eq ▸ hrep.active_split hn)
       hbase harg (hpeak_eq ▸ hfit_peak)
   refine .of_pure
@@ -1411,7 +1411,7 @@ theorem resizableOpCode_step_pointwise {U V w base : ℕ}
           dsimp only [stepExactPeakWords]
           rw [← hn_def, ite_eq_right hn0, ite_eq_left hn1, hfr, hn1]
         obtain ⟨z, steps_d1, hex_d1, hzb, hz_base, hbel_z, hd1_cases⟩ :=
-          deleteLastOneCode_demonicExec u ha₂.bounded (hn1 ▸ hanc.1)
+          deleteLastOneCode_exec u ha₂.bounded (hn1 ▸ hanc.1)
             (by change x.frontier = _; rw [hfr, hn1])
             (by rw [← hn1]; exact hrep.active_split hn_pos) ha₂.base_eq ha₂.arg.2
         replace hex_d1 := hpeak_d1.symm ▸ hex_d1
@@ -1528,12 +1528,14 @@ private theorem peakSeq {w n₁ n₂ : ℕ}
 private theorem constThenOpPeak {w : ℕ} {x x' : AddressSpace.Data ThreeAddressSpacePort rResize}
     {peak : ThreeAddressSpacePort → ℕ} {idx : ℕ}
     {op₂ : AddressSpace.Op (ThreeAddressSpaceSig (.readWrite .full)) .exact rResize}
-    (hfr : ∀ p, (x.addressSpaces p).frontier ≤ peak p) (hidx : Fits w idx)
+    (hfr : ∀ p, (x.addressSpaces p).frontier ≤ peak p)
+    (hfr' : ∀ p, (x'.addressSpaces p).frontier ≤ peak p) (hidx : Fits w idx)
     (heval : op₂.eval w (x.set mCur idx) = some x') :
     CodeExecPeak (σ := ThreeAddressSpaceSig (.readWrite .full)) (B := .exact) w
       (.seq (.op (.const mCur idx)) (.op op₂)) x (fun z pk => z = x' ∧ ∀ p, pk p ≤ peak p) 2 :=
-  peakSeq (.op (by simp only [AddressSpace.Op.eval, AddressSpace.Data.put, hidx, ↓reduceIte])
-    ⟨rfl, hfr⟩) (.op heval ⟨rfl, hfr⟩)
+  peakSeq (.op (y := x.set mCur idx)
+      (by simp only [AddressSpace.Op.eval, AddressSpace.Data.put, hidx, ↓reduceIte])
+    ⟨rfl, fun p => max_le (hfr p) (hfr p)⟩) (.op heval ⟨rfl, fun p => max_le (hfr p) (hfr' p)⟩)
 
 private theorem loadInputPeak {w : ℕ} {x : AddressSpace.Data ThreeAddressSpacePort rResize}
     {peak : ThreeAddressSpacePort → ℕ} {dst : Fin rResize} {idx val : ℕ}
@@ -1542,7 +1544,7 @@ private theorem loadInputPeak {w : ℕ} {x : AddressSpace.Data ThreeAddressSpace
     CodeExecPeak (σ := ThreeAddressSpaceSig (.readWrite .full)) (B := .exact) w
       (.seq (.op (.const mCur idx)) (.op (.load dst .input mCur))) x
       (fun z pk => z = (x.set mCur idx).set dst val ∧ ∀ p, pk p ≤ peak p) 2 :=
-  constThenOpPeak hfr hidx (by
+  constThenOpPeak hfr hfr hidx (by
     simp only [AddressSpace.Op.eval, AddressSpace.Data.set, Function.update_self, hrd,
       Option.bind_some, AddressSpace.Data.put, hval, ↓reduceIte])
 
@@ -1571,7 +1573,10 @@ private theorem storeOutputPeak {w : ℕ} {regs : Fin rResize → ℕ}
       ⟨regs, threeAddressSpaceStore st inp out⟩
       (fun z pk => z = ⟨Function.update regs mCur idx, threeAddressSpaceStore st inp out'⟩ ∧
         ∀ p, pk p ≤ peak p) 2 :=
-  constThenOpPeak hfr hidx (by
+  constThenOpPeak hfr (by
+    obtain ⟨_, _, rfl⟩ := WordRAM.AddressSpace.write?_eq_some.mp hwr
+    rintro (⟨⟩ | ⟨⟩ | ⟨⟩)
+    exacts [hfr .state, hfr .input, hfr .output]) hidx (by
     simp only [AddressSpace.Op.eval, AddressSpace.Data.set, AddressSpace.Data.setAddressSpace,
       Function.update_self, Function.update_of_ne hsrc, threeAddressSpaceStore, packDSStore, hwr,
       Option.map_some]
@@ -1606,7 +1611,8 @@ private theorem resizableInputWrapper_exec {w L_peak : ℕ} {stBank : WordRAM.Ad
   exact .of_codeExecPeak ((peakSeq (.op (y := (AddressSpace.Data.init baseStore).set mTag
       (words.getD 0 0)) (by simp only [AddressSpace.Op.eval, AddressSpace.Data.init, baseStore,
         callStore, threeAddressSpaceStore, packDSStore, hrd 0 (by decide), Option.bind_some,
-        AddressSpace.Data.put, hget 0, ↓reduceIte, AddressSpace.Data.set]) ⟨rfl, hpk⟩)
+        AddressSpace.Data.put, hget 0, ↓reduceIte, AddressSpace.Data.set])
+      ⟨rfl, fun p => max_le (hpk p) (hpk p)⟩)
     (peakSeq (step _ mArgU 1 (by decide)) (step _ mArgV 2 (by decide)))).mono
     (fun _ _ ⟨hz, hp⟩ => ⟨hz.trans (AddressSpace.Data.ext rfl (embedStore_callStore ..).symm), hp⟩)
     le_rfl)

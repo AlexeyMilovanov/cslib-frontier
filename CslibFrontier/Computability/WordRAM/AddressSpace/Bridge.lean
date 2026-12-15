@@ -35,10 +35,10 @@ assumption at all.
 
 * `Cslib.WordRAM.AddressSpace.liftFlatOp_eval`: exact single-operation evaluation agreement for
   `liftFlatOp` under minimal per-constructor fit preconditions.
-* `Cslib.WordRAM.AddressSpace.executes_to_demonicHalts`,
-  `Cslib.WordRAM.AddressSpace.demonicHalts_to_executes`,
-  `Cslib.WordRAM.AddressSpace.executes_iff_demonicHalts`: two-way simulation between flat
-  `Cslib.WordRAM.Executes` and `DemonicHalts` on `compileFlat`.
+* `Cslib.WordRAM.AddressSpace.executes_to_halts`,
+  `Cslib.WordRAM.AddressSpace.halts_to_executes`,
+  `Cslib.WordRAM.AddressSpace.executes_iff_halts`: two-way simulation between flat
+  `Cslib.WordRAM.Executes` and `Halts` on `compileFlat`.
 -/
 
 public section
@@ -207,8 +207,8 @@ private theorem compileFlat_next_sound {w outVal : ℕ} {p : WordRAM.Program B r
     {s s' : WordRAM.State r}
     (hregs : ∀ i, Fits w (s.data.regs i)) (hmem : ∀ a < 2 ^ w, Fits w (s.data.mem a))
     (hstep : WordRAM.Next w p s s') :
-    (∀ {post b}, DemonicHalts w (compileFlat p) (liftFlatState w s' outVal) post b →
-      DemonicHalts w (compileFlat p) (liftFlatState w s outVal) post (b + 2)) ∧
+    (∀ {post b}, Halts w (compileFlat p) (liftFlatState w s' outVal) post b →
+      Halts w (compileFlat p) (liftFlatState w s outVal) post (b + 2)) ∧
     (∀ i, Fits w (s'.data.regs i)) ∧ ∀ a < 2 ^ w, Fits w (s'.data.mem a) := by
   have heven := compileFlat_getElem? p s.pc 0 (by decide)
   have hodd := compileFlat_getElem? p s.pc 1 (by decide)
@@ -251,7 +251,7 @@ private theorem compileFlat_next_sound {w outVal : ℕ} {p : WordRAM.Program B r
 private theorem compileFlat_halt_sound {w v outVal : ℕ} {p : WordRAM.Program B r}
     {s : WordRAM.State r} (hregs : ∀ i, Fits w (s.data.regs i))
     (hhalt : WordRAM.step w p s = .halt v) :
-    DemonicHalts w (compileFlat p) (liftFlatState w s outVal)
+    Halts w (compileFlat p) (liftFlatState w s outVal)
       (fun fin => (fin .out).read? 0 = some v) 2 := by
   cases hi : p[s.pc]? with
   | none => simp [WordRAM.step, hi] at hhalt
@@ -272,18 +272,18 @@ private theorem compileFlat_halt_sound {w v outVal : ℕ} {p : WordRAM.Program B
       cases ho : o.eval w s.data <;> simp [WordRAM.step, hi, ho] at hhalt
     | jump _ | branch _ _ | rand _ _ => simp [WordRAM.step, hi] at hhalt
 
-/-- Forward simulation from flat `Cslib.WordRAM.Executes` to `DemonicHalts` on `compileFlat` with
-exact step budget `2 * n`. Requires registers and memory cells at addresses below `2 ^ w` to fit
-in `w` bits, with no fit requirement on `outVal` or cells at or above `2 ^ w`. -/
-theorem executes_to_demonicHalts {w v n outVal : ℕ} {p : WordRAM.Program B r}
+/-- Forward simulation from flat `Cslib.WordRAM.Executes` to `Halts` on `compileFlat` with exact
+step budget `2 * n`. Requires registers and memory cells at addresses below `2 ^ w` to fit in `w`
+bits, with no fit requirement on `outVal` or cells at or above `2 ^ w`. -/
+theorem executes_to_halts {w v n outVal : ℕ} {p : WordRAM.Program B r}
     {s : WordRAM.State r} (hregs : ∀ i, Fits w (s.data.regs i))
     (hmem : ∀ a < 2 ^ w, Fits w (s.data.mem a)) (h : WordRAM.Executes w p s v n) :
-    DemonicHalts w (compileFlat p) (liftFlatState w s outVal)
+    Halts w (compileFlat p) (liftFlatState w s outVal)
       (fun fin => (fin .out).read? 0 = some v) (2 * n) := by
   obtain ⟨t, m, hr, hhalt, rfl⟩ := h
   have aux : ∀ {m : ℕ} {t : WordRAM.State r}, WordRAM.Runs w p s t m →
-      (∀ {post b}, DemonicHalts w (compileFlat p) (liftFlatState w t outVal) post b →
-        DemonicHalts w (compileFlat p) (liftFlatState w s outVal) post (b + 2 * m)) ∧
+      (∀ {post b}, Halts w (compileFlat p) (liftFlatState w t outVal) post b →
+        Halts w (compileFlat p) (liftFlatState w s outVal) post (b + 2 * m)) ∧
       (∀ i, Fits w (t.data.regs i)) ∧ ∀ a < 2 ^ w, Fits w (t.data.mem a) := by
     intro m t hr
     induction hr with
@@ -300,12 +300,12 @@ private theorem compileFlat_second_inv {w b outVal : ℕ} {p : WordRAM.Program B
     {x₁ : Data FlatPort (r + 1)} {post : AddressSpaceStore FlatPort → Prop}
     (hi : p[s.pc]? = some instr) (hpc : (compileFlatInstr instr)[0]? = some (.op o))
     (heval : o.eval w (liftFlatData w s.data outVal) = some x₁)
-    (h1 : DemonicHalts w (compileFlat p) ⟨2 * s.pc + 1, x₁⟩ post b) :
+    (h1 : Halts w (compileFlat p) ⟨2 * s.pc + 1, x₁⟩ post b) :
     (∃ v, 1 ≤ b ∧ WordRAM.step w p s = .halt v ∧ Fits w v ∧
       post (Function.update (flatStore w s.data.mem outVal) .out
         ⟨w, 1, Function.update (AddressSpace.ofList w [outVal]).mem 0 v⟩)) ∨
     ∃ s' b', b = b' + 1 ∧ WordRAM.Next w p s s' ∧
-      DemonicHalts w (compileFlat p) (liftFlatState w s' outVal) post b' := by
+      Halts w (compileFlat p) (liftFlatState w s' outVal) post b' := by
   have hodd := compileFlat_getElem? p s.pc 1 (by decide)
   rw [hi] at hodd
   cases instr <;> cases h1 <;>
@@ -340,19 +340,19 @@ private theorem compileFlat_second_inv {w b outVal : ℕ} {p : WordRAM.Program B
       by simpa [liftFlatData, flatStore, AddressSpace.ofList] using hfit,
       by simpa [liftFlatData, flatStore, AddressSpace.ofList, Data.setAddressSpace] using hp⟩
 
-/-- Reverse simulation from `DemonicHalts` on `compileFlat` back to flat `Cslib.WordRAM.Executes`.
+/-- Reverse simulation from `Halts` on `compileFlat` back to flat `Cslib.WordRAM.Executes`.
 Requires no boundedness assumption on the initial state and also certifies that the output fits in
 `w` bits. -/
-theorem demonicHalts_to_executes {w v b outVal : ℕ} {p : WordRAM.Program B r}
+theorem halts_to_executes {w v b outVal : ℕ} {p : WordRAM.Program B r}
     {s : WordRAM.State r}
-    (h : DemonicHalts w (compileFlat p) (liftFlatState w s outVal)
+    (h : Halts w (compileFlat p) (liftFlatState w s outVal)
       (fun fin => (fin .out).read? 0 = some v) b) :
     ∃ n, 2 * n ≤ b ∧ WordRAM.Executes w p s v n ∧ Fits w v := by
   induction b using Nat.strong_induction_on generalizing s with
   | _ b ih =>
     have heven := compileFlat_getElem? p s.pc 0 (by decide)
     cases h with
-    | halt hpc | grow hpc | jump hpc | branch hpc =>
+    | halt hpc | jump hpc | branch hpc =>
       cases hi : p[s.pc]? with
       | none => simp_all [liftFlatState]
       | some instr => cases instr <;> simp_all [liftFlatState, compileFlatInstr]
@@ -370,16 +370,16 @@ theorem demonicHalts_to_executes {w v b outVal : ℕ} {p : WordRAM.Program B r}
           exact ⟨n + 1, by omega, hex.head hstep, hfit⟩
 
 /-- Exact two-way halting equivalence between flat `Cslib.WordRAM.Executes` within `b / 2` steps
-and `DemonicHalts` on `compileFlat` within budget `b`. -/
-theorem executes_iff_demonicHalts {w v b outVal : ℕ} {p : WordRAM.Program B r}
+and `Halts` on `compileFlat` within budget `b`. -/
+theorem executes_iff_halts {w v b outVal : ℕ} {p : WordRAM.Program B r}
     {s : WordRAM.State r} (hregs : ∀ i, Fits w (s.data.regs i))
     (hmem : ∀ a < 2 ^ w, Fits w (s.data.mem a)) :
     (∃ n, 2 * n ≤ b ∧ WordRAM.Executes w p s v n) ↔
-      DemonicHalts w (compileFlat p) (liftFlatState w s outVal)
+      Halts w (compileFlat p) (liftFlatState w s outVal)
         (fun fin => (fin .out).read? 0 = some v) b :=
-  ⟨fun ⟨_, hle, hex⟩ => (executes_to_demonicHalts hregs hmem hex).mono (fun _ _ h => h) hle,
+  ⟨fun ⟨_, hle, hex⟩ => (executes_to_halts hregs hmem hex).mono (fun _ _ h => h) hle,
     fun h =>
-      let ⟨n, hle, hex, _⟩ := demonicHalts_to_executes h
+      let ⟨n, hle, hex, _⟩ := halts_to_executes h
       ⟨n, hle, hex⟩⟩
 
 end AddressSpace

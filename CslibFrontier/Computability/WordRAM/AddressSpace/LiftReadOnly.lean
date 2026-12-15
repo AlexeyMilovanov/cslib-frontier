@@ -81,6 +81,21 @@ self-copies (intended for `L = 0` / register-only executions where neither runs)
     | .inl o => .op (liftRegOnlyOp o)
     | .inr (dst, src) => .rand dst src) id
 
+private theorem not_mem_ops_map_grow {α : Type*} (f : α → Atom σ B r)
+    (hf : ∀ x d t ht, f x ≠ .op (.grow d t ht)) (c : Cslib.Program.Code α (Cond r)) :
+    ∀ d t ht, Atom.op (.grow d t ht) ∉ (c.map f id).ops := by
+  induction c with
+  | skip => simp [Cslib.Program.Code.map]
+  | op a =>
+    intro d t ht hmem
+    simp only [Cslib.Program.Code.map, Cslib.Program.Code.ops, List.mem_singleton] at hmem
+    exact hf a d t ht hmem.symm
+  | seq _ _ ih₁ ih₂ | branch _ _ _ ih₁ ih₂ =>
+    intro d t ht hmem
+    simp only [Cslib.Program.Code.map, Cslib.Program.Code.ops, List.mem_append] at hmem
+    exact hmem.elim (ih₁ d t ht) (ih₂ d t ht)
+  | loop _ _ ih | loopUntil _ _ ih => exact ih
+
 private theorem exec_ofCodeReadOnly [DecidableEq ι] {w L n : ℕ} {t : ι} {c : WordRAM.Code B r}
     {s : AddressSpaceStore ι} {u y : WordRAM.Data r}
     (hL : L ≤ (s t).frontier) (hmem : ∀ a < L, Fits w ((s t).mem a))
@@ -144,7 +159,10 @@ theorem CodeExecPeak.of_execBounded_storeFree [DecidableEq ι] {w L T : ℕ} {t 
       (fun z peak => z = ⟨y.regs, x.addressSpaces⟩ ∧
         ∀ i, peak i = (x.addressSpaces i).frontier) T :=
   let ⟨_, hn, hex⟩ := h
-  (of_program_exec (exec_ofCodeReadOnly (σ := σ) hL hmem hc rfl hex).2).mono
+  (of_program_exec
+    (not_mem_ops_map_grow _ (fun a _ _ _ => by rcases a with (_ | _ | _ | _ | _) | _ <;> simp
+      [liftReadOnlyOp]) c)
+    (exec_ofCodeReadOnly (σ := σ) hL hmem hc rfl hex).2).mono
     (fun _ _ ⟨hz, hp⟩ => ⟨hz, congrFun hp⟩) hn
 
 /-- Lift any `ExecBounded` execution at bound `L = 0` into `CodeExecPeak` on port-free
@@ -177,7 +195,10 @@ theorem CodeExecPeak.of_execBounded_zero [DecidableEq ι] {w T : ℕ} {mem : ℕ
         exact Option.bind_eq_some_iff.mpr ⟨val, hinterp, Data.put_eq_some.mpr ⟨hfit, rfl⟩⟩
       | load | store => exact absurd hb (Nat.not_lt_zero _)
     · cases huv
-  exact (of_program_exec hex').mono (fun _ _ ⟨hz, hp⟩ => ⟨hz, congrFun hp⟩) hn
+  exact (of_program_exec
+    (not_mem_ops_map_grow _ (fun a _ _ _ => by rcases a with (_ | _ | _ | _ | _) | _ <;> simp
+      [liftRegOnlyOp]) c)
+    hex').mono (fun _ _ ⟨hz, hp⟩ => ⟨hz, congrFun hp⟩) hn
 
 /-! ## Boundary witness -/
 

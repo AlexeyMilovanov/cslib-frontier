@@ -20,7 +20,7 @@ Internal register banks (`mOldHp`, `mOldCp`, `mNewHp`, `mNewCp`), `RealizesBound
 register arrays (`src*`, `tmp*`), width-independence simp lemmas, register-frame bundling
 (`MigFrame`), frontier-preserving witness/subroutine execution helpers (`execWitness_mig`,
 `exec_wOldItemWords`, `exec_wNewItemWords`, `exec_wTargetCap`, `exec_wWriteParams`,
-`loadOldParams_exec`, `loadNewParams_exec`, `exec_growZero`, `exec_shrink`), and shared
+`loadOldParams_exec`, `loadNewParams_exec`, `exec_grow`, `exec_shrink`), and shared
 representation/ABI framing lemmas used privately across `Migration.Exec` submodules.
 -/
 
@@ -29,7 +29,7 @@ public section
 namespace Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
 
 open Cslib.WordRAM Cslib.WordRAM.Realization
-open Cslib.WordRAM.AddressSpace (growZeroCode growZeroPost shrinkCode shrinkPost)
+open Cslib.WordRAM.AddressSpace (growCode growPost shrinkCode shrinkPost)
 open Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.Dictionary
 open Cslib.DataStructure.Dictionary.Dynamic
@@ -457,11 +457,11 @@ theorem srcStreamAll_ne_mFr : ∀ i, srcStreamAll i ≠ mFr :=
   (wStreamAll.code_spec mFr srcStreamAll tmpStreamAll
     tmpStreamAll_inj srcStreamAll_ne_tmp tmpStreamAll_ne_mFr srcStreamAll_ne_mFr).1
 
-private theorem growZeroPost_regs_of_not_mem {s : SData rResize} {reg : Fin rResize}
-    (hreg : reg ∉ ([mRes, mCur, mIdx, mZero, mOne] : List (Fin rResize))) :
-    (growZeroPost () mK mRes mCur mIdx mZero mOne s).regs reg = s.regs reg := by
+private theorem growPost_regs_of_not_mem {s : SData rResize} {reg : Fin rResize}
+    (hreg : reg ∉ ([mRes, mCur, mIdx, mOne] : List (Fin rResize))) :
+    (growPost () mK mRes mCur mIdx mOne s).regs reg = s.regs reg := by
   simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hreg
-  update_simp [growZeroPost, hreg.1, hreg.2.1, hreg.2.2.1, hreg.2.2.2.1, hreg.2.2.2.2]
+  update_simp [growPost, hreg.1, hreg.2.1, hreg.2.2.1, hreg.2.2.2]
 
 theorem fixedCoupled_of_shift {metaBase srcItemBase dstItemBase U V w N n : ℕ}
     {s_fix s₀ s₁ : Memory.State} (hw : 0 < w)
@@ -898,25 +898,25 @@ theorem loadNewParams_exec {U V w N base metaBase startHp startCp L_peak : ℕ} 
     (by rw [hstartHp]; wram_omega)
     (by rw [hstartCp]; wram_omega)
 
-/-- Execute `growZeroCode` on migration scratch registers `(mK, mRes, mCur, mIdx, mZero, mOne)`,
+/-- Execute `growCode` on migration scratch registers `(mK, mRes, mCur, mIdx, mOne)`,
 returning boundedness, updated frontier, unchanged memory, and `MigFrame`. -/
-theorem exec_growZero {w L_peak fr' : ℕ} (Δ : ℕ) {x : SData rResize}
+theorem exec_grow {w L_peak fr' : ℕ} (Δ : ℕ) {x : SData rResize}
     (hx : SingleBounded w x) (hfit1 : Fits w 1)
     (hk : x.regs mK = Δ) (hsum : x.frontier + Δ = fr')
     (hL : fr' ≤ L_peak) (hfit_fr' : Fits w fr') :
-    let y : SData _ := growZeroPost () mK mRes mCur mIdx mZero mOne x
-    SingleExec w L_peak (growZeroCode () sCanGrow mK mRes mCur mIdx mZero mOne) x
-        (5 * Δ + 7) (· = y) ∧
+    let y : SData _ := growPost () mK mRes mCur mIdx mOne x
+    SingleExec w L_peak (growCode () sCanGrow mK mRes mCur mIdx mOne) x
+        (4 * Δ + 5) (· = y) ∧
       SingleBounded w y ∧ y.mem = x.mem ∧ y.frontier = fr' ∧
       MigFrame (fun c => 8 ≤ c.val && c.val ≤ 12) x y := by
   have hsum' : x.frontier + x.regs mK = fr' := by rw [hk, hsum]
-  refine ⟨hk ▸ SingleExec.growZero hx mGrow_nodup hfit1 (hsum'.le.trans hL) (hsum' ▸ hfit_fr'),
-    hx.growZeroPost hfit1 (hsum' ▸ hfit_fr'), rfl, hsum', fun c hc => ?_⟩
-  refine growZeroPost_regs_of_not_mem ?_
+  refine ⟨hk ▸ SingleExec.grow hx mGrow_nodup hfit1 (hsum'.le.trans hL) (hsum' ▸ hfit_fr'),
+    hx.growPost hfit1 (hsum' ▸ hfit_fr'), rfl, hsum', fun c hc => ?_⟩
+  refine growPost_regs_of_not_mem ?_
   simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not] at hc
-  simp only [List.mem_cons, List.not_mem_nil, or_false, not_or, mRes, mCur, mIdx, mZero, mOne,
+  simp only [List.mem_cons, List.not_mem_nil, or_false, not_or, mRes, mCur, mIdx, mOne,
     mReg_inj]
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> intro heq <;> subst heq <;> omega
+  refine ⟨?_, ?_, ?_, ?_⟩ <;> intro heq <;> subst heq <;> omega
 
 /-- Execute `shrinkCode` on migration scratch registers `(mK, mIdx, mOne)`,
 returning boundedness, shrunk frontier, preserved memory below `fr'`, and `MigFrame`. -/

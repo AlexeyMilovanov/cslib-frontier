@@ -281,7 +281,7 @@ theorem compInsertSearchWithHashGenProg_exec (U V w N metaBase itemBase u h_q : 
       Realization.memoryCost_bind', memoryCost_compPackInsertSearchResProg, add_zero]
 
 /-- Phase 2b (miss path) of split compacted insertion (`¬ReadsWidth`):
-after `growZeroCode` has extended `s.frontier` to cover `n + 1` dense items, appends `(q, v)` to
+after `growCode` has extended `s.frontier` to cover `n + 1` dense items, appends `(q, v)` to
 bucket `b` (`q = u >>> cpBucketBits cp`) and prepends the new slot to micro-chain `(b, m)` if
 indexed. -/
 def compInsertAppendNewGenProg :

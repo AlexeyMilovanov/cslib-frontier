@@ -46,7 +46,7 @@ theorem test_registers_distinct :
    eReg_ne (by decide), eReg_ne (by decide), eReg_ne (by decide)⟩
 
 theorem test_grow_shrink_nodup :
-    ([rK, rRes, rCur, rIdx, rZero, rOne] : List (Fin rEpoch)).Nodup ∧
+    ([rK, rRes, rCur, rIdx, rOne] : List (Fin rEpoch)).Nodup ∧
     ([rK, rIdx, rOne] : List (Fin rEpoch)).Nodup :=
   ⟨rGrow_nodup, rShrink_nodup⟩
 

@@ -64,7 +64,7 @@ public section
 namespace Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
 
 open Cslib.WordRAM Cslib.WordRAM.Realization
-open Cslib.WordRAM.AddressSpace (CodeExecPeak growZeroCode growZeroPost shrinkCode shrinkPost
+open Cslib.WordRAM.AddressSpace (CodeExecPeak growCode growPost shrinkCode shrinkPost
   singleResizableSig)
 open Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.Dictionary
@@ -111,15 +111,15 @@ theorem write_frontier {r : ℕ} (x : SData r) (a v : ℕ) :
 theorem write_width {r : ℕ} (x : SData r) (a v : ℕ) :
     SData.width (x.write () a v) = x.width := rfl
 
-theorem growZeroPost_mem {r : ℕ} (count result cur idx zero one : Fin r) (x : SData r) :
-    SData.mem (growZeroPost () count result cur idx zero one x) = x.mem := rfl
+theorem growPost_mem {r : ℕ} (count result cur idx one : Fin r) (x : SData r) :
+    SData.mem (growPost () count result cur idx one x) = x.mem := rfl
 
-theorem growZeroPost_frontier {r : ℕ} (count result cur idx zero one : Fin r) (x : SData r) :
-    SData.frontier (growZeroPost () count result cur idx zero one x) =
+theorem growPost_frontier {r : ℕ} (count result cur idx one : Fin r) (x : SData r) :
+    SData.frontier (growPost () count result cur idx one x) =
       x.frontier + x.regs count := rfl
 
-theorem growZeroPost_width {r : ℕ} (count result cur idx zero one : Fin r) (x : SData r) :
-    SData.width (growZeroPost () count result cur idx zero one x) = x.width := rfl
+theorem growPost_width {r : ℕ} (count result cur idx one : Fin r) (x : SData r) :
+    SData.width (growPost () count result cur idx one x) = x.width := rfl
 
 theorem shrinkPost_mem {r : ℕ} (count idx one : Fin r) (x : SData r) :
     SData.mem (shrinkPost () count idx one x) =
@@ -153,7 +153,7 @@ end SData
 
 attribute [scoped simp] SData.set_mem SData.set_frontier SData.set_width
   SData.write_mem SData.write_frontier SData.write_width
-  SData.growZeroPost_mem SData.growZeroPost_frontier SData.growZeroPost_width
+  SData.growPost_mem SData.growPost_frontier SData.growPost_width
   SData.shrinkPost_mem SData.shrinkPost_frontier SData.shrinkPost_width
   SData.comap_mem SData.comap_frontier SData.extend_mem SData.extend_frontier
   SData.toWordRAMData_regs SData.toWordRAMData_mem
@@ -208,10 +208,10 @@ theorem extend {f : Fin r₁ → Fin r₂} {u : SData r₁} {x : SData r₂}
     (hu : SingleBounded w u) (hx : ∀ j, Fits w (x.regs j)) : SingleBounded w (u.extend f x) :=
   ⟨hu.bdd.extend fun j _ => hx j, hu.width_eq, hu.frontier_fits⟩
 
-theorem growZeroPost {count result cur idx zero one : Fin r} (hx : SingleBounded w x)
+theorem growPost {count result cur idx one : Fin r} (hx : SingleBounded w x)
     (h1 : Fits w 1) (hfit : Fits w (x.frontier + x.regs count)) :
-    SingleBounded w (AddressSpace.growZeroPost () count result cur idx zero one x) :=
-  ⟨AddressSpace.growZeroPost_bounded hx.bdd h1 hx.frontier_fits, hx.width_eq, hfit⟩
+    SingleBounded w (AddressSpace.growPost () count result cur idx one x) :=
+  ⟨AddressSpace.growPost_bounded hx.bdd h1 hfit, hx.width_eq, hfit⟩
 
 theorem shrinkPost {count idx one : Fin r} (hx : SingleBounded w x) (h1 : Fits w 1) :
     SingleBounded w (AddressSpace.shrinkPost () count idx one x) :=
@@ -220,7 +220,7 @@ theorem shrinkPost {count idx one : Fin r} (hx : SingleBounded w x) (h1 : Fits w
 
 end SingleBounded
 
-/-- Deterministic demonic `CodeExecPeak` on `SCode r` with uniform `Unit` peak bound `L`. -/
+/-- Deterministic `CodeExecPeak` on `SCode r` with uniform `Unit` peak bound `L`. -/
 abbrev SingleExec {r : ℕ} (w L : ℕ) (c : SCode r) (x : SData r) (T : ℕ)
     (P : SData r → Prop) : Prop :=
   CodeExecPeak w c x (fun z pk => P z ∧ ∀ u, pk u ≤ L) T
@@ -307,12 +307,12 @@ theorem sub_bdd (d i j : Fin r) (v : ℕ) (hx : SingleBounded w x) (hL : x.front
   let hfit : Fits w v := (hx.regs_fits i).of_le (hv ▸ Nat.sub_le _ _)
   ⟨exactBin hL (by simp [BinOp.evalExact, hle, hv]) hfit, hx.set hfit⟩
 
-theorem growZero {count result cur idx zero one : Fin r} (hx : SingleBounded w x)
-    (hd : [count, result, cur, idx, zero, one].Nodup) (h1 : Fits w 1)
+theorem grow {count result cur idx one : Fin r} (hx : SingleBounded w x)
+    (hd : [count, result, cur, idx, one].Nodup) (h1 : Fits w 1)
     (hL : x.frontier + x.regs count ≤ L) (hfit : Fits w (x.frontier + x.regs count)) :
-    SingleExec w L (growZeroCode () sCanGrow count result cur idx zero one) x
-      (5 * x.regs count + 7) (· = growZeroPost () count result cur idx zero one x) :=
-  (AddressSpace.growZeroCode_exec (fun _ ha => hx.zero_above ha) hd h1 hfit).mono
+    SingleExec w L (growCode () sCanGrow count result cur idx one) x
+      (4 * x.regs count + 5) (· = growPost () count result cur idx one x) :=
+  (AddressSpace.growCode_exec (fun _ ha => hx.zero_above ha) hd h1 hfit).mono
     (fun _ _ ⟨hz, hp⟩ => ⟨hz, fun () => (hp ()).le.trans hL⟩) le_rfl
 
 theorem shrink {count idx one : Fin r} (hx : SingleBounded w x)

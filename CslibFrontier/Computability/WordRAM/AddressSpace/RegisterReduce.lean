@@ -23,8 +23,8 @@ every `t_park` user address and `t_park` frontier upward by `r`. Two physical sc
 
 Since the parked prefix sits at `[0, r)` and every valid source shrink on `t_park` pops above the
 prefix, shrinking compiles verbatim to `.op (.shrink t ht)` with no shrink-free restriction and no
-lower-bounded execution predicate. Demonic `grow` on `t_park` allocates at the shifted frontier and
-subtracts `r` from the returned index. Ports other than `t_park` are untouched by embedding.
+lower-bounded execution predicate. Single-cell `grow` on `t_park` allocates at the shifted frontier
+and subtracts `r` from the returned index. Ports other than `t_park` are untouched by embedding.
 
 ## Main definitions
 
@@ -53,11 +53,12 @@ subtracts `r` from the returned index. Ports other than `t_park` are untouched b
   `Cslib.WordRAM.AddressSpace.RegisterReduce.emb_bounded`: unconditional left inverse and
   injectivity plus boundedness transport when `w ≤ (x.addressSpaces t_park).width`.
 * `Cslib.WordRAM.AddressSpace.RegisterReduce.compileCode_size_le`,
-  `Cslib.WordRAM.AddressSpace.RegisterReduce.compileCode_not_readsWidth`: assembled-size bound and
+  `Cslib.WordRAM.AddressSpace.RegisterReduce.growZeroPrefix_size`,
+  `Cslib.WordRAM.AddressSpace.RegisterReduce.compileCode_not_readsWidth`: assembled-size bounds and
   width-read preservation.
 * `Cslib.WordRAM.AddressSpace.RegisterReduce.compileCode_execPeak`,
   `Cslib.WordRAM.AddressSpace.RegisterReduce.compileWithClear_execPeak`,
-  `Cslib.WordRAM.AddressSpace.RegisterReduce.prependGrow_execPeak`: demonic execution simulation
+  `Cslib.WordRAM.AddressSpace.RegisterReduce.prependGrow_execPeak`: execution simulation
   with `dilation * n` step overhead and `shiftPeak` peak propagation, plus composed exit-clear and
   entry-grow variants.
 -/
@@ -287,6 +288,13 @@ def compileOp [DecidableEq ι] (t_park : ι) (hwp : (σ t_park).canWrite = true)
       .seq (loadReg t_park a r0)
         (.seq (loadReg t_park s r1)
           (.seq (.op (.store t ht r0 r1)) clearScratch))
+  | .grow d t ht =>
+    if t = t_park then
+      .seq (.op (.grow r0 t ht))
+        (.seq (.op (.const r1 r))
+          (.seq (.op (subOp φ r0 r0 r1)) (storeAndClear t_park hwp d)))
+    else
+      .seq (.op (.grow r0 t ht)) (storeAndClear t_park hwp d)
   | .shrink t ht => .op (.shrink t ht)
   | .addressSpaceLen d t =>
     if t = t_park then
@@ -298,17 +306,6 @@ def compileOp [DecidableEq ι] (t_park : ι) (hwp : (σ t_park).canWrite = true)
   | .addressSpaceWidth d t =>
     .seq (.op (.addressSpaceWidth r0 t)) (storeAndClear t_park hwp d)
 
-/-- Compile a `grow` atom (7 ops on `t_park`, 5 ops otherwise). -/
-def compileGrow [DecidableEq ι] (t_park : ι) (hwp : (σ t_park).canWrite = true)
-    (φ : exactAdditive.Simulates B) (d : Fin r) (t : ι) (ht : (σ t).canGrow = true) :
-    Code σ B 2 :=
-  if t = t_park then
-    .seq (.grow r0 t ht)
-      (.seq (.op (.const r1 r))
-        (.seq (.op (subOp φ r0 r0 r1)) (storeAndClear t_park hwp d)))
-  else
-    .seq (.grow r0 t ht) (storeAndClear t_park hwp d)
-
 /-- Compile a `rand` atom (7 ops). -/
 @[expose] def compileRand (t_park : ι) (hwp : (σ t_park).canWrite = true)
     (dst src : Fin r) : Code σ B 2 :=
@@ -319,7 +316,6 @@ def compileGrow [DecidableEq ι] (t_park : ι) (hwp : (σ t_park).canWrite = tru
 @[expose] def compileAtom [DecidableEq ι] (t_park : ι) (hwp : (σ t_park).canWrite = true)
     (φ : exactAdditive.Simulates B) : Atom σ B r → Code σ B 2
   | .op o => compileOp t_park hwp φ o
-  | .grow d t ht => compileGrow t_park hwp φ d t ht
   | .rand dst src => compileRand t_park hwp dst src
 
 /-- Wrap a compiled loop body with entry scratch clearing and exit guard loading. -/
@@ -356,7 +352,7 @@ private theorem compileOp_size_le [DecidableEq ι] (t_park : ι)
   | alu f d args =>
     by_cases h0 : 0 < B.Arity f <;> by_cases h1 : 1 < B.Arity f <;>
       simp [compileOp, h0, h1, loadReg, storeAndClear, storeReg, clearScratch, dilation]
-  | load _ t _ | store t _ _ _ | addressSpaceLen _ t =>
+  | load _ t _ | store t _ _ _ | grow _ t _ | addressSpaceLen _ t =>
     by_cases ht : t = t_park <;>
       simp [compileOp, ht, loadReg, storeAndClear, storeReg, clearScratch, dilation]
   | _ => simp [compileOp, loadReg, storeAndClear, storeReg, clearScratch, dilation]
@@ -366,9 +362,6 @@ private theorem compileAtom_size_le [DecidableEq ι] (t_park : ι)
     (compileAtom t_park hwp φ a).size ≤ dilation := by
   cases a with
   | op o => exact compileOp_size_le t_park hwp φ o
-  | grow _ t _ =>
-    by_cases ht : t = t_park <;>
-      simp [compileAtom, compileGrow, ht, storeAndClear, storeReg, clearScratch, dilation]
   | rand =>
     simp [compileAtom, compileRand, loadReg, storeAndClear, storeReg, clearScratch, dilation]
 
@@ -435,7 +428,7 @@ private theorem compileOp_not_readsWidth [DecidableEq ι] (t_park : ι)
     · simpa [compileOp, ht, addOp, nrw_loadReg, nrw_clearScratch, Op.ReadsWidth] using
         nrw_exactAdditive φ _
     · simp [compileOp, ht, nrw_loadReg, nrw_clearScratch, Op.ReadsWidth]
-  | addressSpaceLen _ t =>
+  | grow _ t _ | addressSpaceLen _ t =>
     by_cases ht : t = t_park
     · simpa [compileOp, ht, subOp, nrw_storeAndClear, Op.ReadsWidth] using nrw_exactAdditive φ _
     · simp [compileOp, ht, nrw_storeAndClear, Op.ReadsWidth]
@@ -445,11 +438,6 @@ private theorem compileAtom_not_readsWidth [DecidableEq ι] (t_park : ι)
     (ha : ¬a.ReadsWidth) : ¬(compileAtom t_park hwp φ a).ReadsWidth := by
   cases a with
   | op _ => exact compileOp_not_readsWidth t_park hwp φ ha
-  | grow _ t _ =>
-    by_cases ht : t = t_park
-    · simpa [compileAtom, compileGrow, ht, subOp, nrw_storeAndClear, Op.ReadsWidth] using
-        nrw_exactAdditive φ _
-    · simp [compileAtom, compileGrow, ht, nrw_storeAndClear]
   | rand =>
     simp [compileAtom, compileRand, nrw_loadReg, nrw_storeAndClear]
 
@@ -487,7 +475,7 @@ private theorem FlatExec.of_eval {w : ℕ} {o : Op σ B 2} {x y : Data ι 2}
     (he : o.eval w x = some y)
     (hfr : ∀ i, (y.addressSpaces i).frontier = (x.addressSpaces i).frontier) :
     FlatExec w (.op o) x y 1 :=
-  ⟨.op he ⟨rfl, fun _ => rfl⟩, hfr⟩
+  ⟨.op he ⟨rfl, fun i => by simp [hfr i]⟩, hfr⟩
 
 private theorem FlatExec.seq {w n₁ n₂ : ℕ} {c₁ c₂ : Code σ B 2} {x y z : Data ι 2}
     (h₁ : FlatExec w c₁ x y n₁) (h₂ : FlatExec w c₂ y z n₂) :
@@ -636,12 +624,6 @@ wide. -/
 @[expose] def OkState (w : ℕ) (t_park : ι) (x : Data ι r) : Prop :=
   (∀ j, Fits w (x.regs j)) ∧ w ≤ (x.addressSpaces t_park).width
 
-omit [DecidableEq ι] in
-private theorem set_regs_fit {w v : ℕ} {x : Data ι r} {d : Fin r}
-    (hx : ∀ j, Fits w (x.regs j)) (hv : Fits w v) : ∀ j, Fits w ((x.set d v).regs j) := by
-  intro j
-  by_cases hj : j = d <;> simp [Data.set, hj, hv, hx j]
-
 private theorem eval_okState {w : ℕ} {t_park : ι} {o : Op σ B r} {x y : Data ι r}
     (hx : OkState w t_park x) (he : o.eval w x = some y) : OkState w t_park y :=
   ⟨Op.eval_regs_fits hx.1 he, (Op.eval_width_eq he t_park).symm ▸ hx.2⟩
@@ -774,7 +756,9 @@ private theorem compileShrink_exec {w : ℕ} {t_park t : ι} {hwp : (σ t_park).
     {b' : AddressSpace} (hpp : (x.addressSpaces t).pop? = some b') :
     CodeExecPeak w (compileOp (r := r) t_park hwp φ (.shrink t ht)) (emb t_park x)
       (fun z pk => z = emb t_park (x.setAddressSpace t b') ∧
-        pk = shiftPeak r t_park (fun i => (x.addressSpaces i).frontier)) dilation := by
+        pk = shiftPeak r t_park (fun i =>
+          max (x.addressSpaces i).frontier
+            ((x.setAddressSpace t b').addressSpaces i).frontier)) dilation := by
   have he : (Op.shrink (B := B) t ht).eval w (emb t_park x) =
       some (emb t_park (x.setAddressSpace t b')) := by
     by_cases hte : t = t_park
@@ -793,7 +777,8 @@ private theorem compileShrink_exec {w : ℕ} {t_park t : ι} {hwp : (σ t_park).
       rfl
     · rw [Op.eval, emb, embWith_ne hte, hpp, Option.map_some, setAddressSpace_embWith_ne hte]
       rfl
-  exact (CodeExecPeak.op he ⟨rfl, funext (embWith_frontier t_park 0 0 x)⟩).mono_bound (by decide)
+  exact (CodeExecPeak.op he ⟨rfl, by
+    simpa only [emb, embWith_frontier] using shiftPeak_max r t_park _ _⟩).mono_bound (by decide)
 
 private theorem compileLen_exec {w L : ℕ} {t_park t : ι} {hwp : (σ t_park).canWrite = true}
     {φ : exactAdditive.Simulates B} {d : Fin r} {x : Data ι r}
@@ -825,96 +810,31 @@ private theorem compileLen_exec {w L : ℕ} {t_park t : ι} {hwp : (σ t_park).c
     simp only [compileOp, hte, ↓reduceIte]
     exact (hlen.seq (storeAndClear_flat hr hf hok.2)).toPeak (by decide)
 
-private theorem compileOp_exec {w L : ℕ} {t_park : ι} {hwp : (σ t_park).canWrite = true}
-    {φ : exactAdditive.Simulates B} (hArity : ∀ f : B.Op, B.Arity f ≤ 2) (hfit : Fits w (L + r))
-    {o : Op σ B r} {x y : Data ι r} (hok : OkState w t_park x)
-    (hL : (x.addressSpaces t_park).frontier ≤ L) (he : o.eval w x = some y) :
-    CodeExecPeak w (compileOp t_park hwp φ o) (emb t_park x)
-      (fun z pk => z = emb t_park y ∧
-        pk = shiftPeak r t_park (fun t => (x.addressSpaces t).frontier)) dilation := by
-  have hr : Fits w r := by fits
-  cases o with
-  | const _ _ =>
-    obtain ⟨hv, rfl⟩ := Data.put_eq_some.mp he
-    exact ((const_r0_flat hv).seq (storeAndClear_flat hr hv hok.2)).toPeak (by decide)
-  | copy _ s =>
-    cases he
-    exact ((loadReg_r0_flat hr (hok.1 s)).seq
-      (storeAndClear_flat hr (hok.1 s) hok.2)).toPeak (by decide)
-  | alu f _ _ =>
-    obtain ⟨v, hint, hput⟩ := Option.bind_eq_some_iff.mp he
-    obtain ⟨hv, rfl⟩ := Data.put_eq_some.mp hput
-    exact compileAlu_exec (hArity f) hr hok hint hv
-  | load =>
-    obtain ⟨_, hrd, hput⟩ := Option.bind_eq_some_iff.mp he
-    obtain ⟨hv, rfl⟩ := Data.put_eq_some.mp hput
-    exact compileLoad_exec hfit hok hL hrd hv
-  | store =>
-    obtain ⟨_, hwr, rfl⟩ := Option.map_eq_some_iff.mp he
-    exact compileStore_exec hfit hok hL hwr
-  | shrink =>
-    obtain ⟨_, hpp, rfl⟩ := Option.map_eq_some_iff.mp he
-    exact compileShrink_exec hpp
-  | addressSpaceLen =>
-    obtain ⟨hf, rfl⟩ := Data.put_eq_some.mp he
-    exact compileLen_exec hfit hok hL hf
-  | addressSpaceWidth _ t =>
-    obtain ⟨hf, rfl⟩ := Data.put_eq_some.mp he
-    have hw0 : FlatExec (σ := σ) (B := B) w (.op (.addressSpaceWidth r0 t))
-        (emb t_park x) (embWith t_park (x.addressSpaces t).width 0 x) 1 :=
-      .of_eval (by
-        rw [Op.eval, emb, embWith_width, Data.put_eq_some]
-        exact ⟨hf, set_embWith_r0⟩) fun _ => rfl
-    exact (hw0.seq (storeAndClear_flat hr hf hok.2)).toPeak (by decide)
-
-/-- Target postcondition threading the source postcondition, frontier dominance, and `OkState`
-under embedding map `g`. -/
-@[expose] def LiftedPost (w : ℕ) (t_park : ι) (post : Data ι r → (ι → ℕ) → Prop)
-    (g : Data ι r → Data ι 2) (z : Data ι 2) (pk' : ι → ℕ) : Prop :=
-  ∃ y pk, post y pk ∧ (∀ i, (y.addressSpaces i).frontier ≤ pk i) ∧
-    OkState w t_park y ∧ z = g y ∧ pk' = shiftPeak r t_park pk
-
-private theorem grow_okState {w : ℕ} {t_park t : ι} {d : Fin r} {x : Data ι r} {v : ℕ}
-    {t' : AddressSpace} (hok : OkState w t_park x)
-    (hf : Fits w (x.addressSpaces t).frontier) (hp : (x.addressSpaces t).push? v = some t') :
-    OkState w t_park ((x.setAddressSpace t t').set d (x.addressSpaces t).frontier) := by
-  obtain ⟨_, rfl⟩ := AddressSpace.push?_eq_some.mp hp
-  refine ⟨set_regs_fit hok.1 hf, ?_⟩
-  by_cases hi : t_park = t
-  · subst hi
-    simpa [Data.set, Data.setAddressSpace] using hok.2
-  · simpa [Data.set, Data.setAddressSpace, hi] using hok.2
-
 private theorem compileGrow_park_exec {w L : ℕ} {t : ι} {hwp : (σ t).canWrite = true}
     {φ : exactAdditive.Simulates B} {d : Fin r} {ht : (σ t).canGrow = true} {x : Data ι r}
-    {post : Data ι r → (ι → ℕ) → Prop} (hfit : Fits w (L + r)) (hok : OkState w t x)
+    {b' : AddressSpace} (hfit : Fits w (L + r)) (hok : OkState w t x)
     (hgfit : Fits w ((x.addressSpaces t).frontier + 1))
-    (hp : ∀ v t', (x.addressSpaces t).push? v = some t' →
-      let y := (x.setAddressSpace t t').set d (x.addressSpaces t).frontier
-      post y (fun i => (y.addressSpaces i).frontier))
-    (hpost : ∀ y pk, post y pk → pk t ≤ L) :
-    CodeExecPeak w (compileGrow t hwp φ d t ht) (emb t x)
-      (LiftedPost w t post (emb t)) dilation := by
+    (hL1 : (x.addressSpaces t).frontier + 1 ≤ L)
+    (hpush0 : (x.addressSpaces t).push? 0 = some b') :
+    CodeExecPeak w (compileOp t hwp φ (.grow d t ht)) (emb t x)
+      (fun z pk => z = emb t ((x.setAddressSpace t b').set d (x.addressSpaces t).frontier) ∧
+        pk = shiftPeak r t (fun i => ((x.setAddressSpace t b').addressSpaces i).frontier))
+      dilation := by
   have hr : Fits w r := by fits
-  have hL1 : (x.addressSpaces t).frontier + 1 ≤ L := by
-    simpa [Data.set, Data.setAddressSpace] using
-      hpost _ _ (hp 0 _ (AddressSpace.push?_eq_some.mpr ⟨fits_zero _, rfl⟩))
+  obtain ⟨_, rfl⟩ := AddressSpace.push?_eq_some.mp hpush0
+  let b' : AddressSpace := ⟨(x.addressSpaces t).width, (x.addressSpaces t).frontier + 1,
+    Function.update (x.addressSpaces t).mem (x.addressSpaces t).frontier 0⟩
   have hgfit' : Fits w (((emb t x).addressSpaces t).frontier + 1) := by
     simp only [emb, embWith_park, prependBank]
     fits
-  simp only [compileGrow, ↓reduceIte]
-  refine (CodeExecPeak.grow_seq hgfit' (n := 6) fun v t'' hpush => ?_).mono_bound (by decide)
-  rw [emb, embWith_park] at hpush
-  obtain ⟨hvf, rfl⟩ := AddressSpace.push?_eq_some.mp hpush
-  let b' : AddressSpace := ⟨(x.addressSpaces t).width, (x.addressSpaces t).frontier + 1,
-    Function.update (x.addressSpaces t).mem (x.addressSpaces t).frontier v⟩
-  have hpush0 : (x.addressSpaces t).push? v = some b' := AddressSpace.push?_eq_some.mpr ⟨hvf, rfl⟩
-  have hpb : (⟨(prependBank x.regs (x.addressSpaces t)).width,
-      (prependBank x.regs (x.addressSpaces t)).frontier + 1,
-      Function.update (prependBank x.regs (x.addressSpaces t)).mem
-        (prependBank x.regs (x.addressSpaces t)).frontier v⟩ : AddressSpace) =
+  simp only [compileOp, ↓reduceIte]
+  refine (CodeExecPeak.grow_seq hgfit' (n := 6) ?_).mono_bound (by decide)
+  have hpb : (⟨((emb t x).addressSpaces t).width,
+      ((emb t x).addressSpaces t).frontier + 1,
+      Function.update ((emb t x).addressSpaces t).mem
+        ((emb t x).addressSpaces t).frontier 0⟩ : AddressSpace) =
       prependBank x.regs b' := by
-    simp only [prependBank, b', update_prependMem_add]
+    simp only [emb, embWith_park, prependBank, b', update_prependMem_add]
     exact congrArg (AddressSpace.mk _ · _) (Nat.add_right_comm ..)
   have hmid : ((emb t x).setAddressSpace t (prependBank x.regs b')).set r0
         ((emb t x).addressSpaces t).frontier =
@@ -928,35 +848,104 @@ private theorem compileGrow_park_exec {w L : ℕ} {t : ι} {hwp : (σ t).canWrit
   rw [Nat.add_sub_cancel] at hsub
   have hw' : w ≤ ((x.setAddressSpace t b').addressSpaces t).width := by
     simpa [Data.setAddressSpace, b'] using hok.2
-  refine (((const_r1_flat hr).seq (hsub.seq
-    (storeAndClear_flat hr hf hw'))).toPeak le_rfl).mono (fun _ _ ⟨hz, hpk⟩ => ?_) le_rfl
-  exact ⟨_, _, hp v b' hpush0, fun _ => le_rfl, grow_okState hok hf hpush0, hz, hpk⟩
+  exact ((const_r1_flat hr).seq (hsub.seq (storeAndClear_flat hr hf hw'))).toPeak le_rfl
 
-private theorem compileGrow_exec {w L : ℕ} {t_park : ι} {hwp : (σ t_park).canWrite = true}
-    {φ : exactAdditive.Simulates B} {d : Fin r} {t : ι} {ht : (σ t).canGrow = true} {x : Data ι r}
-    {post : Data ι r → (ι → ℕ) → Prop} (hfit : Fits w (L + r)) (hok : OkState w t_park x)
+private theorem compileGrow_exec {w L : ℕ} {t_park t : ι} {hwp : (σ t_park).canWrite = true}
+    {φ : exactAdditive.Simulates B} {d : Fin r} {ht : (σ t).canGrow = true} {x : Data ι r}
+    {b' : AddressSpace} (hfit : Fits w (L + r)) (hok : OkState w t_park x)
     (hgfit : Fits w ((x.addressSpaces t).frontier + 1))
-    (hp : ∀ v t', (x.addressSpaces t).push? v = some t' →
-      let y := (x.setAddressSpace t t').set d (x.addressSpaces t).frontier
-      post y (fun i => (y.addressSpaces i).frontier))
-    (hpost : ∀ y pk, post y pk → pk t_park ≤ L) :
-    CodeExecPeak w (compileGrow t_park hwp φ d t ht) (emb t_park x)
-      (LiftedPost w t_park post (emb t_park)) dilation := by
+    (hL : ((x.setAddressSpace t b').addressSpaces t_park).frontier ≤ L)
+    (hpush0 : (x.addressSpaces t).push? 0 = some b') :
+    CodeExecPeak w (compileOp t_park hwp φ (.grow d t ht)) (emb t_park x)
+      (fun z pk =>
+        z = emb t_park ((x.setAddressSpace t b').set d (x.addressSpaces t).frontier) ∧
+        pk = shiftPeak r t_park (fun i =>
+          max (x.addressSpaces i).frontier
+            ((x.setAddressSpace t b').addressSpaces i).frontier)) dilation := by
+  have hmax : (fun i => max (x.addressSpaces i).frontier
+      ((x.setAddressSpace t b').addressSpaces i).frontier) =
+      fun i => ((x.setAddressSpace t b').addressSpaces i).frontier := by
+    obtain ⟨_, rfl⟩ := AddressSpace.push?_eq_some.mp hpush0
+    funext i
+    by_cases hi : i = t <;> simp [Data.setAddressSpace, hi]
+  rw [hmax]
   by_cases hte : t = t_park
   · subst hte
-    exact compileGrow_park_exec hfit hok hgfit hp hpost
+    have hL1 : (x.addressSpaces t).frontier + 1 ≤ L := by
+      obtain ⟨_, rfl⟩ := AddressSpace.push?_eq_some.mp hpush0
+      simpa [Data.setAddressSpace] using hL
+    exact compileGrow_park_exec hfit hok hgfit hL1 hpush0
   · have hr : Fits w r := by fits
     have hgfit' : Fits w (((emb t_park x).addressSpaces t).frontier + 1) := by
       rwa [emb, embWith_ne hte]
-    simp only [compileGrow, hte, ↓reduceIte]
-    refine (CodeExecPeak.grow_seq hgfit' (n := 4) fun v t' hpush => ?_).mono_bound (by decide)
-    rw [emb, embWith_ne hte] at hpush ⊢
-    rw [setAddressSpace_embWith_ne hte, set_embWith_r0]
+    simp only [compileOp, hte, ↓reduceIte]
+    refine (CodeExecPeak.grow_seq hgfit' (n := 4) ?_).mono_bound (by decide)
+    rw [emb, embWith_ne hte, (AddressSpace.push?_eq_some.mp hpush0).2,
+      setAddressSpace_embWith_ne hte, set_embWith_r0]
     have hf : Fits w (x.addressSpaces t).frontier := by fits
-    have hw' : w ≤ ((x.setAddressSpace t t').addressSpaces t_park).width := by
+    have hw' : w ≤ ((x.setAddressSpace t b').addressSpaces t_park).width := by
       simpa [Data.setAddressSpace, Function.update_of_ne (Ne.symm hte)] using hok.2
-    refine (storeAndClear_execPeak hr hf hw').mono (fun _ _ ⟨hz, hpk⟩ => ?_) le_rfl
-    exact ⟨_, _, hp v t' hpush, fun _ => le_rfl, grow_okState hok hf hpush, hz, hpk⟩
+    exact storeAndClear_execPeak hr hf hw'
+
+private theorem compileOp_exec {w L : ℕ} {t_park : ι} {hwp : (σ t_park).canWrite = true}
+    {φ : exactAdditive.Simulates B} (hArity : ∀ f : B.Op, B.Arity f ≤ 2) (hfit : Fits w (L + r))
+    {o : Op σ B r} {x y : Data ι r} (hok : OkState w t_park x)
+    (hL : max (x.addressSpaces t_park).frontier (y.addressSpaces t_park).frontier ≤ L)
+    (he : o.eval w x = some y) :
+    CodeExecPeak w (compileOp t_park hwp φ o) (emb t_park x)
+      (fun z pk => z = emb t_park y ∧
+        pk = shiftPeak r t_park (fun t =>
+          max (x.addressSpaces t).frontier (y.addressSpaces t).frontier)) dilation := by
+  have hr : Fits w r := by fits
+  have hLx : (x.addressSpaces t_park).frontier ≤ L := (Nat.le_max_left _ _).trans hL
+  cases o with
+  | const _ _ =>
+    obtain ⟨hv, rfl⟩ := Data.put_eq_some.mp he
+    simpa only [compileOp, emb, Data.set, max_self] using
+      ((const_r0_flat hv).seq (storeAndClear_flat hr hv hok.2)).toPeak (by decide)
+  | copy _ s =>
+    cases he
+    simpa only [compileOp, emb, Data.set, max_self] using
+      ((loadReg_r0_flat hr (hok.1 s)).seq
+        (storeAndClear_flat hr (hok.1 s) hok.2)).toPeak (by decide)
+  | alu f _ _ =>
+    obtain ⟨v, hint, hput⟩ := Option.bind_eq_some_iff.mp he
+    obtain ⟨hv, rfl⟩ := Data.put_eq_some.mp hput
+    simpa only [Data.set, max_self] using compileAlu_exec (hArity f) hr hok hint hv
+  | load =>
+    obtain ⟨_, hrd, hput⟩ := Option.bind_eq_some_iff.mp he
+    obtain ⟨hv, rfl⟩ := Data.put_eq_some.mp hput
+    simpa only [Data.set, max_self] using compileLoad_exec hfit hok hLx hrd hv
+  | store _ _ _ _ =>
+    have hle i := Op.eval_frontier_le_of_ne_grow he (t := i) (fun _ _ h => nomatch h)
+    obtain ⟨_, hwr, rfl⟩ := Option.map_eq_some_iff.mp he
+    exact (compileStore_exec hfit hok hLx hwr).mono (fun _ _ ⟨hz, hp⟩ =>
+      ⟨hz, hp.trans (congrArg _ (funext fun i => (Nat.max_eq_left (hle i)).symm))⟩) le_rfl
+  | grow =>
+    obtain ⟨hgf, _, hpush, rfl⟩ := Op.eval_grow_eq_some.mp he
+    exact compileGrow_exec hfit hok hgf ((Nat.le_max_right _ _).trans hL) hpush
+  | shrink =>
+    obtain ⟨_, hpp, rfl⟩ := Option.map_eq_some_iff.mp he
+    exact compileShrink_exec hpp
+  | addressSpaceLen =>
+    obtain ⟨hf, rfl⟩ := Data.put_eq_some.mp he
+    simpa only [Data.set, max_self] using compileLen_exec hfit hok hLx hf
+  | addressSpaceWidth _ t =>
+    obtain ⟨hf, rfl⟩ := Data.put_eq_some.mp he
+    have hw0 : FlatExec (σ := σ) (B := B) w (.op (.addressSpaceWidth r0 t))
+        (emb t_park x) (embWith t_park (x.addressSpaces t).width 0 x) 1 :=
+      .of_eval (by
+        rw [Op.eval, emb, embWith_width, Data.put_eq_some]
+        exact ⟨hf, set_embWith_r0⟩) fun _ => rfl
+    simpa only [compileOp, emb, Data.set, max_self] using
+      (hw0.seq (storeAndClear_flat hr hf hok.2)).toPeak (by decide)
+
+/-- Target postcondition threading the source postcondition, frontier dominance, and `OkState`
+under embedding map `g`. -/
+@[expose] def LiftedPost (w : ℕ) (t_park : ι) (post : Data ι r → (ι → ℕ) → Prop)
+    (g : Data ι r → Data ι 2) (z : Data ι 2) (pk' : ι → ℕ) : Prop :=
+  ∃ y pk, post y pk ∧ (∀ i, (y.addressSpaces i).frontier ≤ pk i) ∧
+    OkState w t_park y ∧ z = g y ∧ pk' = shiftPeak r t_park pk
 
 /-! ### Control-flow lifting and full `CodeExecPeak` simulation -/
 
@@ -1096,10 +1085,8 @@ private theorem compileCode_execPeak_full {w L n : ℕ} {t_park : ι}
       funext fun i => embWith_frontier ..⟩, trivial⟩
   | op he hp =>
     exact ⟨(compileOp_exec hArity hfit hok (hpost _ _ hp) he).mono
-      (fun _ _ ⟨hz, hpk⟩ => ⟨_, _, hp, Op.eval_frontier_le he,
+      (fun _ _ ⟨hz, hpk⟩ => ⟨_, _, hp, fun _ => Nat.le_max_right _ _,
         eval_okState hok he, hz, hpk⟩) (by simp), trivial⟩
-  | grow hgf hp =>
-    exact ⟨(compileGrow_exec hfit hok hgf hp hpost).mono_bound (by simp), trivial⟩
   | seq _ h₂ ih₁ ih₂ =>
     exact ⟨((ih₁ hok (mid_le hpost h₂)).1.seq (lifted_join hpost
       fun y p hy hoky hp₂ => (ih₂ y p hy hoky hp₂).1)).mono_bound (Nat.mul_add ..).ge, trivial⟩
@@ -1302,21 +1289,31 @@ theorem compileWithClear_execPeak [DecidableEq ι] {w L n : ℕ} (t_park : ι)
 
 private def growZeroAux (t_park : ι) (hg : (σ t_park).canGrow = true) : ℕ → Code σ B 2
   | 0 => .skip
-  | k + 1 =>
-    .seq (growZeroAux t_park hg k)
-      (.seq (.grow r1 t_park hg)
-        (.op (.store t_park (AddressSpaceMode.canWrite_of_canGrow hg) r1 r0)))
+  | k + 1 => .seq (growZeroAux t_park hg k) (.op (.grow r1 t_park hg))
 
-/-- Grow `t_park` by `r` zero-initialized cells, clearing scratch when `r > 0`. -/
+/-- Grow `t_park` by `k` zero-initialized cells, leaving `r0` untouched and clearing `r1` to `0`
+when `k > 0`. -/
 def growZeroPrefix (t_park : ι) (hg : (σ t_park).canGrow = true) : ℕ → Code σ B 2
   | 0 => .skip
-  | k + 1 =>
-    .seq (.op (.const r0 0)) (.seq (growZeroAux t_park hg (k + 1)) (.op (.const r1 0)))
+  | k + 1 => .seq (growZeroAux t_park hg (k + 1)) (.op (.const r1 0))
 
-/-- Step cost of `growZeroPrefix t_park hg r`. -/
+/-- Step cost and assembled size of `growZeroPrefix t_park hg k`. -/
 @[expose] def growZeroCost : ℕ → ℕ
   | 0 => 0
-  | k + 1 => 2 * (k + 1) + 2
+  | k + 1 => k + 2
+
+private theorem growZeroAux_size (t_park : ι) (hg : (σ t_park).canGrow = true) (k : ℕ) :
+    (growZeroAux (B := B) t_park hg k).size = k := by
+  induction k with
+  | zero => rfl
+  | succ _ ih => simp [growZeroAux, ih]
+
+/-- The assembled size of `growZeroPrefix t_park hg k` equals `growZeroCost k`. -/
+theorem growZeroPrefix_size (t_park : ι) (hg : (σ t_park).canGrow = true) (k : ℕ) :
+    (growZeroPrefix (B := B) t_park hg k).size = growZeroCost k := by
+  cases k with
+  | zero => rfl
+  | succ k => simp [growZeroPrefix, growZeroCost, growZeroAux_size]
 
 private theorem growZeroAux_not_readsWidth (t_park : ι) (hg : (σ t_park).canGrow = true) (k : ℕ) :
     ¬(growZeroAux (B := B) t_park hg k).ReadsWidth := by
@@ -1331,102 +1328,83 @@ theorem growZeroPrefix_not_readsWidth (t_park : ι) (hg : (σ t_park).canGrow = 
   | zero => simp [growZeroPrefix]
   | succ k => simp [growZeroPrefix, growZeroAux_not_readsWidth, Op.ReadsWidth]
 
-/-- Bank `b` extended by `k` zeroed cells at and above `b.frontier`. -/
-@[expose] def appendZeros (k : ℕ) (b : AddressSpace) : AddressSpace :=
-  ⟨b.width, b.frontier + k, fun a => if b.frontier ≤ a ∧ a < b.frontier + k then 0 else b.mem a⟩
-
-private theorem appendZeros_zero (b : AddressSpace) : appendZeros 0 b = b :=
-  AddressSpace.ext rfl (Nat.add_zero _) (clear_zero b.mem b.frontier)
-
-private theorem growZeroAux_exec [DecidableEq ι] {w v1 : ℕ} {t_park : ι}
+private theorem growZeroAux_exec [DecidableEq ι] {w : ℕ} {t_park : ι}
     {hg : (σ t_park).canGrow = true} {st : AddressSpaceStore ι} :
-    ∀ k, Fits w ((st t_park).frontier + k) → ∃ v1',
-      CodeExecPeak (B := B) w (growZeroAux t_park hg k) ⟨![0, v1], st⟩
-        (fun u pk => u = ⟨![0, v1'], Function.update st t_park (appendZeros k (st t_park))⟩ ∧
-          ∀ i, pk i = (u.addressSpaces i).frontier) (2 * k) := by
+    ∀ k, (0 < k → Fits w ((st t_park).frontier + k)) → ∃ v1',
+      CodeExecPeak (B := B) w (growZeroAux t_park hg k) ⟨![0, 0], st⟩
+        (fun u pk =>
+          u = ⟨![0, v1'], Function.update st t_park
+            ⟨(st t_park).width, (st t_park).frontier + k,
+              clear (st t_park).mem (st t_park).frontier k⟩⟩ ∧
+          ∀ i, pk i ≤ (u.addressSpaces i).frontier) k := by
   intro k hk
   induction k with
   | zero =>
-    exact ⟨v1, .skip ⟨by simp [appendZeros_zero], fun _ => rfl⟩⟩
+    exact ⟨0, .skip ⟨by simp [clear_zero], fun _ => le_rfl⟩⟩
   | succ k ih =>
-    obtain ⟨vk, hih⟩ := ih (by fits)
-    let zk : Data ι 2 := ⟨![0, vk], Function.update st t_park (appendZeros k (st t_park))⟩
-    refine ⟨(st t_park).frontier + k, ?_⟩
-    rw [show 2 * (k + 1) = 2 * k + (1 + 1) by omega]
-    have hih' : CodeExecPeak (B := B) w (growZeroAux t_park hg k) ⟨![0, v1], st⟩
-        (fun u pk => u = zk ∧ ∀ i, pk i ≤ (zk.addressSpaces i).frontier) (2 * k) :=
-      hih.mono (fun _ _ ⟨hu, hp⟩ => ⟨hu, fun i => by rw [hp i, hu]⟩) le_rfl
-    refine CodeExecPeak.seq_eq_le hih' (CodeExecPeak.grow_seq
-      (by simpa [zk, appendZeros, Nat.add_assoc] using hk) fun v t' hpush => ?_)
-    dsimp only [zk] at hpush ⊢
-    rw [Function.update_self] at hpush ⊢
-    obtain ⟨_, rfl⟩ := AddressSpace.push?_eq_some.mp hpush
-    refine (CodeExecPeak.store (by simp [Data.set, Data.setAddressSpace])
-      (fits_zero _)).mono (fun y _ ⟨hy, hp⟩ => ?_) le_rfl
-    have hmem : Function.update (appendZeros k (st t_park)).mem
-        (appendZeros k (st t_park)).frontier 0 = (appendZeros (k + 1) (st t_park)).mem :=
-      (clear_succ (st t_park).mem (st t_park).frontier k).symm
-    have hyeq : y = ⟨![0, (st t_park).frontier + k],
-        Function.update st t_park (appendZeros (k + 1) (st t_park))⟩ := by
-      refine hy.trans (Data.ext (funext fun j => by fin_cases j <;> rfl) ?_)
-      simp only [Data.write, Data.set, Data.setAddressSpace, Function.update_self,
-        Function.update_idem]
-      exact congrArg (Function.update st t_park)
-        (AddressSpace.ext rfl (Nat.add_assoc ..) hmem)
-    refine ⟨hyeq, fun i => (hp i).trans ?_⟩
-    rw [hyeq]
-    by_cases hi : i = t_park <;>
-      simp [Data.set, Data.setAddressSpace, appendZeros, hi, Nat.add_assoc]
+    have hk' : Fits w ((st t_park).frontier + (k + 1)) := hk (Nat.succ_pos k)
+    obtain ⟨vk, hih⟩ := ih fun _ => by fits
+    let b := st t_park
+    let bk : AddressSpace := ⟨b.width, b.frontier + k, clear b.mem b.frontier k⟩
+    refine ⟨b.frontier + k, CodeExecPeak.seq_eq_le
+      (y := ⟨![0, vk], Function.update st t_park bk⟩)
+      (hih.mono (fun _ _ ⟨hu, hp⟩ => ⟨hu, fun i => hu ▸ hp i⟩) le_rfl) ?_⟩
+    refine (CodeExecPeak.op_grow (by simpa [bk, b, Nat.add_assoc] using hk')).mono ?_ le_rfl
+    rintro _ _ ⟨rfl, hpk⟩
+    refine ⟨Data.ext (funext fun j => by
+      fin_cases j <;> simp [Data.set, Data.setAddressSpace, bk, r1]) ?_, fun i => (hpk i).le⟩
+    simp only [Data.set, Data.setAddressSpace, Function.update_self, Function.update_idem, bk, b,
+      Nat.add_assoc, clear_succ]
 
-/-- Forward `CodeExecPeak` spec for appending `k` zeroed cells to `t_park`. -/
-theorem growZeroPrefix_execPeak [DecidableEq ι] {w k : ℕ} (t_park : ι)
-    (hg : (σ t_park).canGrow = true) {z : Data ι 2} (hz : k = 0 → z.regs = ![0, 0])
-    (hfit : Fits w ((z.addressSpaces t_park).frontier + k)) :
-    CodeExecPeak (B := B) w (growZeroPrefix t_park hg k) z
-      (fun u pk => u = ⟨![0, 0],
-          Function.update z.addressSpaces t_park (appendZeros k (z.addressSpaces t_park))⟩ ∧
-        pk = shiftPeak k t_park (fun t => (z.addressSpaces t).frontier))
+private theorem growZeroPrefix_execPeak [DecidableEq ι] {w k : ℕ} (t_park : ι)
+    (hg : (σ t_park).canGrow = true) {st : AddressSpaceStore ι}
+    (hfit : 0 < k → Fits w ((st t_park).frontier + k)) :
+    CodeExecPeak (B := B) w (growZeroPrefix t_park hg k) (Data.init st)
+      (fun u pk =>
+        u = ⟨![0, 0], Function.update st t_park
+          ⟨(st t_park).width, (st t_park).frontier + k,
+            clear (st t_park).mem (st t_park).frontier k⟩⟩ ∧
+        pk = shiftPeak k t_park (fun t => (st t).frontier))
       (growZeroCost k) := by
+  have hinit : (Data.init st : Data ι 2) = ⟨![0, 0], st⟩ :=
+    Data.ext (funext fun j => by fin_cases j <;> rfl) rfl
   cases k with
   | zero =>
-    refine .skip ⟨Data.ext (hz rfl) (by simp [appendZeros_zero]), funext fun i => ?_⟩
-    by_cases hi : i = t_park <;> simp [shiftPeak, hi]
+    refine .skip ⟨hinit.trans (by simp [clear_zero]), funext fun i => ?_⟩
+    by_cases hi : i = t_park <;> simp [shiftPeak, Data.init, hi]
   | succ k =>
-    obtain ⟨v1', haux⟩ := growZeroAux_exec (B := B) (v1 := z.regs r1) (hg := hg)
-      (st := z.addressSpaces) (k + 1) hfit
-    have hset : z.set r0 0 = ⟨![0, z.regs r1], z.addressSpaces⟩ :=
-      Data.ext (funext fun j => by fin_cases j <;> rfl) rfl
+    obtain ⟨v1', haux⟩ := growZeroAux_exec (B := B) (hg := hg) (st := st) (k + 1) hfit
+    let bk' : AddressSpace :=
+      ⟨(st t_park).width, (st t_park).frontier + (k + 1),
+        clear (st t_park).mem (st t_park).frontier (k + 1)⟩
     have hc1 := (CodeExecPeak.const (σ := σ) (B := B) (d := r1)
-      (x := (⟨![0, v1'], Function.update z.addressSpaces t_park
-        (appendZeros (k + 1) (z.addressSpaces t_park))⟩ : Data ι 2)) (fits_zero w)).mono
-      (post₂ := fun u pk => u = ⟨![0, 0], Function.update z.addressSpaces t_park
-          (appendZeros (k + 1) (z.addressSpaces t_park))⟩ ∧
-        pk = shiftPeak (k + 1) t_park (fun t => (z.addressSpaces t).frontier))
+      (x := (⟨![0, v1'], Function.update st t_park bk'⟩ : Data ι 2)) (fits_zero w)).mono
+      (post₂ := fun u pk => u = ⟨![0, 0], Function.update st t_park bk'⟩ ∧
+        pk = shiftPeak (k + 1) t_park (fun t => (st t).frontier))
       (fun _ _ ⟨hy, hp⟩ => ⟨hy.trans (Data.ext (funext fun j => by fin_cases j <;> rfl) rfl),
         funext fun i => (hp i).trans (by
-          by_cases hi : i = t_park <;> simp [shiftPeak, appendZeros, hi])⟩) le_rfl
-    have haux' := CodeExecPeak.seq_eq_le
-      (haux.mono (fun _ _ ⟨hu, hp⟩ => ⟨hu, fun i => hu ▸ (hp i).le⟩) le_rfl) hc1
-    exact (CodeExecPeak.seq_eq_same (CodeExecPeak.const (fits_zero w)) (fun _ => le_rfl)
-      (hset ▸ haux')).mono_bound (by
-        simp only [growZeroCost]
-        omega)
+          by_cases hi : i = t_park <;> simp [shiftPeak, bk', hi])⟩) le_rfl
+    exact hinit ▸ CodeExecPeak.seq_eq_le (n₁ := k + 1) (n₂ := 1)
+      (haux.mono (fun _ _ ⟨hu, hp⟩ => ⟨hu, fun i => hu ▸ hp i⟩) le_rfl) hc1
 
-/-- `growZeroPrefix` on a zero-filled `t_park` of any frontier yields
-`emb t_park (Data.init st)`. -/
+/-- `growZeroPrefix` yields `emb t_park (Data.init st)` from `Data.init st`, unconditionally when
+`r = 0` and whenever `t_park` is zero-filled and `(st t_park).frontier + r` fits in `w` bits when
+`0 < r`. -/
 theorem growZeroPrefix_init_execPeak [DecidableEq ι] {w : ℕ} (t_park : ι)
     (hg : (σ t_park).canGrow = true) {st : AddressSpaceStore ι}
-    (hzero : ∀ a, (st t_park).mem a = 0) (hfit : Fits w ((st t_park).frontier + r)) :
+    (hzero : 0 < r → ∀ a, (st t_park).mem a = 0)
+    (hfit : 0 < r → Fits w ((st t_park).frontier + r)) :
     CodeExecPeak (B := B) w (growZeroPrefix t_park hg r) (Data.init st)
       (fun u pk => u = emb t_park (Data.init (r := r) st) ∧
         pk = shiftPeak r t_park (fun t => (st t).frontier))
       (growZeroCost r) := by
-  refine (growZeroPrefix_execPeak t_park hg
-    (fun _ => funext fun j => by fin_cases j <;> rfl) hfit).mono ?_ le_rfl
+  refine (growZeroPrefix_execPeak t_park hg hfit).mono ?_ le_rfl
   rintro _ _ ⟨rfl, rfl⟩
   refine ⟨Data.ext rfl (congrArg (Function.update st t_park) ?_), rfl⟩
   refine AddressSpace.ext rfl rfl (funext fun a => ?_)
-  by_cases ha : a < r <;> simp [appendZeros, prependBank, prependMem, Data.init, ha, hzero]
+  rcases Nat.eq_zero_or_pos r with rfl | hr
+  · simp [clear_zero, prependBank, prependMem, Data.init]
+  · by_cases ha : a < r <;> simp [clear, prependBank, prependMem, Data.init, ha, hzero hr]
 
 /-- Allocate parked slots on a zero-filled `t_park` and run compiled `c` from `Data.init st`. -/
 theorem prependGrow_execPeak [DecidableEq ι] {w L n : ℕ} (t_park : ι)
@@ -1444,7 +1422,7 @@ theorem prependGrow_execPeak [DecidableEq ι] {w L n : ℕ} (t_park : ι)
   obtain ⟨_, _, hp₀, hle₀⟩ := hc.init_le_peak.exists_post
   have hfrL : (st t_park).frontier ≤ L := (hle₀ t_park).trans (hpost _ _ hp₀)
   exact CodeExecPeak.seq_eq_le
-    ((growZeroPrefix_init_execPeak t_park hg hzero (by fits)).mono
+    ((growZeroPrefix_init_execPeak t_park hg (fun _ => hzero) (fun _ => by fits)).mono
       (fun _ _ ⟨hu, hp⟩ => ⟨hu, fun i => by
         rw [hp, emb, embWith_frontier]
         rfl⟩) le_rfl)
@@ -1480,9 +1458,9 @@ private example :
         fun ⟨⟩ => by simp [shiftPeak, hp ()]⟩) le_rfl
 
 -- Non-vacuity witness: grow-store-shrink on `t_park` with `r = 3, w = 4`, exercising
--- `prependGrow_execPeak` plus demonic grow/shrink compilation on the parking port.
+-- `prependGrow_execPeak` plus grow/shrink compilation on the parking port.
 private abbrev exCode : Code exSig .exact 3 :=
-  .seq (.grow 0 () rfl) (.seq (.op (.store () rfl 0 0)) (.op (.shrink () rfl)))
+  .seq (.op (.grow 0 () rfl)) (.seq (.op (.store () rfl 0 0)) (.op (.shrink () rfl)))
 
 private example :
     CodeExecPeak (σ := exSig) (B := .exact) 4
@@ -1492,9 +1470,7 @@ private example :
       (growZeroCost 3 + dilation * 3) := by
   have hsrc : CodeExecPeak (σ := exSig) (B := .exact) 4 exCode (Data.init (r := 3) (exStore 4))
       (fun y pk => (y.addressSpaces ()).frontier = 0 ∧ pk () ≤ 1) 3 := by
-    refine (CodeExecPeak.grow_seq (by decide : Fits 4 (0 + 1)) (n := 1 + 1)
-      fun v t' hpush => ?_).mono_bound le_rfl
-    obtain ⟨_, rfl⟩ := AddressSpace.push?_eq_some.mp hpush
+    refine (CodeExecPeak.grow_seq (by decide : Fits 4 (0 + 1)) (n := 1 + 1) ?_).mono_bound le_rfl
     refine CodeExecPeak.seq_eq_same
       (CodeExecPeak.store (by simp [Data.set, Data.setAddressSpace])
         (by simp [Data.set, Data.setAddressSpace, Data.init, exStore, AddressSpace.empty]))

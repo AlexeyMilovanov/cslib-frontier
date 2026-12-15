@@ -70,7 +70,7 @@ private theorem popcount_loop {w : ℕ} {s : AddressSpaceStore IOPort}
     (hw1 : 1 ≤ w) (hn : Fits w (s .inp).frontier) (hnOut : Fits (s .out).width (s .inp).frontier)
     (hb : s.Bounded) (hinpW : (s .inp).width = 1) (houtF : (s .out).frontier = 1)
     (rem i v : ℕ) (hrem : i + rem = (s .inp).frontier) :
-    DemonicHalts w popcountProg
+    Halts w popcountProg
       ⟨2, ⟨![i, (s .inp).frontier, ((s .inp).toList.take i).count 1, v, 1], s⟩⟩
       (popcountSpec.post s) (5 * rem + 4) := by
   induction rem generalizing i v with
@@ -87,7 +87,7 @@ private theorem popcount_loop {w : ℕ} {s : AddressSpaceStore IOPort}
     simp only [Cond.holds_eq, Matrix.cons_val_zero, Matrix.cons_val_one, ↓reduceIte]
     refine .op rfl (Data.put_eq_some.mpr ⟨fits_zero w, rfl⟩) ?_
     have htake : (s .inp).toList.take (s .inp).frontier = (s .inp).toList := by simp
-    apply DemonicHaltsPeak.op rfl
+    apply HaltsPeak.op rfl
     · simp [Op.eval, Data.set, htake, hwrite]
       rfl
     · exact .halt rfl
@@ -173,7 +173,7 @@ example :
       (.init (singleStore (AddressSpace.ofList 4 [9]))) = none := rfl
 
 example :
-    ¬ ∃ b, DemonicHalts 3 (B := .standard) (r := 1) (σ := fullSig)
+    ¬ ∃ b, Halts 3 (B := .standard) (r := 1) (σ := fullSig)
       [.op (.load 0 () 0), .halt] (.init (singleStore (AddressSpace.ofList 4 [9])))
       (fun _ => True) b := by
   rintro ⟨b, h⟩
@@ -181,7 +181,7 @@ example :
   | op hpc heval =>
     cases hpc
     cases heval
-  | halt hpc | grow hpc | jump hpc | branch hpc => cases hpc
+  | halt hpc | jump hpc | branch hpc => cases hpc
 
 example :
     (Op.store (σ := fullSig) (B := .standard) (r := 2) () rfl 0 1).eval 4
@@ -196,89 +196,111 @@ example :
       (.init (singleStore (AddressSpace.empty 8))) = none := rfl
 
 example :
-    ¬ ∃ b, DemonicHalts 3 (B := .standard) (r := 1) (σ := fullSig)
-      [.grow 0 () rfl, .halt] (.init (singleStore (AddressSpace.ofList 1 (List.replicate 7 0))))
+    ¬ ∃ b, Halts 3 (B := .standard) (r := 1) (σ := fullSig)
+      [.op (.grow 0 () rfl), .halt]
+      (.init (singleStore (AddressSpace.ofList 1 (List.replicate 7 0))))
       (fun _ => True) b := by
   rintro ⟨b, h⟩
   cases h with
-  | grow _ hfit =>
-    simp [State.init, Data.init, singleStore, AddressSpace.ofList, Fits] at hfit
-  | halt hpc | op hpc | jump hpc | branch hpc => cases hpc
+  | op hpc heval =>
+    cases hpc
+    simp [Op.eval, State.init, Data.init, singleStore, AddressSpace.ofList, Fits] at heval
+  | halt hpc | jump hpc | branch hpc => cases hpc
 
 private def growOverwriteShrinkProg : Program fullSig .standard 2 :=
-  [ .grow 0 () rfl
+  [ .op (.grow 0 () rfl)
   , .op (.const 1 5)
   , .op (.store () rfl 0 1)
   , .op (.load 1 () 0)
-  , .grow 0 () rfl
+  , .op (.grow 0 () rfl)
   , .op (.store () rfl 0 1)
   , .op (.shrink () rfl)
   , .halt
   ]
 
 example :
-    DemonicHaltsPeak 4 growOverwriteShrinkProg (.init (singleStore (AddressSpace.empty 4)))
+    HaltsPeak 4 growOverwriteShrinkProg (.init (singleStore (AddressSpace.empty 4)))
       (fun fin peak => (fin ()).read? 0 = some 5 ∧ peak () = 2 ∧ (fin ()).frontier = 1) 8 := by
   let t0 : AddressSpace := AddressSpace.empty 4
-  refine .grow rfl (by decide) fun v₁ t₁ hpush₁ => ?_
-  obtain ⟨-, rfl⟩ := AddressSpace.push?_eq_some.mp hpush₁
-  let t1' : AddressSpace := ⟨4, 1, Function.update (Function.update t0.mem 0 v₁) 0 5⟩
+  let t1' : AddressSpace := ⟨4, 1, Function.update (Function.update t0.mem 0 0) 0 5⟩
   let x1 : Data Unit 2 :=
-    ((Data.init (singleStore t0)).setAddressSpace () ⟨4, 1, Function.update t0.mem 0 v₁⟩).set 0 0
+    ((Data.init (singleStore t0)).setAddressSpace () ⟨4, 1, Function.update t0.mem 0 0⟩).set 0 0
   let x2 : Data Unit 2 := x1.set 1 5
   let x3 : Data Unit 2 := x2.setAddressSpace () t1'
   let x4 : Data Unit 2 := x3.set 1 5
+  refine .op (x := x1) rfl
+    (by simp [Op.eval, x1, t0, State.init, Data.init, singleStore, AddressSpace.empty,
+      AddressSpace.push?, Fits]) ?_
   refine .op (x := x2) rfl
-    (by simp [Op.eval, x1, x2, t0, State.init, Data.init, singleStore, AddressSpace.empty, Data.put,
-      Fits]) ?_
+    (by simp [Op.eval, x1, x2, t0, Data.init, AddressSpace.empty, Data.put, Fits]) ?_
   refine .op (x := x3) rfl (by simp [Op.eval, x1, x2, x3, t1', t0, Data.init,
     AddressSpace.empty, Data.set, Data.setAddressSpace, AddressSpace.write?, Fits]) ?_
   refine .op (x := x4) rfl (by simp [Op.eval, x1, x2, x3, x4, t1', Data.set, Data.setAddressSpace,
     AddressSpace.read?, Data.put, Fits]) ?_
-  refine .grow rfl (by simp [x3, x4, t1', Data.set, Data.setAddressSpace, Fits])
-    fun v₂ t₂ hpush₂ => ?_
-  obtain ⟨-, rfl⟩ := AddressSpace.push?_eq_some.mp hpush₂
-  let t2' : AddressSpace := ⟨4, 2, Function.update (Function.update t1'.mem 1 v₂) 1 5⟩
-  let x5 : Data Unit 2 := (x4.setAddressSpace () ⟨4, 2, Function.update t1'.mem 1 v₂⟩).set 0 1
+  let t2' : AddressSpace := ⟨4, 2, Function.update (Function.update t1'.mem 1 0) 1 5⟩
+  let x5 : Data Unit 2 := (x4.setAddressSpace () ⟨4, 2, Function.update t1'.mem 1 0⟩).set 0 1
   let x6 : Data Unit 2 := x5.setAddressSpace () t2'
   let x7 : Data Unit 2 := x6.setAddressSpace () ⟨4, 1, Function.update t2'.mem 1 0⟩
+  refine .op (x := x5) rfl (by simp [Op.eval, x3, x4, x5, t1', Data.set, Data.setAddressSpace,
+    AddressSpace.push?, Fits]) ?_
   refine .op (x := x6) rfl (by simp [Op.eval, x3, x4, x5, x6, t1', t2', Data.set,
     Data.setAddressSpace, AddressSpace.write?, Fits]) ?_
   refine .op (x := x7) rfl
     (by simp [Op.eval, x6, x7, t2', Data.setAddressSpace, AddressSpace.pop?]) ?_
-  exact .halt rfl (by simp [x1, x2, x3, x4, x6, x7, t0, t1', t2', State.init, Data.init,
+  exact .halt rfl (by simp [x1, x2, x3, x4, x5, x6, x7, t0, t1', t2', State.init, Data.init,
     singleStore, AddressSpace.empty, Data.set, Data.setAddressSpace, AddressSpace.read?])
 
-example {width w b : ℕ} (hw : 1 ≤ width) :
-    ¬ DemonicHalts w (B := .standard) (r := 1) (σ := fullSig)
-      [.grow 0 () rfl, .halt] (.init (singleStore (AddressSpace.empty width)))
-      (fun fin => (fin ()).read? 0 = some 0) b := by
+example {width w : ℕ} (hw : 1 ≤ w) :
+    Halts w (B := .standard) (r := 1) (σ := fullSig)
+      [.op (.grow 0 () rfl), .halt] (.init (singleStore (AddressSpace.empty width)))
+      (fun fin => (fin ()).read? 0 = some 0) 2 := by
+  have h1 : Fits w 1 := fits_one (by omega)
+  refine .op (x := ((Data.init (singleStore (AddressSpace.empty width))).setAddressSpace ()
+      ⟨width, 1, Function.update (fun _ => 0) 0 0⟩).set 0 0) rfl
+    (by simp [Op.eval, State.init, Data.init, singleStore, AddressSpace.empty,
+      AddressSpace.push?, h1, fits_zero]) ?_
+  exact .halt rfl (by simp [Data.set, Data.setAddressSpace, AddressSpace.read?])
+
+example {width w b : ℕ} :
+    ¬ Halts w (B := .standard) (r := 1) (σ := fullSig)
+      [.op (.grow 0 () rfl), .halt] (.init (singleStore (AddressSpace.empty width)))
+      (fun fin => (fin ()).read? 0 = some 1) b := by
   intro h
   cases h with
-  | grow _ _ hnext =>
-    have h1 : Fits width 1 := fits_one (by omega)
-    have hpush : (AddressSpace.empty width).push? 1 =
-        some ⟨width, 1, Function.update (fun _ => 0) 0 1⟩ := by
-      simp [AddressSpace.push?, AddressSpace.empty, h1]
-    have h2 := hnext 1 _ hpush
-    cases h2 with
+  | op hpc heval hnext =>
+    cases hpc
+    obtain ⟨-, _, hpush, rfl⟩ := Op.eval_grow_eq_some.mp heval
+    obtain ⟨-, rfl⟩ := AddressSpace.push?_eq_some.mp hpush
+    cases hnext with
     | halt _ hpost =>
-      simp [Data.set, Data.setAddressSpace, AddressSpace.read?] at hpost
-    | op hpc | grow hpc | jump hpc | branch hpc => cases hpc
-  | halt hpc | op hpc | jump hpc | branch hpc => cases hpc
+      simp [State.init, Data.init, singleStore, AddressSpace.empty, Data.set,
+        Data.setAddressSpace, AddressSpace.read?] at hpost
+    | op hpc | jump hpc | branch hpc => cases hpc
+  | halt hpc | jump hpc | branch hpc => cases hpc
 
 example :
-    ∃ s', stepWith 1 (fun _ => 7) (B := .standard) (r := 1) (σ := fullSig)
-      [.grow 0 () rfl, .halt] (.init (singleStore (AddressSpace.empty 0))) = .next s' ∧
+    let dirty : AddressSpace := ⟨4, 0, fun _ => 1⟩
+    Halts 4 (B := .standard) (r := 1) (σ := fullSig)
+      [.op (.grow 0 () rfl), .halt] (.init (singleStore dirty))
+      (fun fin => (fin ()).read? 0 = some 0) 2 := by
+  intro dirty
+  refine .op (x := ((Data.init (singleStore dirty)).setAddressSpace ()
+      ⟨4, 1, Function.update (fun _ => 1) 0 0⟩).set 0 0) rfl
+    (by simp [Op.eval, State.init, Data.init, singleStore, dirty, AddressSpace.push?, Fits]) ?_
+  exact .halt rfl (by simp [Data.set, Data.setAddressSpace, AddressSpace.read?])
+
+example :
+    ∃ s', step 1 (B := .standard) (r := 1) (σ := fullSig)
+      [.op (.grow 0 () rfl), .halt] (.init (singleStore (AddressSpace.empty 0))) = .next s' ∧
       (s'.data.addressSpaces ()).read? 0 = some 0 :=
   ⟨_, rfl, rfl⟩
 
 example :
-    ¬ ∃ b, DemonicHalts 4 (B := .standard) (r := 2) (σ := fullSig)
+    ¬ ∃ b, Halts 4 (B := .standard) (r := 2) (σ := fullSig)
       [.rand 0 1, .halt] (.init (singleStore (AddressSpace.empty 4))) (fun _ => True) b := by
   rintro ⟨b, h⟩
   cases h with
-  | halt hpc | op hpc | grow hpc | jump hpc | branch hpc => cases hpc
+  | halt hpc | op hpc | jump hpc | branch hpc => cases hpc
 
 private def exactSubProg : Program fullSig .exact 2 :=
   [ .op (.const 0 3)

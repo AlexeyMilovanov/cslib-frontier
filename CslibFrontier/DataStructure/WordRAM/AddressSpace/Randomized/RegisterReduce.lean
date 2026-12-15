@@ -106,7 +106,8 @@ private theorem prependGrow_execStore {B : Basis}
   have hgrow := CodeExecDist.of_codeExecPeak (B := B)
     ((growZeroPrefix_callStore_execPeak (r := r) (w := w) (stateWidth := stateWidth)
       (initFrontier := initFrontier) (outWidth := outWidth) (initOutLen := initOutLen)
-      initInput (by fits)).mono (fun _ _ ⟨hu, hp⟩ => ⟨hu, fun p => (hp p).trans (hfr p)⟩) le_rfl)
+      initInput (fun _ => by fits)).mono (fun _ _ ⟨hu, hp⟩ => ⟨hu, fun p => (hp p).trans (hfr p)⟩)
+      le_rfl)
   exact ⟨μ_data, hgrow.seq_pure hd, hmap⟩
 
 /-! ## Randomized `StateTransitionImpl` reduction -/

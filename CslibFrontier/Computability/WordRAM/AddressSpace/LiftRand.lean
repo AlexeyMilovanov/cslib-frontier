@@ -106,7 +106,8 @@ theorem of_execCodeDistBounded [DecidableEq ι] {w L : ℕ}
       (fun a ha => by simpa using (hv (Nat.zero_lt_of_lt ha)).2 a ha)
       (by simpa using hb) (by simpa using he)
     rw [ProbComp.eval_pure]
-    exact hpure ((of_codeExecPeak (.op hev ⟨Data.embedWordRAM_embedWordRAM .., hfr' _⟩)).mono
+    exact hpure ((of_codeExecPeak (.op hev
+      ⟨Data.embedWordRAM_embedWordRAM .., fun i => by simpa using hfr i⟩)).mono
       Nat.cast_one.le) fun hp => eval_fits_of_boundedAccess (hv hp).1 (hv hp).2 hb he
   · by_cases hfit : Fits w (v.regs src)
     · simp only [evalBoundedRandOp, evalGenericOp, hfit, ↓reduceIte, Option.some.injEq] at ho

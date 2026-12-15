@@ -155,9 +155,9 @@ noncomputable abbrev rArgV : Fin rEpoch := eReg 4
 noncomputable abbrev rOutTag : Fin rEpoch := eReg 5
 /-- Output value register `6` (`v` if found, `0` otherwise). -/
 noncomputable abbrev rOutVal : Fin rEpoch := eReg 6
-/-- Word count delta register `7` for `growZeroCode` / `shrinkCode`. -/
+/-- Word count delta register `7` for `growCode` / `shrinkCode`. -/
 noncomputable abbrev rK : Fin rEpoch := eReg 7
-/-- Result pointer register `8` for `growZeroCode`. -/
+/-- Result pointer register `8` for `growCode`. -/
 noncomputable abbrev rRes : Fin rEpoch := eReg 8
 /-- Current address / temporary offset register `9`. -/
 noncomputable abbrev rCur : Fin rEpoch := eReg 9
@@ -210,9 +210,9 @@ theorem val_hpReg (i : Fin 19) : (hpReg i).val = 32 + i.val := by
 theorem val_cpReg (i : Fin 36) : (cpReg i).val = 52 + i.val := by
   dsimp only [cpReg]; rw [val_eReg]
 
-theorem rGrow_nodup : ([rK, rRes, rCur, rIdx, rZero, rOne] : List (Fin rEpoch)).Nodup := by
+theorem rGrow_nodup : ([rK, rRes, rCur, rIdx, rOne] : List (Fin rEpoch)).Nodup := by
   simp only [List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, List.nodup_nil, and_true,
-    rK, rRes, rCur, rIdx, rZero, rOne, eReg_inj]
+    rK, rRes, rCur, rIdx, rOne, eReg_inj]
   decide
 
 theorem rShrink_nodup : ([rK, rIdx, rOne] : List (Fin rEpoch)).Nodup := by

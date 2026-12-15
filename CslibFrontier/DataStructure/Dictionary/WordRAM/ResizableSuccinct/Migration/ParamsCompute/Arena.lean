@@ -262,7 +262,7 @@ theorem offCompItems_le_linear {U w N : ℕ}
   omega
 
 /-- Parameter-free `O(n)` linear word bound on `migratePeakWords` (`≤ 1514 * n + 886`), ensuring
-that word-zeroing, word-shifting, `growZeroCode`, and `shrinkCode` all run in `O(n)` instructions
+that word-zeroing, word-shifting, `growCode`, and `shrinkCode` all run in `O(n)` instructions
 with constants completely independent of `(U, V, w)`. -/
 theorem migratePeakWords_le_linear {U V w N_old n : ℕ}
     (hw : 0 < w) (hU : Fits w U) (hV : V ≤ 2 ^ w) (hn : 1 ≤ n) (hev : EpochValid U n N_old) :

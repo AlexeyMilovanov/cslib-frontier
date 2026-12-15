@@ -13,23 +13,23 @@ public import CslibFrontier.Computability.WordRAM.AddressSpace.CodeDist
 # Macro-expansion for address-space structured word-RAM code
 
 Provides universe-polymorphic, basis-changing macro-expansion (`expandCode`) on
-`Cslib.WordRAM.AddressSpace.Code`, replacing each data operation and growth atom with a structured
-subprogram while renaming registers in conditions and random-sampling atoms. Both deterministic
-demonic execution (`CodeExecPeak`) and compositional distributional execution (`CodeExecDist`) lift
-along a state embedding with uniform multiplicative step dilation `K ≥ 1` and a per-port additive
-peak-frontier shift.
+`Cslib.WordRAM.AddressSpace.Code`, replacing each data operation with a structured subprogram while
+renaming registers in conditions and random-sampling atoms. Both deterministic execution
+(`CodeExecPeak`) and compositional distributional execution (`CodeExecDist`) lift along a state
+embedding with uniform multiplicative step dilation `K ≥ 1` and a per-port additive peak-frontier
+shift.
 
 This module is original library infrastructure; it does not formalize a cited theorem.
 
 ## Main definitions
 
-* `Cslib.WordRAM.AddressSpace.expandCode`: structured macro-expansion replacing `.op` and `.grow`
-  atoms and renaming `.rand` and condition registers.
+* `Cslib.WordRAM.AddressSpace.expandCode`: structured macro-expansion replacing `.op` atoms and
+  renaming `.rand` and condition registers.
 
 ## Main results
 
 * `Cslib.WordRAM.AddressSpace.expandCode_map`: fusion of `expandCode` with an atom-level
-  `Cslib.Program.Code.map` preserving `.grow` and `.rand`.
+  `Cslib.Program.Code.map` preserving `.rand`.
 * `Cslib.WordRAM.AddressSpace.expandCode_not_readsWidth`: preservation of CPU word-width
   independence under `expandCode`.
 * `Cslib.WordRAM.AddressSpace.expandCode_execPeak`: dilated `CodeExecPeak` simulation with a
@@ -47,35 +47,30 @@ open scoped ENNReal
 
 variable {ι : Type*} {σ : AddressSpaceSig ι}
 
-/-- Replace every `.op o` by `fOp o` and every `.grow d t ht` by `fGrow d t ht`, renaming
-registers in `.rand` atoms and branch/loop conditions along `lift`. -/
+/-- Replace every `.op o` by `fOp o`, renaming registers in `.rand` atoms and branch/loop conditions
+along `lift`. -/
 @[expose] def expandCode {B₁ B₂ : Basis} {r r' : ℕ}
     (fOp : AddressSpace.Op σ B₁ r → AddressSpace.Code σ B₂ r')
-    (fGrow : Fin r → (t : ι) → (σ t).canGrow = true → AddressSpace.Code σ B₂ r')
     (lift : Fin r → Fin r') : AddressSpace.Code σ B₁ r → AddressSpace.Code σ B₂ r'
   | .skip => .skip
   | .op o => fOp o
-  | .grow d t ht => fGrow d t ht
   | .rand d s => .rand (lift d) (lift s)
-  | .seq c₁ c₂ => .seq (expandCode fOp fGrow lift c₁) (expandCode fOp fGrow lift c₂)
+  | .seq c₁ c₂ => .seq (expandCode fOp lift c₁) (expandCode fOp lift c₂)
   | .branch cond pos neg =>
-    .branch (cond.rename lift) (expandCode fOp fGrow lift pos) (expandCode fOp fGrow lift neg)
-  | .loop cond body => .loop (cond.rename lift) (expandCode fOp fGrow lift body)
-  | .loopUntil cond body => .loopUntil (cond.rename lift) (expandCode fOp fGrow lift body)
+    .branch (cond.rename lift) (expandCode fOp lift pos) (expandCode fOp lift neg)
+  | .loop cond body => .loop (cond.rename lift) (expandCode fOp lift body)
+  | .loopUntil cond body => .loopUntil (cond.rename lift) (expandCode fOp lift body)
 
-/-- Fuse an atom-level `Cslib.Program.Code.map` that preserves `.grow` and `.rand` into
-`expandCode`. -/
+/-- Fuse an atom-level `Cslib.Program.Code.map` that preserves `.rand` into `expandCode`. -/
 theorem expandCode_map {B₀ B₁ B₂ : Basis} {r r' : ℕ}
     {fAtom : Atom σ B₀ r → Atom σ B₁ r}
     {fOp₁ : AddressSpace.Op σ B₁ r → AddressSpace.Code σ B₂ r'}
     {fOp₀ : AddressSpace.Op σ B₀ r → AddressSpace.Code σ B₂ r'}
-    {fGrow : Fin r → (t : ι) → (σ t).canGrow = true → AddressSpace.Code σ B₂ r'}
     {lift : Fin r → Fin r'}
     (hOp : ∀ o, ∃ o', fAtom (.op o) = .op o' ∧ fOp₁ o' = fOp₀ o)
-    (hGrow : ∀ d t ht, fAtom (.grow d t ht) = .grow d t ht)
     (hRand : ∀ d s, fAtom (.rand d s) = .rand d s)
     (c : AddressSpace.Code σ B₀ r) :
-    expandCode fOp₁ fGrow lift (c.map fAtom id) = expandCode fOp₀ fGrow lift c := by
+    expandCode fOp₁ lift (c.map fAtom id) = expandCode fOp₀ lift c := by
   induction c with
   | skip => rfl
   | op a =>
@@ -83,29 +78,24 @@ theorem expandCode_map {B₀ B₁ B₂ : Basis} {r r' : ℕ}
     | op o =>
       obtain ⟨o', ha, hf⟩ := hOp o
       simp only [Cslib.Program.Code.map, ha, expandCode, hf]
-    | grow d t ht => simp only [Cslib.Program.Code.map, hGrow, expandCode]
     | rand d s => simp only [Cslib.Program.Code.map, hRand, expandCode]
   | seq _ _ ih₁ ih₂ => exact congrArg₂ AddressSpace.Code.seq ih₁ ih₂
   | branch _ _ _ ih₁ ih₂ => exact congrArg₂ (AddressSpace.Code.branch _) ih₁ ih₂
   | loop _ _ ih => exact congrArg (AddressSpace.Code.loop _) ih
   | loopUntil _ _ ih => exact congrArg (AddressSpace.Code.loopUntil _) ih
 
-/-- `expandCode` preserves `¬ReadsWidth` whenever `fOp` preserves it on every operation and `fGrow`
-never reads the CPU word width. -/
+/-- `expandCode` preserves `¬ReadsWidth` whenever `fOp` preserves it on every operation. -/
 theorem expandCode_not_readsWidth {B₁ B₂ : Basis} {r r' : ℕ}
     {fOp : AddressSpace.Op σ B₁ r → AddressSpace.Code σ B₂ r'}
-    {fGrow : Fin r → (t : ι) → (σ t).canGrow = true → AddressSpace.Code σ B₂ r'}
     {lift : Fin r → Fin r'} {c : AddressSpace.Code σ B₁ r}
     (hOp : ∀ o, ¬o.ReadsWidth → ¬(fOp o).ReadsWidth)
-    (hGrow : ∀ d t ht, ¬(fGrow d t ht).ReadsWidth)
     (hc : ¬c.ReadsWidth) :
-    ¬(expandCode fOp fGrow lift c).ReadsWidth := by
+    ¬(expandCode fOp lift c).ReadsWidth := by
   induction c with
   | skip => simp [expandCode]
   | op a =>
     cases a with
     | op o => exact hOp o (by simpa [AddressSpace.Code.op] using hc)
-    | grow d t ht => exact hGrow d t ht
     | rand d s => simp [expandCode]
   | seq _ _ ih₁ ih₂ =>
     rw [show (Cslib.Program.Code.seq _ _) = AddressSpace.Code.seq _ _ from rfl,
@@ -160,7 +150,6 @@ private theorem expandPeak_cont [DecidableEq ι] {B₁ B₂ : Basis} {r r' w n�
 downward-closed peak-frontier predicate `peakOk`, and additive per-port peak shift `shift`. -/
 theorem expandCode_execPeak [DecidableEq ι] {B₁ B₂ : Basis} {r r' w K : ℕ}
     {fOp : AddressSpace.Op σ B₁ r → AddressSpace.Code σ B₂ r'}
-    {fGrow : Fin r → (t : ι) → (σ t).canGrow = true → AddressSpace.Code σ B₂ r'}
     {lift : Fin r → Fin r'}
     (emb : AddressSpace.Data ι r → AddressSpace.Data ι r')
     (Inv : AddressSpace.Data ι r → Prop) (shift : ι → ℕ) (peakOk : (ι → ℕ) → Prop)
@@ -170,23 +159,17 @@ theorem expandCode_execPeak [DecidableEq ι] {B₁ B₂ : Basis} {r r' w K : ℕ
       shift p)
     (hcond : ∀ (cond : Cond r) z, Inv z →
       ((cond.rename lift).Holds ⟨(emb z).regs, fun _ => 0⟩ ↔ cond.Holds ⟨z.regs, fun _ => 0⟩))
-    (hOp : ∀ o z y, Inv z → peakOk (fun p => (z.addressSpaces p).frontier) →
+    (hOp : ∀ o z y, Inv z →
+      peakOk (fun p => max (z.addressSpaces p).frontier (y.addressSpaces p).frontier) →
       o.eval w z = some y →
       Inv y ∧ CodeExecPeak w (fOp o) (emb z)
-        (fun z' pk' => z' = emb y ∧ ∀ p, pk' p ≤ (z.addressSpaces p).frontier + shift p) K)
-    (hGrow : ∀ d t (ht : (σ t).canGrow = true) z, Inv z →
-      peakOk (Function.update (fun p => (z.addressSpaces p).frontier) t
-        ((z.addressSpaces t).frontier + 1)) →
-      Fits w ((z.addressSpaces t).frontier + 1) →
-      CodeExecPeak w (fGrow d t ht) (emb z)
-        (fun z' pk' => ∃ v t', (z.addressSpaces t).push? v = some t' ∧
-          let y := (z.setAddressSpace t t').set d (z.addressSpaces t).frontier
-          z' = emb y ∧ Inv y ∧ ∀ p, pk' p ≤ (y.addressSpaces p).frontier + shift p) K)
+        (fun z' pk' => z' = emb y ∧
+          ∀ p, pk' p ≤ max (z.addressSpaces p).frontier (y.addressSpaces p).frontier + shift p) K)
     {c : AddressSpace.Code σ B₁ r} {x : AddressSpace.Data ι r}
     {post : AddressSpace.Data ι r → (ι → ℕ) → Prop} {T : ℕ}
     (hInv : Inv x) (hc : CodeExecPeak w c x post T)
     (hpeak : ∀ y pk, post y pk → peakOk pk) :
-    CodeExecPeak w (expandCode fOp fGrow lift c) (emb x)
+    CodeExecPeak w (expandCode fOp lift c) (emb x)
       (fun z' pk' => ∃ y pk, z' = emb y ∧ post y pk ∧ Inv y ∧ ∀ p, pk' p ≤ pk p + shift p)
       (K * T) := by
   induction hc with
@@ -194,15 +177,6 @@ theorem expandCode_execPeak [DecidableEq ι] {B₁ B₂ : Basis} {r r' w K : ℕ
   | op he hp =>
     obtain ⟨hIy, hrun⟩ := hOp _ _ _ hInv (hpeak _ _ hp) he
     exact hrun.mono (fun _ _ ⟨hz, hpk⟩ => ⟨_, _, hz, hp, hIy, hpk⟩) (by simp)
-  | @grow d t ht z _ hfit hp =>
-    have hpk0 := hpeak _ _ (hp 0 _ (WordRAM.AddressSpace.push?_eq_some.mpr ⟨fits_zero _, rfl⟩))
-    have hupd : peakOk (Function.update (fun p => (z.addressSpaces p).frontier) t
-        ((z.addressSpaces t).frontier + 1)) :=
-      hpeakOk (fun p => by
-        by_cases hpt : p = t <;>
-          simp [hpt, AddressSpace.Data.set, AddressSpace.Data.setAddressSpace]) hpk0
-    exact (hGrow d t ht z hInv hupd hfit).mono
-      (fun _ _ ⟨v, t', hpush, hz, hIy, hpk⟩ => ⟨_, _, hz, hp v t' hpush, hIy, hpk⟩) (by simp)
   | seq _ h₂ ih₁ ih₂ =>
     obtain ⟨hmid, hcont⟩ := expandPeak_cont hpeakOk h₂ ih₂ hpeak
     exact ((ih₁ hInv hmid).seq hcont).mono (fun _ _ h => h) (Nat.mul_add K _ _).ge
@@ -264,7 +238,6 @@ peak shift `shift`, requiring `emb` to be injective on `{z | Inv z}` and propaga
 `μ.support`. Register-read and condition agreement follow from `hset`. -/
 theorem expandCode_execDist [DecidableEq ι] {B₁ B₂ : Basis} {r r' w K : ℕ}
     {fOp : AddressSpace.Op σ B₁ r → AddressSpace.Code σ B₂ r'}
-    {fGrow : Fin r → (t : ι) → (σ t).canGrow = true → AddressSpace.Code σ B₂ r'}
     {lift : Fin r → Fin r'}
     (emb : AddressSpace.Data ι r → AddressSpace.Data ι r')
     (Inv : AddressSpace.Data ι r → Prop) (shift : ι → ℕ)
@@ -274,22 +247,16 @@ theorem expandCode_execDist [DecidableEq ι] {B₁ B₂ : Basis} {r r' w K : ℕ
     (hset : ∀ z (d : Fin r) v, Inv z → emb (z.set d v) = (emb z).set (lift d) v)
     (hInv_rand : ∀ z (dst src : Fin r) v, Inv z → v ≤ z.regs src → Inv (z.set dst v))
     {peakBound : ι → ℕ}
-    (hOp : ∀ o z y, Inv z → (∀ p, (z.addressSpaces p).frontier ≤ peakBound p) →
+    (hOp : ∀ o z y, Inv z →
+      (∀ p, max (z.addressSpaces p).frontier (y.addressSpaces p).frontier ≤ peakBound p) →
       o.eval w z = some y →
       Inv y ∧ CodeExecPeak w (fOp o) (emb z)
-        (fun z' pk' => z' = emb y ∧ ∀ p, pk' p ≤ (z.addressSpaces p).frontier + shift p) K)
-    (hGrow : ∀ d t (ht : (σ t).canGrow = true) z, Inv z →
-      (∀ p, Function.update (fun q => (z.addressSpaces q).frontier) t
-        ((z.addressSpaces t).frontier + 1) p ≤ peakBound p) →
-      Fits w ((z.addressSpaces t).frontier + 1) →
-      CodeExecPeak w (fGrow d t ht) (emb z)
-        (fun z' pk' => ∃ v t', (z.addressSpaces t).push? v = some t' ∧
-          let y := (z.setAddressSpace t t').set d (z.addressSpaces t).frontier
-          z' = emb y ∧ Inv y ∧ ∀ p, pk' p ≤ (y.addressSpaces p).frontier + shift p) K)
+        (fun z' pk' => z' = emb y ∧
+          ∀ p, pk' p ≤ max (z.addressSpaces p).frontier (y.addressSpaces p).frontier + shift p) K)
     {c : AddressSpace.Code σ B₁ r} {x : AddressSpace.Data ι r}
     {T : ℝ≥0∞} {μ : PMF (AddressSpace.Data ι r)}
     (hInv : Inv x) (hc : CodeExecDist w c x peakBound T μ) :
-    CodeExecDist w (expandCode fOp fGrow lift c) (emb x) (fun p => peakBound p + shift p)
+    CodeExecDist w (expandCode fOp lift c) (emb x) (fun p => peakBound p + shift p)
         ((K : ℝ≥0∞) * T) (μ.map emb) ∧
       ∀ y ∈ μ.support, Inv y := by
   have hreg : ∀ z, Inv z → ∀ i : Fin r, (emb z).regs (lift i) = z.regs i := fun z hz i => by
@@ -306,7 +273,7 @@ theorem expandCode_execDist [DecidableEq ι] {B₁ B₂ : Basis} {r r' w K : ℕ
   induction hc with subst hpb
   | @of_codeExecPeak _ _ y _ _ hd =>
     have hd' := expandCode_execPeak emb Inv shift (fun pk => ∀ p, pk p ≤ peakBound p)
-      (fun hle hp p => (hle p).trans (hp p)) hK hfr hcond hOp hGrow hInv hd (fun _ _ h => h.2)
+      (fun hle hp p => (hle p).trans (hp p)) hK hfr hcond hOp hInv hd (fun _ _ h => h.2)
     obtain ⟨_, _, _, _, _, ⟨hy, _⟩, hIy, _⟩ := hd'.exists_post
     refine ⟨(CodeExecDist.of_codeExecPeak (y := emb y) (hd'.mono
         (fun _ _ ⟨_, _, hz, ⟨hzy, hpkb⟩, _, hpk⟩ =>

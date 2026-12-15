@@ -11,8 +11,8 @@ import CslibFrontier.Computability.WordRAM.AddressSpace.Bridge
 
 /-! Boundary witnesses for the flat single-memory bridge in
 `CslibFrontier.Computability.WordRAM.AddressSpace.Bridge`: canonical `flatStore` boundedness,
-forward `executes_to_demonicHalts` with exact `2 * n` budget and a non-fitting `outVal`, and reverse
-`demonicHalts_to_executes` on a state with a non-fitting idle register. -/
+forward `executes_to_halts` with exact `2 * n` budget and a non-fitting `outVal`, and reverse
+`halts_to_executes` on a state with a non-fitting idle register. -/
 
 set_option linter.privateModule false
 
@@ -43,9 +43,9 @@ example : (flatStore 4 (fun _ => 0) 5).Bounded := fun
   | .out => AddressSpace.bounded_ofList_iff.mpr (by simp [Fits])
 
 example :
-    DemonicHalts 4 (compileFlat flatProg) (liftFlatState 4 flatInit 99)
+    Halts 4 (compileFlat flatProg) (liftFlatState 4 flatInit 99)
       (fun fin => (fin .out).read? 0 = some 11) 12 :=
-  executes_to_demonicHalts (outVal := 99) (fun _ => WordRAM.fits_zero 4)
+  executes_to_halts (outVal := 99) (fun _ => WordRAM.fits_zero 4)
     (fun _ _ => WordRAM.fits_zero 4) flatProg_executes
 
 example :
@@ -57,7 +57,7 @@ example :
   let x₁ := x₀.set 0 5
   let x₂ := x₁.setAddressSpace .out ⟨4, 1, Function.update (AddressSpace.ofList 4 [99]).mem 0 5⟩
   have hlast : Fin.snoc (α := fun _ => ℕ) s₀.data.regs 0 (2 : Fin (2 + 1)) = 0 := rfl
-  have hd : DemonicHalts 4 (compileFlat ([.op (.const 0 5), .halt 0] : WordRAM.Program .standard 2))
+  have hd : Halts 4 (compileFlat ([.op (.const 0 5), .halt 0] : WordRAM.Program .standard 2))
       (liftFlatState 4 s₀ 99) (fun fin => (fin .out).read? 0 = some 5) 4 :=
     .op rfl (x := x₁)
       (by simp [Op.eval, liftFlatOp, liftSingleOp, WordRAM.Op.rename, liftFlatState, x₁, x₀,
@@ -67,6 +67,6 @@ example :
           (by simp [Op.eval, x₂, x₁, x₀, liftFlatData, flatStore, AddressSpace.ofList,
             AddressSpace.write?, Data.set, Data.setAddressSpace, hlast, Fits])
           (.halt rfl (by simp [x₂, Data.setAddressSpace, AddressSpace.read?]))))
-  exact demonicHalts_to_executes hd
+  exact halts_to_executes hd
 
 end CslibFrontierTests.WordRAMAddressSpaceBridge

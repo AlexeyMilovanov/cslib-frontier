@@ -48,8 +48,8 @@ of `Cslib.DataStructure.StateTransitionSpec` and `Cslib.WordRAM.Resizable`.
   persistent-state data-structure specification and translation into `ProblemSpec`.
 * `Cslib.WordRAM.AddressSpace.MultiAddressSpaceDSSpec.CallsValid`,
   `Cslib.WordRAM.AddressSpace.MultiAddressSpaceDSSpec.TracePost`,
-  `Cslib.WordRAM.AddressSpace.DemonicRunSeq`: sequential operation admissibility, relational trace
-  postcondition, and chained demonic execution across a finite list of calls.
+  `Cslib.WordRAM.AddressSpace.RunSeq`: sequential operation admissibility, relational trace
+  postcondition, and chained deterministic execution across a finite list of calls.
 * `Cslib.WordRAM.AddressSpace.DataStructureImpl`,
   `Cslib.WordRAM.AddressSpace.UniformDataStructureSolves`: fixed-width and uniform deterministic
   data-structure realizations reusing `Program.SolvesAt` and `UniformSolves`.
@@ -67,8 +67,8 @@ of `Cslib.DataStructure.StateTransitionSpec` and `Cslib.WordRAM.Resizable`.
 
 ## Main results
 
-* `Cslib.WordRAM.AddressSpace.DemonicRunSeq.mono`: postcondition and step-budget monotonicity for
-  chained demonic execution.
+* `Cslib.WordRAM.AddressSpace.RunSeq.mono`: postcondition and step-budget monotonicity for chained
+  deterministic execution.
 * `Cslib.WordRAM.AddressSpace.DataStructureImpl.runSeq`: multi-operation soundness showing any
   finite valid call sequence starting from a bounded state satisfying `impl.inv` preserves `inv` and
   `AddressSpaceStore.Bounded` and satisfies `TracePost`.
@@ -210,35 +210,36 @@ end MultiAddressSpaceDSSpec
 
 /-! ## Deterministic implementations and multi-operation execution -/
 
-/-- Chained demonic execution of `p` across a finite sequence of per-operation `(input, output)`
-banks starting from persistent state `st`, charging `time (packDSStore st inp out)` steps per call
-and threading only the persistent state bank forward. -/
-@[expose] def DemonicRunSeq [DecidableEq ι_s] [DecidableEq ι_i] [DecidableEq ι_o]
+/-- Chained deterministic execution of `p` across a finite sequence of per-operation
+`(input, output)` banks starting from persistent state `st`, charging
+`time (packDSStore st inp out)` steps per call and threading only the persistent state bank forward.
+-/
+@[expose] def RunSeq [DecidableEq ι_s] [DecidableEq ι_i] [DecidableEq ι_o]
     (w : ℕ) (p : Program (dsSig σ_s ι_i σ_o) B r)
     (time : AddressSpaceStore (DSPort ι_s ι_i ι_o) → ℕ) :
     AddressSpaceStore ι_s → List (AddressSpaceStore ι_i × AddressSpaceStore ι_o) →
       (AddressSpaceStore ι_s → List (AddressSpaceStore ι_o) → Prop) → Prop
   | st, [], post => post st []
   | st, (inp, out) :: rest, post =>
-    DemonicHalts w p (.init (packDSStore st inp out))
-      (fun fin => DemonicRunSeq w p time (dsState fin) rest
+    Halts w p (.init (packDSStore st inp out))
+      (fun fin => RunSeq w p time (dsState fin) rest
         fun stFin outs => post stFin (dsOutput fin :: outs))
       (time (packDSStore st inp out))
 
-/-- Weaken the postcondition and per-call step budget of a `DemonicRunSeq` derivation. -/
-theorem DemonicRunSeq.mono [DecidableEq ι_s] [DecidableEq ι_i] [DecidableEq ι_o]
+/-- Weaken the postcondition and per-call step budget of a `RunSeq` derivation. -/
+theorem RunSeq.mono [DecidableEq ι_s] [DecidableEq ι_i] [DecidableEq ι_o]
     {p : Program (dsSig σ_s ι_i σ_o) B r} {time₁ time₂ : AddressSpaceStore (DSPort ι_s ι_i ι_o) → ℕ}
     {st : AddressSpaceStore ι_s} {calls : List (AddressSpaceStore ι_i × AddressSpaceStore ι_o)}
     {post₁ post₂ : AddressSpaceStore ι_s → List (AddressSpaceStore ι_o) → Prop}
-    (h : DemonicRunSeq w p time₁ st calls post₁)
+    (h : RunSeq w p time₁ st calls post₁)
     (hpost : ∀ stFin outs, post₁ stFin outs → post₂ stFin outs)
     (htime : ∀ s, time₁ s ≤ time₂ s) :
-    DemonicRunSeq w p time₂ st calls post₂ := by
+    RunSeq w p time₂ st calls post₂ := by
   induction calls generalizing st post₁ post₂ with
   | nil => exact hpost _ _ h
   | cons call rest ih =>
     obtain ⟨inp, out⟩ := call
-    exact DemonicHaltsPeak.mono h
+    exact HaltsPeak.mono h
       (fun fin _ hnext => ih hnext fun _ _ hp => hpost _ _ hp) (htime _)
 
 /-- Deterministic fixed-width implementation of `spec`, storing a preserved state representation
@@ -252,7 +253,7 @@ structure DataStructureImpl [DecidableEq ι_s] [DecidableEq ι_i] [DecidableEq �
   init_inv : ∀ st, st.Bounded → spec.initPre st → inv st
   /-- Program realizing each operation call from zeroed registers. -/
   opProg : Program (dsSig σ_s ι_i σ_o) B r
-  /-- Per-operation worst-case demonic step budget. -/
+  /-- Per-operation step budget. -/
   opTime : AddressSpaceStore (DSPort ι_s ι_i ι_o) → ℕ
   /-- Single-operation soundness established through `Program.SolvesAt`. -/
   op_sound : opProg.SolvesAt w (spec.toProblemSpec inv) opTime
@@ -267,7 +268,7 @@ theorem DataStructureImpl.runSeq [DecidableEq ι_s] [DecidableEq ι_i] [Decidabl
     {st : AddressSpaceStore ι_s} (hb : st.Bounded) (hinv : impl.inv st)
     (calls : List (AddressSpaceStore ι_i × AddressSpaceStore ι_o))
     (hcalls : spec.CallsValid impl.inv st calls) :
-    DemonicRunSeq w impl.opProg impl.opTime st calls
+    RunSeq w impl.opProg impl.opTime st calls
       (fun stFin outs => impl.inv stFin ∧ stFin.Bounded ∧ spec.TracePost st calls stFin outs) := by
   induction calls generalizing st with
   | nil => exact ⟨hinv, hb, rfl, rfl⟩
@@ -332,7 +333,7 @@ structure RandDataStructureImpl [DecidableEq ι_s] [DecidableEq ι_i] [Decidable
   init_inv : ∀ st, st.Bounded → spec.initPre st → inv st
   /-- Program realizing each operation call from zeroed registers. -/
   opProg : Program (dsSig σ_s ι_i σ_o) B r
-  /-- Per-operation worst-case adaptive-adversary expected step bound. -/
+  /-- Per-operation expected step bound. -/
   opTime : AddressSpaceStore (DSPort ι_s ι_i ι_o) → ℝ≥0∞
   /-- Single-operation soundness established through `Program.SolvesRandAt`. -/
   op_sound : opProg.SolvesRandAt w (spec.toProblemSpec inv) opTime

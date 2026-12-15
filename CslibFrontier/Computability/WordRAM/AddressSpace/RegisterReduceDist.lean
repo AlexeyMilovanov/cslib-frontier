@@ -437,7 +437,8 @@ private example :
   have h5 : Fits 4 5 := by decide
   have hc1 : CodeExecDist (σ := σ₀) (B := .exact) 4 (.op (.const (1 : Fin 3) 5)) x₀ (fun _ => 0)
       (1 : ℕ) (PMF.pure (x₀.set 1 5)) :=
-    .of_codeExecPeak (.op (Data.put_eq_some.mpr ⟨h5, rfl⟩) ⟨rfl, fun _ => le_rfl⟩)
+    .of_codeExecPeak (.op (Data.put_eq_some.mpr ⟨h5, rfl⟩) ⟨rfl, fun _ => by simp [x₀, Data.init,
+      Data.set, AddressSpace.empty]⟩)
   have hc2 : CodeExecDist (σ := σ₀) (B := .exact) 4 (.rand (0 : Fin 3) 1) (x₀.set 1 5)
       (fun _ => 0) 1 _ :=
     .rand (fun _ => le_rfl) (by simpa [Data.set] using h5)

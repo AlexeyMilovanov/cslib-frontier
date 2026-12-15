@@ -143,7 +143,7 @@ theorem peakFitsOpSeq_lifecycleOps :
 
 /-- End-to-end verification of `seq_expected_amortized` across `lifecycleOps`, checking `.state`
 boundedness, width `64`, resting `1 · OPT` space, `O(1)` amortized instruction bound (`initSteps =
-69` for initialization and at most `15 * (resizableCharge + 9)` for the 15 operations), and exact
+59` for initialization and at most `15 * (resizableCharge + 9)` for the 15 operations), and exact
 query outputs (`some (2 ^ 64 - 1)`, `some 500`, `none`, `none`). -/
 theorem test_seq_expected_amortized_lifecycle :
     let C := obliviousImpl (U := 64) (V := 2 ^ 64) (w := 64)

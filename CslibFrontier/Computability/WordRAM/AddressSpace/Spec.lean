@@ -16,8 +16,8 @@ public import CslibFrontier.Computability.WordRAM.AddressSpace.Defs
 This module specifies computational problems purely as precondition/postcondition relations on
 `Cslib.WordRAM.AddressSpaceStore` (`Cslib.WordRAM.AddressSpace.ProblemSpec`), with no mention of an
 operation basis, register count, or CPU word width. Fixed-width (`Program.SolvesAt`,
-`CPUModel.Solves`) and uniform-program (`UniformSolves`) realization contracts quantify over demonic
-halting derivations from `Cslib.WordRAM.AddressSpace.DemonicHalts` and transport without overhead
+`CPUModel.Solves`) and uniform-program (`UniformSolves`) realization contracts quantify over
+halting derivations from `Cslib.WordRAM.AddressSpace.Halts` and transport without overhead
 across basis simulations and address-space-capability weakening while keeping `pre` and `post`
 fixed.
 
@@ -65,11 +65,11 @@ structure ProblemSpec.{u} {ι : Type u} (σ : AddressSpaceSig ι) where
 
 variable {ι : Type*} {σ σ₁ σ₂ : AddressSpaceSig ι} {B B' : Basis} {r : ℕ}
 
-/-- Program `p` solves `spec` at CPU width `w` within `time` steps when it demonically halts
-satisfying `spec.post s` from every bounded address space store `s` meeting `spec.pre s`. -/
+/-- Program `p` solves `spec` at CPU width `w` within `time` steps when it halts satisfying
+`spec.post s` from every bounded address space store `s` meeting `spec.pre s`. -/
 @[expose] def Program.SolvesAt [DecidableEq ι] (w : ℕ) (p : Program σ B r)
     (spec : ProblemSpec σ) (time : AddressSpaceStore ι → ℕ) : Prop :=
-  ∀ s, s.Bounded → spec.pre s → DemonicHalts w p (.init s) (spec.post s) (time s)
+  ∀ s, s.Bounded → spec.pre s → Halts w p (.init s) (spec.post s) (time s)
 
 /-- `CPUModel` `M` solves `spec` within `time` steps if some program over `M`'s basis and register
 count solves `spec` at `M.wordWidth`. -/
@@ -86,7 +86,7 @@ and a single program over basis `B` and `r` registers uniformly solves `spec` on
   (∀ s, s.Bounded → spec.pre s → ∃ w, allowed w s) ∧
     ∃ p : Program σ B r,
       ∀ w s, allowed w s → s.Bounded → spec.pre s →
-        DemonicHalts w p (.init s) (spec.post s) (time w s)
+        Halts w p (.init s) (spec.post s) (time w s)
 
 /-- Transport `Program.SolvesAt` along a basis simulation with the same spec and time bound. -/
 theorem Program.SolvesAt.mapSimulates [DecidableEq ι] {w : ℕ} {p : Program σ B r}

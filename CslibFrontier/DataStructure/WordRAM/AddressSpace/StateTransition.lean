@@ -60,7 +60,7 @@ independent of `StateTransitionSpec`.
   `Cslib.DataStructure.WordRAM.AddressSpace.StateTransitionImpl.ExecSteps`,
   `Cslib.DataStructure.WordRAM.AddressSpace.StateTransitionImpl.ExecProgramSteps`: unannotated
   minimal-budget execution adapter into `Cslib.DataStructure.StateTransitionImpl` plus structured
-  (`CodeExecPeak`) and flat (`DemonicHaltsPeak`) multi-operation execution relations.
+  (`CodeExecPeak`) and flat (`HaltsPeak`) multi-operation execution relations.
 
 ## Main results
 
@@ -79,7 +79,7 @@ independent of `StateTransitionSpec`.
 * `Cslib.DataStructure.WordRAM.AddressSpace.StateTransitionImpl.ExecSteps.toExecProgramSteps`,
   `Cslib.DataStructure.WordRAM.AddressSpace.StateTransitionImpl.seq_program_amortized`,
   `Cslib.DataStructure.WordRAM.AddressSpace.StateTransitionImpl.not_execProgramSteps_halt`:
-  compilation to flat `DemonicHaltsPeak` (charging `+ 1` step per trailing `Instr.halt`) and
+  compilation to flat `HaltsPeak` (charging `+ 1` step per trailing `Instr.halt`) and
   rejection of a trivial `[.halt]` operation stub.
 
 ## References
@@ -198,7 +198,7 @@ end DSCode
 
 /-! ## Deterministic `StateTransitionImpl` -/
 
-/-- Deterministic (demonic-growth-resilient) potential-amortized certificate for `P : DSCode
+/-- Deterministic potential-amortized certificate for `P : DSCode
 resizeMode B r` realizing `D : StateTransitionSpec` at CPU register width `w`, persistent `.state`
 cell width `stateWidth`, and initial abstract state `s₀`. -/
 structure StateTransitionImpl {resizeMode : ResizeMode} {B : Basis} {r : ℕ}
@@ -244,7 +244,7 @@ structure StateTransitionImpl {resizeMode : ResizeMode} {B : Basis} {r : ℕ}
   bounded : ∀ {s st}, rep s st → st.Bounded ∧ st.width = stateWidth
   /-- Represented `.state` banks satisfy the resting frontier bound `spaceBound s`. -/
   frontier_le : ∀ {s st}, rep s st → st.frontier ≤ spaceBound s
-  /-- Demonic-safe initialization of `P.initCode` from zeroed registers when `Fits w initPeak`. -/
+  /-- Fault-free initialization of `P.initCode` from zeroed registers when `Fits w initPeak`. -/
   init_exec : Fits w initPeak →
     ∃ y : Data ThreeAddressSpacePort r,
       CodeExecPeak w P.initCode
@@ -254,7 +254,7 @@ structure StateTransitionImpl {resizeMode : ResizeMode} {B : Basis} {r : ℕ}
         initTime ∧
       rep s₀ (y.addressSpaces .state) ∧
       potential (y.addressSpaces .state) ≤ initPotential
-  /-- Demonic-safe execution of `P.opCode` from zeroed registers on admissible `o` when
+  /-- Fault-free execution of `P.opCode` from zeroed registers on admissible `o` when
   `Fits w (peakSpaceBound s o)`, meeting the amortized potential inequality ([CLRS2009]). -/
   step_exec : ∀ {s : D.State} {st : WordRAM.AddressSpace} (o : D.Op),
     rep s st → D.valid s o → Fits w (peakSpaceBound s o) →
@@ -419,22 +419,22 @@ private theorem codeExec_addressSpaces_eq
     (h₁ : CodeExec w c (.init init) (· = y₁) n₁) (h₂ : CodeExec w c (.init init) (· = y₂) n₂) :
     y₁.addressSpaces = y₂.addressSpaces := by
   have h₁' :
-      DemonicHalts w c.program (.init init) (· = y₁.addressSpaces) (max (n₁ + 1) (n₂ + 1)) :=
+      Halts w c.program (.init init) (· = y₁.addressSpaces) (max (n₁ + 1) (n₂ + 1)) :=
     h₁.program_halts.mono (fun _ _ ⟨_, hs, rfl⟩ => hs.symm) (le_max_left _ _)
   have h₂' :
-      DemonicHalts w c.program (.init init) (· = y₂.addressSpaces) (max (n₁ + 1) (n₂ + 1)) :=
+      Halts w c.program (.init init) (· = y₂.addressSpaces) (max (n₁ + 1) (n₂ + 1)) :=
     h₂.program_halts.mono (fun _ _ ⟨_, hs, rfl⟩ => hs.symm) (le_max_right _ _)
-  obtain ⟨fin₁, hfin₁, he₁⟩ := runRand_eq_pure_halted_iff.mpr h₁' (fun _ _ _ => 0)
-  obtain ⟨fin₂, hfin₂, he₂⟩ := runRand_eq_pure_halted_iff.mpr h₂' (fun _ _ _ => 0)
+  obtain ⟨fin₁, hfin₁, he₁⟩ := runRand_eq_pure_halted_iff.mpr h₁'
+  obtain ⟨fin₂, hfin₂, he₂⟩ := runRand_eq_pure_halted_iff.mpr h₂'
   cases (PFunctor.FreeM.pure_inj _ _).mp (he₁.symm.trans he₂)
   exact hfin₁.symm.trans hfin₂
 
 /-- Unannotated single-operation native execution relation for `P.opCode` on the persistent
-`.state` bank `st : WordRAM.AddressSpace`: every demonic `grow` fill halts from
+`.state` bank `st : WordRAM.AddressSpace`: execution halts from
 `Data.init (C.opStore o st)` at a machine state whose `.state` bank is `st'` and whose `.output`
 bank decodes to `a`, and `n` is the least `CodeExec` worst-case step budget witnessing such a
 pinned exit. Note that `CodeExec ... (· = y) n` pins the full terminal machine state `y`, including
-CPU registers and any `.grow`-allocated `.state` cells under demonic fill. No abstract state, step
+CPU registers and any `.grow`-allocated `.state` cells. No abstract state, step
 relation, representation invariant, or cost bound appears in this judgment. -/
 @[expose] def StepExec (C : StateTransitionImpl P D w stateWidth s₀) :
     Execution D WordRAM.AddressSpace ℕ :=
@@ -557,9 +557,9 @@ theorem seq_amortized (C : StateTransitionImpl P D w stateWidth s₀)
     C.steps_amortized ops hr₀ hv hfit_ops
   exact ⟨y₀, tr, s_fin, st_fin, t_ops, he_init, hr₀, hsteps, hops, htr, hr_fin, by omega⟩
 
-/-! ## Flat `DemonicHaltsPeak` compilation and `.halt` rejection -/
+/-! ## Flat `HaltsPeak` compilation and `.halt` rejection -/
 
-/-- Flat-program multi-operation execution relation over `DemonicHaltsPeak`. -/
+/-- Flat-program multi-operation execution relation over `HaltsPeak`. -/
 inductive ExecProgramSteps (C : StateTransitionImpl P D w stateWidth s₀)
     (p_op : Program (ThreeAddressSpaceSig (.readWrite resizeMode)) B r) :
     D.State → WordRAM.AddressSpace → List D.Op → D.Transcript → D.State →
@@ -569,7 +569,7 @@ inductive ExecProgramSteps (C : StateTransitionImpl P D w stateWidth s₀)
   | cons {s s₁ s_fin : D.State} {st st_fin : WordRAM.AddressSpace}
       {fin : AddressSpaceStore ThreeAddressSpacePort} {o : D.Op} {ops : List D.Op}
       {a : D.Result o} {tr : D.Transcript} {n_op rest : ℕ} :
-      DemonicHaltsPeak w p_op (.init (C.opStore o st))
+      HaltsPeak w p_op (.init (C.opStore o st))
         (fun store peak => store = fin ∧ ∀ p, peak p ≤ C.opPeakBound s o p) n_op →
       D.step s o s₁ a →
       C.decodeOp o (fin .output) = some a →
@@ -587,7 +587,7 @@ theorem ExecSteps.toExecProgramSteps {C : StateTransitionImpl P D w stateWidth s
   induction h with
   | nil s st => exact .nil s st
   | @cons s s₁ _ st _ y o ops a tr n rest he hstep hdec hrep _ ih =>
-    have hprog : DemonicHaltsPeak w P.opProg (.init (C.opStore o st))
+    have hprog : HaltsPeak w P.opProg (.init (C.opStore o st))
         (fun store peak => store = y.addressSpaces ∧ ∀ p, peak p ≤ C.opPeakBound s o p) (n + 1) :=
       he.program_halts.mono (fun _ _ ⟨_, hstore, rfl, hpk⟩ => ⟨hstore.symm, hpk⟩) le_rfl
     have hlen : (n + 1) + (rest + ops.length) = (n + rest) + (o :: ops).length := by
@@ -602,7 +602,7 @@ theorem seq_program_amortized (C : StateTransitionImpl P D w stateWidth s₀)
     (hv : D.ValidOpSeq s₀ ops) (hfit_ops : PeakFitsOpSeq w C.peakSpaceBound s₀ ops) :
     ∃ (fin₀ : AddressSpaceStore ThreeAddressSpacePort) (tr : D.Transcript) (s_fin : D.State)
       (st_fin : WordRAM.AddressSpace) (t_prog : ℕ),
-      DemonicHaltsPeak w P.initProg (.init C.initStore)
+      HaltsPeak w P.initProg (.init C.initStore)
         (fun store peak => store = fin₀ ∧ ∀ p, peak p ≤ C.initPeakBound p) (C.initTime + 1) ∧
       C.rep s₀ (fin₀ .state) ∧
       C.ExecProgramSteps P.opProg s₀ (fin₀ .state) ops tr s_fin st_fin t_prog ∧
@@ -638,7 +638,7 @@ theorem not_execProgramSteps_halt (C : StateTransitionImpl P D w stateWidth s₀
     | halt _ hpost =>
       obtain ⟨rfl, _⟩ := hpost
       exact hbad _ _ hstep ⟨hdec, hrep⟩
-    | op hp _ _ | grow hp _ _ | jump hp _ | branch hp _ =>
+    | op hp _ _ | jump hp _ | branch hp _ =>
       cases hp
 
 end StateTransitionImpl

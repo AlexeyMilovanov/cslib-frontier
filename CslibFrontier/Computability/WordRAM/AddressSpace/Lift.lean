@@ -356,7 +356,7 @@ theorem CodeExecPeak.of_execBoundedExact [DecidableEq ι] {w L n : ℕ}
   | op hb he =>
     have hf (hLp : 0 < L) := eval_fits_of_boundedAccess (hregs hLp) hmem hb he
     exact .op (liftSingleOp_eval hw hL hregs hmem hb he)
-      ⟨rfl, fun _ => rfl, fun hLp => (hf hLp).1,
+      ⟨rfl, fun _ => by simp, fun hLp => (hf hLp).1,
         fun a ha => by simpa using (hf (Nat.zero_lt_of_lt ha)).2 a ha⟩
   | seq _ _ ih₁ ih₂ =>
     exact .seq (ih₁ hw hL hregs hmem rfl) (join hw hL @ih₂)

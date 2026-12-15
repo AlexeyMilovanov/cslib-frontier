@@ -240,10 +240,8 @@ def compileSingleWithRand (isExact : Bool) {r k : ℕ} (portIdx : ι → Fin k)
   | Cslib.Program.Code.skip => .skip
   | Cslib.Program.Code.op (.op o) =>
     compilePortOp (singleLayout r k) (compileOpSingle isExact) (clearASSingleScratch r k)
+      (fun d s => .op (.copy (asSingleReg r k d) s))
       (fun d s => .op (.copy (asSingleReg r k d) s)) portIdx baseOf o
-  | Cslib.Program.Code.op (.grow d t hg) =>
-    .seq (.seq (.op (.copy (asSingleReg r k d) (asSingleSizeReg r k (portIdx t))))
-      (growPortCode (singleLayout r k) (portIdx t) (baseOf t) t hg)) (clearASSingleScratch r k)
   | Cslib.Program.Code.op (.rand d s) => compileRand d s
   | Cslib.Program.Code.seq c₁ c₂ =>
     .seq (compileSingleWithRand isExact portIdx baseOf compileRand c₁)
@@ -428,20 +426,18 @@ theorem compileSingleWithRand_execPeak {isExact : Bool} [DecidableEq ι] {r k w�
     rw [compileSingleWithRand, Nat.mul_one]
     exact compilePortOp_exec (C := 1) hpInj hw₂ (by omega) (@singleRegRel_congr r k)
       (fun fo _ => singleFlatOpSim hw₂ hle fo) (fun _ _ => compileOpSingle_storeFree trivial)
-      clearASSingleScratch_exec le_rfl (by decide) (fun _ _ _ => copyKept_exec hle hrel) hfitEnd
-      (singleRel_iff.mp hrel) (hpeak _ _ hp (AddressSpace.Op.eval_bounded hrel.src_bounded he))
-      he hp
-  | @grow d t hg _ _ hfitS hp =>
-    rw [compileSingleWithRand, Nat.mul_one]
-    have hleS := grow_le_peak hrel.src_bounded (by fits) hp hpeak
-    have hcpy := hrel.size_eq t ▸ CodeExecPeak.copy (σ := σ) (B := .exact) (w := w₂)
-      (x := tgt) (d := asSingleReg r k d) (s := asSingleSizeReg r k (portIdx t))
-    exact (withClear_exec
-      (growPort_exec (C := 1) hpInj (by omega) (@singleRegRel_congr r k) hcpy
-        (singleRel_iff.mp (asSingleRel_set_reg hle hrel d (by fits))) rfl
-        (fun q => Function.update_of_ne (size_ne_embed q _) _ _)
-        (fits_packed_mono (hfitEnd t) hleS) (hfitS.mono hle) hp)
-      clearASSingleScratch_exec).mono_bound (by decide)
+      clearASSingleScratch_exec le_rfl (by decide) (fun _ _ _ => copyKept_exec hle hrel)
+      (fun d t _ _ hfitE hfitS hpush hp' => by
+        have hcpy := hrel.size_eq t ▸ CodeExecPeak.copy (σ := σ) (B := .exact) (w := w₂)
+          (x := tgt) (d := asSingleReg r k d) (s := asSingleSizeReg r k (portIdx t))
+        exact (withClear_exec
+          (growPort_exec (C := 1) hpInj (by omega) (@singleRegRel_congr r k) hcpy
+            (singleRel_iff.mp (asSingleRel_set_reg hle hrel d (by fits))) rfl
+            (fun q => Function.update_of_ne (size_ne_embed q _) _ _)
+            hfitE (hfitS.mono hle) hpush hp')
+          clearASSingleScratch_exec).mono_bound (by decide))
+      hfitEnd (singleRel_iff.mp hrel)
+      (hpeak _ _ hp (AddressSpace.Op.eval_bounded hrel.src_bounded he)) he hp
   | seq _ h₂ ih₁ ih₂ =>
     rw [compileSingleWithRand_seq, Nat.mul_add]
     exact (ih₁ hrel (peak_le_left_of_seq h₂ hpeak)).seq
@@ -564,7 +560,7 @@ private theorem exRel : ASSingleRel 3 2 3 4 exPortIdx exBaseOf exSrc exTgt where
 private def exCode : AddressSpace.Code exSig (wordBasis true) 3 :=
   .seq (.op (.const 1 1)) <|
   .seq (.op (.load 0 false 1)) <|
-  .seq (.grow 1 true rfl) <|
+  .seq (.op (.grow 1 true rfl)) <|
   .seq (.op (.store true rfl 1 0)) <|
   .seq (.op (.addressSpaceLen 1 true)) <|
   .seq (.op (.addressSpaceWidth 2 false)) <|
@@ -579,16 +575,16 @@ private theorem exCode_exec : CodeExecPeak 3 exCode exSrc exPost 7 := by
   refine CodeExecPeak.mono_bound (b₁ := 1 + (1 + (1 + (1 + (1 + (1 + 1)))))) ?_ le_rfl
   refine CodeExecPeak.seq_eq_same (CodeExecPeak.const (by decide)) (fun _ => le_rfl) ?_
   refine CodeExecPeak.seq_eq_same (y := (exSrc.set 1 1).set 0 6)
-    (.op (y := (exSrc.set 1 1).set 0 6) rfl ⟨rfl, fun _ => rfl⟩) (fun _ => le_rfl) ?_
-  refine CodeExecPeak.grow_seq (by decide) fun v t' hpush => ?_
-  obtain ⟨-, rfl⟩ := AddressSpace.push?_eq_some.mp hpush
+    (.op (y := (exSrc.set 1 1).set 0 6) rfl ⟨rfl, fun _ => max_self _⟩) (fun _ => le_rfl) ?_
+  refine CodeExecPeak.grow_seq (by decide) ?_
   refine CodeExecPeak.seq_eq_same
     (CodeExecPeak.store (show 0 < 1 by decide) (show Fits 3 6 by decide))
     (fun p => by cases p <;> exact le_rfl) ?_
   refine CodeExecPeak.seq_eq_same
     (CodeExecPeak.addressSpaceLen (show Fits 3 1 by decide)) (fun _ => le_rfl) ?_
   refine CodeExecPeak.seq_eq_same
-    (.op (AddressSpace.Data.put_eq_some.mpr ⟨show Fits 3 3 by decide, rfl⟩) ⟨rfl, fun _ => rfl⟩)
+    (.op (AddressSpace.Data.put_eq_some.mpr ⟨show Fits 3 3 by decide, rfl⟩)
+      ⟨rfl, fun _ => max_self _⟩)
     (fun _ => le_rfl) ?_
   exact (CodeExecPeak.shrink (show 1 ≤ 1 by decide)).mono (fun _ pk ⟨hz, hpk⟩ => hz ▸
     ⟨rfl, rfl, rfl, rfl, (hpk false).le, (hpk true).le⟩) le_rfl

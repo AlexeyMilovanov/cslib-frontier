@@ -41,8 +41,8 @@ frontier when `rm = .full`.
   (slot `0` persists the logical source `.state` frontier across calls because registers reset to
   `0` and `packedWords · w₁ w₂` is not injective when `w₁ < w₂`). In both modes the adjusted
   `initFrontier` is `packedWords cert.initFrontier w₁ w₂` (preserving `initFrontier = 0` for
-  empty-start `.full` certificates): when `rm = .full`, `initCode` first grows and zeroes one
-  `.state` cell (`4` steps, via `growZeroPrefix`) before dispatching, while `initPeak`,
+  empty-start `.full` certificates): when `rm = .full`, `initCode` first grows one zero-initialized
+  `.state` cell (`2` steps, via `growZeroPrefix`) before dispatching, while `initPeak`,
   `spaceBound`, and `peakSpaceBound` include `stateBase rm`.
 * `.input` carries a `3`- or `4`-word header (`inputBase readState`) holding
   `[w₁, inLen, outLen]`, plus `stLen` carrying `cert.initFrontier` at slot `3` when
@@ -229,10 +229,10 @@ abbrev adjustStepFactor (C w₁ w₂ maxBits : ℕ) : ℕ :=
 /-- Additive per-call instruction overhead of `adjustDSCode`, independent of `r`, `C`, `w₁`, and
 `w₂`: `2` dispatch reads, up to `2` branch steps, `2` dispatch-register clears, `8` (or `7` when
 `readState = false`) header-load steps, `stateBase rm` trailing state-frontier store steps, and
-(when `readState = true` and `rm = .full`, i.e. `.full` initialization) `4` leading steps
-(`growZeroCost 1`) to grow and zero one `.state` cell and clear scratch registers. -/
+(when `readState = true` and `rm = .full`, i.e. `.full` initialization) `2` leading steps
+(`growZeroCost 1`) to grow one zero-initialized `.state` cell and clear scratch register `1`. -/
 @[expose] def adjustCallOverhead (rm : ResizeMode) (readState : Bool) : ℕ :=
-  (if readState then 14 + 4 * stateBase rm else 13) + stateBase rm
+  (if readState then 14 + 2 * stateBase rm else 13) + stateBase rm
 
 private structure HeaderLayout (R : ℕ) where
   addr : Fin R
@@ -443,7 +443,7 @@ private theorem initStateHeaderCode_exec {B : Basis} {R w m : ℕ} (rm : ResizeM
       (initStateHeaderCode rm hle)
       (.init (callStore (zeroAddressSpace w m) inp w outLen))
       (fun z pk => z = dst ∧ ∀ p, pk p ≤ (dst.addressSpaces p).frontier)
-      (4 * stateBase rm) := by
+      (2 * stateBase rm) := by
   cases rm with
   | fixed =>
     dsimp only [initStateHeaderCode, stateBase]
@@ -452,7 +452,8 @@ private theorem initStateHeaderCode_exec {B : Basis} {R w m : ℕ} (rm : ResizeM
   | full =>
     dsimp only [initStateHeaderCode, stateBase] at hfit ⊢
     have hg := growZeroPrefix_callStore_execPeak (B := B) (r := 1) (w := w) (stateWidth := w)
-      (initFrontier := m) (outWidth := w) (initOutLen := outLen) inp (Nat.add_comm 1 m ▸ hfit)
+      (initFrontier := m) (outWidth := w) (initOutLen := outLen) inp
+      (fun _ => Nat.add_comm 1 m ▸ hfit)
     dsimp only at hg
     rw [Nat.add_comm m 1] at hg
     have hren := CodeExecPeak.rename_eq
@@ -658,7 +659,7 @@ private theorem wrapFromInit_execPeak {isExact : Bool} {rm : ResizeMode} {readSt
       (fun z pk => z = x1.set (dispReg1 r C) w₂ ∧ ∀ p, pk p = (tgt p).frontier) 1 :=
     .op (Data.put_eq_some.mpr
       ⟨by simpa [x1, Data.set, Data.init, hp.tgt_width .input] using fits_self w₂,
-        by simp [x1, Data.set, Data.init, hp.tgt_width .input]⟩) ⟨rfl, fun _ => rfl⟩
+        by simp [x1, Data.set, Data.init, hp.tgt_width .input]⟩) ⟨rfl, fun _ => max_self _⟩
   have hcond : (Cond.lt (dispReg1 r C) (dispReg0 r C)).Holds
       ⟨(x1.set (dispReg1 r C) w₂).regs, fun _ => 0⟩ ↔ w₂ < w₁ := by
     simp [Cond.Holds, x1, Data.set,
@@ -891,7 +892,7 @@ private theorem adjust_step_exec {isExact : Bool} {rm : ResizeMode} {C r w₁ w�
 The `4`-word initialization header requirement `hinitIn_fit` implies `3 ≤ w₂`, and
 `cert.initFrontier` is arbitrary. In both modes `initFrontier` is
 `packedWords cert.initFrontier w₁ w₂` (preserving `initFrontier = 0` when `cert.initFrontier = 0`):
-on `.full`, `initCode` grows and zeroes one `.state` cell (accounted for in
+on `.full`, `initCode` grows one zero-initialized `.state` cell (accounted for in
 `adjustCallOverhead .full true`), while `initPeak`, `spaceBound`, and `peakSpaceBound` include
 `stateBase rm`. Both `hfit₀_w₁` and `hpeak_w₁` are guarded by `w₁ < w₂` (when
 `w₂ ≤ w₁`, the source fit follows from the packed target peak fit via `le_packedWords_of_le`), and
@@ -986,7 +987,7 @@ private theorem exCell_init_exec (rm : ResizeMode) (isExact : Bool) (w : ℕ) (h
       CodeExecPeak w (exCellCode rm isExact).initCode
         (.init (callStore (zeroAddressSpace w (1 - stateBase rm)) (.empty w) w 0))
         (fun z pk => z = y ∧ ∀ p, pk p ≤ threeAddressSpacePeak 1 0 0 p)
-        (4 * stateBase rm) ∧
+        (2 * stateBase rm) ∧
       ((y.addressSpaces .state).Bounded ∧ (y.addressSpaces .state).width = w ∧
         (y.addressSpaces .state).frontier = 1 ∧ (y.addressSpaces .state).mem 0 = 0) ∧
       0 ≤ 0 := by
@@ -1053,7 +1054,7 @@ private abbrev exCellCert (rm : ResizeMode) (isExact : Bool) (w : ℕ) :
   peakSpaceBound _ _ := 1
   initFrontier := 1 - stateBase rm
   initPeak := 1
-  initTime := 4 * stateBase rm
+  initTime := 2 * stateBase rm
   charge _ _ := 3
   rep s st := st.Bounded ∧ st.width = w ∧ st.frontier = 1 ∧ st.mem 0 = s
   initInput := .empty w
@@ -1097,13 +1098,13 @@ private example (isExact : Bool) :
         (fun h => by omega)).toStandard
     (C₁.initFrontier = 0 ∧ C₁.spaceBound 0 = 2 ∧ C₁.peakSpaceBound 0 3 = 2 ∧
       ∃ fin₀ tr s_fin st_fin t,
-        DemonicHaltsPeak 4 P.initProg (.init C₁.initStore)
+        HaltsPeak 4 P.initProg (.init C₁.initStore)
           (fun s pk => s = fin₀ ∧ ∀ p, pk p ≤ C₁.initPeakBound p) (C₁.initTime + 1) ∧
         C₁.ExecProgramSteps P.opProg 0 (fin₀ .state) [3] tr s_fin st_fin t ∧
         tr = [⟨3, 3, 3⟩]) ∧
     (C₂.initFrontier = 0 ∧ C₂.spaceBound 0 = 3 ∧ C₂.peakSpaceBound 0 21 = 3 ∧
       ∃ fin₀ tr s_fin st_fin t,
-        DemonicHaltsPeak 3 P.initProg (.init C₂.initStore)
+        HaltsPeak 3 P.initProg (.init C₂.initStore)
           (fun s pk => s = fin₀ ∧ ∀ p, pk p ≤ C₂.initPeakBound p) (C₂.initTime + 1) ∧
         C₂.ExecProgramSteps P.opProg 0 (fin₀ .state) [21] tr s_fin st_fin t ∧
         tr = [⟨21, 21, 21⟩]) := by
