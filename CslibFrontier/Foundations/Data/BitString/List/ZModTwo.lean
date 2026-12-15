@@ -55,6 +55,19 @@ namespace Cslib.BitString
     (zmodToBits v).length = k := by
   simp [zmodToBits]
 
+/-- The last bit of a nonempty serialization is the last coordinate. -/
+theorem zmodToBits_getLastD {k : ℕ} (v : Fin (k + 1) → ZMod 2) :
+    (zmodToBits v).getLastD false = bitEquiv (v (Fin.last k)) := by
+  rw [zmodToBits, List.ofFn_succ_last, List.getLastD_concat]
+
+/-- Split a serialized vector into its first bit, middle coordinates, and last bit. -/
+theorem zmodToBits_splitEnds {k : ℕ} (v : Fin (k + 2) → ZMod 2) :
+    zmodToBits v =
+      bitEquiv (v 0) :: (zmodToBits (Fin.tail (Fin.init v)) ++ [bitEquiv (v (Fin.last _))]) := by
+  unfold zmodToBits
+  rw [List.ofFn_succ', List.concat_eq_append, List.ofFn_succ]
+  rfl
+
 /-- Serializing the word at a little-endian index gives its fixed-width low bits. -/
 theorem zmodToBits_zmodEquivFin_symm {k : ℕ} (i : Fin (2 ^ k)) :
     zmodToBits ((zmodEquivFin k).symm i) = lowBits k i.val := by

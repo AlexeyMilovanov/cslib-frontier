@@ -640,6 +640,12 @@ theorem exists_color_wrappedDeBruijnRoute_perm.{u}
   toFun w := Fin.snoc (Fin.cons 0 w) 0
   inj' := (Fin.snoc_left_injective 0).comp (Fin.cons_right_injective 0)
 
+/-- Removing both end bits from a gate word recovers its label. -/
+theorem tail_init_wrappedDeBruijnGateWord {n : ℕ} (g : Fin n → ZMod 2) :
+    Fin.tail (Fin.init (wrappedDeBruijnGateWord n g)) = g := by
+  change Fin.tail (Fin.init (Fin.snoc (Fin.cons 0 g) 0 : Fin (n + 2) → ZMod 2)) = g
+  rw [Fin.init_snoc, Fin.tail_cons]
+
 /-- Identify each input port by the edge bit from its gate. -/
 @[expose] def wrappedDeBruijnGateInputWord (n : ℕ) :
     ((Fin n → ZMod 2) × ZMod 2) ↪ (Fin (n + 2) → ZMod 2) where
@@ -678,10 +684,7 @@ theorem wrappedDeBruijnGateAt_eq_some_iff {n m : ℕ}
       exact fun hf => ⟨_, h.symm, hf⟩
     · exact fun h => nomatch h
   · rintro ⟨g, rfl, hg⟩
-    have hl : Fin.tail (Fin.init (wrappedDeBruijnGateWord n g)) = g := by
-      change Fin.tail (Fin.init (Fin.snoc (Fin.cons 0 g) 0 : Fin (n + 2) → ZMod 2)) = g
-      rw [Fin.init_snoc, Fin.tail_cons]
-    simp only [wrappedDeBruijnGateAt, hl, ite_true, hg]
+    simp only [wrappedDeBruijnGateAt, tail_init_wrappedDeBruijnGateWord, ite_true, hg]
 
 /-- Even a gate word carrying an AND gate is inactive one layer before the gates. -/
 private example :
