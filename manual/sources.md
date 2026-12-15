@@ -11825,6 +11825,15 @@ Marc Voorhoeve.
 *Indagationes Mathematicae* 41(1), 83–86, 1979 (bibliography key `Voorhoeve1979`). https://doi.org/10.1016/1385-7258(79)90012-X . The publisher journal copy was not inspected directly; Voorhoeve's cubic permanent bound `min_{A ∈ Λ(3, n)} per(A) ≥ 6 · (4/3)^(n-3)` and its recovery from Gurvits's theorem are verified in [gurvits2008](#gurvits2008) (Section 1, Remark 1.1 display (5), p. 3, and Section 2.1, Corollary 2.7(b) display (18), p. 8) and [schrijver1998](#schrijver1998) (Section 1, p. 1).
 Cited in [GurvitsMixedDiscriminant.lean](../CslibFrontier/Foundations/Combinatorics/GurvitsMixedDiscriminant.lean) for `Matrix.voorhoeve_gurvits_permanent_lower_bound_nat`.
 
+<a id="vrana-zuiddam26"></a>
+## vrana-zuiddam26
+
+Péter Vrana and Jeroen Zuiddam.
+*The asymptotic spectrum of tensors is connected*, [arXiv:2611.34664v1](https://arxiv.org/abs/2611.34664v1), 25 November 2026 (bibliography key `VranaZuiddam2026`).
+[Section 4.7, Theorem 4.8](https://arxiv.org/pdf/2611.34664v1#page=35) attributes the star-convexity theorem to Strassen.
+[Triangle.lean](../CslibFrontier/Foundations/LinearAlgebra/Tensor/Party/Price/Triangle.lean) recovers the inclusion of the perimeter-two face by slice rank and localization.
+Its semiperimeter inequality uses the progression-free restriction from [OpenAI, §5.1, pp. 24–25](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Euclidean-geometry-in-the-asymptotic-spectrum-of-tensors-November-24-2026/paper.pdf#page=25).
+
 <a id="vww18"></a>
 ## vww18
 

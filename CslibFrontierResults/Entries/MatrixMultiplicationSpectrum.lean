@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
+import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Triangle
 import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.StrassenRank
 import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.DirectSum
 import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.Perimeter
@@ -84,3 +85,36 @@ register_result "matrix-multiplication-asymptotic-sum" where
     gives the source conclusion. Lean uses polynomial local maps of arbitrary order followed \
     by restriction. The comparison with the rational maps of §3.1 by clearing poles and \
     truncation is explained in manual/sources.md. The exponent counts division-free gates."
+
+register_result "spectral-triangle-semiperimeter" where
+  title := "A shared bit on three sites costs at most half the perimeter"
+  topic := "algebraic complexity"
+  sources := [
+    { paper := OpenAI2026EuclideanSpectrum, theorem := "Triangle diagonal bound",
+      locator := "3344da59991e, §5.1, pp. 24–25, following Proposition 5.2" }
+  ]
+  theorems := [Cslib.PartyTensor.SpectralSpace.two_mul_delta_le_perimeter,
+    Cslib.PartyTensor.SpectralPoint.two_mul_unitExponent_le_perimeter]
+  review := .agentReviewed
+  reviewNote := "Codex reviewer sharp_geometry checked the progression-free restriction and \
+    the comparison with the shared-label exponent at the pinned revision."
+  scope := "For every compatible spectral space over a field and any three sites, including \
+    repeated sites. The pointwise version also holds over commutative semirings. We use \
+    n = 3m and Mathlib's Behrend bound. The copying increment and the Euclidean mean-width \
+    equality require additional arguments."
+
+register_result "spectral-triangle-face" where
+  title := "Every perimeter-two triangle with sides at most one is realized"
+  topic := "algebraic complexity"
+  sources := [
+    { paper := VranaZuiddam2026, theorem := "Inclusion of Γ in the logarithmic spectrum",
+      locator := "arXiv:2611.34664v1, §4.7, pp. 34–35, consequence of Theorem 4.8" }
+  ]
+  theorems := [Cslib.PartyTensor.SpectralPoint.exists_of_perimeter_two]
+  review := .agentReviewed
+  reviewNote := "Codex reviewer sharp_geometry checked Γ, the normalized construction and \
+    attribution to Strassen against Vrana and Zuiddam v1."
+  scope := "The three log₂ prices are those of the binary wires 02, 01 and 12 over any field. \
+    The local point takes value n on every n-label diagonal, so it is additive. We prove the \
+    face inclusion by the diagonal slice bound and localization. Full star-convexity is open \
+    in this development."
