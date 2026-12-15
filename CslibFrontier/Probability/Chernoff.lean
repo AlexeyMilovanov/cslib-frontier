@@ -14,6 +14,7 @@ public import Mathlib.Probability.Moments.Basic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Probability.BennettStep
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.ToReal
 import Mathlib.Probability.ProbabilityMassFunction.Integrals
@@ -37,8 +38,9 @@ apply to `[0, 1]`-valued scores and to a bound `μ` on the mean in the appropria
 The proofs follow the moment generating function method: Mathlib's Chernoff bound
 `ProbabilityTheory.measure_ge_le_exp_mul_mgf`, multiplicativity of the moment generating function
 under independence, and the convexity estimate `exp (t s) ≤ 1 + s (exp t - 1)` for `s ∈ [0, 1]`
-(`Cslib.Probability.PMF.mgf_pi_sum_le`). All client-facing statements are about ordinary PMF event
-probabilities. For fair coins, counting bit strings whose weight deviates from half the length,
+(`Cslib.Probability.PMF.mgf_pi_sum_le`). The subset bound uses the corresponding product measure.
+The other bounds use ordinary PMF event probabilities.
+For fair coins, counting bit strings whose weight deviates from half the length,
 the additive Hoeffding bound `Cslib.BitString.card_filter_le_card_filter_sub_half_le` is already
 stronger than the multiplicative forms, so no separate counting form is given here.
 
@@ -62,6 +64,8 @@ stronger than the multiplicative forms, so no separate counting form is given he
   `Cslib.Probability.PMF.pi_sum_abs_sub_ge_bernstein`: additive-deviation Bernstein–Chernoff upper,
   lower, and two-sided tails `exp (-t² / (2 (μ + t / 3)))` via `sq_div_two_mul_le_klFun_one_add`
   ([Bennett1962], [BoucheronLugosiMassart2013]).
+* `Cslib.Probability.PMF.measure_pi_sum_abs_sub_ge_of_card_le`: two-sided deviations
+  on a subset of i.i.d. draws at a common scale for several subset sizes.
 * `Cslib.Probability.PMF.chernoff_lower_tail`,
   `Cslib.Probability.PMF.bernoulli_sum_ge_add_bernstein`,
   `Cslib.Probability.PMF.bernoulli_sum_abs_sub_ge_bernstein`: i.i.d. `PMF.coin` specializations.
@@ -95,11 +99,8 @@ private theorem exp_mul_le_one_add_mul {s : ℝ} (hs : s ∈ Set.Icc 0 1) (t : �
 /-- Scores in `[0, 1]` on the support have a nonnegative mean. -/
 private theorem mean_nonneg (p : ∀ i, PMF (α i)) (score : ∀ i, α i → ℝ)
     (hscore : ∀ i a, a ∈ (p i).support → score i a ∈ Set.Icc 0 1) :
-    0 ≤ ∑ i, ∑ a, (p i a).toReal * score i a := by
-  refine Finset.sum_nonneg fun i _ => ?_
-  simpa only [mul_zero, Finset.sum_const_zero] using
-    sum_toReal_mul_mono_support (p i) (f := fun _ => 0) (g := score i)
-      (fun a ha => (hscore i a ha).1)
+    0 ≤ ∑ i, ∑ a, (p i a).toReal * score i a :=
+  Finset.sum_nonneg fun i _ => sum_toReal_mul_nonneg (p i) (fun a ha => (hscore i a ha).1)
 
 /-- **The Chernoff moment bound**: the moment generating function of a sum of independent scores
 in `[0, 1]` is at most `exp (mean * (exp t - 1))`. -/
@@ -410,6 +411,46 @@ theorem pi_sum_abs_sub_ge_bernstein (p : ∀ i, PMF (α i)) (score : ∀ i, α i
   linarith [toOuterMeasure_abs_sub_ge_toReal_le (pi p)
     (fun x => ∑ i, score i (x i)) (∑ i, ∑ a, (p i a).toReal * score i a) t,
     pi_sum_ge_add_bernstein p score hscore ht, pi_sum_le_sub_bernstein p score hscore ht]
+
+open Finset in
+/-- Two-sided Bernstein bound on a fixed subset of independent draws from the same law.
+A common scale `x` with `s.card ≤ 2 * x` lets different subsets use the same threshold
+and exponent. The bound includes the empty subset and zero thresholds. -/
+theorem measure_pi_sum_abs_sub_ge_of_card_le {Ω : Type*} [Finite Ω] [MeasurableSpace Ω]
+    [MeasurableSingletonClass Ω] (P : PMF Ω) {x η a : ℝ} (hη : 0 ≤ η) (hη' : η ≤ 1)
+    (s : Finset ι) (hs : (s.card : ℝ) ≤ 2 * x) (f : Ω → ℝ)
+    (hf : ∀ z ∈ P.support, f z ∈ Set.Icc (0 : ℝ) 1)
+    {p : ℝ} (hp : ∫ z, f z ∂P.toMeasure = p) (hpa : p ≤ a) :
+    (Measure.pi (fun _ : ι => P.toMeasure)).real
+      {ω | η * x * a ≤ |(∑ i ∈ s, f (ω i)) - s.card * p|} ≤
+        2 * Real.exp (-(η ^ 2 * x * a / 5)) := by
+  classical
+  let := Fintype.ofFinite Ω
+  simp only [PMF.integral_eq_sum, smul_eq_mul] at hp
+  have hp₀ := (sum_toReal_mul_nonneg P (f := f) (fun z hz => (hf z hz).1)).trans_eq hp
+  have ha := hp₀.trans hpa
+  have hx : 0 ≤ x := by linarith [Nat.cast_nonneg (α := ℝ) s.card]
+  rcases (show 0 ≤ η * x * a by positivity).eq_or_lt with ht | ht
+  · rw [show η ^ 2 * x * a = η * (η * x * a) by ring, ← ht]
+    exact measureReal_le_one.trans (by simp)
+  let score (i : ι) (z : Ω) := if i ∈ s then f z else 0
+  have hscore (i : ι) (z : Ω) (hz : z ∈ P.support) : score i z ∈ Set.Icc (0 : ℝ) 1 := by
+    by_cases hi : i ∈ s <;> simp [score, hi, hf z hz]
+  have h := pi_sum_abs_sub_ge_bernstein (fun _ : ι => P) score hscore ht.le
+  have hm (i : ι) : (∑ z, (P z).toReal * score i z) = if i ∈ s then p else 0 := by
+    by_cases hi : i ∈ s <;> simp [score, hi, hp]
+  simp only [hm, score, ← sum_filter, filter_mem_eq_inter, univ_inter, sum_const,
+    nsmul_eq_mul] at h
+  rw [← toMeasure_pi, measureReal_def,
+    PMF.toMeasure_apply_eq_toOuterMeasure_apply _ (Set.toFinite _).measurableSet]
+  refine h.trans (mul_le_mul_of_nonneg_left (Real.exp_le_exp.mpr ?_) zero_le_two)
+  rw [neg_le_neg_iff, le_div_iff₀ (by positivity)]
+  calc
+    _ ≤ η ^ 2 * x * a / 5 * (5 * x * a) := by
+      apply mul_le_mul_of_nonneg_left _ (by positivity)
+      nlinarith [mul_le_mul_of_nonneg_left hpa (Nat.cast_nonneg s.card),
+        mul_le_mul_of_nonneg_right hs ha, mul_le_mul_of_nonneg_right hη' (mul_nonneg hx ha)]
+    _ = _ := by ring
 
 private theorem sum_pi_coin_mean (k : ℕ) (p : I) :
     ∑ _i : Fin k, ∑ b : Bool, (coin p b).toReal * (if b then (1 : ℝ) else 0) = (p : ℝ) * k := by

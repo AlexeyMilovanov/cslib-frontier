@@ -3416,6 +3416,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSyst
 public import CslibFrontier.Logics.Propositional.ClauseSet.Subcube
 public import CslibFrontier.Crypto.Protocols.FuzzyLabeledPSI
 public import CslibFrontier.Foundations.Data.BitString.Flip
+public import CslibFrontier.GameTheory.Network.ReverseSampling
 public import CslibFrontier.Foundations.Logic.Function.FoldlUpdate
 public import CslibFrontier.Computability.Circuit.Boolean.BatchOr
 public import CslibFrontier.Foundations.Data.Finset.OrderEmb
@@ -7858,6 +7859,7 @@ public import CslibFrontier.Crypto.Protocols.BatchVerify.Concrete
 public import CslibFrontier.Foundations.BooleanAnalysis.MajorityFourier
 public import CslibFrontier.Computability.Circuit.NNF.Disjunction
 public import CslibFrontier.Tactic.Realize.Call
+public import CslibFrontier.GameTheory.Network.ReverseReachabilityCost
 public import CslibFrontier.Computability.TreeEval.Reader.Cert.Machine
 public import CslibFrontier.Logics.Propositional.DNF.ModelCount
 public import CslibFrontier.Algorithms.WordRAM.Quickselect
@@ -8088,6 +8090,7 @@ public import CslibFrontier.Computability.WordRAM.Trace.CheckerSlots
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.SaksZhou.Entry
 public import CslibFrontier.MachineLearning.Boosting.Margin
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunProp
+public import CslibFrontier.GameTheory.Network.ReverseInfluenceSampling
 public import CslibFrontier.Logics.Propositional.CNF.Branching
 public import CslibFrontier.Computability.Circuit.Boolean.Mod6.ModSixORDegree
 public import CslibFrontier.Computability.Complexity.FineGrained.PPSZ.Defs

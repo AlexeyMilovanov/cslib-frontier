@@ -2084,7 +2084,29 @@ For a failure probability bound $0<\beta<1$, choosing $J\ge 20n\log(2L/\beta)/(\
 The sample size condition implies $J>0$ in this range of $\beta$.
 The Lean guarantee also allows $\beta\ge1$, where the probability lower bound is nonpositive.
 For $\epsilon\ge1-1/e$, the influence comparison holds deterministically by nonnegativity and greedy still selects $k$ vertices.
-The budget stopping rule and runtime in Theorem 3.1 remain open.
+[ReverseReachabilityCost.lean](../CslibFrontier/GameTheory/Network/ReverseReachabilityCost.lean) charges one slot per external edge query.
+Write $d_v$ for the length of the padded incoming row of $v$ and $m_{\rm slot}=\sum_v d_v$.
+The transcript grows by $W(R)=\sum_{v\in R}d_v$ for a search from empty marks with result $R$.
+The singleton hit identity gives $\mathrm{AVG}=\mathbb E[W(R)]=\sum_{v\in V}d_v\sigma_{IC}(\{v\})/n$ without a seed budget.
+Exact rows give $d_v=\max(1,\deg^-(v))$.
+Extra candidates increase the charge whenever they lengthen the padded row.
+Adapting [§3, Claim 3.3, p. 7](https://arxiv.org/pdf/1212.0884v5#page=8) for $k\ge1$ gives $1\le\mathrm{AVG}=\mathbb E[W]\le m_{\rm slot}\mathrm{OPT}/n$.
+[ReverseSampling.lean](../CslibFrontier/GameTheory/Network/ReverseSampling.lean) keeps the first sample that brings cumulative cost to or above the positive integer budget $B$.
+The Lean argument `R` denotes the budget $B$.
+Each search costs at least one slot, so $B$ draws suffice and the final cost is less than $B+m_{\rm slot}$.
+We extend the stopping rule to $B=0$ by taking the empty prefix.
+The stopping index can reveal information about hits.
+Following [§3, Lemma 3.4, p. 7](https://arxiv.org/pdf/1212.0884v5#page=8) and the [proof of Theorem 3.1, pp. 9–10](https://arxiv.org/pdf/1212.0884v5#page=10), the proof compares two deterministic prefixes around $B/\mathrm{AVG}$.
+If the later endpoint exceeds the tape length, the entire tape gives the upper prefix.
+Both fixed and stopped sampling use [the same Bernstein bound](../CslibFrontier/Probability/Chernoff.lean) on a fixed subset of independent draws.
+At the earlier endpoint the proof bounds the hits of one fixed optimum over $\mathcal F_k$.
+At the later endpoint it bounds the hits of every size-$k$ set, since greedy always selects $k$ distinct vertices.
+[ReverseInfluenceSampling.lean](../CslibFrontier/GameTheory/Network/ReverseInfluenceSampling.lean) proves that the online program has the same output law as greedy on that stopped prefix.
+For $n\ge1$, $0\le k\le n$, $\epsilon>0$ and $B\ge2048m_{\rm slot} k\epsilon^{-2}\log n$, it returns $k$ seeds of influence at least $(1-1/e-\epsilon)\mathrm{OPT}$ with probability at least $3/5$.
+For $k=0$ or $k=n$, cardinality determines the output.
+For $\epsilon\ge1-1/e$, nonnegativity suffices for the influence comparison.
+This is an original slot-budget approximation step toward [§3, Theorem 3.1, p. 6](https://arxiv.org/pdf/1212.0884v5#page=7).
+The theorem's machine runtime and full graph-size guarantee remain open.
 
 <a id="borodin1977"></a>
 ## borodin1977

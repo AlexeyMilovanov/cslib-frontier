@@ -12,7 +12,6 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
 import CslibFrontier.Probability.Chernoff
-import Mathlib.Probability.ProbabilityMassFunction.Integrals
 
 /-!
 # Fixed-sample reverse influence sampling
@@ -25,8 +24,14 @@ The original analysis below uses a fixed number of independent draws. A union
 bound over all feasible sets controls the error for the data-dependent greedy
 solution. The optimum is used only in the proof, where it is at least the seed budget.
 
+## Main definitions
+
+* `fixedSampleGreedy` runs greedy coverage after a fixed number of online searches.
+
 ## Main results
 
+* `IndependentCascadeModel.card_le_influence` bounds influence below by the seed count.
+* `IndependentCascadeModel.measure_fixedSampleGreedy_approx` treats the independent sample law.
 * `IndependentCascadeModel.measure_rrCoverage_deviation` bounds both tails for a fixed sample size.
 * `IndependentCascadeModel.measure_rrCoverage_uniform` controls all candidates on the same RR draws.
 * `IndependentCascadeModel.fixedSampleGreedy_approx` proves the online output guarantee.
@@ -43,7 +48,7 @@ variable {V : Type*} [Fintype V] [DecidableEq V] [Nonempty V]
   {G : Digraph V} (IC : IndependentCascadeModel G) [DecidableRel G.Adj]
 
 /-- The mean hit indicator under the single-sample law, for use in concentration bounds. -/
-private theorem integral_rrHit (S : Finset V) :
+theorem integral_rrHit (S : Finset V) :
     (∫ R, (if (S ∩ R).Nonempty then (1 : ℝ) else 0) ∂IC.rrLaw.toMeasure) =
       IC.influence S / Fintype.card V := by
   have hn : (Fintype.card V : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
@@ -62,31 +67,10 @@ theorem measure_rrCoverage_deviation (S : Finset V) {J : ℕ}
     (Measure.pi (fun _ : Fin J => IC.rrLaw.toMeasure)).real
       {ω | η * J * a ≤ |rrCoverage ω S - J * (IC.influence S / Fintype.card V)|} ≤
         2 * Real.exp (-(η ^ 2 * J * a / 5)) := by
-  have hp₀ : 0 ≤ IC.influence S / Fintype.card V := by
-    rw [← IC.integral_rrHit S]
-    exact integral_nonneg fun _ => by split <;> simp
-  have ha := hp₀.trans hp
-  rcases (show 0 ≤ η * J * a by positivity).eq_or_lt with ht | ht
-  · rw [show η ^ 2 * J * a = η * (η * J * a) by ring, ← ht]
-    exact measureReal_le_one.trans (by simp)
-  have h := Cslib.Probability.PMF.pi_sum_abs_sub_ge_bernstein
-    (fun _ : Fin J => IC.rrLaw) (fun _ R => if (S ∩ R).Nonempty then (1 : ℝ) else 0)
-    (fun _ _ _ => by split <;> simp) ht.le
-  have hmean := IC.integral_rrHit S
-  simp only [PMF.integral_eq_sum, smul_eq_mul] at hmean
-  simp only [hmean, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul] at h
-  rw [← Cslib.Probability.PMF.toMeasure_pi, measureReal_def,
-    PMF.toMeasure_apply_eq_toOuterMeasure_apply _ (Set.toFinite _).measurableSet]
-  simp only [← sum_filter, sum_const, nsmul_eq_mul, mul_one] at h
-  simp only [rrCoverage_eq_card_filter]
-  refine h.trans (mul_le_mul_of_nonneg_left (Real.exp_le_exp.mpr ?_) zero_le_two)
-  rw [neg_le_neg_iff, le_div_iff₀ (by positivity)]
-  calc
-    _ ≤ η ^ 2 * J * a / 5 * (5 * J * a) := by
-      apply mul_le_mul_of_nonneg_left _ (by positivity)
-      nlinarith [mul_le_mul_of_nonneg_left hp (Nat.cast_nonneg J),
-        mul_le_mul_of_nonneg_right hη' (mul_nonneg (Nat.cast_nonneg J) ha)]
-    _ = _ := by ring
+  have h := Cslib.Probability.PMF.measure_pi_sum_abs_sub_ge_of_card_le
+    IC.rrLaw (x := J) hη hη' (univ : Finset (Fin J)) (by simp [two_mul])
+    _ (fun _ _ => by split <;> simp) (IC.integral_rrHit S) hp
+  simpa [rrCoverage_eq_card_filter, ← sum_filter] using h
 
 open Real Cslib.Algorithms.Lean.Submodular
 
