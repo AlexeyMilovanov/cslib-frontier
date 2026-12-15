@@ -6757,6 +6757,7 @@ public import CslibFrontier.Foundations.Algebra.Star.Unitary
 public import CslibFrontier.Probability.Divergence.FisherHellinger
 public import CslibFrontier.Crypto.Computational.LWR.Concrete
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.PartialTransposeCrossing.RankOne
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SeedSample
 public import CslibFrontier.Computability.Distributed.SetAgreement.AtomicSnapshot.Model
 public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.NativeReplay
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.CFI
