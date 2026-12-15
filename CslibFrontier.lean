@@ -5946,6 +5946,7 @@ public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.SearchBl
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryAddition
 public import CslibFrontier.DataStructure.Online.SkiRental
 public import CslibFrontier.Computability.Circuit.Fusion.Boolean
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeLayoutScore
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.Partition.Bridges
 public import CslibFrontier.Probability.KWiseIndependent.Restriction
 public import CslibFrontier.Logics.FirstOrder.FiniteVariable.Counting
