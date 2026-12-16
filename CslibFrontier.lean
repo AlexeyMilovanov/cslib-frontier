@@ -6825,6 +6825,7 @@ public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.Exec
 public import CslibFrontier.Languages.SQL.Value
 public import CslibFrontier.Algorithms.WordRAM.BurrowsWheeler
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Concrete
+public import CslibFrontier.Computability.Complexity.Parameterized.ColorCoding.Randomized
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0
 public import CslibFrontier.Computability.Complexity.Problems.BoundedHalting
 public import CslibFrontier.Foundations.Analysis.InteriorEhlichZeller

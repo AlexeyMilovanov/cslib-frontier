@@ -506,6 +506,7 @@ Noga Alon, Raphael Yuster, Uri Zwick.
 "Color-Coding."
 *Journal of the ACM* 42(4), 844–856, 1995. https://doi.org/10.1145/210332.210337 . Bibliographic data from the DOI record.
 The locator Lemma 3.1 (colorful paths by dynamic programming over color sets) was taken from secondary descriptions; the full text was not inspected in this pass.
+The randomized color-coding bound and algorithm cited in [ColorCoding/Randomized.lean](../CslibFrontier/Computability/Complexity/Parameterized/ColorCoding/Randomized.lean) and [parameterized complexity](machines-and-classes/parameterized-complexity.md) are likewise cited locator-free from secondary descriptions without inspecting the full text.
 
 <a id="alrabiahgoodmanmosheiffribeiro2025"></a>
 ## alrabiahgoodmanmosheiffribeiro2025
@@ -3457,6 +3458,7 @@ Inspected the authors' companion PDF dated 2016-05-30: Definitions 1.2–1.3 (p.
 On 2026-11-08 the same PDF returned HTTP 403, so the crown material of Section 2.3 cited by [Crown](../CslibFrontier/Foundations/Combinatorics/SimpleGraph/Crown.lean) was not inspected.
 Secondary sources number the crown lemma Lemma 2.14 and the `3k` kernel Theorem 2.16; these numbers are unverified and are not used in the Lean docstrings.
 The color-coding locators Section 5.2 and Lemma 5.5, the fpt-reduction locator Section 13.1, and the tree-decomposition locator Section 7.3.1 (weighted independent set, stated for `n`-vertex graphs), used in [parameterized complexity](machines-and-classes/parameterized-complexity.md), were not re-inspected.
+The randomized color-coding probability bound and algorithm cited in [ColorCoding/Randomized.lean](../CslibFrontier/Computability/Complexity/Parameterized/ColorCoding/Randomized.lean) and [parameterized complexity](machines-and-classes/parameterized-complexity.md) are taken from secondary descriptions; the primary PDF was not inspected, so [ColorCoding/Randomized.lean](../CslibFrontier/Computability/Complexity/Parameterized/ColorCoding/Randomized.lean) uses locator-free `[CyganEtAl2015]` citations without unverified section or lemma numbers.
 Section 4.4 (iterative compression for odd cycle transversal), cited by [OddCycleTransversal](../CslibFrontier/Foundations/Combinatorics/SimpleGraph/OddCycleTransversal.lean) and its algorithm, was not inspected either; its locator comes from secondary sources.
 Likewise, nice tree-decomposition normalization (Lemma 7.4, p. 161) and the clause-grouping `3-SAT`-to-`Clique` ETH lower bound (Theorem 14.21, p. 485) were inspected in the companion PDF and verified.
 The Word-RAM nice-tree CSP dynamic program in [WordRAM/TreeDecomposition/CSP.lean](../CslibFrontier/Algorithms/WordRAM/TreeDecomposition/CSP.lean) takes a pre-serialized nice tree decomposition and pre-materialized constraint tables (with `R.toNiceTreePruned` external to the machine and exact counting qualified for single-word `w > F.numVars · log₂ q` arithmetic), so it is not registered under Lemma 7.4; genuine Word-RAM Lemma 7.4 normalization and logarithmic-word multi-word counting remain open ([#9170](https://github.com/cslib-community/cslib-frontier/issues/9170)).
