@@ -17568,6 +17568,7 @@ public import CslibFrontier.Computability.Circuit.Monotone.Clique.LowerBound
 public import CslibFrontier.Computability.Circuit.Boolean.CodeReplication
 public import CslibFrontier.Computability.Communication.Discrepancy
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ValPerm
+public import CslibFrontier.Computability.WordRAM.Trace.AdviceRecords
 public import CslibFrontier.Computability.Circuit.Boolean.CriticalPath
 public import CslibFrontier.Crypto.Primitives.Hash.Keccak
 public import CslibFrontier.Computability.PCP.ColoringPolynomial
