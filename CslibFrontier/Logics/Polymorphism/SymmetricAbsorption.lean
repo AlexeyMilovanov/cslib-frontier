@@ -31,7 +31,7 @@ operations of every positive arity (`SymAlg`) [Barto and Kozik][BartoKozik2012].
 
 For arbitrary Taylor varieties, a proper linked subdirect subuniverse yields an absorbing
 subuniverse of some positive arity [Barto and Kozik][BartoKozik2012]. In the variety of `SymAlg`s
-(corresponding to width-`1` / basic-LP polymorphism algebras
+(corresponding to basic-LP polymorphism algebras
 [Kun et al.][KunODonnellTamakiYoshidaZhou2012]), the
 binary symmetric operation `SymAlg.op2` sharpens the absorbing arities to `2` and `3`: starting
 from a complete binary-tree term of arity `2 ^ |α|` and iterating a `(k ↦ k - 1)` arity-reduction
