@@ -10225,6 +10225,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Layered.PolyTime
 public import CslibFrontier.Probability.MarkovChain.LampChain
 public import CslibFrontier.Probability.RandomColoring
 public import CslibFrontier.Computability.Communication.NOF.BNSChung.Criterion
+public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Regularity
 public import CslibFrontier.Computability.Complexity.Classes.RP.Collapse
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Symmetry
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ExplicitBlockNetwork.GraphPolyTime
