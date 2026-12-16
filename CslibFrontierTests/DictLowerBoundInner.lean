@@ -484,12 +484,34 @@ theorem section5_inner_game_concrete_and_zero_probe_guard :
 
 section Regression14566
 
+open Cslib.BitString
+
+-- Check the public unfolding equation. The second bitmap records which shared cells differ,
+-- and the final block stores exactly their original post-A contents.
+open Classical in
 example {Op : Type*} {Result : Op → Type} {cells w : ℕ}
     (D : IndexedScheme Op Result cells w) (step₀ : ℕ) (C_bef : Mem cells w)
     (mask : Finset (Fin cells)) (ops_A ops_B : List Op) :
+    let afterA := (D.runInterval step₀ C_bef ops_A).2
+    let mixed := mixMem C_bef afterA mask
+    let probesB := D.probedCellsInterval step₀ mixed ops_B
+    let shared := D.probedCellsInterval step₀ C_bef ops_A ∩ probesB
+    let changed := shared.filter fun j => afterA j ≠ (D.runInterval step₀ mixed ops_B).2 j
     postMemDiffCode D step₀ C_bef mask ops_A ops_B =
-      postMemDiffCode D step₀ C_bef mask ops_A ops_B := by
-  dsimp only [postMemDiffCode]
+      encodeRestr probesB (fun j => decide (j ∈ shared)) ++
+        (encodeRestr shared (fun j => decide (j ∈ changed)) ++ encodeRestr changed afterA) :=
+  rfl
+
+-- Each run shares two probes. Deleting key 0 changes just one shared cell, adding one bit.
+example :
+    let ops := [Dynamic.Op.insert (0 : Fin 4) 0, .insert 1 0]
+    let code := postMemDiffCode bitmapScheme4.toIndexed 0 (zeroMem 4 1) {0, 1} ops
+    (code ops).length = 4 ∧ (code [.delete 0, .insert 1 0]).length = 5 := by
+  dsimp only
+  have hlen (S : Finset (Fin 4)) (f : Mem 4 1) : (encodeRestr S f).length = 1 * S.card := by
+    rw [length_encodeRestr, card_bitVec, ← pow_mul, Nat.clog_pow _ _ Nat.one_lt_two]
+  simp only [postMemDiffCode, List.length_append, length_encodeRestr_bool, hlen]
+  decide
 
 example {Op : Type*} {Result : Op → Type} {cells w m : ℕ} {γ t : ℝ}
     (D : IndexedScheme Op Result cells w) (step₀ : ℕ) (C_bef : Mem cells w)

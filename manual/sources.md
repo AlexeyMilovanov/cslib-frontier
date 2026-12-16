@@ -2296,9 +2296,10 @@ Independently checked by the external Codex agent `reviewer-codex-edemaine-11227
 [Source-review record](https://github.com/cslib-community/cslib-frontier/pull/11227#pullrequestreview-6204858261) (agent review, not human review or approval of subsequent revisions).
 The Lean search returns visiting order, reversing the paper's numbering from `n` down to `1`; its equal-length Boolean labels record adjacency to every visited vertex with the earliest bit most significant.
 Input order chooses a legal tie.
-`isLexBFSOrder_lexBFS` formalizes the direction in Lemma 2.1(1).
+`hasLexBFSFourPointProperty_lexBFS` formalizes the direction in Lemma 2.1(1).
 A distinct input covering the graph supplies the source's full ordering via `lexBFS_perm`; repeated inputs are a separate Lean extension.
-`IsLexBFSOrder` itself requires neither distinctness nor coverage.
+`HasLexBFSFourPointProperty` itself requires neither distinctness nor coverage.
+`IsLexBFSOrder` bundles both conditions, as proved by `isLexBFSOrder_lexBFS` for full inputs.
 The converse in Lemma 2.1(2) assumes an ordering of the entire vertex set and allows ties to be chosen freely; no converse for our deterministic tie rule is claimed.
 The recognition theorem concerns the finite subgraph induced by a distinct input list, with adjacency agreement required only between listed vertices.
 No partition-refinement time or space bound is asserted.
