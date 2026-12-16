@@ -34,9 +34,10 @@ Every arc leaving an internal vertex of a column tile follows its template or it
 numbered port exit and wall arm. The fan jogs attach the final relays to the boundary
 arcs of the fan tiles. The relay arms and fan jogs identify the installed destinations
 of the entry slots. Each relay arc retains its selected arm, jog, or host-cycle route.
-Inside each clause cap, the original arcs that remain after patching retain their routes.
+Each clause arc retains its cap support, bypass arm, bridge, or turn to the relays.
 The host-cycle connectors trace numbered basic exit arcs between clauses, relay
 columns and variable stations, and back to the first station.
+Every numbered arc has a route with its grid endpoints and a layout case for its source.
 -/
 
 public section
@@ -1951,13 +1952,37 @@ theorem clauseTurn_draws_arc (F : Formula n) (nonempty : F ≠ []) :
     change some (46, (laneHeight (3 * c.val + 2) true : ℤ)) = _
     rw [portHeight]
 
+/-- The layout routes out of a clause, indexed by the source vertex inside its cap. -/
+inductive ClauseSourceRoute (F : Formula n) (c : Fin F.length) : Fin 24 → Route → Prop
+  /-- An arc retained in the cap uses the support of its listed cap route. -/
+  | cap (u : Fin 24) (i : Fin ThreeOr.capGraph.edges.length)
+      (source : ThreeOr.capGraph.edges[i.val].1 = u.val) (route : Route)
+      (trace : support route = support ((placedClause c.val).routes.getD i.val [])) :
+      ClauseSourceRoute F c u route
+  /-- An inter-clause bridge leaves the cap's exit and enters the next cap. -/
+  | bridge (next : c.val + 1 < F.length) : ClauseSourceRoute F c 17 (clauseBridge c.val)
+  /-- The last cap's exit takes the turn to the first relay column. -/
+  | turn (last : c.val + 1 = F.length) : ClauseSourceRoute F c 17 (clauseTurn c.val)
+  /-- A literal bypass follows its arm from the cap to its first-column tile's entry stub. -/
+  | arm (literal : Fin 3) (j : Fin (columns F)) (first : j.val = 0)
+      (i : Fin (column F j).length) (lane : Fin ((column F j)[i.val].before).length)
+      (align : columnLane F j i.val + lane.val = 3 * c.val + literal.val)
+      (port : Fin (columnPatch F j i).instruction.portCount)
+      (tag : (columnPatch F j i).instruction.port port = (.literal c literal, false))
+      (trace : let arm := clauseArm c.val literal false
+        let stub := ((columnPatch F j i).entryArc port).route
+        support (arm ++ stub.tail) = support arm ∪ support stub) :
+      ClauseSourceRoute F c (ThreeOr.site literal)
+        (clauseArm c.val literal false ++ ((columnPatch F j i).entryArc port).route.tail)
+
 /-- Every arc leaving a clause vertex has a simple directed orthogonal route along its cap,
 host connector, or bypass arm and tile entry. -/
 theorem clauseSource_draws_arc (F : Formula n) (c : Fin F.length) (u : Fin 24) {y : ℕ}
     (edge : (24 * c.val + u.val, y) ∈ (directedGraph F).edges) :
     ∃ route : Route, IsOrthogonal route ∧ IsSimple route ∧
       route.head? = (gridVertexPositions F)[24 * c.val + u.val]? ∧
-      route.getLast? = (gridVertexPositions F)[y]? := by
+      route.getLast? = (gridVertexPositions F)[y]? ∧
+      ClauseSourceRoute F c u route := by
   rcases mem_directedGraph_clause_source_cases F c u edge with
     ⟨v, arc, dest⟩ | ⟨rfl, rfl⟩ | ⟨literal, rfl, dest⟩
   · have mem : (u.val, v.val) ∈ ThreeOr.capGraph.edges := by
@@ -1968,23 +1993,27 @@ theorem clauseSource_draws_arc (F : Formula n) (c : Fin F.length) (u : Fin 24) {
     dsimp only at h
     rw [eq] at h
     rw [← dest] at h
-    obtain ⟨route, orthogonal, simple, start, finish, _⟩ := h
-    exact ⟨route, orthogonal, simple, start, finish⟩
+    obtain ⟨route, orthogonal, simple, start, finish, trace⟩ := h
+    exact ⟨route, orthogonal, simple, start, finish,
+      .cap u ⟨i, hi⟩ (congrArg Prod.fst eq) route trace⟩
   · by_cases next : c.val + 1 < F.length
     · have ⟨_, start, finish⟩ := clauseBridge_draws_arc F c next
-      exact ⟨_, (clauseBridge_valid c.val).1, (clauseBridge_valid c.val).2, start.symm, finish.symm⟩
+      exact ⟨_, (clauseBridge_valid c.val).1, (clauseBridge_valid c.val).2, start.symm,
+        finish.symm, .bridge next⟩
     · have last : c.val + 1 = F.length := by have := c.isLt; omega
       have nonempty : F ≠ [] := List.length_pos_iff.mp (Nat.zero_lt_of_lt c.isLt)
       have ⟨_, start, finish⟩ := clauseTurn_draws_arc F nonempty
       have index : F.length - 1 = c.val := by omega
       rw [index] at start finish
       rw [last]
-      exact ⟨_, (clauseTurn_valid _).1, (clauseTurn_valid _).2, start.symm, finish.symm⟩
+      exact ⟨_, (clauseTurn_valid _).1, (clauseTurn_valid _).2, start.symm,
+        finish.symm, .turn last⟩
   · obtain ⟨j, i, lane, first, align⟩ := clauseLane_exists F c literal
-    obtain ⟨_, _, orthogonal, simple, _, internal, _, start, finish, number⟩ :=
+    obtain ⟨port, tag, orthogonal, simple, trace, internal, _, start, finish, number⟩ :=
       clauseArm_draws_arc F j first i lane c literal align false
     have same : internal = y := (number rfl).symm.trans dest
-    refine ⟨_, orthogonal, simple, ?_, ?_⟩
+    simp only [Bool.false_eq_true, ite_false] at orthogonal simple trace
+    refine ⟨_, orthogonal, simple, ?_, ?_, .arm literal j first i lane align port tag trace⟩
     · simpa only [Bool.toNat_false, Nat.add_zero, Bool.false_eq_true, ite_false] using start.symm
     · simpa only [Bool.false_eq_true, ite_false, ← same] using finish.symm
 
@@ -2582,6 +2611,136 @@ theorem fanTileSource_draws_arc (F : Formula n) (lane : Fin (grouped F).length)
       subst port
       exact fanVariableExit_draws_arc F lane before after plan
 
+/-- The numbered label of an internal vertex follows the base and all preceding tiles. -/
+abbrev tileVertexLabel (F : Formula n) (before : List (PlacedPatch (Name F))) (offset : ℕ) : ℕ :=
+  (Numbering.baseNumbering F.length (relayNames F).length n).size +
+    ((before.map PlacedPatch.instruction).map Numbering.added).sum + offset
+
+/-- A concrete route in the layout, indexed by its source label in the numbered graph. -/
+inductive GridSourceRoute (F : Formula n) : ℕ → Route → Prop
+  /-- The route starts in a clause cap. -/
+  | clause (c : Fin F.length) (u : Fin 24) {route : Route}
+      (localRoute : ClauseSourceRoute F c u route) :
+      GridSourceRoute F (24 * c.val + u.val) route
+  /-- The route starts at a relay. -/
+  | relay (station : Fin (relayNames F).length) (exit : Bool) {route : Route}
+      (localRoute : RelaySourceRoute F station exit route) :
+      GridSourceRoute F (24 * F.length + 2 * station.val + exit.toNat) route
+  /-- The route starts at a signed station, including either sign of the spare pair. -/
+  | station (v : Fin (n + 1)) (positive exit : Bool) {route : Route}
+      (localRoute : SignedVariableSourceRoute F v positive exit route) :
+      GridSourceRoute F (Numbering.branchNumber
+        (Base.signedVariable (m := F.length) (r := (relayNames F).length) v positive) + exit.toNat)
+        route
+  /-- The route starts inside a column tile. -/
+  | column (j : Fin (columns F)) (i : Fin (column F j).length)
+      (before after : List (PlacedPatch (Name F)))
+      (plan : placedPatches F = before ++ columnPatch F j i :: after)
+      (u : Fin (Numbering.added (columnPatch F j i).instruction)) {route : Route}
+      (localRoute : ColumnTileSourceRoute F j i u route) :
+      GridSourceRoute F (tileVertexLabel F before u.val) route
+  /-- The route starts inside a fan tile. -/
+  | fan (lane : Fin (grouped F).length) (before after : List (PlacedPatch (Name F)))
+      (plan : placedPatches F = before ++ fanPatch F lane :: after)
+      (u : Fin (Numbering.added (fanPatch F lane).instruction)) {route : Route}
+      (localRoute : FanTileSourceRoute F lane u route) :
+      GridSourceRoute F (tileVertexLabel F before u.val) route
+  /-- The route starts inside a complement tile. -/
+  | complement (v : Fin (n + 1)) (before after : List (PlacedPatch (Name F)))
+      (plan : placedPatches F = before ++ complementPatch F v :: after)
+      (u : Fin (Numbering.added (complementPatch F v).instruction)) {route : Route}
+      (localRoute : ComplementTileSourceRoute F v u route) :
+      GridSourceRoute F (tileVertexLabel F before u.val) route
+
+private theorem gridLabel_parity (k : ℕ) : (k % 2 == 1).toNat = k % 2 := by
+  by_cases h : k % 2 = 1
+  · simp [h]
+  · have zero : k % 2 = 0 := by omega
+    simp [zero]
+
+private theorem gridBaseSource_draws_arc (F : Formula n) {x y : ℕ}
+    (bound : x < (Numbering.baseNumbering F.length (relayNames F).length n).size)
+    (edge : (x, y) ∈ (directedGraph F).edges) :
+    ∃ route : Route, IsOrthogonal route ∧ IsSimple route ∧
+      route.head? = (gridVertexPositions F)[x]? ∧ route.getLast? = (gridVertexPositions F)[y]? ∧
+      GridSourceRoute F x route := by
+  by_cases clause : x < 24 * F.length
+  · let c : Fin F.length := ⟨x / 24, by omega⟩
+    let u : Fin 24 := ⟨x % 24, by omega⟩
+    have source : x = 24 * c.val + u.val := by
+      dsimp only [c, u]
+      omega
+    rw [source] at edge ⊢
+    obtain ⟨route, orthogonal, simple, start, finish, kind⟩ := clauseSource_draws_arc F c u edge
+    exact ⟨route, orthogonal, simple, start, finish, .clause c u kind⟩
+  · let relayStart := 24 * F.length
+    let stationStart := relayStart + 2 * (relayNames F).length
+    by_cases relay : x < stationStart
+    · let k := x - relayStart
+      let station : Fin (relayNames F).length := ⟨k / 2, by
+        dsimp only [k, stationStart] at *
+        omega⟩
+      let exit := k % 2 == 1
+      have source : x = relayStart + 2 * station.val + exit.toNat := by
+        rw [show exit.toNat = k % 2 from gridLabel_parity k]
+        dsimp only [k, station, relayStart]
+        omega
+      rw [source] at edge ⊢
+      obtain ⟨route, orthogonal, simple, start, finish, kind⟩ :=
+        relaySource_draws_arc F station exit edge
+      exact ⟨route, orthogonal, simple, start, finish, .relay station exit kind⟩
+    · let k := x - stationStart
+      have hk : k < 4 * n + 4 := by
+        rw [Numbering.base_size] at bound
+        dsimp only [k, stationStart, relayStart] at *
+        omega
+      let v : Fin (n + 1) := ⟨k / 4, by omega⟩
+      let positive := !(k / 2 % 2 == 1)
+      let exit := k % 2 == 1
+      have sign : (!positive).toNat = k / 2 % 2 := by
+        simp only [positive, Bool.not_not, gridLabel_parity]
+      have source : x = Numbering.branchNumber
+          (Base.signedVariable (m := F.length) (r := (relayNames F).length) v positive) +
+            exit.toNat := by
+        rw [Numbering.branchNumber_signedVariable, sign,
+          show exit.toNat = k % 2 from gridLabel_parity k]
+        dsimp only [v, k, stationStart, relayStart] at *
+        omega
+      rw [source] at edge ⊢
+      obtain ⟨route, orthogonal, simple, start, finish, kind⟩ :=
+        signedVariableSource_draws_arc F v positive exit edge
+      exact ⟨route, orthogonal, simple, start, finish, .station v positive exit kind⟩
+
+/-- Every listed directed arc of the Plesník output has a simple orthogonal route
+with the prescribed grid endpoints and its concrete layout origin. -/
+theorem gridSource_draws_arc (F : Formula n) {x y : ℕ}
+    (edge : (x, y) ∈ (directedGraph F).edges) :
+    ∃ route : Route, IsOrthogonal route ∧ IsSimple route ∧
+      route.head? = (gridVertexPositions F)[x]? ∧ route.getLast? = (gridVertexPositions F)[y]? ∧
+      GridSourceRoute F x route := by
+  rcases directedGraph_source_label_cases F edge with ⟨u, rfl⟩ |
+    ⟨before, op, after, offset, program, rfl⟩
+  · exact gridBaseSource_draws_arc F (Fin.isLt _) edge
+  · rw [← placedPatches_instructions] at program
+    obtain ⟨pre, rest, plan, rfl, tail⟩ := List.map_eq_append_iff.mp program
+    cases rest with
+    | nil => cases tail
+    | cons tile post =>
+      obtain ⟨rfl, rfl⟩ := List.cons.inj tail
+      have mem : tile ∈ placedPatches F := by
+        rw [plan]
+        exact List.mem_append_right _ List.mem_cons_self
+      rcases placedPatches_cases F mem with ⟨j, i, rfl⟩ | ⟨lane, rfl⟩ | ⟨v, rfl⟩
+      · obtain ⟨route, orthogonal, simple, start, finish, kind⟩ :=
+          columnTileSource_draws_arc F j i pre post plan offset edge
+        exact ⟨route, orthogonal, simple, start, finish, .column j i pre post plan offset kind⟩
+      · obtain ⟨route, orthogonal, simple, start, finish, kind⟩ :=
+          fanTileSource_draws_arc F lane pre post plan offset edge
+        exact ⟨route, orthogonal, simple, start, finish, .fan lane pre post plan offset kind⟩
+      · obtain ⟨route, orthogonal, simple, start, finish, kind⟩ :=
+          complementTileSource_draws_arc F v pre post plan offset edge
+        exact ⟨route, orthogonal, simple, start, finish, .complement v pre post plan offset kind⟩
+
 -- The first clause exits to the second and the second exits to the first relay.
 private example :
     let F : Formula 1 := [fun _ => (0, true), fun _ => (0, false)]
@@ -2609,12 +2768,14 @@ private example :
 
 -- Repeated literals have distinct clause pins and each has both boundary arcs.
 private example (literal : Fin 3) (exit : Bool) :
+    let c : Fin connectorFixture.length := ⟨0, by decide⟩
     let pin := (ThreeOr.site literal).val + exit.toNat
     ∃ internal, (if exit then (internal, pin) else (pin, internal)) ∈
       (directedGraph connectorFixture).edges ∧
         (exit = false → ∃ route : Route, IsSimple route ∧
           route.head? = (gridVertexPositions connectorFixture)[pin]? ∧
-          route.getLast? = (gridVertexPositions connectorFixture)[internal]?) := by
+          route.getLast? = (gridVertexPositions connectorFixture)[internal]? ∧
+          ClauseSourceRoute connectorFixture c (ThreeOr.site literal) route) := by
   let c : Fin connectorFixture.length := ⟨0, by decide⟩
   obtain ⟨j, i, lane, first, align⟩ := clauseLane_exists connectorFixture c literal
   obtain ⟨_, _, _, _, _, internal, arc, _, _, _⟩ :=
@@ -2625,8 +2786,8 @@ private example (literal : Fin 3) (exit : Bool) :
   have h := clauseSource_draws_arc connectorFixture c (ThreeOr.site literal)
     (y := internal) (by
       simpa only [Bool.toNat_false, Nat.add_zero, Bool.false_eq_true, ite_false] using arc)
-  obtain ⟨route, _, simple, head, last⟩ := h
-  exact ⟨route, simple, by simpa [c] using head, last⟩
+  obtain ⟨route, _, simple, head, last, family⟩ := h
+  exact ⟨route, simple, by simpa [c] using head, last, family⟩
 
 private def firstGapColumn (east : Bool) : Fin (columns connectorFixture) :=
   ⟨if east then 0 else 1, by rw [columns_eq]; cases east <;> decide⟩
@@ -2866,6 +3027,17 @@ private example (positive : Bool) :
     complementTileSource_draws_arc F 0 before after plan (tile.instruction.exitOffset port) edge
   exact ⟨before, after, plan, by simpa only [base, source] using edge,
     route, family, by simpa only [base, source] using start, finish⟩
+
+-- Whole-graph coverage admits the empty formula's final spare exit back to label zero.
+private example :
+    let F : Formula 0 := []
+    ∃ route : Route, GridSourceRoute F 3 route ∧
+      route.head? = (gridVertexPositions F)[3]? ∧ route.getLast? = (gridVertexPositions F)[0]? := by
+  intro F
+  have edge : (3, 0) ∈ (directedGraph F).edges := by
+    simpa [F, relay_count] using (hostReturn_draws_arc F).1
+  obtain ⟨route, _, _, start, finish, kind⟩ := gridSource_draws_arc F edge
+  exact ⟨route, kind, start, finish⟩
 
 -- For an empty formula the signed spare station uses both the rail and its complement.
 private example (positive : Bool) :

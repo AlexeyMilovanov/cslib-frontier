@@ -240,6 +240,18 @@ def placedPatches (F : Formula n) : List (PlacedPatch (Name F)) :=
   ((List.finRange (grouped F).length).reverse.map (fanPatch F)) ++
   ((List.finRange (n + 1)).map (complementPatch F))
 
+/-- Every placed patch is a column, fan, or complement tile with its layout index. -/
+theorem placedPatches_cases (F : Formula n) {tile : PlacedPatch (Name F)}
+    (mem : tile ∈ placedPatches F) :
+    (∃ (j : Fin (columns F)) (i : Fin (column F j).length), tile = columnPatch F j i) ∨
+      (∃ lane : Fin (grouped F).length, tile = fanPatch F lane) ∨
+      (∃ v : Fin (n + 1), tile = complementPatch F v) := by
+  simp only [placedPatches, List.mem_append, List.mem_flatMap, List.mem_map] at mem
+  rcases mem with (⟨j, _, i, _, rfl⟩ | ⟨lane, _, rfl⟩) | ⟨v, _, rfl⟩
+  · exact Or.inl ⟨j, i, rfl⟩
+  · exact Or.inr (Or.inl ⟨lane, rfl⟩)
+  · exact Or.inr (Or.inr ⟨v, rfl⟩)
+
 /-- Each column tile occurs in the placed program. -/
 theorem columnPatch_mem (F : Formula n) (j : Fin (columns F)) (i : Fin (column F j).length) :
     columnPatch F j i ∈ placedPatches F := by
