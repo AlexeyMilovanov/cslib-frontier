@@ -600,14 +600,14 @@ private theorem computableInPolyTime_randDeciderPad :
 end PolyTimeHelpers
 
 private theorem exists_computableInO_randCoinLength :
-    ∃ C D : ℕ, ComputableInO randCoinLength encLongPath encUnary
+    ∃ C D : ℕ, ComputableInOWithOutput randCoinLength encLongPath encUnary
       (fun x => C * 2 ^ (D * randExponent x) * ((encLongPath x).length + 1) ^ D)
       (fun x => C * 2 ^ (D * randExponent x) * ((encLongPath x).length + 1) ^ D) :=
   computableInPolyTime_randCoinLengthPad.exists_computableInO_pad
     computableInPolyTime_randExponent
 
 private theorem exists_computableInO_randDecider :
-    ∃ C D : ℕ, ComputableInO randDecider (encProd encLongPath encBits) encBool
+    ∃ C D : ℕ, ComputableInOWithOutput randDecider (encProd encLongPath encBits) encBool
       (fun p => C * 2 ^ (D * randExponent p.1) *
         ((encProd encLongPath encBits p).length + 1) ^ D)
       (fun p => C * 2 ^ (D * randExponent p.1) *
@@ -620,7 +620,7 @@ parameter `k`. -/
 theorem computableInFPTTime_randCoinLength :
     ComputableInFPTTime randCoinLength encLongPath encUnary LongPathInstance.target := by
   obtain ⟨C, D, h⟩ := exists_computableInO_randCoinLength
-  refine ComputableInO.computableInFPTTime (F := fun k => C * 2 ^ (2 * D * k)) (c := D)
+  refine ComputableInOWithOutput.computableInFPTTime (F := fun k => C * 2 ^ (2 * D * k)) (c := D)
     (h.mono_le (fun x => ?_) fun x => ?_)
   all_goals
     refine Nat.mul_le_mul_right _ (Nat.mul_le_mul_left C (Nat.pow_le_pow_right (by norm_num) ?_))
@@ -633,7 +633,7 @@ theorem computableInFPTTime_randDecider :
     ComputableInFPTTime randDecider (encProd encLongPath encBits) encBool
       (fun p => p.1.target) := by
   obtain ⟨C, D, h⟩ := exists_computableInO_randDecider
-  refine ComputableInO.computableInFPTTime (F := fun k => C * 2 ^ (2 * D * k)) (c := D)
+  refine ComputableInOWithOutput.computableInFPTTime (F := fun k => C * 2 ^ (2 * D * k)) (c := D)
     (h.mono_le (fun p => ?_) fun p => ?_)
   all_goals
     refine Nat.mul_le_mul_right _ (Nat.mul_le_mul_left C (Nat.pow_le_pow_right (by norm_num) ?_))

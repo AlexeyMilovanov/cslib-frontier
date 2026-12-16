@@ -42,7 +42,7 @@ This base module is free of probability distributions and of the concrete polyno
 A problem `B` decidable within time `O(t' m)` on instances of length `m` pulls back along a
 function `g` computable within time `O(T a)` to a problem decidable within time
 `O(T a + t' |encB (g a)|)` (`Cslib.Complexity.preimage_mem_DTIME`): compute `g a`, then decide
-whether it is in `B`. A decider of `B` within time `O(t' m)` gives a plain `ComputableInO`
+whether it is in `B`. A decider of `B` within time `O(t' m)` gives a plain `ComputableInOWithOutput`
 certificate within time and space `O(t' m)`
 (`Cslib.Complexity.computableInO_indicator_of_mem_DTIME`), in which computations compose.
 
@@ -136,7 +136,7 @@ theorem mem_DTIME_iff_exists_space {enc : α ↪ List Bool} {t : ℕ → ℕ} {A
 /-- A Boolean function, computable within a time bound of the length of the encoded instance,
 decides a problem within that time. -/
 theorem setOf_mem_DTIME_of_computableInO {enc : α ↪ List Bool} {f : α → Bool}
-    {T S : α → ℕ} {t : ℕ → ℕ} (h : Turing.MultiTapeTM.ComputableInO f enc encBool T S)
+    {T S : α → ℕ} {t : ℕ → ℕ} (h : Turing.MultiTapeTM.ComputableInOWithOutput f enc encBool T S)
     (hT : ∀ a, T a ≤ t (enc a).length) : {a | f a = true} ∈ DTIME enc t := by
   obtain ⟨c, hc, -⟩ := h
   refine DTIME_mono_of_le_mul_add (t₁ := fun n => c * (t n + 1)) (C := c)
@@ -153,7 +153,7 @@ variable {α β : Type} {enc : α ↪ List Bool} {encB : β ↪ List Bool}
 and space `O(t n)`, on instances whose encoding has length `n`. -/
 theorem computableInO_indicator_of_mem_DTIME {A : Set α} {t : ℕ → ℕ}
     (h : A ∈ DTIME enc t) :
-    Turing.MultiTapeTM.ComputableInO (indicator A) enc encBool (fun a => t (enc a).length)
+    Turing.MultiTapeTM.ComputableInOWithOutput (indicator A) enc encBool (fun a => t (enc a).length)
       fun a => t (enc a).length := by
   obtain ⟨c₁, c₂, hA⟩ := h
   obtain ⟨g, hg, hgA⟩ := decidableInTimeAndSpace_iff.mp hA
@@ -168,7 +168,7 @@ encoding has length `m`, and `g` is computable within time `O(T a)`, then `g ⁻
 within time `O(t n)` on instances whose encoding has length `n`, as soon as `T a + t' |encB (g a)|`
 is within `O(t |enc a|)`: compute `g a`, then decide whether it is in `B`. -/
 theorem preimage_mem_DTIME {B : Set β} {t' t : ℕ → ℕ} {g : α → β} {T S : α → ℕ} {C : ℕ}
-    (hB : B ∈ DTIME encB t') (hg : Turing.MultiTapeTM.ComputableInO g enc encB T S)
+    (hB : B ∈ DTIME encB t') (hg : Turing.MultiTapeTM.ComputableInOWithOutput g enc encB T S)
     (ht : ∀ a, T a + t' (encB (g a)).length ≤ C * t (enc a).length + C) :
     g ⁻¹' B ∈ DTIME enc t := by
   have h := (computableInO_indicator_of_mem_DTIME hB).comp hg

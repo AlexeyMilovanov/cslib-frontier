@@ -1035,16 +1035,16 @@ private def inputTableBudget (e d : ℕ) (x : List ℕ × InputTableClaim) : ℕ
     ((encNatList x.1).length + 1) * (x.2.evaluation.width + x.2.evaluation.modulus.log2 + 8) ^ d
 
 private theorem inputTableClaim_inO :
-    ∃ e d, ComputableInO (fun x : List ℕ × InputTableClaim => x.2.accepts x.1)
+    ∃ e d, ComputableInOWithOutput (fun x : List ℕ × InputTableClaim => x.2.accepts x.1)
       (encProd encNatList encInputTableClaim) encBool (inputTableBudget e d)
         (inputTableBudget e d) := by
-  open ComputableInO in
+  open ComputableInOWithOutput in
   obtain ⟨e, d, hev⟩ := exists_computableInO_evalTableMLEMod
-  have hq := ComputableInO.snd encNatList encInputTableClaim
-  have hxs := ComputableInO.fst encNatList encInputTableClaim
+  have hq := ComputableInOWithOutput.snd encNatList encInputTableClaim
+  have hxs := ComputableInOWithOutput.fst encNatList encInputTableClaim
   have hval := hev.comp ((encInputTableClaim_evaluation_inO.comp_linear hq).prod hxs)
-  have hcmp := ComputableInO.and' (encInputTableClaim_ok_inO.comp_linear hq)
-    (ComputableInO.eq' hval (encInputTableClaim_value_inO.comp_linear hq))
+  have hcmp := ComputableInOWithOutput.and' (encInputTableClaim_ok_inO.comp_linear hq)
+    (ComputableInOWithOutput.eq' hval (encInputTableClaim_value_inO.comp_linear hq))
   refine ⟨e + 2, d, hcmp.mono 24 ?_ ?_⟩ <;> rintro ⟨xs, q⟩
   all_goals
     let n := (encNatList xs).length
@@ -1159,13 +1159,13 @@ private theorem exists_time_with_inputTable {I : Type} {encI : I ↪ List Bool}
   obtain ⟨e, d, hpost⟩ := inputTableClaim_inO
   let upper (m : ℕ) := (size m + 1) ^ e
   let finish (a : Instance I) := upper (K a) + (N a + 1) * F a ^ d
-  have hs : ComputableInO strip input input (fun a => (input a).length)
+  have hs : ComputableInOWithOutput strip input input (fun a => (input a).length)
       (fun a => (input a).length) := by
     let h := encInstance_mk_inO I encI (encInstance_index_inO I encI)
-      (encInstance_modulus_inO I encI) (ComputableInO.constZero ([] : List ℕ))
+      (encInstance_modulus_inO I encI) (ComputableInOWithOutput.constZero ([] : List ℕ))
       (encInstance_claimedOutput_inO I encI)
     exact h.mono 4 (fun _ => by dsimp [input]; omega) (fun _ => by dsimp [input]; omega)
-  have hkeep := ComputableInO.delimit' ((encInstance_input_inO I encI).of_enc_eq
+  have hkeep := ComputableInOWithOutput.delimit' ((encInstance_input_inO I encI).of_enc_eq
     (g := fun a => encNatList a.input) fun _ => rfl)
   obtain ⟨c, hops, k, Q, hq, M, hM⟩ := hp.map_with_retained (keep := Instance.input)
     (frame := encNatList) (post := fun x => x.2.accepts x.1) hs hkeep hpost
@@ -2331,17 +2331,17 @@ theorem exists_complete_sound_uniformVerifier {I : Type} {encI : I ↪ List Bool
 
 private theorem prefixedInput_inO {prefixInput : ℕ → List ℕ}
     (hpref : ComputableInPolyTime prefixInput encNat encNatList) :
-    ∃ d, ComputableInO (fun x : List Bool × InputTableClaim =>
+    ∃ d, ComputableInOWithOutput (fun x : List Bool × InputTableClaim =>
         prefixInput x.2.evaluation.modulus ++ x.1.map Bool.toNat)
       (encProd encBits encInputTableClaim) encNatList
       (fun x => (x.1.length + 1) + ((encInputTableClaim x.2).length + 1) ^ d)
       (fun x => (x.1.length + 1) + ((encInputTableClaim x.2).length + 1) ^ d) := by
-  open ComputableInO in
+  open ComputableInOWithOutput in
   have hmod := encTablePoint_modulus_inO.comp_linear
     (encInputTableClaim_evaluation_inO.comp_linear (snd encBits encInputTableClaim))
   obtain ⟨dp, _, hpDeg⟩ := hpref.exists_degree
-  have hraw := ComputableInO.append (encOut := encNatList) (hpDeg.inO.comp hmod)
-    (ComputableInO.bitsToNats.comp_linear (fst encBits encInputTableClaim))
+  have hraw := ComputableInOWithOutput.append (encOut := encNatList) (hpDeg.inO.comp hmod)
+    (ComputableInOWithOutput.bitsToNats.comp_linear (fst encBits encInputTableClaim))
     (g := fun x => prefixInput x.2.evaluation.modulus ++ x.1.map Bool.toNat)
     (fun x => by simp [encNatList, encList_append])
   refine ⟨dp + 1, hraw.mono 6 (fun x => ?_) (fun x => ?_)⟩
@@ -2397,7 +2397,7 @@ private theorem prefixedInputTable_bound {prefixInput : ℕ → List ℕ} {cl dl
 
 private theorem prefixedInputTable_inO {prefixInput : ℕ → List ℕ}
     (hpref : ComputableInPolyTime prefixInput encNat encNatList) :
-    ∃ e d, ComputableInO
+    ∃ e d, ComputableInOWithOutput
       (fun x : List Bool × InputTableClaim =>
         x.2.accepts (prefixInput x.2.evaluation.modulus ++ x.1.map Bool.toNat))
       (encProd encBits encInputTableClaim) encBool
@@ -2405,7 +2405,7 @@ private theorem prefixedInputTable_inO {prefixInput : ℕ → List ℕ}
         (x.1.length + 1) * (x.2.evaluation.width + x.2.evaluation.modulus.log2 + 8) ^ d)
       (fun x => ((encInputTableClaim x.2).length + 1) ^ e +
         (x.1.length + 1) * (x.2.evaluation.width + x.2.evaluation.modulus.log2 + 8) ^ d) := by
-  open ComputableInO in
+  open ComputableInOWithOutput in
   obtain ⟨e0, d, hacc⟩ := inputTableClaim_inO
   obtain ⟨dp, happ⟩ := prefixedInput_inO hpref
   obtain ⟨cl, dl, hlO⟩ := hpref.polyBounded_length.exists_le
@@ -2541,7 +2541,8 @@ theorem exists_time_prefixedVerifier_of_padded (C : ℕ → LayeredCircuit)
     (w.length + 1) * ((C w.length).width 0 + B (encNat w.length).length + 8) ^ d
   obtain ⟨c, hops, k, Qs, hq, Mach, hM⟩ := hcore.map_with_retained (keep := id) (frame := encBits)
     (post := fun x => x.2.accepts (prefixInput x.2.evaluation.modulus ++ x.1.map Bool.toNat))
-    ComputableInO.lengthNat (ComputableInO.delimit' (ComputableInO.id' (encMid := encBits))) hpost
+    ComputableInOWithOutput.lengthNat
+    (ComputableInOWithOutput.delimit' (ComputableInOWithOutput.id' (encMid := encBits))) hpost
     (finish := finish) (fun w State oracle s z hz => by
       have hbl := hlen w.length State oracle s z hz
       rw [ProbOracleComp.runWith_bind] at hz

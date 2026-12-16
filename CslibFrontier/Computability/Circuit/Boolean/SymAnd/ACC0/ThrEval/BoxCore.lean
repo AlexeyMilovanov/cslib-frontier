@@ -31,7 +31,7 @@ import Mathlib.Tactic.Ring
 Defines the shared linear-times-polynomial complexity envelope (`fastLen`, `fastWidth`, `fastBox`)
 for all non-MatMul stages of `fastEval`, proves reusable streaming/radix/gather/zipWith combinators
 under `fastBox`, certifies polynomial-time leaf subroutines (`evalHalfHi`, `evalHalfLo`, `keyBits`,
-`checkPrefixGe`, `evalBndCand`, `evalIntLTFCodeBits`), and proves native `ComputableInO`
+`checkPrefixGe`, `evalBndCand`, `evalIntLTFCodeBits`), and proves native `ComputableInOWithOutput`
 certificates for Stage 0 (`scanMeta`, `inFastRegime`, `evalParamsOf`).
 
 ## Main definitions
@@ -42,7 +42,8 @@ certificates for Stage 0 (`scanMeta`, `inFastRegime`, `evalParamsOf`).
 
 ## Main results
 
-* `Cslib.Circuits.Boolean.SymAnd.ThrEval.computableInO_inFastRegime`: native `ComputableInO`
+* `Cslib.Circuits.Boolean.SymAnd.ThrEval.computableInO_inFastRegime`: native
+  `ComputableInOWithOutput`
   certificate for the regime check `inFastRegime`.
 * `Cslib.Circuits.Boolean.SymAnd.ThrEval.box_evalParamsOf`: `fastBox` certificate for
   `evalParamsOf`.
@@ -380,35 +381,39 @@ theorem box_evalParams_sz :
   ⟨30, length_encEvalParams_le⟩
 
 theorem box_n :
-    ComputableInO SymAndThrInstance.n encSymAndThrInstance encNat (fastBox 1) (fastBox 1) :=
+    ComputableInOWithOutput SymAndThrInstance.n encSymAndThrInstance encNat (fastBox 1)
+      (fastBox 1) :=
   encSymAndThrInstance_n_inO.weaken BigOLe.linearPolyBox_base BigOLe.linearPolyBox_base
 
 theorem box_gates :
-    ComputableInO SymAndThrInstance.gates encSymAndThrInstance (encList (encList encIntLTFCode))
+    ComputableInOWithOutput SymAndThrInstance.gates encSymAndThrInstance
+      (encList (encList encIntLTFCode))
       (fastBox 1) (fastBox 1) :=
   encSymAndThrInstance_gates_inO.weaken BigOLe.linearPolyBox_base BigOLe.linearPolyBox_base
 
 theorem box_poly {α β : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     {d₁ : ℕ} {g : SymAndThrInstance → α} {h : α → β}
-    (hg : ComputableInO g encSymAndThrInstance encA (fastBox d₁) (fastBox d₁))
+    (hg : ComputableInOWithOutput g encSymAndThrInstance encA (fastBox d₁) (fastBox d₁))
     (hh : ComputableInPolyTime h encA encB)
     (hbd : (fun x => (encA (g x)).length) ≼ fastWidth) :
-    ∃ d, ComputableInO (fun x => h (g x)) encSymAndThrInstance encB (fastBox d) (fastBox d) := by
+    ∃ d,
+      ComputableInOWithOutput (fun x => h (g x)) encSymAndThrInstance encB (fastBox d)
+      (fastBox d) := by
   obtain ⟨dh, _, hdeg⟩ := hh.exists_degree
   exact ⟨_, computableInO_comp_polyBox hg hdeg.inO (hbd.add (BigOLe.const 1 fastWidth))⟩
 
 theorem box_listRange_le {d₁ : ℕ} {nFn : SymAndThrInstance → ℕ}
-    (hn : ComputableInO nFn encSymAndThrInstance encNat (fastBox d₁) (fastBox d₁))
+    (hn : ComputableInOWithOutput nFn encSymAndThrInstance encNat (fastBox d₁) (fastBox d₁))
     (hle : ∀ x, nFn x ≤ fastLen x) :
-    ∃ d, ComputableInO (fun x => List.range (nFn x)) encSymAndThrInstance (encList encNat)
+    ∃ d, ComputableInOWithOutput (fun x => List.range (nFn x)) encSymAndThrInstance (encList encNat)
       (fastBox d) (fastBox d) :=
   computableInO_listRange_box hn ⟨1, fun x => by have := hle x; omega⟩ (encNat_le_fastWidth hle)
 
 private theorem box_natToUnary :
-    ∃ d, ComputableInO (fun x : SymAndThrInstance => x.n) encSymAndThrInstance encUnary
+    ∃ d, ComputableInOWithOutput (fun x : SymAndThrInstance => x.n) encSymAndThrInstance encUnary
       (fastBox d) (fastBox d) := by
   obtain ⟨dr, hr⟩ := box_listRange_le box_n fun x => (fastLen_dom x).n_lt.le
-  have hlen := (ComputableInO.listLengthUnary encNat).comp hr
+  have hlen := (ComputableInOWithOutput.listLengthUnary encNat).comp hr
   have hlist : (fun x => (encList encNat (List.range x.n)).length) ≼ fastBox (max dr 1) :=
     BigOLe.encList_linearPolyBox encNat (range_len_bigO fun x => (fastLen_dom x).n_lt.le)
       ⟨1, encNat_mem_range_le fun x => (fastLen_dom x).n_lt.le⟩ (le_max_right _ _)
@@ -602,7 +607,7 @@ theorem polyTime_evalBndCand :
           (encProd (encProd encUnary encIntLTFCode) encNat))))
   polytime [evalBndCand]
 
-/-! #### 4.4 Stage 0 & Stage 1 `ComputableInO` certificates -/
+/-! #### 4.4 Stage 0 & Stage 1 `ComputableInOWithOutput` certificates -/
 
 /-- Width scale for the initial scalar metadata scan `scanMeta`. -/
 @[expose] def metaW (x : SymAndThrInstance) : ℕ :=
@@ -651,7 +656,7 @@ private theorem scanMeta_state_enc_le (x : SymAndThrInstance) (j : ℕ) :
   dsimp only [metaW]; omega
 
 private theorem computableInO_scanMeta :
-    ∃ d, ComputableInO scanMeta encSymAndThrInstance encScanMeta
+    ∃ d, ComputableInOWithOutput scanMeta encSymAndThrInstance encScanMeta
       (fun x => (encSymAndThrInstance x).length + (x.gates.length + 1) * (metaW x + 1) ^ d)
       (fun x => (encSymAndThrInstance x).length + (x.gates.length + 1) * (metaW x + 1) ^ d) := by
   let step : ScanMeta × List IntLTFCode → ScanMeta := fun q => scanMetaStep q.1 q.2
@@ -659,19 +664,21 @@ private theorem computableInO_scanMeta :
     listMax (fun j => (encScanMeta (streamState q.1 step q.2 j)).length)
       (List.range (q.2.length + 1)) +
     listMax (fun g => (encList encIntLTFCode g).length) q.2
-  obtain ⟨ds, hsf⟩ := ComputableInO.streamFold_pair_final (encA := encList encIntLTFCode)
+  obtain ⟨ds, hsf⟩ := ComputableInOWithOutput.streamFold_pair_final (encA := encList encIntLTFCode)
     (encS := encScanMeta) (encOut := encScanMeta) polyTime_scanMetaStep id' (lMax := lMax)
     (fun q j hj => (le_listMax
       (f := fun j => (encScanMeta (streamState q.1 step q.2 j)).length)
       (List.mem_range.mpr (Nat.lt_add_one_of_le hj))).trans (Nat.le_add_right _ _))
     (fun q j hj => (le_listMax (f := fun g => (encList encIntLTFCode g).length)
       (List.getElem_mem hj)).trans (Nat.le_add_left _ _))
-  have hinit : ComputableInO (fun x : SymAndThrInstance => (⟨x.n, 0, 0, 0, 0, true⟩ : ScanMeta))
+  have hinit :
+    ComputableInOWithOutput (fun x : SymAndThrInstance => (⟨x.n, 0, 0, 0, 0, true⟩ : ScanMeta))
       encSymAndThrInstance encScanMeta
       (fun x => (encSymAndThrInstance x).length) (fun x => (encSymAndThrInstance x).length) :=
-    (encScanMeta_mk_inO encSymAndThrInstance_n_inO (ComputableInO.constZero 0)
-      (ComputableInO.constZero 0) (ComputableInO.constZero 0)
-      (ComputableInO.constZero 0) (ComputableInO.constZero true)).weaken (by bigO) (by bigO)
+    (encScanMeta_mk_inO encSymAndThrInstance_n_inO (ComputableInOWithOutput.constZero 0)
+      (ComputableInOWithOutput.constZero 0) (ComputableInOWithOutput.constZero 0)
+      (ComputableInOWithOutput.constZero 0) (ComputableInOWithOutput.constZero true)).weaken
+        (by bigO) (by bigO)
   have hlMax : (fun x : SymAndThrInstance =>
       lMax (⟨x.n, 0, 0, 0, 0, true⟩, x.gates) + 1) ≼ metaW := by
     refine ⟨16, fun x => ?_⟩
@@ -693,7 +700,7 @@ private theorem computableInO_scanMeta :
         (N := fun x => x.gates.length) (W := metaW) hlMax le_rfl)
 
 theorem computableInO_inFastRegime :
-    ∃ d, ComputableInO inFastRegime encSymAndThrInstance encBool
+    ∃ d, ComputableInOWithOutput inFastRegime encSymAndThrInstance encBool
       (fun x => (encSymAndThrInstance x).length + (x.gates.length + 1) * (metaW x + 1) ^ d)
       (fun x => (encSymAndThrInstance x).length + (x.gates.length + 1) * (metaW x + 1) ^ d) := by
   obtain ⟨dm, hm⟩ := computableInO_scanMeta
@@ -733,7 +740,9 @@ private theorem encScanMeta_scanMeta_le_fastWidth (x : SymAndThrInstance) :
   dsimp only [fastWidth]; omega
 
 private theorem box_scanMeta :
-    ∃ d, ComputableInO scanMeta encSymAndThrInstance encScanMeta (fastBox d) (fastBox d) := by
+    ∃ d,
+      ComputableInOWithOutput scanMeta encSymAndThrInstance encScanMeta (fastBox d) (fastBox d) :=
+      by
   obtain ⟨dm, hm⟩ := computableInO_scanMeta
   have hmw : (fun x => metaW x + 1) ≼ fastWidth := ⟨6, fun x => by
     dsimp only
@@ -764,7 +773,7 @@ private theorem foldl_innerDim_eq (B acc : ℕ) (gs : List (List IntLTFCode)) :
     simp only [List.foldl_cons, ih, innerDim, List.map_cons, List.sum_cons, Nat.add_assoc]
 
 private theorem box_innerDim :
-    ∃ d, ComputableInO (fun x : SymAndThrInstance => innerDim (evalParamsOf x).B x.gates)
+    ∃ d, ComputableInOWithOutput (fun x : SymAndThrInstance => innerDim (evalParamsOf x).B x.gates)
       encSymAndThrInstance encNat (fastBox d) (fastBox d) := by
   obtain ⟨dm, hm⟩ := box_scanMeta
   have hB_poly : ComputableInPolyTime (fun m : ScanMeta => max 1 (m.M * m.K)) encScanMeta encNat :=
@@ -777,7 +786,7 @@ private theorem box_innerDim :
   let lMax (q : (ℕ × ℕ) × List (List IntLTFCode)) : ℕ :=
     listMax (fun j => (encProd encNat encNat (streamState q.1 step q.2 j)).length)
       (List.range (q.2.length + 1)) + listMax (fun g => (encList encIntLTFCode g).length) q.2
-  obtain ⟨ds, hsf⟩ := ComputableInO.streamFold_pair_final (encA := encList encIntLTFCode)
+  obtain ⟨ds, hsf⟩ := ComputableInOWithOutput.streamFold_pair_final (encA := encList encIntLTFCode)
     (encS := encProd encNat encNat) (encOut := encNat) hstep (snd encNat encNat) (lMax := lMax)
     (fun q j hj => (le_listMax
       (f := fun j => (encProd encNat encNat (streamState q.1 step q.2 j)).length)
@@ -820,7 +829,9 @@ private theorem box_innerDim :
     (hbox.add (BigOLe.pow_linearPolyBox hlMax (by omega)))⟩
 
 theorem box_evalParamsOf :
-    ∃ d, ComputableInO evalParamsOf encSymAndThrInstance encEvalParams (fastBox d) (fastBox d) := by
+    ∃ d,
+      ComputableInOWithOutput evalParamsOf encSymAndThrInstance encEvalParams (fastBox d)
+      (fastBox d) := by
   obtain ⟨dn, hn⟩ := box_natToUnary
   obtain ⟨dm, hm⟩ := box_scanMeta
   obtain ⟨dD, hD⟩ := box_innerDim
@@ -860,7 +871,7 @@ theorem box_evalParamsOf :
 theorem box_evalRange {f : EvalParams → ℕ}
     (hf : ComputableInPolyTime f encEvalParams encNat)
     (hle : ∀ x, f (evalParamsOf x) ≤ fastLen x) :
-    ∃ d, ComputableInO (fun x => List.range (f (evalParamsOf x)))
+    ∃ d, ComputableInOWithOutput (fun x => List.range (f (evalParamsOf x)))
       encSymAndThrInstance (encList encNat) (fastBox d) (fastBox d) := by
   obtain ⟨dp, hP⟩ := box_evalParamsOf
   obtain ⟨dn, hn⟩ := box_poly hP hf box_evalParams_sz
@@ -870,7 +881,7 @@ theorem box_evalRangeMap {f : EvalParams → ℕ} {g : EvalParams × ℕ → ℕ
     (hf : ComputableInPolyTime f encEvalParams encNat)
     (hg : ComputableInPolyTime g (encProd encEvalParams encNat) encNat)
     (hle : ∀ x, f (evalParamsOf x) ≤ fastLen x) :
-    ∃ d, ComputableInO (fun x => (List.range (f (evalParamsOf x))).map fun idx =>
+    ∃ d, ComputableInOWithOutput (fun x => (List.range (f (evalParamsOf x))).map fun idx =>
         g (evalParamsOf x, idx))
       encSymAndThrInstance (encList encNat) (fastBox d) (fastBox d) := by
   obtain ⟨dp, hP⟩ := box_evalParamsOf
@@ -879,7 +890,7 @@ theorem box_evalRangeMap {f : EvalParams → ℕ} {g : EvalParams × ℕ → ℕ
     (range_len_bigO hle) ⟨1, encNat_mem_range_le hle⟩
 
 theorem box_evalShiftBits (extra : ℕ) :
-    ∃ d, ComputableInO (fun x : SymAndThrInstance =>
+    ∃ d, ComputableInOWithOutput (fun x : SymAndThrInstance =>
         ((evalParamsOf x).W + ((evalParamsOf x).n + 1).size + 1 +
           (evalParamsOf x).lTot.size) + extra)
       encSymAndThrInstance encNat (fastBox d) (fastBox d) := by

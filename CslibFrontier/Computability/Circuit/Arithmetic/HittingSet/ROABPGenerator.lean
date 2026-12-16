@@ -605,10 +605,10 @@ private theorem two_pow_roabpPadExp_le (n w δ : ℕ) :
 
 /-- **Native multi-tape quasipolynomial time, workspace, and output-length certificate for
 `genROABPHittingSet`:** on unary `(n, w, δ)`, `genROABPHittingSet n w δ` (with binary-encoded
-integer coordinates `τ ^ levelWeight ...`) is computable in `ComputableInO` time and space
+integer coordinates `τ ^ levelWeight ...`) is computable in `ComputableInOWithOutput` time and space
 `O((n + w + δ + 2) ^ (C * (Nat.clog 2 n + 1)))` for an absolute constant `C`. -/
 theorem exists_computableInO_genROABPHittingSet :
-    ∃ C : ℕ, ComputableInO
+    ∃ C : ℕ, ComputableInOWithOutput
       (fun q : ℕ × ℕ × ℕ => let (n, w, δ) := q; genROABPHittingSet n w δ)
       encROABPParams encNatPointList
       (fun q => let (n, w, δ) := q; (n + w + δ + 2) ^ (C * (Nat.clog 2 n + 1)))

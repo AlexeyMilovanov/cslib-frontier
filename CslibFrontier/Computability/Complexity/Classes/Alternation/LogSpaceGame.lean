@@ -60,18 +60,19 @@ namespace Cslib.Complexity
 open _root_.Turing _root_.Turing.MultiTapeTM
 
 open Circuits Circuits.Boolean Circuits.Boolean.Tableau Circuits.Boolean.Tableau.ValueGame
-open ComputableInSpace
+open ComputableInSpaceWithOutput
 
 variable {α : Type} {enc : α ↪ List Bool}
 
 /-- The start state of the local machine, the output claim of the tableau of `T a` steps, within
 any budget `S ≥ log₂ n + 1` that covers the step count. -/
 private theorem start_inSpace {k : ℕ} {State : Type} [Fintype State] {T S : α → ℕ}
-    (hT : ComputableInSpace T enc encNat S) (hlog : ∀ a, Nat.log2 (enc a).length + 1 ≤ S a) :
-    ComputableInSpace (fun a => ((⟨(enc a).length, T a,
+    (hT : ComputableInSpaceWithOutput T enc encNat S)
+      (hlog : ∀ a, Nat.log2 (enc a).length + 1 ≤ S a) :
+    ComputableInSpaceWithOutput (fun a => ((⟨(enc a).length, T a,
         outWire k State (enc a).length (T a), true⟩ : LocalClaim), (none : Option Bool)))
       enc encLocalState S := by
-  have hn : ComputableInSpace (fun a => (enc a).length) enc encNat S :=
+  have hn : ComputableInSpaceWithOutput (fun a => (enc a).length) enc encNat S :=
     (inputLength_inSpace enc).mono_le hlog
   have := outWire_inSpace (k := k) (State := State) hT hn
   space
@@ -89,7 +90,8 @@ the local circuit-value game on the tableau of `tm`
 step count must be computable within the space bound. -/
 theorem exists_decidesInSpace_of_runFrom {A : Set α} {k : ℕ} {State : Type} [Finite State]
     (tm : MultiTapeTM k Bool State) (T S : α → ℕ)
-    (hT : ComputableInSpace T enc encNat S) (hlog : ∀ a, Nat.log2 (enc a).length + 1 ≤ S a)
+    (hT : ComputableInSpaceWithOutput T enc encNat S)
+      (hlog : ∀ a, Nat.log2 (enc a).length + 1 ≤ S a)
     (hsize : ∃ c, ∀ a, Nat.size (T a) ≤ c * S a) (hnT : ∀ a, (enc a).length < 2 * T a)
     (hA : ∀ a, a ∈ A ↔ OutView.ofList (tm.runFrom (tm.initCfg (enc a)) (T a)).output = .one true) :
     ∃ (k' : ℕ) (State' : Type) (_ : Finite State') (atm : MultiTapeATM k' Bool State') (c : ℕ),

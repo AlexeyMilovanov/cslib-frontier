@@ -40,12 +40,12 @@ theorem Program.computableInO_of_executes_exact
     {α : Type} {encIn : α ↪ List Bool} {r : ℕ}
     (p : Program .exact r) {words : α → List ℕ} {f width steps Tw Sw Te Se Ts Ss : α → ℕ}
     (runs : ∀ a, ∃ t ≤ steps a, Executes (width a) p (.init (words a)) (f a) t)
-    (hwidth : Turing.MultiTapeTM.ComputableInO width encIn encUnary Tw Sw)
+    (hwidth : Turing.MultiTapeTM.ComputableInOWithOutput width encIn encUnary Tw Sw)
     (hfits : ∀ a, InputFits (width a) (words a))
-    (hencode : Turing.MultiTapeTM.ComputableInO words encIn
+    (hencode : Turing.MultiTapeTM.ComputableInOWithOutput words encIn
       (encList encNat) Te Se)
-    (hsteps : Turing.MultiTapeTM.ComputableInO steps encIn encNat Ts Ss) :
-    Turing.MultiTapeTM.ComputableInO f encIn encNat
+    (hsteps : Turing.MultiTapeTM.ComputableInOWithOutput steps encIn encNat Ts Ss) :
+    Turing.MultiTapeTM.ComputableInOWithOutput f encIn encNat
       (fun a => (encIn a).length + Tw a + Te a + Ts a + (steps a + 1) *
         (((words a).length + steps a + 1) * (width a + 1)) ^ 3)
       (fun a => (encIn a).length + Sw a + Se a + Ss a +

@@ -284,7 +284,7 @@ theorem linearJuntaDimMCSP_mem_P : LinearJuntaDimMCSP ∈ Complexity.P MCSP.encI
 
 private theorem levinKt_le_of_computableInO {α : Type} {enc : α ↪ List Bool}
     {G : α → List Bool} {T S : α → ℕ}
-    (hG : ComputableInO G enc encBits T S) :
+    (hG : ComputableInOWithOutput G enc encBits T S) :
     ∃ C c : ℕ, ∀ a : α,
       levinKt (G a) ≤ ((enc a).length + c + Nat.clog 2 (C * (T a + 1)) : ℕ) := by
   obtain ⟨C, ⟨k, State, hfin, tm, htm⟩, _⟩ := hG

@@ -26,7 +26,7 @@ import Mathlib.Tactic.Ring
 /-!
 # Stage 1 native `MultiTapeTM` `fastBox` certificates
 
-Proves native `MultiTapeTM` `ComputableInO` certificates under `fastBox` for flattened LTF
+Proves native `MultiTapeTM` `ComputableInOWithOutput` certificates under `fastBox` for flattened LTF
 metadata (`ltfMetaFrom`), gate column offsets (`gateOffsetsFrom`), `K`-capped group collection
 (`collectGrouped`), Stage 1 upper-half sorting (`sortedAOf`, `sortedABktOf`), critical-bucket
 merge-scan (`betaRawOf`, `betaTableOf`), and grouped per-gate tables (`bktVecTableOf`,
@@ -77,7 +77,7 @@ theorem ltfEntry_bounds (x : SymAndThrInstance) {e : LtfEntry}
     exact ⟨Nat.zero_le _, Nat.zero_le _, by omega, by dsimp only [fastWidth]; omega⟩
 
 private theorem box_ltfMetaFrom :
-    ∃ d, ComputableInO (fun x : SymAndThrInstance => ltfMetaFrom 0 x.gates)
+    ∃ d, ComputableInOWithOutput (fun x : SymAndThrInstance => ltfMetaFrom 0 x.gates)
       encSymAndThrInstance (encList encLtfEntry) (fastBox d) (fastBox d) := by
   let next : ℕ × List IntLTFCode → ℕ := fun q => q.1 + 1
   let emit : ℕ × List IntLTFCode → List LtfEntry :=
@@ -149,7 +149,9 @@ private theorem gateOffsetsFrom_foldl (B j off : ℕ) (gs : List (List IntLTFCod
       List.length_cons, Nat.add_assoc, Nat.add_comm 1]
 
 theorem box_gateOffsetsFrom :
-    ∃ d, ComputableInO (fun x : SymAndThrInstance => gateOffsetsFrom (evalParamsOf x).B 0 0 x.gates)
+    ∃ d,
+      ComputableInOWithOutput
+      (fun x : SymAndThrInstance => gateOffsetsFrom (evalParamsOf x).B 0 0 x.gates)
       encSymAndThrInstance (encList (encProd encNat encNat)) (fastBox d) (fastBox d) := by
   obtain ⟨dp, hP⟩ := box_evalParamsOf
   let encS := encProd encNat (encProd encNat encNat)
@@ -339,9 +341,9 @@ private theorem collectComb_mem_le {nFn kFn : SymAndThrInstance → ℕ}
 
 private theorem box_collectComb_sort {dN dK dI cS cI : ℕ}
     {nFn kFn : SymAndThrInstance → ℕ} {itemsFn : SymAndThrInstance → List (ℕ × ℕ × ℕ)}
-    (hN : ComputableInO nFn encSymAndThrInstance encNat (fastBox dN) (fastBox dN))
-    (hK : ComputableInO kFn encSymAndThrInstance encUnary (fastBox dK) (fastBox dK))
-    (hI : ComputableInO itemsFn encSymAndThrInstance
+    (hN : ComputableInOWithOutput nFn encSymAndThrInstance encNat (fastBox dN) (fastBox dN))
+    (hK : ComputableInOWithOutput kFn encSymAndThrInstance encUnary (fastBox dK) (fastBox dK))
+    (hI : ComputableInOWithOutput itemsFn encSymAndThrInstance
       (encList (encProd encNat (encProd encNat encNat))) (fastBox dI) (fastBox dI))
     (hN_len : nFn ≼ fastLen)
     (hcS : ∀ x, (nFn x).size ≤ cS * (fastWidth x + 1)) (hK_le : ∀ x, kFn x ≤ (evalParamsOf x).K)
@@ -350,7 +352,7 @@ private theorem box_collectComb_sort {dN dK dI cS cI : ℕ}
       (encNat p.1).length ≤ cI * (fastWidth x + 1) ∧
       (encNat p.2.1).length ≤ cI * (fastWidth x + 1) ∧
       (encNat p.2.2).length ≤ cI * ((fastLen x).size + 1)) :
-    ∃ d, ComputableInO (fun x =>
+    ∃ d, ComputableInOWithOutput (fun x =>
         radixSortLSB ((kFn x + 1).size + (nFn x).size) (collectComb (nFn x) (kFn x) (itemsFn x)))
       encSymAndThrInstance (encRadixList (encSum encNat encUnit)) (fastBox d) (fastBox d) := by
   have hNsz : (fun x => (encNat (nFn x)).length) ≼ fastWidth :=
@@ -437,9 +439,9 @@ private theorem collectGrouped_vec_enc_le {nFn kFn : SymAndThrInstance → ℕ}
 
 private theorem box_collectGrouped {dN dK dI : ℕ}
     {nFn kFn : SymAndThrInstance → ℕ} {itemsFn : SymAndThrInstance → List (ℕ × ℕ × ℕ)}
-    (hN : ComputableInO nFn encSymAndThrInstance encNat (fastBox dN) (fastBox dN))
-    (hK : ComputableInO kFn encSymAndThrInstance encUnary (fastBox dK) (fastBox dK))
-    (hI : ComputableInO itemsFn encSymAndThrInstance
+    (hN : ComputableInOWithOutput nFn encSymAndThrInstance encNat (fastBox dN) (fastBox dN))
+    (hK : ComputableInOWithOutput kFn encSymAndThrInstance encUnary (fastBox dK) (fastBox dK))
+    (hI : ComputableInOWithOutput itemsFn encSymAndThrInstance
       (encList (encProd encNat (encProd encNat encNat))) (fastBox dI) (fastBox dI))
     (hN_len : nFn ≼ fastLen) (hK_le : ∀ x, kFn x ≤ (evalParamsOf x).K)
     (hI_len : (fun x => (itemsFn x).length) ≼ fastLen)
@@ -447,7 +449,7 @@ private theorem box_collectGrouped {dN dK dI : ℕ}
       (encNat p.1).length ≤ c * (fastWidth x + 1) ∧
       (encNat p.2.1).length ≤ c * (fastWidth x + 1) ∧
       (encNat p.2.2).length ≤ c * ((fastLen x).size + 1)) :
-    ∃ d, ComputableInO (fun x => collectGrouped (nFn x) (kFn x) (itemsFn x))
+    ∃ d, ComputableInOWithOutput (fun x => collectGrouped (nFn x) (kFn x) (itemsFn x))
       encSymAndThrInstance (encList (encList encNat)) (fastBox d) (fastBox d) := by
   obtain ⟨cS, hcS⟩ := BigOLe.size_of_le_bound hN_len fastLen_size_bigO
   obtain ⟨cI, hcI⟩ := hI_mem
@@ -489,7 +491,7 @@ private theorem box_collectGrouped {dN dK dI : ℕ}
       simp only [List.length_nil, Nat.zero_max, List.not_mem_nil, false_or] at h1 h2
       exact collectGrouped_vec_enc_le hK_le (fun y p hp => (hcI y p hp).2.2) x vec h1 h2⟩
 
-/-! #### 4.5 Stage 1, Stage 2, and Stage 3 `ComputableInO` certificates -/
+/-! #### 4.5 Stage 1, Stage 2, and Stage 3 `ComputableInOWithOutput` certificates -/
 
 theorem sortedAOf_bounds (x : SymAndThrInstance) :
     (sortedAOf x).length = (evalParamsOf x).lTot * (evalParamsOf x).N₁ ∧
@@ -551,7 +553,7 @@ theorem box_ltfEntriesByIndex {lenFn : EvalParams → ℕ} {tFn : EvalParams × 
     (ht : ComputableInPolyTime tFn (encProd encEvalParams encNat) encNat)
     (hle : ∀ x, lenFn (evalParamsOf x) ≤ fastLen x)
     (ht_le : ∀ x, ∀ idx < lenFn (evalParamsOf x), tFn (evalParamsOf x, idx) ≤ fastLen x) :
-    ∃ d, ComputableInO (fun x =>
+    ∃ d, ComputableInOWithOutput (fun x =>
         ((List.range (lenFn (evalParamsOf x))).map fun idx => tFn (evalParamsOf x, idx)).map
           fun t => (ltfMetaFrom 0 x.gates).getD t defaultLtfEntry)
       encSymAndThrInstance (encList encLtfEntry) (fastBox d) (fastBox d) := by
@@ -578,7 +580,7 @@ private theorem box_zipLtfRange {α : Type} {encA : α ↪ List Bool}
     (hd : ComputableInPolyTime dFn encEvalParams encNat)
     (hf : ComputableInPolyTime f (encProd encEvalParams (encProd encLtfEntry encNat)) encA)
     (hle : ∀ x, (evalParamsOf x).lTot * dFn (evalParamsOf x) ≤ fastLen x) :
-    ∃ d, ComputableInO (fun x =>
+    ∃ d, ComputableInOWithOutput (fun x =>
         let p := evalParamsOf x
         List.zipWith (fun e idx => f (p, e, idx))
           ((List.range (p.lTot * dFn p)).map fun idx =>
@@ -614,7 +616,7 @@ private theorem polyTime_keyBitsOf {α : Type} {encA : α ↪ List Bool}
     (encProd encEvalParams encA) (encProd encUnary encIntBin))
 
 private theorem box_buildAEval :
-    ∃ d, ComputableInO (fun x => buildAEval (evalParamsOf x) (ltfMetaFrom 0 x.gates))
+    ∃ d, ComputableInOWithOutput (fun x => buildAEval (evalParamsOf x) (ltfMetaFrom 0 x.gates))
       encSymAndThrInstance (encRadixList encAItem) (fastBox d) (fastBox d) := by
   let encQ := encProd encEvalParams (encProd encLtfEntry encNat)
   have hhi : ComputableInPolyTime (fun q : EvalParams × (LtfEntry × ℕ) =>
@@ -639,7 +641,7 @@ private theorem box_buildAEval :
     fun x => (fastLen_dom x).lTot_mul_N₁_le
 
 private theorem box_sortedAOf :
-    ∃ d, ComputableInO sortedAOf encSymAndThrInstance (encList encAItem)
+    ∃ d, ComputableInOWithOutput sortedAOf encSymAndThrInstance (encList encAItem)
       (fastBox d) (fastBox d) := by
   obtain ⟨dae, hae⟩ := box_buildAEval
   obtain ⟨db, hb⟩ := box_evalShiftBits 0
@@ -701,7 +703,8 @@ theorem sortedABktOf_bounds (x : SymAndThrInstance) :
   exact ⟨hit, hq2, by enc_len⟩
 
 theorem box_sortedABktOf :
-    ∃ d, ComputableInO sortedABktOf encSymAndThrInstance (encList (encProd encAItem encNat))
+    ∃ d,
+      ComputableInOWithOutput sortedABktOf encSymAndThrInstance (encList (encProd encAItem encNat))
       (fastBox d) (fastBox d) := by
   obtain ⟨dp, hP⟩ := box_evalParamsOf
   obtain ⟨dsa, hsa⟩ := box_sortedAOf
@@ -998,7 +1001,7 @@ private theorem betaRawOf_bounds (x : SymAndThrInstance) :
   enc_len [encBetaQuery_apply, encBetaQueryFields, encUnary_apply, List.length_replicate]
 
 private theorem box_betaCombOf :
-    ∃ d, ComputableInO betaCombOf encSymAndThrInstance
+    ∃ d, ComputableInOWithOutput betaCombOf encSymAndThrInstance
       (encRadixList (encSum (encProd encNat encNat) encBetaQuery)) (fastBox d) (fastBox d) := by
   obtain ⟨dp, hP⟩ := box_evalParamsOf
   obtain ⟨dsb, hsb⟩ := box_sortedABktOf
@@ -1039,7 +1042,8 @@ private theorem box_betaCombOf :
   exact ⟨max dq dd, computableInO_append_box hq hd⟩
 
 private theorem box_betaRawOf :
-    ∃ d, ComputableInO betaRawOf encSymAndThrInstance (encList (encProd encBetaQuery encNat))
+    ∃ d,
+      ComputableInOWithOutput betaRawOf encSymAndThrInstance (encList (encProd encBetaQuery encNat))
       (fastBox d) (fastBox d) := by
   obtain ⟨dc, hc⟩ := box_betaCombOf
   obtain ⟨db, hb⟩ := box_evalShiftBits 1
@@ -1102,7 +1106,7 @@ private theorem box_betaRawOf :
     ⟨16, fun x r hr => ((betaRawOf_bounds x).2 r hr).2.2.2.2.2⟩
 
 theorem box_betaTableOf :
-    ∃ d, ComputableInO betaTableOf encSymAndThrInstance (encList encNat)
+    ∃ d, ComputableInOWithOutput betaTableOf encSymAndThrInstance (encList encNat)
       (fastBox d) (fastBox d) := by
   obtain ⟨dp, hP⟩ := box_evalParamsOf
   obtain ⟨dbr, hbr⟩ := box_betaRawOf
@@ -1134,7 +1138,7 @@ theorem box_betaTableOf :
     ⟨1, encNat_mem_range_le hLN2_le⟩
 
 theorem box_betaVecTableOf :
-    ∃ d, ComputableInO betaVecTableOf encSymAndThrInstance (encList (encList encNat))
+    ∃ d, ComputableInOWithOutput betaVecTableOf encSymAndThrInstance (encList (encList encNat))
       (fastBox d) (fastBox d) := by
   obtain ⟨dp, hP⟩ := box_evalParamsOf
   obtain ⟨dbr, hbr⟩ := box_betaRawOf
@@ -1165,7 +1169,7 @@ theorem box_betaVecTableOf :
       exact ⟨by omega, by omega, by omega⟩⟩
 
 theorem box_bktVecTableOf :
-    ∃ d, ComputableInO bktVecTableOf encSymAndThrInstance (encList (encList encNat))
+    ∃ d, ComputableInOWithOutput bktVecTableOf encSymAndThrInstance (encList (encList encNat))
       (fastBox d) (fastBox d) := by
   obtain ⟨dp, hP⟩ := box_evalParamsOf
   obtain ⟨dsb, hsb⟩ := box_sortedABktOf

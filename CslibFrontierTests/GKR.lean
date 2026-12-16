@@ -217,17 +217,18 @@ private theorem parLine_correct_iff (n i : ℕ) (hi : i < n + 1) (claim atZero a
 private local instance : Fact (7 : ℕ).Prime := ⟨by norm_num⟩
 
 private theorem succ_depth_inSpace :
-    ComputableInSpace (fun n : ℕ => n + 1) encNat encNat fun n => n.size + (n + 1).size := by
-  have hid : ComputableInSpace id encNat encNat (fun n => n.size + (n + 1).size) :=
-    (ComputableInSpace.of_inO (ComputableInDegree.of_eq (f := id) (encIn := encNat)
+    ComputableInSpaceWithOutput (fun n : ℕ => n + 1) encNat encNat
+      fun n => n.size + (n + 1).size := by
+  have hid : ComputableInSpaceWithOutput id encNat encNat (fun n => n.size + (n + 1).size) :=
+    (ComputableInSpaceWithOutput.of_inO (ComputableInDegree.of_eq (f := id) (encIn := encNat)
       (encMid := encNat) fun _ => rfl).inO_one).mono_le fun n => by
         rw [length_encNat_eq_size]
         omega
-  exact ComputableInSpace.budget_natAdd hid (ComputableInSpace.budget_const 1)
+  exact ComputableInSpaceWithOutput.budget_natAdd hid (ComputableInSpaceWithOutput.budget_const 1)
 
 example :
     (∃ dec : LineEquation ℕ → Bool,
-      ComputableInSpace dec (encLineEquation ℕ encNat) encBool
+      ComputableInSpaceWithOutput dec (encLineEquation ℕ encNat) encBool
         (lineSpaceBound encNat parCircuit) ∧
       dec ⟨2, 1, 7, [2], [3], [4], 4, 5, 6⟩ = true ∧
       dec ⟨2, 1, 7, [2], [3], [4], 74, 26, 20⟩ = true ∧
@@ -243,12 +244,13 @@ example :
         lineSpaceBound encNat parCircuit
           (LineEquation.ofSumcheckEnd parCircuit n i 7 x linePoly) ≤
           K * ((n + 2).log2 + 1) := by
-  have hdepthS : ComputableInSpace (fun n => (parCircuit n).depth) encNat encNat
+  have hdepthS : ComputableInSpaceWithOutput (fun n => (parCircuit n).depth) encNat encNat
       fun n => n.size + ((parCircuit n).depth).size :=
     succ_depth_inSpace.mono_le fun _ => le_rfl
-  have hwidthS : ComputableInSpace (fun p : ℕ × ℕ => (parCircuit p.1).width p.2)
+  have hwidthS : ComputableInSpaceWithOutput (fun p : ℕ × ℕ => (parCircuit p.1).width p.2)
       (encProd encNat encNat) encNat fun p => p.1.size + p.2.size + (parCircuit p.1).width p.2 :=
-    (ComputableInSpace.constZero (encIn := encProd encNat encNat) (encB := encNat) 1).mono_le
+    (ComputableInSpaceWithOutput.constZero (encIn := encProd encNat encNat)
+      (encB := encNat) 1).mono_le
       fun _ => Nat.zero_le _
   obtain ⟨dec, hspace, hiff⟩ := exists_computableInSpace_lineEquation_of_unaryWiring
     hdepthS hwidthS parWiring_logSpace parWiring_eq
@@ -928,7 +930,7 @@ example :
       (∀ n P, acceptProb (wordVerifier idFamily ⟨n, [false], [true]⟩) P ≤ 1 / 4) ∧
       ∃ (time : MatrixPower.Instance ℕ × (Interaction.History × List Bool) → ℕ)
         (C D C_tot D_tot : ℕ),
-        ComputableInO
+        ComputableInOWithOutput
           (fun x : MatrixPower.Instance ℕ × (Interaction.History × List Bool) =>
             honestReply idFamily x.1 x.2.1 x.2.2)
           (Interaction.encReplyInput (MatrixPower.encInstance ℕ encUnary)) encBits time time ∧
@@ -982,7 +984,7 @@ example :
     ∃ (time : Instance ℕ × (Interaction.History × List Bool) → ℕ) (P P_tot : ℕ → ℕ),
       PolynomiallyBounded P ∧ Monotone P ∧
       PolynomiallyBounded P_tot ∧ Monotone P_tot ∧
-      ComputableInO
+      ComputableInOWithOutput
         (fun ⟨inst, h, msg⟩ => coreHistoryReply depthCircuit depthWiring inst h msg)
         (Interaction.encReplyInput (encInstance ℕ encNat)) encBits time time ∧
       (∀ (inst : Instance ℕ) (h : Interaction.History) (msg : List Bool),
@@ -1045,7 +1047,7 @@ example :
       (time : Instance Unit × (Interaction.History × List Bool) → ℕ) (P P_tot : ℕ → ℕ),
       PolynomiallyBounded P ∧ Monotone P ∧
       PolynomiallyBounded P_tot ∧ Monotone P_tot ∧
-      ComputableInO
+      ComputableInOWithOutput
         (fun ⟨inst, h, msg⟩ => coreHistoryReply (fun _ => mixedCircuit) wiring inst h msg)
         (Interaction.encReplyInput (encInstance Unit encUnitIdx)) encBits time time ∧
       (∀ (check : LineEquation Unit → Bool),
@@ -1106,11 +1108,11 @@ example :
         (tV : List Bool → ℕ) (CV DV DL C D C_tot D_tot : ℕ),
       ComputesOracleInTimeOn encBits encBool tV V ∧
       (∀ w, tV w ≤ CV * (w.length + w.length.size + 1) ^ DV) ∧
-      ComputableInO limit encBits encUnary
+      ComputableInOWithOutput limit encBits encUnary
         (fun w => (w.length + w.length.size + 1) ^ DL)
         (fun w => (w.length + w.length.size + 1) ^ DL) ∧
       (∀ w msg, (answer w msg).length ≤ limit w) ∧
-      ComputableInO (fun p : List Bool × List Bool => answer p.1 p.2)
+      ComputableInOWithOutput (fun p : List Bool × List Bool => answer p.1 p.2)
         (encProd encBits encBits) encBits
         (fun p => C * 2 ^ (D * p.1.length.size) * ((encProd encBits encBits p).length + 1) ^ D)
         (fun p => C * 2 ^ (D * p.1.length.size) * ((encProd encBits encBits p).length + 1) ^ D) ∧
@@ -1126,7 +1128,7 @@ example :
       IsOraclePPTOn encBits encBool V ∧
       ComputableInPolyTime limit encBits encUnary ∧
       (∀ w msg, (answer w msg).length ≤ limit w) ∧
-      (∃ D : ℕ, ComputableInO (fun p : List Bool × List Bool => answer p.1 p.2)
+      (∃ D : ℕ, ComputableInOWithOutput (fun p : List Bool × List Bool => answer p.1 p.2)
         (encProd encBits encBits) encBits
         (fun p => 2 ^ (D * p.1.length.size) * ((encProd encBits encBits p).length + 1) ^ D)
         (fun p => 2 ^ (D * p.1.length.size) * ((encProd encBits encBits p).length + 1) ^ D)) ∧
@@ -1137,13 +1139,13 @@ example :
     ComputableInPolyTime.binary_size.comp ComputableInPolyTime.unary_to_binary
   have hr_pt : ComputableInPolyTime (fun w : List Bool => w.length + 2) encBits encUnary :=
     ComputableInPolyTime.unary_add' ComputableInPolyTime.length_bits (ComputableInPolyTime.const 2)
-  have hs_bigO : ∃ d, ComputableInBigO Nat.size encUnary encUnary
+  have hs_bigO : ∃ d, ComputableInO Nat.size encUnary encUnary
       (fun n => (n + n.size + 1) ^ d) (fun n => (n + n.size + 1) ^ d) := by
     obtain ⟨d, hO⟩ := hs_pt.exists_computableInO_pow
     have hstep (n : ℕ) : ((encUnary n).length + 1) ^ d ≤ 1 * ((n + n.size + 1) ^ d + 1) := by
       have hp := Nat.pow_le_pow_left (by simp : (encUnary n).length + 1 ≤ n + n.size + 1) d
       omega
-    exact ⟨d, (hO.mono 1 hstep hstep).computableInBigO⟩
+    exact ⟨d, (hO.mono 1 hstep hstep).computableInO⟩
   obtain ⟨V1, ans1, lim1, tV1, CV1, DV1, DL1, C1, D1, Ctot1, Dtot1,
       htV1, htV1_le, hlim1O, hlim1, hans1, htot1, hcomp1, hsound1⟩ :=
     exists_doublyEfficient_of_mem_DSPACE headTrue_mem_DSPACE hs_bigO
@@ -1167,7 +1169,7 @@ example :
       IsOraclePPTOn (encLineEquation ℕ encNat) encBool V ∧
       ComputableInPolyTime limit (encLineEquation ℕ encNat) encUnary ∧
       (∀ q msg, (answer q msg).length ≤ limit q) ∧
-      (∃ D : ℕ, ComputableInO (fun p : LineEquation ℕ × List Bool => answer p.1 p.2)
+      (∃ D : ℕ, ComputableInOWithOutput (fun p : LineEquation ℕ × List Bool => answer p.1 p.2)
         (encProd (encLineEquation ℕ encNat) encBits) encBits
         (fun p => 2 ^ (D * lineSpaceBound encNat parCircuit p.1) *
           ((encProd (encLineEquation ℕ encNat) encBits p).length + 1) ^ D)
@@ -1177,12 +1179,14 @@ example :
         (Prover.stateless fun q => answer ⟨2, 1, 7, [2], [3], [4], 4, 5, 6⟩ q.2) = 1 ∧
       ∀ P : Prover Unit,
         acceptProb (V ⟨2, 1, 7, [2], [3], [4], 3, 5, 6⟩) P ≤ (1 / 3 : ℝ≥0∞) ^ 7 := by
-  have hdepthS : ComputableInSpace (fun n => (parCircuit n).depth) encNat encNat
+  have hdepthS : ComputableInSpaceWithOutput (fun n => (parCircuit n).depth) encNat encNat
       fun n => n.size + ((parCircuit n).depth).size :=
     succ_depth_inSpace.mono_le fun _ => le_rfl
-  have hwidthS : ComputableInSpace (fun p : ℕ × ℕ => (parCircuit p.1).width p.2)
-      (encProd encNat encNat) encNat fun p => p.1.size + p.2.size + (parCircuit p.1).width p.2 :=
-    (ComputableInSpace.constZero (encIn := encProd encNat encNat) (encB := encNat) 1).mono_le
+  have hwidthS : ComputableInSpaceWithOutput (fun p : ℕ × ℕ => (parCircuit p.1).width p.2)
+      (encProd encNat encNat) encNat
+      fun p => p.1.size + p.2.size + (parCircuit p.1).width p.2 :=
+    (ComputableInSpaceWithOutput.constZero (encIn := encProd encNat encNat)
+      (encB := encNat) 1).mono_le
       fun _ => Nat.zero_le _
   obtain ⟨dec, hspace, hiff⟩ := exists_computableInSpace_lineEquation_of_unaryWiring
     hdepthS hwidthS parWiring_logSpace parWiring_eq
@@ -1339,7 +1343,7 @@ private noncomputable def deLineProver : DelegatedLineProver deCircuit (fun n =>
     simp [acceptProb, Complexity.Prover.run_pure, hf]
   answer_time := by
     refine ⟨id, PolynomiallyBounded.id, fun _ _ h => h,
-      (ComputableInO.const []).mono_le (fun _ => ?_) (fun _ => ?_)⟩ <;>
+      (ComputableInOWithOutput.const []).mono_le (fun _ => ?_) (fun _ => ?_)⟩ <;>
       exact Nat.le_add_left _ _
 
 private theorem deCircuit_correct_iff (p : ℕ) (xs : List ℕ) (n : ℕ) :
@@ -1382,7 +1386,7 @@ example :
       ComputesOracleInTimeOn encBits encBool vTime V ∧
       PolynomiallyBounded Q ∧ PolynomiallyBounded P_tot ∧
       (∀ w, vTime w ≤ (w.length + (deCircuit w.length).depth + 1) * Q (w.length + 2).log2) ∧
-      ComputableInO (fun ⟨w, h, msg⟩ => reply w h msg)
+      ComputableInOWithOutput (fun ⟨w, h, msg⟩ => reply w h msg)
         (Interaction.encReplyInput encBits) encBits pTime pTime ∧
       (∀ (w : List Bool) (out : Bool × Interaction.History),
         out ∈ ((Complexity.Prover.ofHistoryFun (reply w)).run (V w) []).support →
@@ -1505,7 +1509,7 @@ example :
       ComputesOracleInTimeOn encBits encBool vTime V ∧
       PolynomiallyBounded Q ∧ PolynomiallyBounded P_prov ∧ PolynomiallyBounded P_tot ∧
       (∀ w, vTime w ≤ (w.length + (parCircuit w.length).depth + 1) * Q (w.length + 2).log2) ∧
-      ComputableInO (fun ⟨w, h, msg⟩ => reply w h msg)
+      ComputableInOWithOutput (fun ⟨w, h, msg⟩ => reply w h msg)
         (Interaction.encReplyInput encBits) encBits pTime pTime ∧
       (∀ x, pTime x ≤ P_prov (x.1.length + 2 + (Interaction.encReplyInput encBits x).length)) ∧
       (∀ (w : List Bool) (out : Bool × Interaction.History),
@@ -1522,9 +1526,11 @@ example :
         acceptProb (V (false :: false :: suffix)) P ≤ 1 / 3) := by
   have hd : ComputableInPolyTime (fun n => (parCircuit n).depth) encNat encNat :=
     ComputableInPolyTime.binary_add' ComputableInPolyTime.id' (ComputableInPolyTime.const 1)
-  have hwS : ComputableInSpace (fun q : ℕ × ℕ => (parCircuit q.1).width q.2)
-      (encProd encNat encNat) encNat fun q => q.1.size + q.2.size + (parCircuit q.1).width q.2 :=
-    (ComputableInSpace.constZero (encIn := encProd encNat encNat) (encB := encNat) 1).mono_le
+  have hwS : ComputableInSpaceWithOutput (fun q : ℕ × ℕ => (parCircuit q.1).width q.2)
+      (encProd encNat encNat) encNat
+      fun q => q.1.size + q.2.size + (parCircuit q.1).width q.2 :=
+    (ComputableInSpaceWithOutput.constZero (encIn := encProd encNat encNat)
+      (encB := encNat) 1).mono_le
       fun _ => Nat.zero_le _
   obtain ⟨V, reply, vTime, Q, pTime, P_prov, P_tot, hV, hQ, hvT, hPp, _, hPt, hPc, hpT, htot,
       hcomp, hsound⟩ :=
@@ -1540,7 +1546,7 @@ example :
       parCircuit_zero_zero_not_correct hp _ rfl rfl⟩
 
 private theorem depthCircuit_width_inSpace :
-    ComputableInSpace (fun q : ℕ × ℕ => (depthCircuit q.1).width q.2)
+    ComputableInSpaceWithOutput (fun q : ℕ × ℕ => (depthCircuit q.1).width q.2)
       (encProd encNat encNat) encNat
       fun q => q.1.size + q.2.size + (depthCircuit q.1).width q.2 := by
   have hlog : ComputableInLogSpace (fun q : ℕ × ℕ => if q.2 = 0 then q.1.size else 0)
@@ -1615,7 +1621,7 @@ example :
       PolynomiallyBounded Q ∧ PolynomiallyBounded P_prov ∧ PolynomiallyBounded P_tot ∧
       (∀ w, vTime w ≤
         (w.length + (depthCircuit w.length).depth + 1) * Q (depthSize w.length).log2) ∧
-      ComputableInO (fun ⟨w, h, msg⟩ => reply w h msg)
+      ComputableInOWithOutput (fun ⟨w, h, msg⟩ => reply w h msg)
         (Interaction.encReplyInput encBits) encBits pTime pTime ∧
       (∀ x, pTime x ≤
         P_prov (depthSize x.1.length + (Interaction.encReplyInput encBits x).length)) ∧

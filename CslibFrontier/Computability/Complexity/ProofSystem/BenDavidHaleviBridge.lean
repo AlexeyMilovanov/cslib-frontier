@@ -278,7 +278,7 @@ theorem exists_sigma2Form_ne_nil_of_isComputable {f : ℕ × ℕ → Bool}
     exists_congr hfib⟩
 
 private theorem isComputable_natToUnary : IsComputable (fun n : ℕ => n) encNat encUnary :=
-  let ⟨_, h, _⟩ := ComputableInO.natToUnary
+  let ⟨_, h, _⟩ := ComputableInOWithOutput.natToUnary
   h.isComputable
 
 private def pi1TrivEmpty : Pi1Form :=
@@ -2852,12 +2852,13 @@ theorem jekyllHydeLanguage_linear_mem_EXP :
       exact decide_eq' hval hn
     exact anyWithInput (range.comp (unary_add' id' (.const 1))) htest
   have htd := computableInO_timeDiagonal timeConstructible_two_pow
-  have hspO : ∃ d, ComputableInO (fun x : List Bool => isSpike x.length) encBits encBool
+  have hspO : ∃ d, ComputableInOWithOutput (fun x : List Bool => isSpike x.length) encBits encBool
       (fun x => (x.length + 1) ^ d) (fun x => (x.length + 1) ^ d) :=
     (hisSpike_poly.comp length_bits).exists_computableInO_pow
   obtain ⟨d, hd⟩ := hspO
   have hpair := hd.prod htd
-  have hand : ComputableInO (fun x : List Bool => isSpike x.length && timeDiagonal (2 ^ ·) x)
+  have hand :
+    ComputableInOWithOutput (fun x : List Bool => isSpike x.length && timeDiagonal (2 ^ ·) x)
       encBits encBool
       (fun x => (x.length + 1) ^ d + (x.length + 1) ^ 5 * (2 ^ x.length + 1) ^ 3 + 1)
       (fun x => (x.length + 1) ^ d + (x.length + 1) ^ 5 * (2 ^ x.length + 1) ^ 3 + 1) := by

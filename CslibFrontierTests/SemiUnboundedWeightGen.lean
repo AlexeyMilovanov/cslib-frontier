@@ -34,7 +34,7 @@ open Cslib.Circuits.Boolean
 open Cslib.Circuits.Boolean.LayeredSemiUnboundedCircuit
 open Cslib.Circuits.Boolean.LayeredSemiUnboundedCircuit.WeightGenerator
 open Cslib.Code.JustesenFamily Cslib.Reachability.Hoza
-open Turing Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
+open Turing Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 /-! ## 1. Direct AND-level scaling and retained-rank edge cases -/
 
@@ -42,7 +42,7 @@ example : scaleByLevel 0 7 = 7 ∧ scaleByLevel 2 5 = 180 ∧ scaleByLevel 3 0 =
   decide
 
 example :
-    ComputableInSpace (fun p : ℕ × ℕ => scaleByLevel p.1 p.2)
+    ComputableInSpaceWithOutput (fun p : ℕ × ℕ => scaleByLevel p.1 p.2)
       (encProd encNat encNat) encNat
       (fun p => (encProd encNat encNat p).length + p.1) :=
   scaleByLevel_inSpace
@@ -75,12 +75,12 @@ example :
 
 -- Direct space certificates for `gateWeightRank`, `generatedGateWeightBound`, and `evalInput`.
 example :
-    ComputableInSpace (gateWeightRank constBit) (encGateRequest encBool) encNat
+    ComputableInSpaceWithOutput (gateWeightRank constBit) (encGateRequest encBool) encNat
       (fun q => (encGateRequest encBool q).length + q.seed.width + q.andLevel) :=
   gateWeightRank_inSpace encBool constBit (fst encBool encNat)
 
 example :
-    ComputableInSpace (fun p : ℕ × ℕ => generatedGateWeightBound p.1 p.2)
+    ComputableInSpaceWithOutput (fun p : ℕ × ℕ => generatedGateWeightBound p.1 p.2)
       (encProd encNat encNat) encNat
       (fun p => (encProd encNat encNat p).length + p.2) :=
   generatedGateWeightBound_inSpace

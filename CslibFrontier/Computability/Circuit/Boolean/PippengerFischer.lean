@@ -2327,7 +2327,8 @@ time `O(|enc a|)` on a deterministic multi-tape Turing machine agrees along `enc
 of `B₂` circuit complexity `O((n + 2) * (⌊log₂(n + 2)⌋ + 1))`. -/
 theorem complexity_b2_slice_le_nlogn_of_computableInLinearTime
     {α : Type*} {enc : α ↪ List Bool} {f : α → Bool}
-    (hf : ComputableInO f enc encBool (fun a => (enc a).length) (fun a => (enc a).length)) :
+    (hf : ComputableInOWithOutput f enc encBool (fun a => (enc a).length) (fun a => (enc a).length))
+      :
     ∃ (L : Language Bool) (C : ℕ), (∀ a, f a = true ↔ enc a ∈ L) ∧
       ∀ n, complexity (fullInterpretation (k := 2)) (single (L.slice n)) ≤
         C * (n + 2) * (Nat.log 2 (n + 2) + 1) := by

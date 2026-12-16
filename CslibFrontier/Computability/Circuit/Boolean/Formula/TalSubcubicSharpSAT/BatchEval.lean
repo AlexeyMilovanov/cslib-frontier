@@ -61,7 +61,7 @@ existence (`exists_talParamsOK`), and multi-round trajectory/branch-size bounds
 * `talSharpSAT_eq_satCount`, `talSharpSAT_le_two_pow`: exact `#SAT` correctness and `2 ^ n` bound
   for `talSharpSAT`.
 * `talSharpSAT_branch_bounds`: multi-round list-size, leaf-size, and bit-length trajectory bounds
-  driving the native `ComputableInO` upper bound.
+  driving the native `ComputableInOWithOutput` upper bound.
 -/
 
 public section

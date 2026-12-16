@@ -227,7 +227,7 @@ theorem exists_computableInO_gapValue {S : α → List ℕ}
     (hgs : ComputableInPolyTime gs enc (encList encGateCode))
     (hX : ComputableInPolyTime X enc encBits)
     (hwf : ∀ a, ∀ g ∈ gs a, g.WellFormed (X a).length) :
-    ∃ A e : ℕ, ComputableInO (fun a => gapValue (S a) (gs a) (X a)) enc encNat
+    ∃ A e : ℕ, ComputableInOWithOutput (fun a => gapValue (S a) (gs a) (X a)) enc encNat
       (fun a => 2 ^ (A * ((gs a).length + 1) / Nat.sqrt (Nat.log 2 ((gs a).length + 2))) *
         ((enc a).length + 1) ^ e)
       (fun a => ((enc a).length + 1) ^ e) := by
@@ -249,7 +249,7 @@ theorem exists_computableInO_rule {S P : α → List ℕ}
     (hX : ComputableInPolyTime X enc encBits) (hwf : ∀ a, ∀ g ∈ gs a, g.WellFormed (X a).length)
     {β : Type} {encβ : β ↪ List Bool} {rule : ℕ × ℕ → β}
     (hrule : ComputableInPolyTime rule (encProd encNat encNat) encβ) :
-    ∃ A e : ℕ, ComputableInO
+    ∃ A e : ℕ, ComputableInOWithOutput
       (fun a => rule (gapValue (S a) (gs a) (X a), gapValue (P a) (gs a) (X a))) enc encβ
       (fun a => 2 ^ (A * ((gs a).length + 1) / Nat.sqrt (Nat.log 2 ((gs a).length + 2))) *
         ((enc a).length + 1) ^ e)

@@ -108,7 +108,7 @@ private theorem roundMachine [hLE : ListEncoding encA encL] [hBA : PairEncoding 
     (show ComputableInTimeAndSpace _ encO encL _ _ from
       ⟨kt, Qt, inferInstance, tmt, fun o => (ht o).computesInTimeAndSpace⟩) happ
   let N := cn * (ct + A + 2)
-  have hnext : ComputableInBigO (next step a₀ b₀) encO encS
+  have hnext : ComputableInO (next step a₀ b₀) encO encS
       (fun o => (encO o).length + ts (arg a₀ b₀ o))
       (fun o => (encO o).length + ss (arg a₀ b₀ o) + (encS (next step a₀ b₀ o)).length) := by
     refine ⟨N, hn.mono (fun o => ?_) (fun o => ?_)⟩
@@ -229,7 +229,7 @@ public theorem foldl {γ α β : Type u} {encIn : γ ↪ List Bool}
       ⟨kl, Ql, inferInstance, tml, fun x => (hlist x).computesInTimeAndSpace⟩)
     (show ComputableInTimeAndSpace init encIn encB t s from
       ⟨ki, Qi, inferInstance, tmi, fun x => (hinit x).computesInTimeAndSpace⟩)
-  have hpair : ComputableInBigO (fun x => (list x, init x)) encIn encS t
+  have hpair : ComputableInO (fun x => (list x, init x)) encIn encS t
       (fun x => s x + lMax x) := by
     refine ⟨cp, hp.mono (fun _ => le_rfl) (fun x => ?_)⟩
     have hl := hlMax x 0 (Nat.zero_le _)

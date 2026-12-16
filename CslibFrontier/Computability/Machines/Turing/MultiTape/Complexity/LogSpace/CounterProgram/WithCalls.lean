@@ -111,12 +111,12 @@ arguments and logarithmic in the length of the word. It pushes no frames. -/
 structure Prim where
   /-- The function. -/
   f : List ℕ × List Bool → ℕ
-  inSpace : ComputableInSpace f (encProd (encList encNat) encBits) encNat
+  inSpace : ComputableInSpaceWithOutput f (encProd (encList encNat) encBits) encNat
     fun x => (encList encNat x.1).length + Nat.log2 x.2.length
 
 open MultiTapeTM in
 /-- The primitive with value `0`. -/
-@[expose] def Prim.zero : Prim := ⟨fun _ => 0, ComputableInSpace.budget_const 0⟩
+@[expose] def Prim.zero : Prim := ⟨fun _ => 0, ComputableInSpaceWithOutput.budget_const 0⟩
 
 end WithCalls
 

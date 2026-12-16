@@ -54,12 +54,12 @@ public theorem eqWordsResult :
 
 end ComputableInDegree
 
-namespace ComputableInO
+namespace ComputableInOWithOutput
 
 /-- Equality of words, within the length of the first word times the length of both, and linear
 space. -/
 public theorem eqWords :
-    ComputableInO (fun p : List Bool × List Bool => decide (p.1 = p.2))
+    ComputableInOWithOutput (fun p : List Bool × List Bool => decide (p.1 = p.2))
       (encProd encBits encBits) encBool
       (fun p => (p.1.length + 1) * (p.1.length + p.2.length + 1))
       fun p => p.1.length + p.2.length + 1 := by
@@ -93,7 +93,7 @@ public theorem eqWords :
 
 /-- Equality, for any encoding. -/
 public theorem eq {α : Type} [DecidableEq α] (enc : α ↪ List Bool) :
-    ComputableInO (fun p : α × α => decide (p.1 = p.2)) (encProd enc enc) encBool
+    ComputableInOWithOutput (fun p : α × α => decide (p.1 = p.2)) (encProd enc enc) encBool
       (fun p => ((enc p.1).length + 1) * ((enc p.1).length + (enc p.2).length + 1))
       fun p => (encProd enc enc p).length := by
   refine ((eqWords.comp (of_linear (.of_eq (f := fun p : α × α => (enc p.1, enc p.2))
@@ -104,7 +104,7 @@ public theorem eq {α : Type} [DecidableEq α] (enc : α ↪ List Bool) :
   · enc_len
   · simp [enc.injective.eq_iff]
 
-end ComputableInO
+end ComputableInOWithOutput
 end Turing.MultiTapeTM
 
 namespace Turing.MultiTapeTM.ComputableInPolyTime
@@ -122,7 +122,7 @@ theorem decide_eq' {α : Type}
     (hright : ComputableInPolyTime right encA encB) :
     ComputableInPolyTime
   (fun (x : α) => Decidable.decide (left x = right x)) encA encBool := by
-  have heq := (ComputableInO.eq encB).computableInPolyTime
+  have heq := (ComputableInOWithOutput.eq encB).computableInPolyTime
     (.of_forall_le 1 2 fun p => by simp only [length_encProd]; nlinarith) .self
   exact heq.comp (hleft.prod hright)
 

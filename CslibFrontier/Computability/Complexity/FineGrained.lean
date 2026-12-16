@@ -134,12 +134,12 @@ variable {α : Type} {enc : α ↪ List Bool} {A B : Set α} {T : α → ℝ}
 /-- A decider within time `O(T)` is a decider within time and space `O(t)`, for a bound `t`
 within `O(T)`. -/
 theorem DecidableInTimeO.exists_computableInO (h : DecidableInTimeO A enc T) :
-    ∃ (g : α → Bool) (t : α → ℕ) (c : ℕ), ComputableInO g enc encBool t t ∧
+    ∃ (g : α → Bool) (t : α → ℕ) (c : ℕ), ComputableInOWithOutput g enc encBool t t ∧
       (∀ a, a ∈ A ↔ g a = true) ∧ ∀ a, (t a : ℝ) ≤ c * T a + c := by
   obtain ⟨c, t, s, ht, h⟩ := h
   obtain ⟨g, hg, hA⟩ := decidableInTimeAndSpace_iff.mp h
   obtain ⟨k, hg⟩ := ComputableInTimeAndSpace.exists_space_linear hg
-  refine ⟨g, t, c, ComputableInO.of_bounds hg (k + 1)
+  refine ⟨g, t, c, ComputableInOWithOutput.of_bounds hg (k + 1)
     (fun a => ?_) (fun a => ?_) (fun a => ?_), hA, ht⟩
   all_goals
     try simp only [encBool_apply, List.length_singleton]
@@ -147,7 +147,7 @@ theorem DecidableInTimeO.exists_computableInO (h : DecidableInTimeO A enc T) :
 
 /-- A decider within time `O(t)`, for `t ≤ T`, decides within time `O(T)`. -/
 theorem DecidableInTimeO.of_computableInO {g : α → Bool} {t S : α → ℕ}
-    (hg : ComputableInO g enc encBool t S) (hA : ∀ a, a ∈ A ↔ g a = true)
+    (hg : ComputableInOWithOutput g enc encBool t S) (hA : ∀ a, a ∈ A ↔ g a = true)
     (hT : ∀ a, (t a : ℝ) ≤ T a) : DecidableInTimeO A enc T := by
   obtain ⟨c, hg, -⟩ := hg
   refine ⟨c, _, _, fun a => ?_,
@@ -164,7 +164,7 @@ theorem DecidableInTimeO.inter {p : α → Bool} (hp : ComputableInPolyTime p en
       fun a => (if p a = true then T a else 0) + ((enc a).length + 1) ^ e := by
   obtain ⟨g, t, c, hg, hgB, ht⟩ := hB.exists_computableInO
   obtain ⟨d, _, hp⟩ := hp.exists_degree
-  have h := hp.inO.ite hg (ComputableInO.const false)
+  have h := hp.inO.ite hg (ComputableInOWithOutput.const false)
   refine ⟨d + 1, DecidableInTimeO.mono (T := fun a => ((((enc a).length + 1) ^ d +
     if p a then t a else (enc a).length : ℕ) : ℝ))
     (DecidableInTimeO.of_computableInO h (fun a => ?_) fun a => le_rfl) (c + 2)
@@ -219,7 +219,7 @@ variable {α : Type} {enc : α ↪ List Bool} {A B : Set α}
 /-- A decider within time `O(t)`, for `t` within a constant times `2 ^ (δ * μ a)` times a
 polynomial, decides within time `2 ^ (δ * μ a)` times a polynomial. -/
 theorem DecidableInExpTime.of_computableInO {μ : α → ℕ} {δ : ℝ} {g : α → Bool}
-    {t S : α → ℕ} (hg : ComputableInO g enc encBool t S) (hA : ∀ a, a ∈ A ↔ g a = true)
+    {t S : α → ℕ} (hg : ComputableInOWithOutput g enc encBool t S) (hA : ∀ a, a ∈ A ↔ g a = true)
     (c e : ℕ) (ht : ∀ a, (t a : ℝ) ≤ c * (2 ^ (δ * μ a) * ((enc a).length + 1) ^ e)) :
     DecidableInExpTime A enc μ δ :=
   ⟨e, (DecidableInTimeO.of_computableInO hg hA ht).mono c

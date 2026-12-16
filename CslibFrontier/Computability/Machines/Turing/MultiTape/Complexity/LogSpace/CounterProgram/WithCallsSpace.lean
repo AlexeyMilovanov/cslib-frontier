@@ -29,10 +29,10 @@ of the input.
 
 ## Implementation notes
 
-One recursion `Turing.MultiTapeTM.ComputableInSpace.recWithCalls` runs every program. Its shared
-state is the global registers and the local registers of the running procedure. A frame is a
-statement, as its position in a fixed table of the statements of the program, a phase, and the
-local registers of the caller saved at a call; every procedure has the same frames. A statement
+One recursion `Turing.MultiTapeTM.ComputableInSpaceWithOutput.recWithCalls` runs every program.
+Its shared state is the global registers and the local registers of the running procedure. A frame
+is a statement, as its position in a fixed table of the statements of the program, a phase, and
+the local registers of the caller saved at a call; every procedure has the same frames. A statement
 with parts calls them in turn, so the body of the recursion is one step of one statement. Calls of
 procedures save the local registers of the caller, and the frames of statements in between have
 constant length. The one value that a step asks of the input, the bit of a read or the value of a
@@ -43,12 +43,13 @@ public section
 
 namespace Turing.CounterProgram
 
-open MultiTapeTM ComputableInSpace
+open MultiTapeTM ComputableInSpaceWithOutput
 
 /-- Writing a fixed register takes space linear in the registers and the value. -/
 theorem write_inSpace (i : ℕ) :
-    ComputableInSpace (fun p : List ℕ × ℕ => write p.1 i p.2) (encProd (encList encNat) encNat)
-      (encList encNat) fun p => (encProd (encList encNat) encNat p).length := by
+    ComputableInSpaceWithOutput (fun p : List ℕ × ℕ => write p.1 i p.2)
+      (encProd (encList encNat) encNat) (encList encNat)
+      fun p => (encProd (encList encNat) encNat p).length := by
   induction i with
   | zero => exact budget_cons (snd _ _) (budget_tail (fst _ _))
   | succ i ih =>
@@ -158,7 +159,7 @@ private abbrev encStepOut : ((Frame × Frame) ⊕ Unit) × Regs ↪ List Bool :=
 
 /-- The values of a list of expressions. -/
 private theorem evalArgs_inSpace (args : List Expr) :
-    ComputableInSpace (fun r => args.map (·.eval r)) (encList encNat) (encList encNat)
+    ComputableInSpaceWithOutput (fun r => args.map (·.eval r)) (encList encNat) (encList encNat)
       fun r => (encList encNat r).length := by
   induction args with
   | nil => exact budget_const []
@@ -195,10 +196,11 @@ private def step (P : WithCalls) (s : Stmt) (y : (Frame × Regs) × ℕ) :
     else (.inr (), (y.1.2.1, write y.1.1.2.2 i (y.1.2.2.getD 0 0)))
 
 private theorem step_stmt_inSpace (P : WithCalls) (s : Stmt) :
-    ComputableInSpace (P.step s) encStepIn encStepOut fun y => (encStepIn y).length := by
-  have hr : ComputableInSpace (fun y : (Frame × Regs) × ℕ => y.1.2.2) encStepIn
+    ComputableInSpaceWithOutput (P.step s) encStepIn encStepOut
+      fun y => (encStepIn y).length := by
+  have hr : ComputableInSpaceWithOutput (fun y : (Frame × Regs) × ℕ => y.1.2.2) encStepIn
       (encList encNat) fun y => (encStepIn y).length := by space
-  have hg : ComputableInSpace (fun y : (Frame × Regs) × ℕ => y.1.2.1) encStepIn
+  have hg : ComputableInSpaceWithOutput (fun y : (Frame × Regs) × ℕ => y.1.2.1) encStepIn
       (encList encNat) fun y => (encStepIn y).length := by space
   cases s with
   | skip => space [step]
@@ -234,7 +236,7 @@ private theorem step_stmt_inSpace (P : WithCalls) (s : Stmt) :
     space [step]
 
 private theorem step_inSpace (P : WithCalls) :
-    ComputableInSpace (fun y => P.step (P.node y.1.1.1) y) encStepIn encStepOut
+    ComputableInSpaceWithOutput (fun y => P.step (P.node y.1.1.1) y) encStepIn encStepOut
       fun y => (encStepIn y).length :=
   dispatch P.table .skip P.step (fun s _ => step_stmt_inSpace P s) (by space)
 
@@ -242,7 +244,7 @@ variable {α : Type}
 
 /-- A primitive applied to arguments and the input, next to stored registers. -/
 private theorem Prim.inSpace_context (q : Prim) (encA : α ↪ List Bool) :
-    ComputableInSpace (fun z : List ℕ × α => q.f (z.1, encA z.2))
+    ComputableInSpaceWithOutput (fun z : List ℕ × α => q.f (z.1, encA z.2))
       (encProd (encList encNat) encA) encNat
       fun z => (encList encNat z.1).length + Nat.log2 (encA z.2).length :=
   (q.inSpace.comp_logSpace (f := fun z : List ℕ × α => (z.1, encA z.2))
@@ -272,19 +274,21 @@ private def stepBody (P : WithCalls) (encA : α ↪ List Bool)
   P.step (P.node x.1.1.1.1.1) ((x.1.1.1.1, x.1.2), P.answer encA (P.node x.1.1.1.1.1) x)
 
 private theorem stepBody_inSpace (P : WithCalls) (encA : α ↪ List Bool) :
-    ComputableInSpace (P.stepBody encA) (encProd encRec encA) encStepOut
+    ComputableInSpaceWithOutput (P.stepBody encA) (encProd encRec encA) encStepOut
       fun p => (encRec p.1).length + Nat.log2 (encA p.2).length := by
   have h : CoversContext encRec encA fun p => (encRec p.1).length + Nat.log2 (encA p.2).length :=
     .refl _
   have hreg := budget_registers h
-  have hproj : ComputableInSpace
+  have hproj : ComputableInSpaceWithOutput
       (fun q : ((Frame × Option Unit) × List Frame) × Regs => (q.1.1.1, q.2)) encRec
       (encProd encFrame encRegs) fun q => (encRec q).length := by space
   have hcore := budget_comp_linear hproj hreg
-  have hloc : ComputableInSpace (fun q : ((Frame × Option Unit) × List Frame) × Regs => q.2.2)
+  have hloc : ComputableInSpaceWithOutput
+      (fun q : ((Frame × Option Unit) × List Frame) × Regs => q.2.2)
       encRec (encList encNat) fun q => (encRec q).length := by space
   have hr := budget_comp_linear hloc hreg
-  have hk : ComputableInSpace (fun q : ((Frame × Option Unit) × List Frame) × Regs => q.1.1.1.1)
+  have hk : ComputableInSpaceWithOutput
+      (fun q : ((Frame × Option Unit) × List Frame) × Regs => q.1.1.1.1)
       encRec encNat fun q => (encRec q).length := by space
   have hans := budget_dispatch (encB := encNat) P.table .skip (P.answer encA) (fun s _ => ?_)
     (budget_comp_linear hk hreg)
@@ -418,13 +422,13 @@ registers `glob a` and the arguments `args a` within widths `W a` and `G a` and 
 the space of the global registers and the arguments. -/
 theorem computableInSpace (P : WithCalls) (p : ℕ) {encA : α ↪ List Bool}
     {glob args : α → List ℕ} {f : α → ℕ} {S W G B : α → ℕ}
-    (hglob : ComputableInSpace glob encA (encList encNat) S)
-    (hargs : ComputableInSpace args encA (encList encNat) S)
+    (hglob : ComputableInSpaceWithOutput glob encA (encList encNat) S)
+    (hargs : ComputableInSpaceWithOutput args encA (encList encNat) S)
     (h : ∀ a, P.Returns (encA a) (W a) (G a) p (glob a) (args a) (B a) (f a)) :
-    ComputableInSpace f encA encNat fun a =>
+    ComputableInSpaceWithOutput f encA encNat fun a =>
       S a + W a + G a + B a + Nat.log2 (encA a).length := by
   choose rf hrf using h
-  have hinit : ComputableInSpace (fun a => ((P.idx (P.body p), 0, ([] : List ℕ)),
+  have hinit : ComputableInSpaceWithOutput (fun a => ((P.idx (P.body p), 0, ([] : List ℕ)),
       (glob a, args a))) encA (encProd encFrame encRegs) S :=
     budget_prod (budget_const _) (budget_prod hglob hargs)
   have hrec := recWithCalls (encB := encUnit) (b := fun _ => (encUnit ()).length)
@@ -434,7 +438,7 @@ theorem computableInSpace (P : WithCalls) (p : ℕ) {encA : α ↪ List Bool}
       P.frameCost.succ * (P.body p).height)
     (f := fun a => ((), rf a)) hinit (stepBody_inSpace P encA) (fun _ _ _ => le_rfl)
     fun a => calls_of_runs (hrf a).1 (body_mem_table p) none []
-  have hget : ComputableInSpace (fun x : Unit × Regs => x.2.2.getD 0 0)
+  have hget : ComputableInSpaceWithOutput (fun x : Unit × Regs => x.2.2.getD 0 0)
       (encProd encUnit encRegs) encNat fun x => (encProd encUnit encRegs x).length := by space
   have hf : f = fun a => (rf a).2.getD 0 0 := funext fun a => (hrf a).2.symm
   subst hf
@@ -450,8 +454,8 @@ the global registers `glob a` and the arguments `args a` within widths `W a` and
 `O(log n)` on inputs of length `n`, then `f` is computable in logarithmic space. -/
 theorem computableInLogSpace (P : WithCalls) (p : ℕ) {encA : α ↪ List Bool}
     {glob args : α → List ℕ} {f : α → ℕ} {S W G B : α → ℕ}
-    (hglob : ComputableInSpace glob encA (encList encNat) S)
-    (hargs : ComputableInSpace args encA (encList encNat) S)
+    (hglob : ComputableInSpaceWithOutput glob encA (encList encNat) S)
+    (hargs : ComputableInSpaceWithOutput args encA (encList encNat) S)
     (h : ∀ a, P.Returns (encA a) (W a) (G a) p (glob a) (args a) (B a) (f a))
     (hS : S ≼ fun a => Nat.log2 (encA a).length) (hW : W ≼ fun a => Nat.log2 (encA a).length)
     (hG : G ≼ fun a => Nat.log2 (encA a).length) (hB : B ≼ fun a => Nat.log2 (encA a).length) :

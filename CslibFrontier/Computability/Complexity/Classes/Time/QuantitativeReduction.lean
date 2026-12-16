@@ -25,7 +25,7 @@ For a fixed positive integer degree, linear output length is equivalent to charg
 clock at the same degree, provided construction fits that clock. The existing machine-layer
 `Turing.MultiTapeTM.ComputableTidilyInTimeAndSpace.comp` accounts for the exact intermediate-copy
 cost of `4m + 9` transitions for `m` emitted bits. The class-level transfer uses the plain
-`Turing.MultiTapeTM.ComputableInO.comp` interface via `preimage_mem_DTIME`.
+`Turing.MultiTapeTM.ComputableInOWithOutput.comp` interface via `preimage_mem_DTIME`.
 
 ## Main definitions
 
@@ -60,7 +60,7 @@ chosen reduction and on the slack in the exponent. -/
 @[expose] def TimedReductionDegrees (encA : α ↪ List Bool) (encB : β ↪ List Bool)
     (L : Set α) (B : Set β) (a b : ℝ) : Prop :=
   ∃ (f : α → β) (T S : α → ℕ),
-    (∀ x, x ∈ L ↔ f x ∈ B) ∧ ComputableInO f encA encB T S ∧
+    (∀ x, x ∈ L ↔ f x ∈ B) ∧ ComputableInOWithOutput f encA encB T S ∧
     ∀ ε : ℝ, 0 < ε → ∃ A D : ℝ, 0 ≤ A ∧ 0 ≤ D ∧
       ∀ x, (T x : ℝ) ≤ A * (((encA x).length : ℝ) + 1) ^ (a + ε) ∧
         ((encB (f x)).length : ℝ) + 1 ≤ D * (((encA x).length : ℝ) + 1) ^ (b + ε)
@@ -86,7 +86,7 @@ theorem timedReductionDegrees_of_polylog {L : Set α} {B : Set β} {a b A D : �
     {p q : Nat} {f : α → β} {T S : α → ℕ}
     (hA : 0 ≤ A) (hD : 0 ≤ D)
     (correct : ∀ x, x ∈ L ↔ f x ∈ B)
-    (machine : ComputableInO f encA encB T S)
+    (machine : ComputableInOWithOutput f encA encB T S)
     (bounds : ∀ x,
       (T x : ℝ) ≤ A * (((encA x).length : ℝ) + 1) ^ a * (Real.log (((encA x).length : ℝ) + 2)) ^ p ∧
       ((encB (f x)).length : ℝ) + 1 ≤
@@ -235,7 +235,7 @@ theorem target_not_mem_DTIME_of_clockPreserving {d A D : ℕ} (hd : 1 ≤ d)
     {L : Set α} {B : Set β} {f : α → β} {T S : α → ℕ}
     (lower : L ∉ DTIME encA (fun n => (n + 1) ^ d))
     (correct : ∀ x, x ∈ L ↔ f x ∈ B)
-    (machine : ComputableInO f encA encB T S)
+    (machine : ComputableInOWithOutput f encA encB T S)
     (resources : ∀ x, T x ≤ A * ((encA x).length + 1) ^ d + A ∧
       (encB (f x)).length + 1 ≤ D * ((encA x).length + 1)) :
     B ∉ DTIME encB (fun n => (n + 1) ^ d) := by

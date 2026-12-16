@@ -53,12 +53,12 @@ for log-space-uniform families via `WiringSpace` (`lineSpaceBound`) and `DSPACE`
    ahead of composition with `BooleanLayering` for unpadded `Circuit.IsLogspaceUniform` and
    `LogspaceUniformNCAll`) deliver verifier time
    `(w.length + (C w.length).depth + 1) * Q ((S w.length).log2)`, deterministic honest prover
-   per-round `ComputableInO` time `P_prov (S w.length + |encReplyInput|)` and total transcript
-   time `∑ k, pTime (w, out.2.take k, (out.2[k]).1) ≤ P_tot (S w.length)` on every supported
-   execution (up to the existential constant factor of `ComputableInO`), perfect completeness
-   (`acceptProb = 1`) at `honestPrime C w.length`, and soundness `≤ 1 / 3` against every unbounded
-   randomized stateful `Complexity.Prover Unit` when `[1]` fails at every prime in
-   `[4 * layerCost (C w.length), 8 * layerCost (C w.length)]`.
+   per-round `ComputableInOWithOutput` time `P_prov (S w.length + |encReplyInput|)` and total
+   transcript time `∑ k, pTime (w, out.2.take k, (out.2[k]).1) ≤ P_tot (S w.length)` on every
+   supported execution (up to the existential constant factor of `ComputableInOWithOutput`),
+   perfect completeness (`acceptProb = 1`) at `honestPrime C w.length`, and soundness `≤ 1 / 3`
+   against every unbounded randomized stateful `Complexity.Prover Unit` when `[1]` fails at every
+   prime in `[4 * layerCost (C w.length), 8 * layerCost (C w.length)]`.
    `exists_doublyEfficientGKR_of_paddedLogSpaceWiring` assumes compact binary-index `depth`/`width`
    time and space hypotheses (`hd`, `hd_space`, `hw`, `hw_space`), layer padding `hpad`,
    unary-index wiring (`encWiringQuery ℕ encUnary encNat`), and fixed target output `[1]`, and does
@@ -88,8 +88,8 @@ for log-space-uniform families via `WiringSpace` (`lineSpaceBound`) and `DSPACE`
   (`= 1`) of `primeHistoryProver`.
 * `Cslib.Interactive.GKR.length_primeHistoryReply_le`: history-independent polynomial reply-length
   bound for `primeHistoryReply`.
-* `Cslib.Interactive.GKR.exists_computableInO_primeHistoryReply`: native `ComputableInO` per-round
-  time and space certificate for `primeHistoryReply`.
+* `Cslib.Interactive.GKR.exists_computableInO_primeHistoryReply`: native
+  `ComputableInOWithOutput` per-round time and space certificate for `primeHistoryReply`.
 * `Cslib.Interactive.GKR.exists_doublyEfficientGKR_of_paddedWiring`: end-to-end doubly-efficient
   GKR theorem combining verifier time, per-round and total deterministic prover time, perfect
   completeness, and soundness over an abstract `DelegatedLineProver`.
@@ -125,7 +125,7 @@ structure DelegatedLineProver (C : ℕ → LayeredCircuit) (S : ℕ → ℕ) whe
   sound : ∀ q, ¬ q.Correct C → ∀ P : Complexity.Prover Unit,
     acceptProb (verifier q) P ≤ (100 * max 1 ((C q.index).depth) : ℝ≥0∞)⁻¹
   answer_time : ∃ P : ℕ → ℕ, Cslib.PolynomiallyBounded P ∧ Monotone P ∧
-    ComputableInO (fun ⟨q, msg⟩ => answer q msg)
+    ComputableInOWithOutput (fun ⟨q, msg⟩ => answer q msg)
       (encProd (encLineEquation ℕ encNat) encBits) encBits
       (fun x => P (S x.1.index + x.1.modulus +
         (encProd (encLineEquation ℕ encNat) encBits x).length))
@@ -476,7 +476,7 @@ theorem acceptProb_primeGKRVerifier_primeHistoryProver
   exact hbisim.trans (acceptProb_verifierWithLineCheck_multiplexedHistoryProver C wiring dl inst
     hp hmin hcorr hw)
 
-/-! ### Native `ComputableInO` runtime certificates (per-round and total execution) -/
+/-! ### Native `ComputableInOWithOutput` runtime certificates (per-round and total execution) -/
 
 private theorem computableInPolyTime_filterCoreHistory :
     ComputableInPolyTime filterCoreHistory
@@ -497,7 +497,8 @@ private theorem replyInput_len_polyTime :
     ComputableInPolyTime
       (fun x : List Bool × (Interaction.History × List Bool) => x.1.length)
       (Interaction.encReplyInput encBits) encNat :=
-  (ComputableInO.lengthNat.computableInPolyTime .self .self).comp (ComputableInPolyTime.fst _ _)
+  (ComputableInOWithOutput.lengthNat.computableInPolyTime .self .self).comp
+    (ComputableInPolyTime.fst _ _)
 
 private theorem length_encProd_honestPrime_le {C : ℕ → LayeredCircuit} {S : ℕ → ℕ}
     (hdepth : ∀ n, (C n).depth ≤ S n)
@@ -526,7 +527,7 @@ private theorem exists_computableInO_honestPrime_replyInput (C : ℕ → Layered
     (hwidth : ∀ n i, i ≤ (C n).depth → 2 ^ (C n).width i ≤ S n) :
     let encIn := Interaction.encReplyInput encBits
     ∃ P : ℕ → ℕ, Cslib.PolynomiallyBounded P ∧ Monotone P ∧
-      ComputableInO
+      ComputableInOWithOutput
         (fun x : List Bool × (Interaction.History × List Bool) => honestPrime C x.1.length)
         encIn encNat
         (fun x => P (S x.1.length + (encIn x).length))
@@ -536,9 +537,10 @@ private theorem exists_computableInO_honestPrime_replyInput (C : ℕ → Layered
   have hber_pt : ComputableInPolyTime Cslib.bertrandPrime encUnary encNat := by polytime
   obtain ⟨dB, _, hBDeg⟩ := hB_pt.exists_degree
   obtain ⟨dP, _, hPDeg⟩ := hber_pt.exists_degree
-  have hcomp := (hPDeg.inO.comp (ComputableInO.natToUnary.comp hBDeg.inO)).comp
-    (ComputableInO.lengthNat.comp_linear
-      (ComputableInO.fst encBits (encProd (encList (encProd encBits encBits)) encBits)))
+  have hcomp := (hPDeg.inO.comp (ComputableInOWithOutput.natToUnary.comp hBDeg.inO)).comp
+    (ComputableInOWithOutput.lengthNat.comp_linear
+      (ComputableInOWithOutput.fst encBits
+        (encProd (encList (encProd encBits encBits)) encBits)))
   let P (m : ℕ) := m + (m + 1) ^ dB + 20 * (m + 1) ^ 2 + (20 * (m + 1) ^ 2 + 1) ^ dP
   refine ⟨P, by dsimp only [P]; fun_prop, fun _ _ h => by dsimp only [P]; gcongr,
     hcomp.mono_le (fun x => ?_) (fun x => ?_)⟩
@@ -625,7 +627,7 @@ private theorem exists_computableInO_delegatedBranch (C : ℕ → LayeredCircuit
     (dl : DelegatedLineProver C S) :
     let encIn := Interaction.encReplyInput encBits
     ∃ P : ℕ → ℕ, Cslib.PolynomiallyBounded P ∧ Monotone P ∧
-      ComputableInO
+      ComputableInOWithOutput
         (fun x : List Bool × (Interaction.History × List Bool) =>
           match LineEquation.decodeRequestWord Decoder.nat x.2.2 with
           | some (_, none) => [true]
@@ -650,7 +652,7 @@ private theorem exists_computableInO_delegatedBranch (C : ℕ → LayeredCircuit
     have _ := delegatedNormReq_polyTime
     polytime
   obtain ⟨dm, _, hmdeg⟩ := hmodPt.exists_degree
-  have hmodChk := hmdeg.inO.comp ((ComputableInO.id' (encMid := encIn)).prod hprimeX)
+  have hmodChk := hmdeg.inO.comp ((ComputableInOWithOutput.id' (encMid := encIn)).prod hprimeX)
   have hbr := hedeg.inO.ite (.const [true])
     (hsdeg.inO.ite (hmodChk.ite (hans.comp hndeg.inO) (.const [])) (.const []))
   let P (m : ℕ) := (m + 1) ^ de + (m + 1) ^ ds + Ph m + (42 * (m + 1) ^ 2) ^ dm +
@@ -707,7 +709,7 @@ private theorem coreBranchArg_polyTime {prefixInput : ℕ → List ℕ}
   have hu1 := ComputableInPolyTime.fst encIn encNat
   have hp := ComputableInPolyTime.snd encIn encNat
   have hidx := replyInput_len_polyTime.comp hu1
-  have hmap := (ComputableInO.bitsToNats.computableInPolyTime .self .self).comp
+  have hmap := (ComputableInOWithOutput.bitsToNats.computableInPolyTime .self .self).comp
     ((ComputableInPolyTime.fst _ _).comp hu1)
   have hpf := hpref.comp hp
   have hinst : ComputableInPolyTime
@@ -733,7 +735,7 @@ private theorem exists_computableInO_coreBranch (C : ℕ → LayeredCircuit)
     (hwidth : ∀ n i, i ≤ (C n).depth → 2 ^ (C n).width i ≤ S n) :
     let encIn := Interaction.encReplyInput encBits
     ∃ P : ℕ → ℕ, Cslib.PolynomiallyBounded P ∧ Monotone P ∧
-      ComputableInO
+      ComputableInOWithOutput
         (fun x : List Bool × (Interaction.History × List Bool) =>
           let p := honestPrime C x.1.length
           coreHistoryReply C wiring ⟨x.1.length, p, prefixInput p ++ x.1.map Bool.toNat, [1]⟩
@@ -748,7 +750,8 @@ private theorem exists_computableInO_coreBranch (C : ℕ → LayeredCircuit)
     exists_computableInO_honestPrime_replyInput C hd hw hpad S hdepth hwidth
   obtain ⟨db, _, hbdeg⟩ := (coreBranchArg_polyTime hpref).exists_degree
   obtain ⟨cb, dbl, hbl⟩ := (coreBranchArg_polyTime hpref).polyBounded_length.exists_le
-  have hcomp := hcore.comp (hbdeg.inO.comp ((ComputableInO.id' (encMid := encIn)).prod hprimeX))
+  have hcomp := hcore.comp
+    (hbdeg.inO.comp ((ComputableInOWithOutput.id' (encMid := encIn)).prod hprimeX))
   let P (m : ℕ) := m + Ph m + (42 * (m + 1) ^ 2) ^ db +
     Pc (2 * m + cb * (42 * (m + 1) ^ 2) ^ dbl) + 4
   have hPmono : Monotone P := fun _ _ h => by
@@ -778,9 +781,9 @@ private theorem exists_computableInO_coreBranch (C : ℕ → LayeredCircuit)
     dsimp only [Function.comp_apply, encIn, P, m] at hdb hc ⊢
     omega
 
-/-- **Native per-round `ComputableInO` runtime certificate for `primeHistoryReply`**: computes every
-message of the self-contained doubly-efficient GKR honest prover in time and space polynomial in
-`S w.length + (Interaction.encReplyInput encBits x).length`. -/
+/-- **Native per-round `ComputableInOWithOutput` runtime certificate for `primeHistoryReply`**:
+computes every message of the self-contained doubly-efficient GKR honest prover in time and space
+polynomial in `S w.length + (Interaction.encReplyInput encBits x).length`. -/
 theorem exists_computableInO_primeHistoryReply (C : ℕ → LayeredCircuit)
     (hd : ComputableInPolyTime (fun n => (C n).depth) encNat encNat)
     (hw : ComputableInPolyTime (fun q : ℕ × ℕ => (C q.1).width q.2)
@@ -796,7 +799,7 @@ theorem exists_computableInO_primeHistoryReply (C : ℕ → LayeredCircuit)
     let encIn := Interaction.encReplyInput encBits
     ∃ (pTime : List Bool × (Interaction.History × List Bool) → ℕ) (P : ℕ → ℕ),
       Cslib.PolynomiallyBounded P ∧ Monotone P ∧
-      ComputableInO
+      ComputableInOWithOutput
         (fun ⟨w, h, msg⟩ => primeHistoryReply C wiring dl prefixInput w h msg)
         encIn encBits pTime pTime ∧
       ∀ x, pTime x ≤ P (S x.1.length + (encIn x).length) := by
@@ -1001,7 +1004,7 @@ wiring, polynomial-time `p`-dependent input prefix `prefixInput`, size bound `S`
 `poly(S n, p)`-time delegated line-equation checker `dl`, `primeGKRVerifier` paired with
 `primeHistoryProver` achieves:
 1. verifier oracle-machine time `(w.length + (C w.length).depth + 1) * Q ((S w.length).log2)`,
-2. deterministic honest prover per-round `ComputableInO` time
+2. deterministic honest prover per-round `ComputableInOWithOutput` time
    `pTime x ≤ P_prov (S |w| + |enc x|)`,
 3. total deterministic prover time across all rounds of every execution transcript bounded by
    `P_tot (S |w|)` (with at most `vTime w` rounds),
@@ -1033,7 +1036,7 @@ theorem exists_doublyEfficientGKR_of_paddedWiring (C : ℕ → LayeredCircuit)
       (∀ w, vTime w ≤ (w.length + (C w.length).depth + 1) * Q (S w.length).log2) ∧
       Cslib.PolynomiallyBounded P_prov ∧ Monotone P_prov ∧
       Cslib.PolynomiallyBounded P_tot ∧
-      ComputableInO (fun ⟨w, h, msg⟩ => reply w h msg)
+      ComputableInOWithOutput (fun ⟨w, h, msg⟩ => reply w h msg)
         (Interaction.encReplyInput encBits) encBits pTime pTime ∧
       (∀ x, pTime x ≤ P_prov (S x.1.length + (Interaction.encReplyInput encBits x).length)) ∧
       (∀ (w : List Bool) (out : Bool × Interaction.History),
@@ -1101,14 +1104,14 @@ private theorem exists_computableInO_layerGuardedAnswer {C : ℕ → LayeredCirc
     (hn : ∀ n, n ≤ S n) (hdepth : ∀ n, (C n).depth ≤ S n)
     (hwidth : ∀ n i, i ≤ (C n).depth → 2 ^ (C n).width i ≤ S n)
     {answer : LineEquation ℕ → List Bool → List Bool} {dA : ℕ}
-    (hans : ComputableInO (fun p : LineEquation ℕ × List Bool => answer p.1 p.2)
+    (hans : ComputableInOWithOutput (fun p : LineEquation ℕ × List Bool => answer p.1 p.2)
       (encProd (encLineEquation ℕ encNat) encBits) encBits
       (fun p => 2 ^ (dA * lineSpaceBound encNat C p.1) *
         ((encProd (encLineEquation ℕ encNat) encBits p).length + 1) ^ dA)
       (fun p => 2 ^ (dA * lineSpaceBound encNat C p.1) *
         ((encProd (encLineEquation ℕ encNat) encBits p).length + 1) ^ dA)) :
     ∃ P : ℕ → ℕ, Cslib.PolynomiallyBounded P ∧ Monotone P ∧
-      ComputableInO
+      ComputableInOWithOutput
         (fun p : LineEquation ℕ × List Bool =>
           if p.1.layer < (C p.1.index).depth then answer p.1 p.2 else [])
         (encProd (encLineEquation ℕ encNat) encBits) encBits
@@ -1122,7 +1125,8 @@ private theorem exists_computableInO_layerGuardedAnswer {C : ℕ → LayeredCirc
       encReq encBool :=
     ComputableInPolyTime.binary_lt' (by polytime) (by polytime)
   obtain ⟨dg, _, hgdeg⟩ := hguard_pt.exists_degree
-  have hite := (hgdeg.inO.ite hans (ComputableInO.const [])).of_enc_eq (encC := encBits)
+  have hite := (hgdeg.inO.ite hans (ComputableInOWithOutput.const [])).of_enc_eq
+    (encC := encBits)
     (g := fun p : LineEquation ℕ × List Bool =>
       if p.1.layer < (C p.1.index).depth then answer p.1 p.2 else []) fun p => by
     simp only [decide_eq_true_eq]
@@ -1166,7 +1170,8 @@ private theorem nonempty_delegatedLineProver_of_lineSpace {C : ℕ → LayeredCi
     (hw : ComputableInPolyTime (fun q : ℕ × ℕ => (C q.1).width q.2)
       (encProd encNat encNat) encUnary)
     (hline : ∃ dec : LineEquation ℕ → Bool,
-      ComputableInSpace dec (encLineEquation ℕ encNat) encBool (lineSpaceBound encNat C) ∧
+      ComputableInSpaceWithOutput dec (encLineEquation ℕ encNat) encBool
+        (lineSpaceBound encNat C) ∧
       ∀ q, dec q = true ↔ q.Correct C)
     (S : ℕ → ℕ) (hn : ∀ n, n ≤ S n) (hdepth : ∀ n, (C n).depth ≤ S n)
     (hwidth : ∀ n i, i ≤ (C n).depth → 2 ^ (C n).width i ≤ S n) :
@@ -1204,11 +1209,11 @@ private theorem nonempty_delegatedLineProver_of_lineSpace {C : ℕ → LayeredCi
 
 private theorem nonempty_delegatedLineProver_of_unaryWiring (C : ℕ → LayeredCircuit)
     (hd : ComputableInPolyTime (fun n => (C n).depth) encNat encNat)
-    (hd_space : ComputableInSpace (fun n => (C n).depth) encNat encNat
+    (hd_space : ComputableInSpaceWithOutput (fun n => (C n).depth) encNat encNat
       fun n => n.size + ((C n).depth).size)
     (hw : ComputableInPolyTime (fun q : ℕ × ℕ => (C q.1).width q.2)
       (encProd encNat encNat) encUnary)
-    (hw_space : ComputableInSpace (fun q : ℕ × ℕ => (C q.1).width q.2)
+    (hw_space : ComputableInSpaceWithOutput (fun q : ℕ × ℕ => (C q.1).width q.2)
       (encProd encNat encNat) encNat
       fun q => q.1.size + q.2.size + (C q.1).width q.2)
     {wiring : WiringQuery ℕ → Bool}
@@ -1239,9 +1244,9 @@ Assuming:
 produces uniform verifier `V` and deterministic prover `reply` for fixed target output `[1]`:
 1. verifier oracle-machine time `(w.length + (C w.length).depth + 1) * Q ((S w.length).log2)` for
    a single `PolynomiallyBounded Q`,
-2. honest prover per-round `ComputableInO` time `pTime x ≤ P_prov (S |w| + |enc x|)`,
-3. total honest prover transcript work on `pTime` (up to `ComputableInO`'s existential constant
-   factor) bounded by `P_tot (S |w|)` across at most `vTime w` rounds,
+2. honest prover per-round `ComputableInOWithOutput` time `pTime x ≤ P_prov (S |w| + |enc x|)`,
+3. total honest prover transcript work on `pTime` (up to `ComputableInOWithOutput`'s existential
+   constant factor) bounded by `P_tot (S |w|)` across at most `vTime w` rounds,
 4. perfect completeness (`acceptProb = 1`) at canonical `honestPrime C w.length`, and
 5. soundness error `≤ 1 / 3` against every unbounded randomized stateful `Complexity.Prover Unit`
    when `[1]` fails at every prime `p ∈ [4 * layerCost (C w.length), 8 * layerCost (C w.length)]`.
@@ -1249,11 +1254,11 @@ produces uniform verifier `V` and deterministic prover `reply` for fixed target 
 Does not certify verifier work-space, public-coin transcripts, or a `d · polylog S` round bound. -/
 theorem exists_doublyEfficientGKR_of_paddedLogSpaceWiring (C : ℕ → LayeredCircuit)
     (hd : ComputableInPolyTime (fun n => (C n).depth) encNat encNat)
-    (hd_space : ComputableInSpace (fun n => (C n).depth) encNat encNat
+    (hd_space : ComputableInSpaceWithOutput (fun n => (C n).depth) encNat encNat
       fun n => n.size + ((C n).depth).size)
     (hw : ComputableInPolyTime (fun q : ℕ × ℕ => (C q.1).width q.2)
       (encProd encNat encNat) encUnary)
-    (hw_space : ComputableInSpace (fun q : ℕ × ℕ => (C q.1).width q.2)
+    (hw_space : ComputableInSpaceWithOutput (fun q : ℕ × ℕ => (C q.1).width q.2)
       (encProd encNat encNat) encNat
       fun q => q.1.size + q.2.size + (C q.1).width q.2)
     (hpad : ∀ n j, j + 1 < (C n).depth → (C n).width (j + 1) = (C n).width 1)
@@ -1276,7 +1281,7 @@ theorem exists_doublyEfficientGKR_of_paddedLogSpaceWiring (C : ℕ → LayeredCi
       (∀ w, vTime w ≤ (w.length + (C w.length).depth + 1) * Q (S w.length).log2) ∧
       Cslib.PolynomiallyBounded P_prov ∧ Monotone P_prov ∧
       Cslib.PolynomiallyBounded P_tot ∧
-      ComputableInO (fun ⟨w, h, msg⟩ => reply w h msg)
+      ComputableInOWithOutput (fun ⟨w, h, msg⟩ => reply w h msg)
         (Interaction.encReplyInput encBits) encBits pTime pTime ∧
       (∀ x, pTime x ≤ P_prov (S x.1.length + (Interaction.encReplyInput encBits x).length)) ∧
       (∀ (w : List Bool) (out : Bool × Interaction.History),

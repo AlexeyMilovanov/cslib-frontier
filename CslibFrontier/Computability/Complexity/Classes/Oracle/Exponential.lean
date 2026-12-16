@@ -133,7 +133,8 @@ theorem ComputableInPolyTimeWithOracle.computableInExpTimeWithOracle {A : Set (L
 theorem ComputableInPolyTimeWithOracle.comp_computableInO {A : Set (List Bool)} {g : β → γ}
     {prepare : α → β} {input : α ↪ List Bool} {middle : β ↪ List Bool} {output : γ ↪ List Bool}
     {S : α → ℕ} {d : ℕ} (hg : ComputableInPolyTimeWithOracle A g middle output)
-    (hprepare : ComputableInO prepare input middle (fun a => 2 ^ (d * (input a).length)) S) :
+    (hprepare :
+      ComputableInOWithOutput prepare input middle (fun a => 2 ^ (d * (input a).length)) S) :
     ComputableInExpTimeWithOracle A (g ∘ prepare) input output :=
   let ⟨program, hcert, hg⟩ := hg
   ⟨fun a => program (prepare a), hcert.isOraclePPTOn.preprocess_exp hprepare,
@@ -170,7 +171,7 @@ relative to `A`. -/
 theorem preimage_mem_EWithOracle {A : Set (List Bool)} {enc : α ↪ List Bool}
     {middle : β ↪ List Bool} {M : Set β} {prepare : α → β} {S : α → ℕ} {d : ℕ}
     (hM : M ∈ PWithOracle A middle)
-    (hprepare : ComputableInO prepare enc middle (fun a => 2 ^ (d * (enc a).length)) S) :
+    (hprepare : ComputableInOWithOutput prepare enc middle (fun a => 2 ^ (d * (enc a).length)) S) :
     prepare ⁻¹' M ∈ EWithOracle A enc :=
   let ⟨g, hg, hM⟩ := hM
   ⟨g ∘ prepare, hg.comp_computableInO hprepare, fun a => hM (prepare a)⟩
@@ -181,7 +182,7 @@ theorem E_subset_EWithOracle (A : Set (List Bool)) (enc : α ↪ List Bool) :
   intro L hL
   obtain ⟨k, c₁, c₂, hL⟩ := mem_E_iff.mp hL
   obtain ⟨f, hf, hfL⟩ := decidableInTimeAndSpace_iff.mp hL
-  have hO : ComputableInO f enc encBool (fun a => 2 ^ (k * (enc a).length))
+  have hO : ComputableInOWithOutput f enc encBool (fun a => 2 ^ (k * (enc a).length))
       (fun a => 2 ^ (k * (enc a).length)) := by
     have hle (a : α) : c₁ * 2 ^ (k * (enc a).length) + c₂ ≤
         (c₁ + c₂ + 1) * (2 ^ (k * (enc a).length) + 1) := by

@@ -262,7 +262,7 @@ private theorem computableInPolyTime_badCheck :
 
 private theorem exists_computableInO_certLen :
     ∃ (K : ℕ) (S : List Bool → ℕ),
-      ComputableInO (fun z : List Bool => 3 * (descBudgetDecoder.decode z).budget + 1)
+      ComputableInOWithOutput (fun z : List Bool => 3 * (descBudgetDecoder.decode z).budget + 1)
         encBits encUnary (fun z => 2 ^ (K * z.length)) S := by
   let Ψ : List Bool × ℕ → ℕ := fun p =>
     min p.2 (3 * (descBudgetDecoder.decode p.1).budget + 1)

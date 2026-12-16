@@ -268,17 +268,17 @@ private theorem polyLUniformNC_pair_space (C : ∀ n, Circuit signature n 1) {k 
   set e := max k 1
   have he1 : 1 ≤ e := le_max_right k 1
   have hek : k ≤ e := le_max_left k 1
-  have hfr_bigO : ComputableInBigO (fun x : List Bool => x) encBits (encDelimited encBits)
+  have hfr_bigO : ComputableInO (fun x : List Bool => x) encBits (encDelimited encBits)
       t_fr (fun x => Nat.log2 x.length ^ e) :=
-    ComputableInBigO.of_bounds hfr (.refl _) ⟨c_fr, fun x => by
+    ComputableInO.of_bounds hfr (.refl _) ⟨c_fr, fun x => by
       simp only [encBits_apply]
       have hlog_e : Nat.log2 x.length ≤ Nat.log2 x.length ^ e :=
         Nat.le_self_pow (by omega) (Nat.log2 x.length)
       nlinarith⟩
-  have hgen_bigO : ComputableInBigO
+  have hgen_bigO : ComputableInO
       (fun x : List Bool => (⟨x.length, C x.length⟩ : Σ n, Circuit signature n 1))
       encBits (encCircuit 1) _ (fun x => Nat.log2 x.length ^ e) :=
-    ComputableInBigO.of_bounds hgenX (.refl _) ⟨c₁ * (c_len + 2 * c_u + 5), fun x => by
+    ComputableInO.of_bounds hgenX (.refl _) ⟨c₁ * (c_len + 2 * c_u + 5), fun x => by
       simp only [encBits_apply, encUnary_apply, List.length_replicate]
       have hlog_e : Nat.log2 x.length ≤ Nat.log2 x.length ^ e :=
         Nat.le_self_pow (by omega) (Nat.log2 x.length)

@@ -138,7 +138,7 @@ theorem natLe_le {α : Type} {encIn : α ↪ List Bool} {f g : α → ℕ} {df e
     (by simp only [Nat.mul_one]; exact hd) (by simp only [Nat.mul_zero]; exact he)
 
 private theorem natSizeUnary_base : ComputableInDegree Nat.size encNat encUnary 1 1 :=
-  ((ComputableInO.lengthUnary.comp_enc encNat).computableInDegree
+  ((ComputableInOWithOutput.lengthUnary.comp_enc encNat).computableInDegree
     DegreeBounded.self DegreeBounded.self le_rfl).of_enc_eq fun n => by
     rw [encUnary_apply, encUnary_apply, encNat_apply, Nat.size_eq_bits_len]
 
@@ -174,7 +174,7 @@ private theorem natToUnary_of_le {α : Type*} {encIn : α ↪ List Bool} {f : α
     (hf : ComputableInDegree f encIn encNat 1 1)
     (hle : ∀ a, f a ≤ C * (encIn a).length + C) :
     ComputableInDegree f encIn encUnary 1 1 := by
-  have hcomp := ComputableInO.natToUnary.comp hf.inO_one
+  have hcomp := ComputableInOWithOutput.natToUnary.comp hf.inO_one
   have hbound : DegreeBounded (fun a => (encIn a).length)
       (fun a => (encIn a).length + f a) 1 :=
     ⟨C + 1, fun a => by
@@ -197,7 +197,8 @@ private theorem ofBits_take_bits (n k : ℕ) : ofBits (n.bits.take k) = n % 2 ^ 
 private theorem modTwoPowNat_base :
     ComputableInDegree (fun p : ℕ × ℕ => p.1 % 2 ^ p.2) (encProd encNat encUnary) encNat 1 1 := by
   have hofBits : ComputableInDegree ofBits encBits encNat 1 1 :=
-    ComputableInO.bitsToNat.computableInDegree DegreeBounded.self DegreeBounded.self le_rfl
+    ComputableInOWithOutput.bitsToNat.computableInDegree DegreeBounded.self DegreeBounded.self
+      le_rfl
   have htake : ComputableInDegree (fun p : ℕ × ℕ => p.1.bits.take p.2)
       (encProd encNat encUnary) encBits 1 1 :=
     bitsTake.of_encIn_eq (fun p : ℕ × ℕ => (p.1.bits, p.2)) fun _ => rfl
@@ -292,7 +293,8 @@ theorem shiftLeftNat_le {α : Type} {encIn : α ↪ List Bool} {f g : α → ℕ
 private theorem natTestBit_base :
     ComputableInDegree (fun p : ℕ × ℕ => p.1.testBit p.2) (encProd encNat encNat) encBool 1 0 := by
   have hlenNat : ComputableInDegree (fun l : List Bool => l.length) encBits encNat 1 1 :=
-    ComputableInO.lengthNat.computableInDegree DegreeBounded.self DegreeBounded.self le_rfl
+    ComputableInOWithOutput.lengthNat.computableInDegree DegreeBounded.self DegreeBounded.self
+      le_rfl
   have hbitsA : ComputableInDegree (fun p : ℕ × ℕ => p.1.bits)
       (encProd encNat encNat) encBits 1 1 :=
     (fst encNat encNat).of_enc_eq fun _ => rfl

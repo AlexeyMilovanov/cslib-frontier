@@ -434,10 +434,11 @@ private theorem foldl_verifyStreamStep_complete (ℓ_u : CNF ℕ → ℕ) (V_u :
 
 private theorem computableInO_space_le_time {α β : Type*} {encIn : α ↪ List Bool}
     {encOut : β ↪ List Bool} {f : α → β} {T S : α → ℕ}
-    (h : ComputableInO f encIn encOut T S) : ComputableInO f encIn encOut T T := by
+    (h : ComputableInOWithOutput f encIn encOut T S) : ComputableInOWithOutput f encIn encOut T T :=
+      by
   obtain ⟨c, hts, _⟩ := h
   obtain ⟨k, hlin⟩ := hts.exists_space_linear
-  refine ComputableInO.of_bounds hlin ((k + 1) * c + k + 1)
+  refine ComputableInOWithOutput.of_bounds hlin ((k + 1) * c + k + 1)
     (fun a => Nat.mul_le_mul_right _ (by nlinarith))
     (fun a => by
       have h1 : k * (c * (T a + 1)) + k ≤ (k * c + k) * (T a + 1) := by nlinarith
@@ -475,18 +476,18 @@ private theorem exists_lin_bound_encNat_pair {T S : ℕ × ℕ → ℕ}
   exact ⟨h1.trans ((Nat.mul_le_mul_left _ hpow).trans_eq (by ring)),
     h2.trans ((Nat.mul_le_mul_left _ hpow).trans_eq (by ring))⟩
 
-attribute [local irreducible] ComputableInO in
+attribute [local irreducible] ComputableInOWithOutput in
 private theorem computableInO_delim_comp {α : Type} {encIn : α ↪ List Bool}
-    {g : α → List Bool} (hg : ComputableInO g encIn encBits
+    {g : α → List Bool} (hg : ComputableInOWithOutput g encIn encBits
       (fun a => (encIn a).length) (fun a => (encIn a).length))
     (hlen : ∀ a, (g a).length ≤ (encIn a).length) :
-    ComputableInO (fun a => undelimit (g a)) encIn encBits
+    ComputableInOWithOutput (fun a => undelimit (g a)) encIn encBits
       (fun a => (encIn a).length) (fun a => (encIn a).length) ∧
-    ComputableInO (fun a => dropDelimited (g a)) encIn encBits
+    ComputableInOWithOutput (fun a => dropDelimited (g a)) encIn encBits
       (fun a => (encIn a).length) (fun a => (encIn a).length) := by
-  refine ⟨((ComputableInO.of_linear (.of_undelimit (f := undelimit) (encIn := encBits)
+  refine ⟨((ComputableInOWithOutput.of_linear (.of_undelimit (f := undelimit) (encIn := encBits)
       (encMid := encBits) fun _ => rfl)).comp hg).mono 2 (fun a => ?_) (fun a => ?_),
-    ((ComputableInO.of_linear (.of_dropDelimited (f := dropDelimited) (encIn := encBits)
+    ((ComputableInOWithOutput.of_linear (.of_dropDelimited (f := dropDelimited) (encIn := encBits)
       (encMid := encBits) fun _ => rfl)).comp hg).mono 2 (fun a => ?_) (fun a => ?_)⟩
   all_goals
     have := hlen a
@@ -506,14 +507,15 @@ private def CutBudgetCfg.verifyHeaderAndStream (cfg : CutBudgetCfg)
       (verifyStreamStep ℓ_u V_u) (true, dropDelimited p.2)).1
   else false
 
-attribute [local irreducible] ComputableInO in
+attribute [local irreducible] ComputableInOWithOutput in
 private theorem computableInO_verifyStreamStep
     {ℓ_u : CNF ℕ → ℕ} {V_u : CNF ℕ × List Bool → Bool}
     {Tℓ Sℓ : CNF ℕ → ℕ} {Tv Sv : CNF ℕ × List Bool → ℕ}
-    (hℓ_u : ComputableInO ℓ_u encCNF encUnary Tℓ Sℓ)
-    (hV_u : ComputableInO V_u (encProd encCNF encBits) encBool Tv Sv) :
+    (hℓ_u : ComputableInOWithOutput ℓ_u encCNF encUnary Tℓ Sℓ)
+    (hV_u : ComputableInOWithOutput V_u (encProd encCNF encBits) encBool Tv Sv) :
     ∃ K_st : ℕ,
-      ComputableInO (fun q : (Bool × List Bool) × CNF ℕ => verifyStreamStep ℓ_u V_u q.1 q.2)
+      ComputableInOWithOutput
+        (fun q : (Bool × List Bool) × CNF ℕ => verifyStreamStep ℓ_u V_u q.1 q.2)
         (encProd (encProd encBool encBits) encCNF) (encProd encBool encBits)
         (fun ⟨(_, rem), φ⟩ => K_st * (rem.length + (encCNF φ).length + Tℓ φ + ℓ_u φ +
           (if (undelimit rem).length = ℓ_u φ then Tv (φ, undelimit rem) else 0) + 1))
@@ -523,27 +525,27 @@ private theorem computableInO_verifyStreamStep
   let encSt := encProd encBool encBits
   let StepIn := St × CNF ℕ
   let encStep := encProd encSt encCNF
-  have hst := ComputableInO.fst encSt encCNF
-  have hφ := ComputableInO.snd encSt encCNF
-  have hacc := (ComputableInO.fst encBool encBits).comp_linear hst
-  have hrest := (ComputableInO.snd encBool encBits).comp_linear hst
+  have hst := ComputableInOWithOutput.fst encSt encCNF
+  have hφ := ComputableInOWithOutput.snd encSt encCNF
+  have hacc := (ComputableInOWithOutput.fst encBool encBits).comp_linear hst
+  have hrest := (ComputableInOWithOutput.snd encBool encBits).comp_linear hst
   obtain ⟨hu, hdrop⟩ := computableInO_delim_comp hrest fun q => by
     have h1 := length_le_encProd_left encSt encCNF q
     have h2 := length_le_encProd_right encBool encBits q.1
     simp only [encBits_apply] at h2
     exact h2.trans h1
-  have huLenBin := ComputableInO.lengthNat.comp hu
-  have hℓBin := ComputableInO.unaryToNat.comp ((computableInO_space_le_time hℓ_u).comp hφ)
+  have huLenBin := ComputableInOWithOutput.lengthNat.comp hu
+  have hℓBin := ComputableInOWithOutput.unaryToNat.comp ((computableInO_space_le_time hℓ_u).comp hφ)
   have heqNat_pt : ComputableInPolyTime (fun p : ℕ × ℕ => decide (p.1 = p.2))
       (encProd encNat encNat) encBool := by polytime
   obtain ⟨Teq, Seq, hTeq, hSeq, heqNatO⟩ := heqNat_pt.exists_computableInO
   obtain ⟨K_eq, hTeq_lin⟩ := exists_lin_bound_encNat_pair hTeq hSeq
   have hstepO := (hacc.ite ((heqNatO.comp (huLenBin.prod hℓBin)).ite
     (((computableInO_space_le_time hV_u).comp (hφ.prod hu)).ite
-      ((ComputableInO.const (encMid := encBool) true).prod hdrop)
-      (ComputableInO.const (false, ([] : List Bool))))
-    (ComputableInO.const (false, ([] : List Bool))))
-    (ComputableInO.const (false, ([] : List Bool)))).of_enc_eq
+      ((ComputableInOWithOutput.const (encMid := encBool) true).prod hdrop)
+      (ComputableInOWithOutput.const (false, ([] : List Bool))))
+    (ComputableInOWithOutput.const (false, ([] : List Bool))))
+    (ComputableInOWithOutput.const (false, ([] : List Bool)))).of_enc_eq
     (g := fun q : StepIn => verifyStreamStep ℓ_u V_u q.1 q.2)
     fun q => congrArg encSt
       (by simp only [verifyStreamStep, decide_eq_true_eq, Function.comp_apply])
@@ -567,7 +569,7 @@ private theorem computableInO_verifyStreamStep
     simp only [decide_eq_true_eq]
     split_ifs <;> nlinarith only [hstep_len, hunf_le, hT_q', hS_q']
 
-attribute [local irreducible] ComputableInO in
+attribute [local irreducible] ComputableInOWithOutput in
 private theorem computableInO_optCnfsOfHeader (cfg : CutBudgetCfg) :
     ∃ (Ccap_v dcap_v K_opt : ℕ) (E_max P_opt : ℕ → ℕ)
       (T_opt S_opt : List Bool × List Bool → ℕ),
@@ -577,7 +579,7 @@ private theorem computableInO_optCnfsOfHeader (cfg : CutBudgetCfg) :
       (∀ x hdr cnfs, hdr.length ≤ cfg.headerCap x →
         cfg.headerToCNFs x hdr = some cnfs → (encList encCNF cnfs).length ≤ E_max x.length) ∧
       (∀ p, (encList encCNF ((cfg.optCnfsOfHeader p).getD [])).length ≤ E_max p.1.length) ∧
-      ComputableInO cfg.optCnfsOfHeader
+      ComputableInOWithOutput cfg.optCnfsOfHeader
         (encProd encBits encBits) (encOption (encList encCNF)) T_opt S_opt ∧
       (∀ p, T_opt p ≤ P_opt p.1.length + K_opt * p.2.length) := by
   have hcomp_hdr := computableInPolyTime_headerToCNFs cfg
@@ -590,18 +592,18 @@ private theorem computableInO_optCnfsOfHeader (cfg : CutBudgetCfg) :
   obtain ⟨Ccap_t, dcap_t, hTcap_le⟩ := hTcap.exists_le
   obtain ⟨Ccap_v, dcap_v, hcap_val⟩ := hcap_pt.polyBounded.exists_le
   let encXW := encProd encBits encBits
-  have hxXW := ComputableInO.fst encBits encBits
-  have hwXW := ComputableInO.snd encBits encBits
+  have hxXW := ComputableInOWithOutput.fst encBits encBits
+  have hwXW := ComputableInOWithOutput.snd encBits encBits
   obtain ⟨hhdrXW, _⟩ := computableInO_delim_comp hwXW fun p => by
     simpa only [encBits_apply] using length_le_encProd_right encBits encBits p
   have hleNat_pt : ComputableInPolyTime (fun p : ℕ × ℕ => decide (p.1 ≤ p.2))
       (encProd encNat encNat) encBool := by polytime
   obtain ⟨Tle, Sle, hTle, hSle, hleNatO⟩ := hleNat_pt.exists_computableInO
   obtain ⟨K_le, hTle_lin⟩ := exists_lin_bound_encNat_pair hTle hSle
-  have hoptO := ((hleNatO.comp ((ComputableInO.lengthNat.comp hhdrXW).prod
-      (ComputableInO.unaryToNat.comp (hcapO.comp hxXW)))).ite
+  have hoptO := ((hleNatO.comp ((ComputableInOWithOutput.lengthNat.comp hhdrXW).prod
+      (ComputableInOWithOutput.unaryToNat.comp (hcapO.comp hxXW)))).ite
     (hhdrO.comp (hxXW.prod hhdrXW))
-    (ComputableInO.const (encMid := encOption (encList encCNF)) none)).of_enc_eq
+    (ComputableInOWithOutput.const (encMid := encOption (encList encCNF)) none)).of_enc_eq
     (g := cfg.optCnfsOfHeader) fun p => congrArg (encOption (encList encCNF))
       (by simp only [CutBudgetCfg.optCnfsOfHeader, decide_eq_true_eq, Function.comp_apply])
   let H_poly (n : ℕ) : ℕ := 2 * n + 1 + Ccap_v * (n + 1) ^ dcap_v
@@ -776,14 +778,14 @@ private theorem verifyHeaderAndStream_fold_step_le (cfg : CutBudgetCfg)
     · exact Nat.zero_le _
   exact Nat.mul_le_mul_left K_st (by nlinarith)
 
-attribute [local irreducible] ComputableInO in
+attribute [local irreducible] ComputableInOWithOutput in
 private theorem computableInO_verifyHeaderAndStream (cfg : CutBudgetCfg)
     (hK1 : 1 ≤ cfg.K_dep) (hK : cfg.K_dep ≤ cfg.K_chk)
     {δ : ℝ} (hδ : 0 ≤ δ) {e_u c_u : ℕ}
     {ℓ_u : CNF ℕ → ℕ} {V_u : CNF ℕ × List Bool → Bool}
     {Tℓ Sℓ : CNF ℕ → ℕ} {Tv Sv : CNF ℕ × List Bool → ℕ}
-    (hℓ_u : ComputableInO ℓ_u encCNF encUnary Tℓ Sℓ)
-    (hV_u : ComputableInO V_u (encProd encCNF encBits) encBool Tv Sv)
+    (hℓ_u : ComputableInOWithOutput ℓ_u encCNF encUnary Tℓ Sℓ)
+    (hV_u : ComputableInOWithOutput V_u (encProd encCNF encBits) encBool Tv Sv)
     (ht_u : ∀ (a : CNF ℕ) (w : List Bool), w.length = ℓ_u a →
       ((encCNF a).length + Tℓ a + Tv (a, w) : ℝ) ≤
         c_u * (2 ^ (δ * (a.numVars : ℝ)) * (((encCNF a).length : ℝ) + 1) ^ e_u) + c_u) :
@@ -800,7 +802,7 @@ private theorem computableInO_verifyHeaderAndStream (cfg : CutBudgetCfg)
           (⌈(c_u : ℝ) *
             ((2 : ℝ) ^ (δ * (((cfg.spec.layout x).τ + 3 * cfg.cutBudget x : ℕ) : ℝ)) *
             ((E_max x.length : ℝ) + 1) ^ e_u) + c_u⌉₊ + 1)) ∧
-      ComputableInO (cfg.verifyHeaderAndStream ℓ_u V_u)
+      ComputableInOWithOutput (cfg.verifyHeaderAndStream ℓ_u V_u)
         (encProd encBits encBits) encBool T_ver S_ver ∧
       (∀ p : List Bool × List Bool,
         T_ver p ≤ P_ver p.1.length + C_ver * (E_max p.1.length + 1) *
@@ -815,7 +817,8 @@ private theorem computableInO_verifyHeaderAndStream (cfg : CutBudgetCfg)
   obtain ⟨K_st, hstepO⟩ := computableInO_verifyStreamStep hℓ_u hV_u
   let encXW := encProd encBits encBits
   let encSt := encProd encBool encBits
-  obtain ⟨_, hustrXW⟩ := computableInO_delim_comp (ComputableInO.snd encBits encBits) fun p => by
+  obtain ⟨_, hustrXW⟩ :=
+    computableInO_delim_comp (ComputableInOWithOutput.snd encBits encBits) fun p => by
     simpa only [encBits_apply] using length_le_encProd_right encBits encBits p
   obtain ⟨Toe, Soe, hToe, _, hoptGetDO⟩ :=
     (by polytime : ComputableInPolyTime (fun o : Option (List (CNF ℕ)) => o.getD [])
@@ -845,10 +848,12 @@ private theorem computableInO_verifyHeaderAndStream (cfg : CutBudgetCfg)
   have hfold_step := verifyHeaderAndStream_fold_step_le cfg K_st c_ℓ_len
     (E_max := fun x => E_max x.length) (T_unsat := T_unsat) (V_u := V_u)
     hℓ_len hcnfs_enc_bd hT_unsat_hdr
-  have hfoldO := ComputableInO.foldl (encA := encCNF) (encL := encList encCNF) (encB := encSt)
+  have hfoldO :=
+    ComputableInOWithOutput.foldl (encA := encCNF) (encL := encList encCNF) (encB := encSt)
     (list := fun p : List Bool × List Bool => (cfg.optCnfsOfHeader p).getD [])
     (init := fun p => (true, dropDelimited p.2)) (step := verifyStreamStep ℓ_u V_u)
-    (hoptGetDO.comp hoptO) ((ComputableInO.const (encMid := encBool) true).prod hustrXW) hstepO
+    (hoptGetDO.comp hoptO)
+      ((ComputableInOWithOutput.const (encMid := encBool) true).prod hustrXW) hstepO
     (R := R_fold) (Q := R_fold) (B := fun p => p.2.length + 3) hfold_step hfold_step fun p i _ => by
       have hst := (foldl_verifyStreamStep_length_le ℓ_u V_u
         (((cfg.optCnfsOfHeader p).getD []).take i)
@@ -856,7 +861,7 @@ private theorem computableInO_verifyHeaderAndStream (cfg : CutBudgetCfg)
       dsimp only [encSt]
       enc_len
   have hV_mainO := (((ComputableInDegree.isSome (encList encCNF)).inO_one.comp hoptO).ite
-    hfoldO.fst' (ComputableInO.const (encMid := encBool) false)).of_enc_eq
+    hfoldO.fst' (ComputableInOWithOutput.const (encMid := encBool) false)).of_enc_eq
     (g := cfg.verifyHeaderAndStream ℓ_u V_u) fun p =>
       congrArg encBool (by simp only [CutBudgetCfg.verifyHeaderAndStream, Function.comp_apply])
   let P_ver (n : ℕ) : ℕ :=
@@ -1203,8 +1208,9 @@ private theorem mem_NTIME_small_cutoff_O (H : Set (List Bool)) (M₀ : ℕ) :
     ∃ (isSmall : List Bool → Bool) (Tsm Ssm Tlt Slt : List Bool → ℕ)
       (Clt dlt Csm dsm C_lt2 : ℕ),
       (∀ x : List Bool, x.length < M₀ → (isSmall x = true ↔ x ∈ H)) ∧
-      ComputableInO isSmall encBits encBool Tsm Ssm ∧
-      ComputableInO (fun x : List Bool => decide (x.length < M₀)) encBits encBool Tlt Slt ∧
+      ComputableInOWithOutput isSmall encBits encBool Tsm Ssm ∧
+      ComputableInOWithOutput
+        (fun x : List Bool => decide (x.length < M₀)) encBits encBool Tlt Slt ∧
       (∀ x, Tlt x ≤ Clt * (x.length + 1) ^ dlt) ∧
       (∀ x, Tsm x ≤ Csm * (x.length + 1) ^ dsm) ∧
       (∀ q, 2 * Clt * (2 * q + 1 + 1) ^ dlt + 1 ≤ C_lt2 * 2 ^ q) := by
@@ -1240,7 +1246,7 @@ private theorem computableInPolyTime_sub_div (M : ℕ) :
     ((ComputableInPolyTime.unary_div_const M).comp (by polytime)).of_enc_eq fun _ => rfl
   polytime
 
-attribute [local irreducible] ComputableInO in
+attribute [local irreducible] ComputableInOWithOutput in
 private theorem mem_NTIME_of_cutBounded_witness
     {H : Set (List Bool)} (cfg : CutBudgetCfg)
     (hH_iff : ∀ x, x ∈ H ↔ (packedFormula (cfg.spec.layout x) cfg.spec.D (x[·]?)).Satisfiable)
@@ -1276,7 +1282,7 @@ private theorem mem_NTIME_of_cutBounded_witness
       ((E_max x.length : ℝ) + 1) ^ e_u) + c_u⌉₊
   obtain ⟨Texp, Sexp, hTexp, _, hexpO⟩ := (computableInPolyTime_sub_div M).exists_computableInO
   obtain ⟨Cexp_t, dexp_t, hTexp_le⟩ := hTexp.exists_le
-  have hℓ_bigO := ComputableInO.unary_two_pow.comp hexpO
+  have hℓ_bigO := ComputableInOWithOutput.unary_two_pow.comp hexpO
   let P_unsat (n : ℕ) : ℕ := (c_u * 2 ^ C₀ + c_u + 1) * (E_max n + 1) ^ e_u + 1
   let P_wit (n : ℕ) : ℕ :=
     2 * (Ccap_v * (n + 1) ^ dcap_v) + 1 + E_max n * (2 * c_ℓ_len * (P_unsat n + 1) + 1) + P_unsat n
@@ -1311,11 +1317,12 @@ private theorem mem_NTIME_of_cutBounded_witness
   let ℓ_tot (x : List Bool) : ℕ := if x.length < M₀ then 0 else 2 ^ (x.length - x.length / M)
   let V_tot (p : List Bool × List Bool) : Bool :=
     if p.1.length < M₀ then isSmall p.1 else cfg.verifyHeaderAndStream ℓ_u V_u p
-  have hℓ_totO := (hltM0O.ite (ComputableInO.const (encMid := encUnary) 0) hℓ_bigO).of_enc_eq
+  have hℓ_totO :=
+    (hltM0O.ite (ComputableInOWithOutput.const (encMid := encUnary) 0) hℓ_bigO).of_enc_eq
     (g := ℓ_tot) fun x => congrArg encUnary
       (by simp only [ℓ_tot, decide_eq_true_eq, Function.comp_apply])
-  have hV_totO := ((hltM0O.comp (ComputableInO.fst encBits encBits)).ite
-    (hisSmallO.comp (ComputableInO.fst encBits encBits)) hV_mainO).of_enc_eq
+  have hV_totO := ((hltM0O.comp (ComputableInOWithOutput.fst encBits encBits)).ite
+    (hisSmallO.comp (ComputableInOWithOutput.fst encBits encBits)) hV_mainO).of_enc_eq
     (g := V_tot) fun p => congrArg encBool
       (by simp only [V_tot, decide_eq_true_eq, Function.comp_apply])
   have hwit_2pow (x : List Bool) (hn : M₀ ≤ x.length) :=

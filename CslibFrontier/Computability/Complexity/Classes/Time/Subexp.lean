@@ -34,7 +34,8 @@ Subexponential nondeterministic time (`Cslib.Complexity.NSUBEXP`) is defined as 
 `⋂_{ε > 0} NTIME enc (fun n => 2 ^ ⌈n ^ ε⌉)`. Computing the exact certificate length
 `2 ^ (⌈n ^ (p / q)⌉ + K)` in unary for a rational exponent `p / q < ε` via
 `Turing.MultiTapeTM.ComputableInPolyTime.unary_ceil_rpow` and
-`Turing.MultiTapeTM.ComputableInO.unary_two_pow`, and running a polynomial-time verifier on the
+`Turing.MultiTapeTM.ComputableInOWithOutput.unary_two_pow`, and running a polynomial-time verifier
+on the
 guessed certificate, stays within time `2 ^ ⌈n ^ ε⌉` eventually and therefore places the verified
 problem in `NTIME enc (fun n => 2 ^ ⌈n ^ ε⌉)`.
 
@@ -135,7 +136,7 @@ private theorem setOf_exists_two_pow_ceil_rpow_mem_NTIME
       (eventually_mul_ceil_rpow_add_le_ceil_rpow hε (hα.trans hε)
         (d₂ + 2) ((d₂ + 2) * K + 2 * d₂ + (c₂ + 3))))
   refine setOf_exists_mem_NTIME_of_eventually (M₀ := M₀) (C₀ := 1)
-    (ComputableInO.unary_two_pow.comp hLO) hVO fun a w hbig hw => ?_
+    (ComputableInOWithOutput.unary_two_pow.comp hLO) hVO fun a w hbig hw => ?_
   obtain ⟨⟨hn1, hTL_le⟩, hexp⟩ := hM₀ (enc a).length hbig
   set n := (enc a).length
   set E := L a

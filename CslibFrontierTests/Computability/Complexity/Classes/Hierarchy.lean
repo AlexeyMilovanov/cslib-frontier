@@ -190,7 +190,7 @@ private theorem copyDegrees (L : Set (List Bool)) :
     TimedReductionDegrees encBits encBits L L 1 1 := by
   refine timedReductionDegrees_of_polylog (p := 0) (q := 0) (A := 1) (D := 1)
     (by norm_num) (by norm_num) (fun _ => Iff.rfl)
-    (ComputableInO.id' (encMid := encBits)) ?_
+    (ComputableInOWithOutput.id' (encMid := encBits)) ?_
   intro input
   simp [Real.rpow_one]
 

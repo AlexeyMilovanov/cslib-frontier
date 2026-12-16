@@ -40,10 +40,11 @@ Theorem 4.4 endpoint:
 * verifier runtime is `poly(|enc a|, s |enc a|)` (`ComputesOracleInTimeOn` / `IsOraclePPTOn`,
   rather than `n · poly(s)`), with no verifier work-space, round-count, or public-coin
   certificate;
-* the space bound `s` is assumed unary-computable in `poly(n, s n)` time (`ComputableInBigO` or
+* the space bound `s` is assumed unary-computable in `poly(n, s n)` time (`ComputableInO` or
   `ComputableInPolyTime`) rather than general space-constructibility;
-* total honest-prover work across `≤ tV a` queries is bounded against `tV a` times the per-message
-  `ComputableInO` bound function (up to the existential constant factor of `ComputableInO`).
+* total honest-prover work across `≤ tV a` queries is bounded against `tV a` times the
+  per-message `ComputableInOWithOutput` bound function (up to the existential constant factor of
+  `ComputableInOWithOutput`).
 
 Tightening verifier time/workspace and formal `CslibFrontierResults` inventory registration remain
 tracked under #16476 and #892.
@@ -69,14 +70,14 @@ configuration transition matrix of a deterministic work-space-`s` multi-tape Tur
    `Cslib.Interactive.GKR.exists_statelessLineVerifier`. Verifier time is `poly(|enc a|, s a, r a)`
    via `Cslib.Probability.ComputesOracleInTimeOn` (upgrading to `Cslib.Probability.IsOraclePPTOn`
    when `s` and `r` are unary polynomial-time), and honest prover time is
-   `2 ^ O(s a + log₂(|enc a| + 2))` via `Turing.MultiTapeTM.ComputableInO`.
+   `2 ^ O(s a + log₂(|enc a| + 2))` via `Turing.MultiTapeTM.ComputableInOWithOutput`.
 
 ## Main results
 
 * `Cslib.Interactive.GKR.exists_stateless_doublyEfficient_of_computableInSpace`: general
   input-indexed `poly(|enc a|, s a, r a)`-verifier-time bounded-space step with sequential
-  amplification, explicit `ComputesOracleInTimeOn` verifier clock, and `ComputableInO` stateless
-  honest prover.
+  amplification, explicit `ComputesOracleInTimeOn` verifier clock, and
+  `ComputableInOWithOutput` stateless honest prover.
 * `Cslib.Interactive.GKR.exists_stateless_doublyEfficient_of_computableInSpace_polyTime`:
   `IsOraclePPTOn` specialization when the space and repetition bounds are computable in unary
   polynomial time.
@@ -661,17 +662,18 @@ private theorem two_pow_configBits_le (k : ℕ) (State : Type) [Fintype State] (
 
 end ConfigProtocol
 
-/-! ### `ComputableInO` composition and total prover time bounds -/
+/-! ### `ComputableInOWithOutput` composition and total prover time bounds -/
 
 section RuntimeComposition
 
 private theorem computableInO_unary_of_bigO {α : Type} {enc : α ↪ List Bool}
     {f : α → ℕ} {B : α → ℕ} {d : ℕ}
-    (hf : ComputableInBigO f enc encUnary (fun a => (B a + 1) ^ d) (fun a => (B a + 1) ^ d))
+    (hf : ComputableInO f enc encUnary (fun a => (B a + 1) ^ d) (fun a => (B a + 1) ^ d))
     (hle : ∀ a, f a ≤ B a) :
-    ComputableInO f enc encUnary (fun a => (B a + 1) ^ max d 1) (fun a => (B a + 1) ^ max d 1) := by
+    ComputableInOWithOutput f enc encUnary
+      (fun a => (B a + 1) ^ max d 1) (fun a => (B a + 1) ^ max d 1) := by
   obtain ⟨c, hc⟩ := hf
-  have hmono : ComputableInBigO f enc encUnary
+  have hmono : ComputableInO f enc encUnary
       (fun a => (B a + 1) ^ max d 1) (fun a => (B a + 1) ^ max d 1) :=
     ⟨c, hc.mono
       (fun a => Nat.mul_le_mul_left c (Nat.add_le_add_right
@@ -685,9 +687,9 @@ private theorem computableInO_unary_of_bigO {α : Type} {enc : α ↪ List Bool}
 
 private theorem computableInO_affine_unary {α : Type} {enc : α ↪ List Bool}
     {s : α → ℕ} {d : ℕ} (c : ℕ)
-    (hs : ComputableInBigO s enc encUnary
+    (hs : ComputableInO s enc encUnary
       (fun a => ((enc a).length + s a + 1) ^ d) (fun a => ((enc a).length + s a + 1) ^ d)) :
-    ∃ D : ℕ, ComputableInO (fun a => c * (s a + 1)) enc encUnary
+    ∃ D : ℕ, ComputableInOWithOutput (fun a => c * (s a + 1)) enc encUnary
       (fun a => ((enc a).length + s a + 1) ^ D) (fun a => ((enc a).length + s a + 1) ^ D) := by
   have hsO := computableInO_unary_of_bigO (B := fun a => (enc a).length + s a) hs
     (fun a => Nat.le_add_left _ _)
@@ -707,22 +709,22 @@ private theorem computableInO_affine_unary {α : Type} {enc : α ↪ List Bool}
     omega
   exact ⟨D, (haffO.comp hsO).mono 2 hstep hstep⟩
 
-private theorem computableInBigO_of_polyTime_bound {α : Type} {enc : α ↪ List Bool}
+private theorem computableInO_of_polyTime_bound {α : Type} {enc : α ↪ List Bool}
     {f B : α → ℕ} (hf : ComputableInPolyTime f enc encUnary)
     (hB : ∀ a, (enc a).length ≤ B a) :
-    ∃ d, ComputableInBigO f enc encUnary (fun a => (B a + 1) ^ d) (fun a => (B a + 1) ^ d) := by
+    ∃ d, ComputableInO f enc encUnary (fun a => (B a + 1) ^ d) (fun a => (B a + 1) ^ d) := by
   obtain ⟨d, hfO⟩ := hf.exists_computableInO_pow
   have hstep (a : α) : ((enc a).length + 1) ^ d ≤ 1 * ((B a + 1) ^ d + 1) := by
     have hp := Nat.pow_le_pow_left (by have := hB a; omega : (enc a).length + 1 ≤ B a + 1) d
     omega
-  exact ⟨d, (hfO.mono 1 hstep hstep).computableInBigO⟩
+  exact ⟨d, (hfO.mono 1 hstep hstep).computableInO⟩
 
 private theorem computableInO_configAnswer_comp {α : Type} {enc : α ↪ List Bool}
     {k : ℕ} {State : Type} [Fintype State] (tm : MultiTapeTM k Bool State)
     {s : α → ℕ} {c dS : ℕ}
-    (hSO : ComputableInO (fun a => c * (s a + 1)) enc encUnary
+    (hSO : ComputableInOWithOutput (fun a => c * (s a + 1)) enc encUnary
       (fun a => ((enc a).length + s a + 1) ^ dS) (fun a => ((enc a).length + s a + 1) ^ dS)) :
-    ∃ C D : ℕ, ComputableInO
+    ∃ C D : ℕ, ComputableInOWithOutput
       (fun p : α × List Bool => configAnswer tm (enc p.1, c * (s p.1 + 1)) p.2)
       (encProd enc encBits) encBits
       (fun p => C * 2 ^ (D * s p.1) * ((encProd enc encBits p).length + 1) ^ D)
@@ -731,9 +733,11 @@ private theorem computableInO_configAnswer_comp {α : Type} {enc : α ↪ List B
   let encP := encProd encConfigIndex encBits
   let encR := encReplyInput (encInstance ConfigIndex encConfigIndex)
   let h0 : α × List Bool → ConfigIndex × List Bool := fun p => ((enc p.1, c * (s p.1 + 1)), p.2)
-  have h0O := ((ComputableInO.of_eq (f := enc) (encIn := enc) (encMid := encBits) fun _ => rfl
-    ).comp_linear (ComputableInO.fst enc encBits)).prod (hSO.comp (ComputableInO.fst enc encBits))
-      |>.prod (ComputableInO.snd enc encBits)
+  have h0O := ((ComputableInOWithOutput.of_eq (f := enc) (encIn := enc)
+    (encMid := encBits) fun _ => rfl
+    ).comp_linear (ComputableInOWithOutput.fst enc encBits)).prod
+      (hSO.comp (ComputableInOWithOutput.fst enc encBits))
+      |>.prod (ComputableInOWithOutput.snd enc encBits)
   let prep : ConfigIndex × List Bool → MatrixPower.Instance ConfigIndex × (History × List Bool) :=
     fun q => let r := decHistQuery.decode q.2; (configInstance tm q.1, r.1.reverse, r.2)
   have hdec :=
@@ -763,10 +767,10 @@ private theorem computableInO_configAnswer_comp {α : Type} {enc : α ↪ List B
       List.length_replicate, h0, X]
     nlinarith
   refine ⟨1, D, ?_⟩
-  have hcomp : ComputableInO
+  have hcomp : ComputableInOWithOutput
       (fun p : α × List Bool => configAnswer tm (enc p.1, c * (s p.1 + 1)) p.2)
       (encProd enc encBits) encBits G G := by
-    refine ((fun {T} (h : ComputableInO _ (encProd enc encBits) encBits T T)
+    refine ((fun {T} (h : ComputableInOWithOutput _ (encProd enc encBits) encBits T T)
         (hb : T ≼ G) => h.weaken hb hb) (hfO.comp (hprepO.comp h0O)) ?_).of_enc_eq fun p => by
       dsimp only [Function.comp_apply, prep, configAnswer]
     refine BigOLe.add (BigOLe.add ?_ ?_) ?_
@@ -872,13 +876,15 @@ private theorem totalProverTime_bound {α : Type} {enc : α ↪ List Bool}
 private theorem exists_computableInO_configReplyLimit {α : Type} {enc : α ↪ List Bool}
     {k : ℕ} {State : Type} [Fintype State] (tm : MultiTapeTM k Bool State)
     {s : α → ℕ} {c dS : ℕ}
-    (hSO : ComputableInO (fun a => c * (s a + 1)) enc encUnary
+    (hSO : ComputableInOWithOutput (fun a => c * (s a + 1)) enc encUnary
       (fun a => ((enc a).length + s a + 1) ^ dS) (fun a => ((enc a).length + s a + 1) ^ dS)) :
-    ∃ DL : ℕ, ComputableInO (fun a => configReplyLimit tm (enc a, c * (s a + 1))) enc encUnary
+    ∃ DL : ℕ, ComputableInOWithOutput (fun a => configReplyLimit tm (enc a, c * (s a + 1)))
+      enc encUnary
       (fun a => ((enc a).length + s a + 1) ^ DL)
       (fun a => ((enc a).length + s a + 1) ^ DL) := by
-  have hid : ComputableInO (fun a : α => enc a) enc encBits
-      (fun a => (enc a).length) (fun a => (enc a).length) := ComputableInO.of_eq fun _ => rfl
+  have hid : ComputableInOWithOutput (fun a : α => enc a) enc encBits
+      (fun a => (enc a).length) (fun a => (enc a).length) :=
+    ComputableInOWithOutput.of_eq fun _ => rfl
   obtain ⟨dl, hlimO⟩ := (configReplyLimit_pt tm).exists_computableInO_pow
   let DL := max dS (max dl 1)
   have hstep (a : α) :
@@ -911,17 +917,18 @@ private theorem exists_computableInO_configReplyLimit {α : Type} {enc : α ↪ 
 private theorem exists_computesOracleInTimeOn_configVerifier_comp {α : Type} {enc : α ↪ List Bool}
     {k : ℕ} {State : Type} [Fintype State] (tm : MultiTapeTM k Bool State)
     {s r : α → ℕ} {c dS dR : ℕ}
-    (hSO : ComputableInO (fun a => c * (s a + 1)) enc encUnary
+    (hSO : ComputableInOWithOutput (fun a => c * (s a + 1)) enc encUnary
       (fun a => ((enc a).length + s a + 1) ^ dS) (fun a => ((enc a).length + s a + 1) ^ dS))
-    (hRO : ComputableInO r enc encUnary
+    (hRO : ComputableInOWithOutput r enc encUnary
       (fun a => ((enc a).length + s a + r a + 1) ^ dR)
       (fun a => ((enc a).length + s a + r a + 1) ^ dR)) :
     ∃ (tV : α → ℕ) (CV DV : ℕ),
       ComputesOracleInTimeOn enc encBool tV
         (fun a => sequentialRepeat (r a) (configVerifier tm (enc a, c * (s a + 1)))) ∧
       ∀ a, tV a ≤ CV * ((enc a).length + s a + r a + 1) ^ DV := by
-  have hid : ComputableInO (fun a : α => enc a) enc encBits
-      (fun a => (enc a).length) (fun a => (enc a).length) := ComputableInO.of_eq fun _ => rfl
+  have hid : ComputableInOWithOutput (fun a : α => enc a) enc encBits
+      (fun a => (enc a).length) (fun a => (enc a).length) :=
+    ComputableInOWithOutput.of_eq fun _ => rfl
   obtain ⟨cp, hprepTS, -⟩ := (hid.prod hSO).prod hRO
   obtain ⟨tC, htC_poly, htC_comp⟩ :=
     isOraclePPTOn_iff_exists_polyBounded_computesOracleInTimeOn.mp
@@ -964,7 +971,8 @@ perfectly complete interactive proof with:
 * verifier time `poly(|enc a|, s a, r a)` (`ComputesOracleInTimeOn`),
 * reply-length bound `limit` computable in `poly(|enc a|, s a)` time,
 * deterministic stateless honest prover (`Prover.stateless fun q => answer a q.2`) with per-message
-  runtime `C * 2 ^ (D * s a) * (|encProd enc encBits (a, msg)| + 1) ^ D` (`ComputableInO`) and
+  runtime `C * 2 ^ (D * s a) * (|encProd enc encBits (a, msg)| + 1) ^ D`
+  (`ComputableInOWithOutput`) and
   total prover work across all `≤ tV a` queries bounded by
   `C_tot * 2 ^ (D_tot * (s a + log₂(|enc a| + 2))) * (r a + 1) ^ D_tot`,
 * exact completeness `1` on `a ∈ A`, and
@@ -972,10 +980,11 @@ perfectly complete interactive proof with:
   `Prover Unit`. -/
 theorem exists_stateless_doublyEfficient_of_computableInSpace {α : Type} {enc : α ↪ List Bool}
     {A : Set α} {s r : α → ℕ}
-    (hA : ∃ dec : α → Bool, ComputableInSpace dec enc encBool s ∧ ∀ a, a ∈ A ↔ dec a = true)
-    (hs : ∃ d, ComputableInBigO s enc encUnary
+    (hA : ∃ dec : α → Bool,
+      ComputableInSpaceWithOutput dec enc encBool s ∧ ∀ a, a ∈ A ↔ dec a = true)
+    (hs : ∃ d, ComputableInO s enc encUnary
       (fun a => ((enc a).length + s a + 1) ^ d) (fun a => ((enc a).length + s a + 1) ^ d))
-    (hr : ∃ d, ComputableInBigO r enc encUnary
+    (hr : ∃ d, ComputableInO r enc encUnary
       (fun a => ((enc a).length + s a + r a + 1) ^ d)
       (fun a => ((enc a).length + s a + r a + 1) ^ d)) :
     ∃ (V : α → FunctionOracleComp Unit Bool)
@@ -984,11 +993,12 @@ theorem exists_stateless_doublyEfficient_of_computableInSpace {α : Type} {enc :
         (tV : α → ℕ) (CV DV DL C D C_tot D_tot : ℕ),
       ComputesOracleInTimeOn enc encBool tV V ∧
       (∀ a, tV a ≤ CV * ((enc a).length + s a + r a + 1) ^ DV) ∧
-      ComputableInO limit enc encUnary
+      ComputableInOWithOutput limit enc encUnary
         (fun a => ((enc a).length + s a + 1) ^ DL)
         (fun a => ((enc a).length + s a + 1) ^ DL) ∧
       (∀ a msg, (answer a msg).length ≤ limit a) ∧
-      ComputableInO (fun p : α × List Bool => answer p.1 p.2) (encProd enc encBits) encBits
+      ComputableInOWithOutput (fun p : α × List Bool => answer p.1 p.2)
+        (encProd enc encBits) encBits
         (fun p => C * 2 ^ (D * s p.1) * ((encProd enc encBits p).length + 1) ^ D)
         (fun p => C * 2 ^ (D * s p.1) * ((encProd enc encBits p).length + 1) ^ D) ∧
       (∀ a msg, msg.length ≤ tV a →
@@ -1023,10 +1033,12 @@ theorem exists_stateless_doublyEfficient_of_computableInSpace {α : Type} {enc :
 /-- **`IsOraclePPTOn` specialization for polynomial-time unary space and repetition bounds**:
 a `poly(|enc a|, s, r)`-verifier-time step matching the stateless-prover interface of
 `Cslib.Interactive.GKR.exists_statelessLineVerifier` while additionally certifying `2 ^ O(s a)`
-per-message honest prover runtime via `ComputableInO` (see module docstring for resource scope). -/
+per-message honest prover runtime via `ComputableInOWithOutput` (see module docstring for
+resource scope). -/
 theorem exists_stateless_doublyEfficient_of_computableInSpace_polyTime {α : Type}
     {enc : α ↪ List Bool} {A : Set α} {s r : α → ℕ}
-    (hA : ∃ dec : α → Bool, ComputableInSpace dec enc encBool s ∧ ∀ a, a ∈ A ↔ dec a = true)
+    (hA : ∃ dec : α → Bool,
+      ComputableInSpaceWithOutput dec enc encBool s ∧ ∀ a, a ∈ A ↔ dec a = true)
     (hs : ComputableInPolyTime s enc encUnary)
     (hr : ComputableInPolyTime r enc encUnary) :
     ∃ (V : α → FunctionOracleComp Unit Bool)
@@ -1035,14 +1047,14 @@ theorem exists_stateless_doublyEfficient_of_computableInSpace_polyTime {α : Typ
       IsOraclePPTOn enc encBool V ∧
       ComputableInPolyTime limit enc encUnary ∧
       (∀ a msg, (answer a msg).length ≤ limit a) ∧
-      (∃ D : ℕ, ComputableInO (fun p : α × List Bool => answer p.1 p.2)
+      (∃ D : ℕ, ComputableInOWithOutput (fun p : α × List Bool => answer p.1 p.2)
         (encProd enc encBits) encBits
         (fun p => 2 ^ (D * s p.1) * ((encProd enc encBits p).length + 1) ^ D)
         (fun p => 2 ^ (D * s p.1) * ((encProd enc encBits p).length + 1) ^ D)) ∧
       (∀ a ∈ A, acceptProb (V a) (Complexity.Prover.stateless fun q => answer a q.2) = 1) ∧
       (∀ a ∉ A, ∀ P : Complexity.Prover Unit, acceptProb (V a) P ≤ (1 / 3 : ℝ≥0∞) ^ r a) := by
-  obtain ⟨dS, hsB⟩ := computableInBigO_of_polyTime_bound hs (fun a => Nat.le_add_right _ _)
-  obtain ⟨dR, hrB⟩ := computableInBigO_of_polyTime_bound hr
+  obtain ⟨dS, hsB⟩ := computableInO_of_polyTime_bound hs (fun a => Nat.le_add_right _ _)
+  obtain ⟨dR, hrB⟩ := computableInO_of_polyTime_bound hr
     (B := fun a => (enc a).length + s a + r a) (fun a => by omega)
   obtain ⟨V, answer, limit, tV, CV, DV, DL, C, D, _, _, htV, htV_le, hlimO, hlim, hans, _,
       hcomp, hsound⟩ :=
@@ -1065,7 +1077,8 @@ theorem exists_stateless_doublyEfficient_of_computableInSpace_polyTime {α : Typ
 
 private theorem exists_computableInSpace_of_mem_DSPACE {α : Type} {enc : α ↪ List Bool}
     {A : Set α} {s : ℕ → ℕ} (hA : A ∈ DSPACE enc s) :
-    ∃ dec : α → Bool, ComputableInSpace dec enc encBool (fun a => s (enc a).length) ∧
+    ∃ dec : α → Bool,
+      ComputableInSpaceWithOutput dec enc encBool (fun a => s (enc a).length) ∧
       ∀ a, a ∈ A ↔ dec a = true := by
   classical
   obtain ⟨c₁, c₂, t, hdec⟩ := hA
@@ -1079,11 +1092,11 @@ private theorem exists_computableInSpace_of_mem_DSPACE {α : Type} {enc : α ↪
   · intro a
     simp [MultiTapeTM.indicator]
 
-private theorem computableInBigO_comp_length {α : Type} {enc : α ↪ List Bool}
+private theorem computableInO_comp_length {α : Type} {enc : α ↪ List Bool}
     {s : ℕ → ℕ} {d : ℕ}
-    (hs : ComputableInBigO s encUnary encUnary (fun n => (n + s n + 1) ^ d)
+    (hs : ComputableInO s encUnary encUnary (fun n => (n + s n + 1) ^ d)
       (fun n => (n + s n + 1) ^ d)) :
-    ∃ D, ComputableInBigO (fun a => s (enc a).length) enc encUnary
+    ∃ D, ComputableInO (fun a => s (enc a).length) enc encUnary
       (fun a => ((enc a).length + s (enc a).length + 1) ^ D)
       (fun a => ((enc a).length + s (enc a).length + 1) ^ D) := by
   have hsO := computableInO_unary_of_bigO (B := fun n => n + s n) hs (fun n => Nat.le_add_left _ _)
@@ -1102,7 +1115,7 @@ private theorem computableInBigO_comp_length {α : Type} {enc : α ↪ List Bool
         ((enc a).length + s (enc a).length + 1) ^ D :=
       Nat.pow_le_pow_right (Nat.succ_pos _) (Nat.le_add_right _ _)
     omega
-  exact ⟨D, ((hsO.comp hlenO).mono 2 hstep hstep).computableInBigO⟩
+  exact ⟨D, ((hsO.comp hlenO).mono 2 hstep hstep).computableInO⟩
 
 /-- **`poly(|enc a|, s)`-verifier-time `DSPACE(s)` interactive proof step (after GKR §4.1–§4.2)**:
 an intermediate step rather than full GKR Theorem 4.4 (see module docstring for resource scope).
@@ -1110,14 +1123,14 @@ Every decision problem `A ∈ DSPACE enc s` whose space bound `s : ℕ → ℕ` 
 `poly(n, s n)` time has a perfectly complete interactive proof with:
 * verifier time `poly(|enc a|, s |enc a|)` (`ComputesOracleInTimeOn`),
 * deterministic stateless honest prover with per-message runtime
-  `C * 2 ^ (D * s |enc a|) * (|encProd enc encBits (a, msg)| + 1) ^ D` (`ComputableInO`) and total
-  prover work across all `≤ tV a` queries bounded by
+  `C * 2 ^ (D * s |enc a|) * (|encProd enc encBits (a, msg)| + 1) ^ D` (`ComputableInOWithOutput`)
+  and total prover work across all `≤ tV a` queries bounded by
   `C_tot * 2 ^ (D_tot * (s |enc a| + log₂(|enc a| + 2)))`,
 * exact completeness `1` on `a ∈ A`, and
 * soundness error at most `1 / 3` on `a ∉ A` against every unbounded stateful `Prover Unit`. -/
 theorem exists_doublyEfficient_of_mem_DSPACE {α : Type} {enc : α ↪ List Bool}
     {A : Set α} {s : ℕ → ℕ} (hA : A ∈ DSPACE enc s)
-    (hs : ∃ d, ComputableInBigO s encUnary encUnary
+    (hs : ∃ d, ComputableInO s encUnary encUnary
       (fun n => (n + s n + 1) ^ d) (fun n => (n + s n + 1) ^ d)) :
     ∃ (V : α → FunctionOracleComp Unit Bool)
         (answer : α → List Bool → List Bool)
@@ -1125,11 +1138,12 @@ theorem exists_doublyEfficient_of_mem_DSPACE {α : Type} {enc : α ↪ List Bool
         (tV : α → ℕ) (CV DV DL C D C_tot D_tot : ℕ),
       ComputesOracleInTimeOn enc encBool tV V ∧
       (∀ a, tV a ≤ CV * ((enc a).length + s (enc a).length + 1) ^ DV) ∧
-      ComputableInO limit enc encUnary
+      ComputableInOWithOutput limit enc encUnary
         (fun a => ((enc a).length + s (enc a).length + 1) ^ DL)
         (fun a => ((enc a).length + s (enc a).length + 1) ^ DL) ∧
       (∀ a msg, (answer a msg).length ≤ limit a) ∧
-      ComputableInO (fun p : α × List Bool => answer p.1 p.2) (encProd enc encBits) encBits
+      ComputableInOWithOutput (fun p : α × List Bool => answer p.1 p.2)
+        (encProd enc encBits) encBits
         (fun p => C * 2 ^ (D * s (enc p.1).length) * ((encProd enc encBits p).length + 1) ^ D)
         (fun p => C * 2 ^ (D * s (enc p.1).length) * ((encProd enc encBits p).length + 1) ^ D) ∧
       (∀ a msg, msg.length ≤ tV a →
@@ -1138,15 +1152,15 @@ theorem exists_doublyEfficient_of_mem_DSPACE {α : Type} {enc : α ↪ List Bool
       (∀ a ∈ A, acceptProb (V a) (Complexity.Prover.stateless fun q => answer a q.2) = 1) ∧
       (∀ a ∉ A, ∀ P : Complexity.Prover Unit, acceptProb (V a) P ≤ 1 / 3) := by
   obtain ⟨d0, hs0⟩ := hs
-  have hr : ∃ d, ComputableInBigO (fun _ : α => (1 : ℕ)) enc encUnary
+  have hr : ∃ d, ComputableInO (fun _ : α => (1 : ℕ)) enc encUnary
       (fun a => ((enc a).length + s (enc a).length + 1 + 1) ^ d)
       (fun a => ((enc a).length + s (enc a).length + 1 + 1) ^ d) :=
-    computableInBigO_of_polyTime_bound (ComputableInPolyTime.const 1)
+    computableInO_of_polyTime_bound (ComputableInPolyTime.const 1)
       (B := fun a => (enc a).length + s (enc a).length + 1) (fun a => by omega)
   obtain ⟨V, answer, limit, tV, CV, DV, DL, C, D, C_tot, D_tot,
       htV, htV_le, hlimO, hlim, hans, htot, hcomp, hsound⟩ :=
     exists_stateless_doublyEfficient_of_computableInSpace
-      (exists_computableInSpace_of_mem_DSPACE hA) (computableInBigO_comp_length hs0) hr
+      (exists_computableInSpace_of_mem_DSPACE hA) (computableInO_comp_length hs0) hr
   refine ⟨V, answer, limit, tV, CV * 2 ^ DV, DV, DL, C, D, C_tot * 2 ^ D_tot, D_tot,
     htV, fun a => (htV_le a).trans (mul_pow_comp_le (by omega) (by decide) le_rfl),
     hlimO, hlim, hans, fun a msg hmsg => (htot a msg hmsg).trans_eq (by ring),
@@ -1167,7 +1181,7 @@ theorem exists_doublyEfficient_of_mem_DSPACE_polyTime {α : Type} {enc : α ↪ 
       IsOraclePPTOn enc encBool V ∧
       ComputableInPolyTime limit enc encUnary ∧
       (∀ a msg, (answer a msg).length ≤ limit a) ∧
-      (∃ D : ℕ, ComputableInO (fun p : α × List Bool => answer p.1 p.2)
+      (∃ D : ℕ, ComputableInOWithOutput (fun p : α × List Bool => answer p.1 p.2)
         (encProd enc encBits) encBits
         (fun p => 2 ^ (D * s (enc p.1).length) * ((encProd enc encBits p).length + 1) ^ D)
         (fun p => 2 ^ (D * s (enc p.1).length) * ((encProd enc encBits p).length + 1) ^ D)) ∧

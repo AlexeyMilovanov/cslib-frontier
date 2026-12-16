@@ -114,10 +114,10 @@ theorem size_zero (a : α) : F.dim a * (HP.m + 1) ^ 0 = F.dim a := by rw [pow_ze
 
 /-- The modulus of an input. -/
 @[expose] def modulus (a : α) : ℕ :=
-  ComputableInSpace.PrimeSearch.firstPrimeAboveTwoPow (c.field * F.logSize a)
+  ComputableInSpaceWithOutput.PrimeSearch.firstPrimeAboveTwoPow (c.field * F.logSize a)
 
 instance (a : α) : Fact (F.modulus c a).Prime :=
-  ⟨(ComputableInSpace.PrimeSearch.firstPrimeAboveTwoPow_spec _).1⟩
+  ⟨(ComputableInSpaceWithOutput.PrimeSearch.firstPrimeAboveTwoPow_spec _).1⟩
 
 /-- The reward of an input, on the field. -/
 @[expose] noncomputable def fieldReward (P : ℕ) (a : α) (y : ZMod P) : ℝ :=
@@ -163,10 +163,10 @@ at least `5 / 8` and false for estimates at most `3 / 8`. -/
 variable {F HP c}
 
 theorem modulus_le (a : α) : F.modulus c a ≤ 2 ^ (c.field * F.logSize a + 1) :=
-  (ComputableInSpace.PrimeSearch.firstPrimeAboveTwoPow_spec _).2.2
+  (ComputableInSpaceWithOutput.PrimeSearch.firstPrimeAboveTwoPow_spec _).2.2
 
 theorem lt_modulus (a : α) : 2 ^ (c.field * F.logSize a) < F.modulus c a :=
-  (ComputableInSpace.PrimeSearch.firstPrimeAboveTwoPow_spec _).2.1
+  (ComputableInSpaceWithOutput.PrimeSearch.firstPrimeAboveTwoPow_spec _).2.1
 
 open Classical in
 /-- **Most estimates are close to the potential** of the start vertex. -/

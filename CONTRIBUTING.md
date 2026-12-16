@@ -169,7 +169,7 @@ Do not introduce tuple type synonyms such as
 `Set (List (ℕ × ℕ) × ℕ × ℕ)` or `Set (Graph × ℕ)`. Named fields document the mathematical
 components in `doc-gen4`, enable dot-notation, and eliminate positional projections before they
 start, while `enc_structure` supplies the embedding and its `fun_prop` projection and constructor
-certificates across degree, `ComputableInO`, `ComputableInSpace` and `ComputableInPolyTime`. Keep
+certificates across degree, `ComputableInOWithOutput`, `ComputableInSpaceWithOutput` and `ComputableInPolyTime`. Keep
 ordinary `Prod` (`×`) for generic binary combinators, Cartesian products and uncurried
 multi-argument inputs such as an NP verifier `Instance × List Bool → Bool`.
 
@@ -224,7 +224,7 @@ module's statements with a documented, reducible `abbrev`, give domain encodings
 declare field-tuple structure encodings with `enc_structure`, and keep unary versus binary,
 representations and framing visible in the name or its docstring. For example, the query-machine
 certificates take
-`ComputableInSpace M.next (encStateRead encS) encS fun p => (encStateRead encS p).length`
+`ComputableInSpaceWithOutput M.next (encStateRead encS) encS fun p => (encStateRead encS p).length`
 rather than restating `encProd encS (encOption encBool)` twice; `encStateRead` is documented as a
 state paired with the bit read, with the state framed. Because the name is reducible, the
 statement is definitionally unchanged, and `enc_len`, `fun_prop` and the combinators' simp lemmas

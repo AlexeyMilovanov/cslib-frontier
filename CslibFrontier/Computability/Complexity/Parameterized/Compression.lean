@@ -133,7 +133,7 @@ theorem IsCompression.computableInPolyTime_comp {encC : γ ↪ List Bool} {κ : 
     ComputableInPolyTime (fun a => K (g a)) enc encC := by
   obtain ⟨T, hT, hK'⟩ := hK.polyTime
   -- `T` bounds the output of `K`, hence also its space up to a constant factor
-  have hKO : ComputableInO K encB encC (fun b => T ((encB b).length + κ b))
+  have hKO : ComputableInOWithOutput K encB encC (fun b => T ((encB b).length + κ b))
       (fun b => T ((encB b).length + κ b)) := by
     obtain ⟨c, hc⟩ := hK'.exists_space_linear
     exact .of_bounds hc (c + 1) (fun b => by nlinarith) (fun b => by nlinarith)

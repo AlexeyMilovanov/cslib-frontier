@@ -86,7 +86,7 @@ theorem optionElimWithInput {γ : Type} {encC : γ ↪ List Bool}
         (fun a => (value a).elim (Sn a) (fun b => Sb (a, b))) :=
       (hSn.add (hSb.comp hp)).mono fun a => by
         cases value a <;> simp
-    exact (ComputableInO.optionElimWithInput hv hn hb).computableInPolyTime
+    exact (ComputableInOWithOutput.optionElimWithInput hv hn hb).computableInPolyTime
       ((((PolyBounded.const 2).mul hTv).add .self).add hTbranch)
       ((((PolyBounded.const 2).mul hSv).add .self).add hSbranch)
 

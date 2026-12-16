@@ -27,7 +27,7 @@ private def oddOnes (word : List Bool) : Bool := word.foldl (fun b x => b ^^ x) 
 
 private theorem oddOnes_mem_DTIME : {w | oddOnes w = true} ∈ DTIME encBits id :=
   setOf_mem_DTIME_of_computableInO
-    (ComputableInO.foldl_bits_finite encBool (fun b x => b ^^ x) false) (fun _ => le_rfl)
+    (ComputableInOWithOutput.foldl_bits_finite encBool (fun b x => b ^^ x) false) (fun _ => le_rfl)
 
 example : oddOnes [true, false, true, true] = true ∧ oddOnes [true, true] = false ∧
     (((2 ^ chunkWidth 1 6) ^ (1 * chunkCount 1 6)) : ℕ).size = 7 ∧

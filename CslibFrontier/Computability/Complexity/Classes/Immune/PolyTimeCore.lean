@@ -158,11 +158,11 @@ private theorem IsPolyTimeCore.finite_inter_of_indicator_eq {B : Set β}
   obtain ⟨c, hc, hcB⟩ := mem_P.mp hB
   obtain ⟨Tc, Sc, hTc, -, hcO⟩ := hc.exists_computableInO
   obtain ⟨tA, sA, hAc⟩ := hA
-  have hAO : ComputableInO (indicator A) enc encBool tA (fun a => tA a + sA a) :=
+  have hAO : ComputableInOWithOutput (indicator A) enc encBool tA (fun a => tA a + sA a) :=
     .of_bounds hAc 1 (fun _ => by omega) (fun _ => by omega) fun a =>
       le_trans (hAc.length_le a) (by omega)
   -- decide `B`, answer `b` on `B`, and run the decider of `A` elsewhere
-  have hite := hcO.ite (ComputableInO.const (encMid := encBool) b) hAO
+  have hite := hcO.ite (ComputableInOWithOutput.const (encMid := encBool) b) hAO
   have heq : (fun x => if c x then b else indicator A x) = indicator A := funext fun x => by
     split_ifs with hx
     · exact (hBA x ((hcB x).mpr hx)).symm

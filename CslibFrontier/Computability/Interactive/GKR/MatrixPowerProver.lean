@@ -39,7 +39,7 @@ This module constructs a computable, division-free, deterministic honest prover
 3. **Perfect completeness and `2 ^ O(m)` native runtime.** `MatrixPower.honestProver` achieves
    `acceptProb = 1` on every true claim (`MatrixPower.acceptProb_wordVerifier_honestReply`). Under
    the exact same `F.IsPolyTime encI` efficiency hypothesis used by the verifier, each reply is
-   computable in native multi-tape `ComputableInO` time and space
+   computable in native multi-tape `ComputableInOWithOutput` time and space
    `C * 2 ^ (D * F.dim a.index) * (|encReplyInput| + 1) ^ D`
    (`MatrixPower.exists_computableInO_honestReply`), and total prover work summed over all rounds
    of any interaction is `C_tot * 2 ^ (D_tot * F.dim a.index) * (|encInstance| + 1) ^ D_tot`
@@ -60,7 +60,7 @@ computation (#892); the bounded-space theorem itself is not claimed here.
 * `Cslib.Interactive.GKR.MatrixPower.support_run_wordVerifier_honestProver_bounds`: transcript and
   message-length bounds on every interaction.
 * `Cslib.Interactive.GKR.MatrixPower.exists_computableInO_honestReply`: `2 ^ O(m)` per-message
-  native multi-tape `ComputableInO` time and space bound.
+  native multi-tape `ComputableInOWithOutput` time and space bound.
 * `Cslib.Interactive.GKR.MatrixPower.exists_proverTime_honestReply`: combined completeness,
   per-message, and total-interaction prover runtime certificate.
 * `Cslib.Interactive.GKR.MatrixPower.exists_doublyEfficient_wordVerifier`: full doubly-efficient
@@ -804,11 +804,11 @@ private lemma honestReplyWithSize_pt (F : Family I) {encI : I ↪ List Bool}
   polytime
 
 /-- **Per-message `2 ^ O(m)` prover runtime**: under `F.IsPolyTime encI`, `honestReply F` is
-computable in native multi-tape `ComputableInO` time and space
+computable in native multi-tape `ComputableInOWithOutput` time and space
 `C * 2 ^ (D * F.dim a.index) * (|encReplyInput| + 1) ^ D`. -/
 theorem exists_computableInO_honestReply (F : Family I) {encI : I ↪ List Bool}
     (hF : F.IsPolyTime encI) :
-    ∃ C D : ℕ, ComputableInO
+    ∃ C D : ℕ, ComputableInOWithOutput
       (fun x : Instance I × (History × List Bool) => honestReply F x.1 x.2.1 x.2.2)
       (encReplyInput (encInstance I encI)) encBits
       (fun x => C * 2 ^ (D * F.dim x.1.index) *
@@ -821,12 +821,13 @@ theorem exists_computableInO_honestReply (F : Family I) {encI : I ↪ List Bool}
   exact (honestReplyWithSize_pt F hF).exists_computableInO_pad hν
 
 /-- **Complete `2 ^ O(m)`-time honest prover certificate**: combines perfect completeness,
-per-message `ComputableInO` runtime, reply-length bound, and total prover time summed over all
+per-message `ComputableInOWithOutput` runtime, reply-length bound, and total prover time summed over
+all
 rounds of every execution against `wordVerifier F`. -/
 theorem exists_proverTime_honestReply (F : Family I) {encI : I ↪ List Bool}
     (hF : F.IsPolyTime encI) :
     ∃ (time : Instance I × (History × List Bool) → ℕ) (C D C_tot D_tot : ℕ),
-      ComputableInO
+      ComputableInOWithOutput
         (fun x : Instance I × (History × List Bool) => honestReply F x.1 x.2.1 x.2.2)
         (encReplyInput (encInstance I encI)) encBits time time ∧
       (∀ (a : Instance I) (h : History) (msg : List Bool),
@@ -908,7 +909,7 @@ theorem exists_doublyEfficient_wordVerifier (F : Family I) {encI : I ↪ List Bo
       (∀ a : Instance I, ¬ a.Holds F → ∀ P : Complexity.Prover Unit,
         acceptProb (wordVerifier F a) P ≤ 1 / 4) ∧
       ∃ (time : Instance I × (History × List Bool) → ℕ) (C D C_tot D_tot : ℕ),
-        ComputableInO
+        ComputableInOWithOutput
           (fun x : Instance I × (History × List Bool) => honestReply F x.1 x.2.1 x.2.2)
           (encReplyInput (encInstance I encI)) encBits time time ∧
         (∀ (a : Instance I) (h : History) (msg : List Bool),

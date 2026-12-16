@@ -177,7 +177,7 @@ private theorem mem_SUBEXP_of_hittingList {α : Type} {enc : α ↪ List Bool} {
     (encProd enc encNatPointList) encBool by polytime).exists_computableInO_pow
   obtain ⟨ds, hsO⟩ := (show ComputableInPolyTime (fun a => max (scale a) N₀) enc encUnary by
     polytime).exists_computableInO_pow
-  have hpair := (ComputableInO.of_eq (encIn := enc) (encMid := enc) fun _ => rfl).prod
+  have hpair := (ComputableInOWithOutput.of_eq (encIn := enc) (encMid := enc) fun _ => rfl).prod
     ((computableInO_constantDepthHittingList c t ht).comp hsO)
   obtain ⟨cl, hpair_len⟩ := hpair.length_le
   have hset : A = {a | (ok a && (constantDepthHittingList c t (max (scale a) N₀)).all

@@ -127,12 +127,12 @@ example : 0 ≤ satExponent 4 ∧ satExponent 3 ≤ 1 :=
 
 /-- A trivial problem is decidable within linear time, in either form. -/
 example : DecidableInTimeO (∅ : Set (CNF ℕ)) encCNF fun φ => (encCNF φ).length :=
-  DecidableInTimeO.of_computableInO (ComputableInO.const false) (by simp) fun _ =>
+  DecidableInTimeO.of_computableInO (ComputableInOWithOutput.const false) (by simp) fun _ =>
     le_rfl
 
 example : (∅ : Set (CNF ℕ)) ∈ DTIME encCNF id :=
   mem_DTIME_iff_decidableInTimeO.mpr
-    (DecidableInTimeO.of_computableInO (ComputableInO.const false) (by simp)
+    (DecidableInTimeO.of_computableInO (ComputableInOWithOutput.const false) (by simp)
       fun _ => le_rfl)
 
 /-- The hypotheses in terms of the exponents. -/
@@ -420,7 +420,7 @@ example : (SAT.toThreeColoring φ₁).vertices.length + (SAT.toThreeColoring φ�
 /-- The subexponential time predicate holds for a trivial problem. -/
 example : DecidableInSubexpTime (∅ : Set Graph) encGraph fun G =>
     G.vertices.length + G.edges.length :=
-  fun δ hδ => DecidableInExpTime.of_computableInO (ComputableInO.const false)
+  fun δ hδ => DecidableInExpTime.of_computableInO (ComputableInOWithOutput.const false)
     (by simp) 1 1 fun G => by
     have h₁ : (1 : ℝ) ≤ 2 ^ (δ * ((G.vertices.length + G.edges.length : ℕ) : ℝ)) :=
       Real.one_le_rpow (by norm_num) (by positivity)
@@ -462,7 +462,7 @@ open Cslib.Complexity Cslib.Logic.PL Turing.MultiTapeTM
 def markedFirstHalf (φ : CNF ℕ) : List Bool :=
   ((OV.halfVectors φ (OV.firstVars φ)).map (fun word => word ++ [false])).flatten ++ [true]
 
-example : ∃ e, ComputableInO markedFirstHalf encCNF encBits
+example : ∃ e, ComputableInOWithOutput markedFirstHalf encCNF encBits
     (fun φ => 2 ^ (OV.firstVars φ).length * ((encCNF φ).length + 1) ^ e)
     (fun φ => 2 ^ (OV.firstVars φ).length * ((encCNF φ).length + 1) ^ e) := by
   have hwrap : ComputableInPolyTime (fun word : List Bool => word ++ [false]) encBits encBits :=
@@ -577,7 +577,9 @@ open Cslib.Complexity Cslib.Complexity.PromiseProblem Turing.MultiTapeTM
 /-- The empty `TSP` language is decidable in power-exponential time at `p = 1 / 2`. -/
 private theorem empty_TSP_decidableInPowerExpTime :
     DecidableInPowerExpTime (∅ : Set TSPInstance) encTSP (fun x => x.dist.length) (1 / 2) := by
-  refine ⟨1, 1, DecidableInTimeO.of_computableInO (ComputableInO.const false) (by simp) fun x => ?_⟩
+  refine
+    ⟨1, 1,
+    DecidableInTimeO.of_computableInO (ComputableInOWithOutput.const false) (by simp) fun x => ?_⟩
   have h1 : (1 : ℝ) ≤ (2 : ℝ) ^ ((1 : ℕ) * (x.dist.length + 1 : ℝ) ^ (1 / 2 : ℝ)) :=
     Real.one_le_rpow (by norm_num) (by positivity)
   have h2 : ((encTSP x).length : ℝ) ≤ ((encTSP x).length + 1 : ℝ) ^ (1 : ℕ) := by

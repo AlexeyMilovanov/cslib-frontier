@@ -55,7 +55,7 @@ public section
 
 namespace Cslib.Complexity
 
-open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpace
+open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 variable {α : Type} {enc : α ↪ List Bool}
 
@@ -77,10 +77,10 @@ theorem DTIME_two_pow_mul_subset_ASPACE_of_spaceConstructible {s : ℕ → ℕ}
   set E : α → ℕ := fun a => c * s (n a) + (c₁ + c₂) + s (n a)
   set T : α → ℕ := fun a => 2 ^ E a
   obtain ⟨_, hsO⟩ := hs.computableInO
-  have hsn : ComputableInSpace (fun a => s (enc a).length) enc encNat S :=
+  have hsn : ComputableInSpaceWithOutput (fun a => s (enc a).length) enc encNat S :=
     ((of_inO hsO).of_encIn_eq (fun a => enc a) fun _ => rfl).mono_le fun _ => Nat.le_succ _
-  have hE : ComputableInSpace E enc encNat S := by space [E]
-  have hT : ComputableInSpace T enc encNat S :=
+  have hE : ComputableInSpaceWithOutput E enc encNat S := by space [E]
+  have hT : ComputableInSpaceWithOutput T enc encNat S :=
     budget_natPow_constBase 2 hE ⟨c + c₁ + c₂ + 2, fun a => by
       simp only [E, S]
       nlinarith⟩

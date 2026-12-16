@@ -26,9 +26,10 @@ import CslibFrontier.Tactic.Space
 # Hopcroft–Paul–Valiant simulation (`RAMTIME ⊆ DSPACE`)
 
 Lowers `Cslib.WordRAM.HPV.evalHPV` to the explicit-stack multi-tape Turing machine body `hpvBody`
-via `Turing.MultiTapeTM.ComputableInSpace.recWithRuns`, and drives the resulting space-bounded
+via `Turing.MultiTapeTM.ComputableInSpaceWithOutput.recWithRuns`, and drives the resulting
+space-bounded
 evaluator through a binary-exponential horizon-doubling loop via
-`Turing.MultiTapeTM.ComputableInSpace.loopWith_of_invariant` to establish
+`Turing.MultiTapeTM.ComputableInSpaceWithOutput.loopWith_of_invariant` to establish
 `RAMTIME B enc t ⊆ DSPACE enc t` for every `LinearSpaceBasis B` and `t` with `∀ n, n ≤ t n`.
 
 ## Main results
@@ -45,7 +46,7 @@ public section
 namespace Cslib.WordRAM.HPV
 
 open Cslib.WordRAM Cslib.Complexity Turing.MultiTapeTM
-open Turing.MultiTapeTM.ComputableInSpace Turing.MultiTapeTM.CallStack
+open Turing.MultiTapeTM.ComputableInSpaceWithOutput Turing.MultiTapeTM.CallStack
 
 /-! ### Explicit call-tree accounting (`HPVCalls`) and `Runs` lifting -/
 
@@ -4766,7 +4767,7 @@ private lemma evalHPV_root_runs {B : Basis} {r : ℕ} (p : Program B r) {k : ℕ
   exact ⟨res, hruns, heq, hvr⟩
 
 private lemma init_hpv_inSpace (r k : ℕ) :
-    ComputableInSpace
+    ComputableInSpaceWithOutput
       (fun q : List Bool × ℕ =>
         (evalFrame 0 q.2 0 (hpvBudgetMax q.2) (initCPU r).toTM,
           (logWidth k q.1.length, 2 ^ logWidth k q.1.length)))
@@ -4776,24 +4777,25 @@ private lemma init_hpv_inSpace (r k : ℕ) :
   set S : List Bool × ℕ → ℕ := fun q =>
     logWidth k q.1.length + Nat.log2 q.1.length + (encNat q.2).length +
       Nat.log2 (encProd encBits encNat q).length + 1
-  have hT : ComputableInSpace (fun q : List Bool × ℕ => q.2) (encProd encBits encNat) encNat S :=
+  have hT :
+    ComputableInSpaceWithOutput (fun q : List Bool × ℕ => q.2) (encProd encBits encNat) encNat S :=
     ((budget_id (enc := encNat) (.refl _)).comp_logSpace
       (ComputableInLogSpace.snd encBits encNat)).mono_le fun q => by
         dsimp only [S]
         omega
-  have hB : ComputableInSpace (fun q : List Bool × ℕ => hpvBudgetMax q.2)
+  have hB : ComputableInSpaceWithOutput (fun q : List Bool × ℕ => hpvBudgetMax q.2)
       (encProd encBits encNat) encNat S :=
     (hpvBudgetMax_inSpace.comp_logSpace
       (ComputableInLogSpace.snd encBits encNat)).mono_le fun q => by
       dsimp only [S]
       omega
-  have hlogW : ComputableInSpace (fun q : List Bool × ℕ => logWidth k q.1.length)
+  have hlogW : ComputableInSpaceWithOutput (fun q : List Bool × ℕ => logWidth k q.1.length)
       (encProd encBits encNat) encNat S :=
     ((logWidth_inSpace k).comp_logSpace
       (ComputableInLogSpace.fst encBits encNat)).mono_le fun q => by
       simp only [encBits_apply, S]
       omega
-  have hpowW : ComputableInSpace (fun q : List Bool × ℕ => 2 ^ logWidth k q.1.length)
+  have hpowW : ComputableInSpaceWithOutput (fun q : List Bool × ℕ => 2 ^ logWidth k q.1.length)
       (encProd encBits encNat) encNat S :=
     ((twoPowLogWidth_inSpace k).comp_logSpace
       (ComputableInLogSpace.fst encBits encNat)).mono_le fun q => by
@@ -4803,7 +4805,7 @@ private lemma init_hpv_inSpace (r k : ℕ) :
   have _ := hB
   have _ := hlogW
   have _ := hpowW
-  have hmain : ComputableInSpace
+  have hmain : ComputableInSpaceWithOutput
       (fun q : List Bool × ℕ =>
         ((⟨0, 0, q.2, 0, hpvBudgetMax q.2, (initCPU r).toTM, false, 0, 0, 0, 0, 0,
           TMCPU.defaultCPU, WriteInfo.none, 0, false⟩ : HPVFrame),
@@ -4915,7 +4917,7 @@ with `evalHPV` at word size `logWidth k x.length` and root budget `hpvBudgetMax 
 theorem evalHPV_inSpace {B : Basis} (hB : LinearSpaceBasis B) {r k : ℕ} (hk : 0 < k)
     (p : Program B r) :
     ∃ evalTM : List Bool × ℕ → HPVRet,
-      ComputableInSpace evalTM (encProd encBits encNat) encHPVRet
+      ComputableInSpaceWithOutput evalTM (encProd encBits encNat) encHPVRet
         (fun q => hpvBudgetMax q.2 * (logWidth k q.1.length + Nat.log2 (q.2 + 2) + 1) + 1) ∧
       ∀ q : List Bool × ℕ,
         (evalTM q).toEval r =
@@ -4966,9 +4968,9 @@ private def hpvStep (evalTM : List Bool × ℕ → HPVRet) (q : (ℕ × HPVRet) 
   else some (2 * q.1.1, evalTM (q.2, 2 * q.1.1))
 
 private lemma hpvStep_inSpace {evalTM : List Bool × ℕ → HPVRet} {k : ℕ}
-    (hevalTM : ComputableInSpace evalTM (encProd encBits encNat) encHPVRet
+    (hevalTM : ComputableInSpaceWithOutput evalTM (encProd encBits encNat) encHPVRet
       (fun q => hpvBudgetMax q.2 * (logWidth k q.1.length + Nat.log2 (q.2 + 2) + 1) + 1)) :
-    ComputableInSpace (hpvStep evalTM) (encProd (encProd encNat encHPVRet) encBits)
+    ComputableInSpaceWithOutput (hpvStep evalTM) (encProd (encProd encNat encHPVRet) encBits)
       (encSilentOption (encProd encNat encHPVRet))
       (fun q => hpvBudgetMax (2 * q.1.1) *
         (logWidth k q.2.length + Nat.log2 (2 * q.1.1 + 2) + 1) +
@@ -4987,7 +4989,8 @@ private lemma hpvStep_inSpace {evalTM : List Bool × ℕ → HPVRet} {k : ℕ}
       (natDouble_inLogSpace.comp'
         ((ComputableInLogSpace.fst encNat encHPVRet).comp'
           (ComputableInLogSpace.fst (encProd encNat encHPVRet) encBits)))
-  have heval2 : ComputableInSpace (fun q : (ℕ × HPVRet) × List Bool => evalTM (q.2, 2 * q.1.1))
+  have heval2 :
+    ComputableInSpaceWithOutput (fun q : (ℕ × HPVRet) × List Bool => evalTM (q.2, 2 * q.1.1))
       (encProd (encProd encNat encHPVRet) encBits) encHPVRet Bs := by
     refine (hevalTM.comp_logSpace harg).weaken ⟨5, fun q => ?_⟩
     have hlog1 := Turing.MultiTapeTM.log2_length_encProd_le (encProd encNat encHPVRet) encBits q
@@ -4998,14 +5001,14 @@ private lemma hpvStep_inSpace {evalTM : List Bool × ℕ → HPVRet} {k : ℕ}
   space [hpvStep, TMCPU.faulted, TMCPU.halted]
 
 private lemma hpvInit_inSpace {evalTM : List Bool × ℕ → HPVRet} {k : ℕ} (hk : 0 < k)
-    (hevalTM : ComputableInSpace evalTM (encProd encBits encNat) encHPVRet
+    (hevalTM : ComputableInSpaceWithOutput evalTM (encProd encBits encNat) encHPVRet
       (fun q => hpvBudgetMax q.2 * (logWidth k q.1.length + Nat.log2 (q.2 + 2) + 1) + 1)) :
-    ComputableInSpace (fun x : List Bool => (1, evalTM (x, 1)))
+    ComputableInSpaceWithOutput (fun x : List Bool => (1, evalTM (x, 1)))
       encBits (encProd encNat encHPVRet) (fun x => logWidth k x.length + 1) := by
   have harg : ComputableInLogSpace (fun x : List Bool => (x, 1))
       encBits (encProd encBits encNat) :=
     ComputableInLogSpace.pair ComputableInLogSpace.id (ComputableInLogSpace.const 1)
-  have hev : ComputableInSpace (fun x : List Bool => evalTM (x, 1))
+  have hev : ComputableInSpaceWithOutput (fun x : List Bool => evalTM (x, 1))
       encBits encHPVRet (fun x => logWidth k x.length + 1) := by
     refine (hevalTM.comp_logSpace harg).weaken ⟨hpvBudgetMax 1 * 4 + 4, fun x => ?_⟩
     have hlogx : Nat.log2 (encBits x).length ≤ logWidth k x.length := by
@@ -5191,7 +5194,7 @@ private lemma hpvStep_budget_le {k c c_ev K_mul : ℕ} {t : ℕ → ℕ} (ht : �
 private lemma hpvLoop_finalSt_inSpace {α : Type} {enc : α ↪ List Bool}
     {k c c_ev K_mul : ℕ} (hk : 0 < k) {evalTM : List Bool × ℕ → HPVRet}
     {t : ℕ → ℕ} (ht : ∀ n, n ≤ t n)
-    (hevalTM_space : ComputableInSpace evalTM (encProd encBits encNat) encHPVRet
+    (hevalTM_space : ComputableInSpaceWithOutput evalTM (encProd encBits encNat) encHPVRet
       (fun q => hpvBudgetMax q.2 * (logWidth k q.1.length + Nat.log2 (q.2 + 2) + 1) + 1))
     (hev_len : ∀ q : List Bool × ℕ,
       (encHPVRet (evalTM q)).length ≤
@@ -5206,7 +5209,7 @@ private lemma hpvLoop_finalSt_inSpace {α : Type} {enc : α ↪ List Bool}
       ∀ j ≤ N_of a, 1 ≤ (G^[j] (1, evalTM (enc a, 1))).1 ∧
         (G^[j] (1, evalTM (enc a, 1))).1 ≤ 2 * (c * t (enc a).length + c) + 2 ∧
         (G^[j] (1, evalTM (enc a, 1))).2 = evalTM (enc a, (G^[j] (1, evalTM (enc a, 1))).1)) :
-    ComputableInSpace
+    ComputableInSpaceWithOutput
       (fun a : α => ((fun st : ℕ × HPVRet => (hpvStep evalTM (st, enc a)).getD st)^[N_of a]
         (1, evalTM (enc a, 1))))
       enc (encProd encNat encHPVRet)
@@ -5259,7 +5262,7 @@ private lemma hpvLoop_finalSt_inSpace {α : Type} {enc : α ↪ List Bool}
       exact hpvStep_budget_le ht hK_mul hev_len hbd.1 hbd.2.1 hbd.2.2)
 
 private lemma hpvFinalDecide_inSpace :
-    ComputableInSpace (fun st : ℕ × HPVRet => decide (st.2.endCPU.pc = 1))
+    ComputableInSpaceWithOutput (fun st : ℕ × HPVRet => decide (st.2.endCPU.pc = 1))
       (encProd encNat encHPVRet) encBool
       fun st => (encProd encNat encHPVRet st).length := by
   have _ := budget_id (enc := encProd encNat encHPVRet) (.refl _)
@@ -5268,7 +5271,7 @@ private lemma hpvFinalDecide_inSpace :
 private lemma hpvLoop_inSpace {B : Basis} {α : Type} {enc : α ↪ List Bool}
     {r k c : ℕ} (hk : 0 < k) (p : Program B r) {evalTM : List Bool × ℕ → HPVRet}
     {t : ℕ → ℕ} (ht : ∀ n, n ≤ t n) {A : Set α}
-    (hevalTM_space : ComputableInSpace evalTM (encProd encBits encNat) encHPVRet
+    (hevalTM_space : ComputableInSpaceWithOutput evalTM (encProd encBits encNat) encHPVRet
       (fun q => hpvBudgetMax q.2 * (logWidth k q.1.length + Nat.log2 (q.2 + 2) + 1) + 1))
     (hevalTM_eq : ∀ q : List Bool × ℕ,
       (evalTM q).toEval r =
@@ -5277,7 +5280,7 @@ private lemma hpvLoop_inSpace {B : Basis} {α : Type} {enc : α ↪ List Bool}
       Executes (logWidth k (enc a).length) p (State.init ((enc a).map Bool.toNat)) v m ∧
       InputFits (logWidth k (enc a).length) ((enc a).map Bool.toNat)) :
     ∃ (f : α → Bool) (S_tot : ℕ),
-      ComputableInSpace f enc encBool (fun a => S_tot * t (enc a).length + S_tot) ∧
+      ComputableInSpaceWithOutput f enc encBool (fun a => S_tot * t (enc a).length + S_tot) ∧
       ∀ a, a ∈ A ↔ f a = true := by
   classical
   have hterm : ∀ a : α, ∃ N : ℕ,
@@ -5298,7 +5301,7 @@ private lemma hpvLoop_inSpace {B : Basis} {α : Type} {enc : α ↪ List Bool}
   have hloop := hpvLoop_finalSt_inSpace hk ht hevalTM_space hev_len
     (fun n' T' hT' => hK_mul t n' T' (ht n') hT') N_of (fun a => Classical.choose_spec (hterm a))
   let decideA (a : α) : Bool := decide ((finalSt a).2.endCPU.pc = 1)
-  have hdec : ComputableInSpace decideA enc encBool _ :=
+  have hdec : ComputableInSpaceWithOutput decideA enc encBool _ :=
     budget_comp_linear hpvFinalDecide_inSpace hloop
   refine ⟨decideA, k + (3 * K_mul + c_ev * K_mul + 2 * c_ev + 8) + 2,
     hdec.weaken ⟨1, fun a => ?_⟩, fun a => ?_⟩
