@@ -2797,6 +2797,7 @@ public import CslibFrontier.Logics.Propositional.Resolution.TseitinAutomatabilit
 public import CslibFrontier.Foundations.Quantum.Algebra.TracialGNS
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.PKEConcrete
 public import CslibFrontier.Foundations.Combinatorics.HybridPrediction
+public import CslibFrontier.Crypto.Computational.RabinFactoring.Concrete
 public import CslibFrontier.Algorithms.MatrixMultiplication.Strassen.Phases
 public import CslibFrontier.Computability.Circuit.Arithmetic
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.CompactTimeLayer
