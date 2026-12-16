@@ -11398,6 +11398,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.Metadata
 public import CslibFrontier.Logics.Paraconsistent.TruthValue
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Typing
 public import CslibFrontier.Foundations.GroupTheory.SymplecticBruhat.GLBruhatBNPair
+public import CslibFrontier.Crypto.Computational.Lattice.ShortDualToSIS
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.GroupCirculant.Eigenvalues
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Specialization
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting
@@ -12097,6 +12098,7 @@ public import CslibFrontier.Computability.Complexity.FineGrained.CountingCSP
 public import CslibFrontier.Algorithms.Lean.MaxFlow.Dilworth
 public import CslibFrontier.Computability.Complexity.Problems.ThreeSAT.Levin
 public import CslibFrontier.Computability.Complexity.Classes.CeqP.Time
+public import CslibFrontier.Crypto.Computational.LWE.QaryLattice
 public import CslibFrontier.Crypto.Protocols.MasseyOmura
 public import CslibFrontier.Computability.LocallyDecodable.LinearTwoQueryGKST
 public import CslibFrontier.Computability.Complexity.Fagin.Tableau
