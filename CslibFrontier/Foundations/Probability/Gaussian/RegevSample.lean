@@ -17,6 +17,8 @@ public import Mathlib.MeasureTheory.Measure.TotalVariation.Defs
 public import Mathlib.MeasureTheory.MeasurableSpace.Instances
 public import Mathlib.Probability.Distributions.Gaussian.Real
 
+import CslibFrontier.Foundations.MeasureTheory.Function.Round
+import CslibFrontier.Foundations.MeasureTheory.Measure.ProdMap
 import CslibFrontier.Foundations.MeasureTheory.Measure.TotalVariation.Mixture
 import CslibFrontier.Foundations.Probability.Gaussian.Projection
 import CslibFrontier.Probability.StatisticalDistance.Product
@@ -301,13 +303,6 @@ theorem roundMod_add_div (q : ℕ) [NeZero q] (k : ℤ) (e : ℝ) :
     rw [mul_add, mul_div_cancel₀ _ hq]
   rw [hmul, round_intCast_add, Int.cast_add]
 
-/-- Nearest-integer rounding `round : ℝ → ℤ` is measurable. -/
-theorem measurable_round : Measurable (round : ℝ → ℤ) := by
-  have hfun : (round : ℝ → ℤ) = fun x ↦ (⌊2 * x⌋ + 1) / 2 := funext round_eq_div
-  rw [hfun]
-  exact (measurable_of_countable (fun n : ℤ ↦ (n + 1) / 2)).comp
-    (Int.measurable_floor.comp (measurable_const_mul 2))
-
 /-- `roundMod q` is measurable from `ℝ` to `ZMod q`. -/
 theorem measurable_roundMod (q : ℕ) : Measurable (roundMod q) :=
   (measurable_of_countable (Int.cast : ℤ → ZMod q)).comp
@@ -558,15 +553,8 @@ theorem map_roundUnitAddCircle_torusLWEMeasure {ι : Type*} [Fintype ι] [Decida
     congr 1
     simp only [discreteLWESample, PMF.map_bind, PMF.map_comp, Function.comp_def]
   rw [torusLWEMeasure, Measure.map_map hmeas_round hmeas_prod, hdisc_eq,
-    roundedGaussian_toMeasure_eq_map_torusGaussian]
-  have hprod_map :
-      ((PMF.uniformOfFintype (ι → ZMod q)).toMeasure.prod
-        ((torusGaussian β).map (roundUnitAddCircle q))) =
-      ((PMF.uniformOfFintype (ι → ZMod q)).toMeasure.prod (torusGaussian β)).map
-        (Prod.map id (roundUnitAddCircle q)) := by
-    conv_lhs => rw [← Measure.map_id (μ := (PMF.uniformOfFintype (ι → ZMod q)).toMeasure)]
-    rw [← Measure.map_prod_map _ _ measurable_id (measurable_roundUnitAddCircle q)]
-  rw [hprod_map, Measure.map_map hmeas_disc hmeas_round]
+    roundedGaussian_toMeasure_eq_map_torusGaussian,
+    Measure.map_map_prod_right _ _ (measurable_roundUnitAddCircle q) hmeas_disc]
   congr 1
   funext ⟨a, u⟩
   simp only [Function.comp_def, Prod.map_apply, id_eq]
@@ -764,15 +752,6 @@ private theorem isProbabilityMeasure_condNoiseMeasure (L : Submodule ℤ E) [Dis
   unfold condNoiseMeasure
   infer_instance
 
-omit [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E] [Fintype ι]
-  [MeasurableSpace E] [BorelSpace E] in
-private theorem map_map_prod_right {α β γ δ : Type*} [MeasurableSpace α] [MeasurableSpace β]
-    [MeasurableSpace γ] [MeasurableSpace δ] {μ : Measure α} {ν : Measure γ} [SFinite ν]
-    {f : α → β} {g : β × γ → δ} (hf : Measurable f) (hg : Measurable g) :
-    ((μ.map f).prod ν).map g = (μ.prod ν).map (g ∘ Prod.map f id) := by
-  rw [← Measure.map_map hg (hf.prodMap measurable_id),
-    ← Measure.map_prod_map μ ν hf measurable_id, Measure.map_id]
-
 variable [DecidableEq ι]
 
 private theorem regevSampleMeasure_eq_sum_smul (L : Submodule ℤ E) [DiscreteTopology L]
@@ -800,7 +779,7 @@ private theorem regevSampleMeasure_eq_sum_smul (L : Submodule ℤ E) [DiscreteTo
       (((discreteGaussian L r hr 0).map (fun v ↦ (coefficientMod L b q v, v))).toMeasure.prod
         γ).map Φ := by
     rw [regevSampleMeasure, ← PMF.toMeasure_map _ _ (measurable_of_countable _),
-      map_map_prod_right (measurable_of_countable _) hΦ]
+      Measure.map_map_prod_left _ _ (measurable_of_countable _) hΦ]
     refine congrArg (Measure.map · _) (funext fun ⟨v, t⟩ ↦ Prod.ext rfl ?_)
     have hsp : ⟪(v : E), (x₀ : E) + e⟫ / (q : ℝ) + t =
         ⟪(v : E), (x₀ : E)⟫ / (q : ℝ) + (⟪(q : ℝ)⁻¹ • e, (v : E)⟫ + t) := by
@@ -810,7 +789,6 @@ private theorem regevSampleMeasure_eq_sum_smul (L : Submodule ℤ E) [DiscreteTo
     change (((⟪(v : E), (x₀ : E)⟫ / (q : ℝ) : ℝ) : UnitAddCircle) +
       ((⟪(q : ℝ)⁻¹ • e, (v : E)⟫ + t : ℝ) : UnitAddCircle)) = _
     rw [div_inner_dualSubmodule_coe_unitAddCircle L b q x₀ v]
-    rfl
   rw [hfac, map_coefficientMod_pair_discreteGaussian L b q r hr 0, toMeasure_bind_eq_sum,
     ← Measure.sum_fintype, Measure.prod_sum_left, Measure.sum_fintype,
     Measure.map_finset_sum' hΦ.aemeasurable]
@@ -822,11 +800,11 @@ private theorem regevSampleMeasure_eq_sum_smul (L : Submodule ℤ E) [DiscreteTo
     measurable_const.prodMk (measurable_const_add (shift a))
   congr 1
   rw [zero_sub, ← PMF.toMeasure_map _ _ (measurable_of_countable _),
-    map_map_prod_right (measurable_of_countable _) hΦ, condNoiseMeasure, Measure.conv,
+    Measure.map_map_prod_left _ _ (measurable_of_countable _) hΦ, condNoiseMeasure, Measure.conv,
     Measure.map_map hin (measurable_of_countable _),
     Measure.map_map hm1 AddCircle.measurable_mk',
     Measure.map_map (hm1.comp AddCircle.measurable_mk') measurable_add,
-    map_map_prod_right (measurable_of_countable _)
+    Measure.map_map_prod_left _ _ (measurable_of_countable _)
       ((hm1.comp AddCircle.measurable_mk').comp measurable_add)]
   rfl
 

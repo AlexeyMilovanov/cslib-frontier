@@ -4233,6 +4233,7 @@ public import CslibFrontier.Computability.Distributed.ConcurrentObjects.Lineariz
 public import CslibFrontier.DataStructure.PrefixSums.WordRAM.Tree
 public import CslibFrontier.Algorithms.WordRAM.Arborescence.Input
 public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.RewriteEncoding
+public import CslibFrontier.Foundations.MeasureTheory.Measure.ProdMap
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyTasks
 public import CslibFrontier.Computability.Complexity.Classes.Toda.FormulaAmplification
 public import CslibFrontier.Crypto.Computational.ChaumPedersenProtocol.Concrete
@@ -15489,6 +15490,7 @@ public import CslibFrontier.Computability.Circuit.Quantum.DyadicCode
 public import CslibFrontier.Crypto.Computational.LWE.NormalForm
 public import CslibFrontier.Computability.WordRAM.Realization.QueryPaid
 public import CslibFrontier.Probability.PMF.RestrictSupport
+public import CslibFrontier.Crypto.Computational.LWE.AdaptiveHybrids.Rerand
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.SortBack
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyContraction
 public import CslibFrontier.Computability.Communication.SymmetricPatternSignRank
@@ -16115,6 +16117,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import CslibFrontier.Algorithms.WordRAM.CostScalingMinCostFlow.Internal.WordRAMSolve
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PortRefreshBundles
 public import CslibFrontier.Crypto.Computational.PseudorandomGenerator.NextBit
+public import CslibFrontier.Foundations.MeasureTheory.Function.Round
 public import CslibFrontier.Foundations.Probability.Gaussian.CarberyWright.CircleVariation
 public import CslibFrontier.Tactic.FinIndex
 public import CslibFrontier.Crypto.Computational.Encryption.Deterministic

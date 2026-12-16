@@ -14,6 +14,7 @@ public import Mathlib.Data.Nat.Log
 
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Foundations.MeasureTheory.Function.Round
 import CslibFrontier.Foundations.Probability.Gaussian.InnerProductTail
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Tactic.Negligible
