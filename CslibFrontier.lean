@@ -1163,6 +1163,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Permanent.XorGadge
 public import CslibFrontier.GameTheory.Market.ContinuousTatonnement
 public import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork
 public import CslibFrontier.Computability.Circuit.Boolean.AgreementTwo
+public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.PackedWitness
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAuthChannel.Ports
 public import CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.MaioranaMcFarland
 public import CslibFrontier.Foundations.RingTheory.MvPolynomial.ProjectiveChartBasis
