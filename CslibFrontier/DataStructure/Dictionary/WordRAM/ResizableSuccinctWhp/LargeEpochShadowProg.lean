@@ -262,33 +262,6 @@ private theorem realizesBounded_fastShadowBodyTail :
           simp only [StateTransitionSpec.clientState] at hp1 hp2 hp3
           first | exact hp1 | exact hp2 | exact hp3))
 
-private theorem extractFastMeta_congr_bt {fl : FastEpochLayout} {w b role : ℕ}
-    {s t : Memory.State} (hv : fl.Valid w s.frontier) (hrole : role < 3)
-    (hmod : Memory.Modifies ((fl.btL.toSliceRef b role).ownedSet fl.btL.toPoolBounds) s t)
-    (hslots : ∀ slot < 16 * numBucketsWhp fl.N,
-      slot ≠ 16 * b + 6 + 2 * role → slot ≠ 16 * b + 7 + 2 * role →
-      readPacked (fl.metaBase + offBktMeta fl.c fl.w fl.N) (globalPtrBits fl.N) fl.w t.mem slot =
-        readPacked (fl.metaBase + offBktMeta fl.c fl.w fl.N) (globalPtrBits fl.N) fl.w s.mem slot) :
-    extractFastMeta fl t.mem = extractFastMeta fl s.mem := by
-  have hsc (k : ℕ) (hk : k < 32) : t.mem (fl.metaBase + k) = s.mem (fl.metaBase + k) :=
-    hmod.2 _ (lt_of_lt_of_le (by omega) (meta_add_le_frontier hv (by omega : 32 ≤ 36)).1)
-      fun ha => by rcases shadow_owned_mem_bounds hv (Or.inl ha) with h1 | h2 <;> wram_omega
-  have hl (l0 : ℕ) (hl0 : l0 = 5 ∨ (12 ≤ l0 ∧ l0 < 16)) :
-      (fun x => if x < numBucketsWhp fl.N then readPacked (fl.metaBase + offBktMeta fl.c fl.w fl.N)
-        (globalPtrBits fl.N) fl.w t.mem (16 * x + l0) else 0) =
-      fun x => if x < numBucketsWhp fl.N then readPacked (fl.metaBase + offBktMeta fl.c fl.w fl.N)
-        (globalPtrBits fl.N) fl.w s.mem (16 * x + l0) else 0 := by
-    ext x
-    by_cases hx : x < numBucketsWhp fl.N
-    · simp only [hx, ↓reduceIte]
-      exact hslots (16 * x + l0) (by omega) (by omega) (by omega)
-    · simp only [hx, ↓reduceIte]
-  dsimp only [extractFastMeta]
-  congr 1 <;> first
-  | exact hsc _ (by decide)
-  | exact hl 5 (Or.inl rfl)
-  | exact hl _ (Or.inr ⟨by decide, by decide⟩)
-
 private theorem bktMeta_mod_preserves_btree {fl : FastEpochLayout} {w b' role' fr : ℕ}
     {sl : BTreeSlice} {m₀ m₁ : ℕ → ℕ} (hv : fl.Valid w fr)
     (hb' : b' < numBucketsWhp fl.N) (hrole' : role' < 3)
