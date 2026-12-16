@@ -14516,6 +14516,7 @@ public import CslibFrontier.Computability.Circuit.Monotone.ClosedApproximator
 public import CslibFrontier.Foundations.Data.Polynomial.CoeffList.DivMod
 public import CslibFrontier.Computability.Complexity.Problems.LongPath.Hardness
 public import CslibFrontier.Crypto.Protocols.OT.TetrahedralChosen
+public import CslibFrontier.Foundations.Probability.Gaussian.FineExploration
 public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.SymCircuitValue.LayerOps
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.RotationSystemsEulerGenusHeawoodFiveColorAndGrinberg.EulerPoincare
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.MultiGaussian
