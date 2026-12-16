@@ -682,6 +682,7 @@ public import CslibFrontier.Crypto.Primitives.IdealCipher.PGV64
 public import CslibFrontier.Crypto.Computational.RLWE.AsymModSwitch
 public import CslibFrontier.Crypto.Computational.CramerShoup.Reductions
 public import CslibFrontier.Crypto.Primitives.PRG.WeightedRichardson
+public import CslibFrontier.Crypto.Protocols.MPC.ABY.GarbledConversions
 public import CslibFrontier.Computability.BranchingProgram.RandomRestrictionShrinkage
 public import CslibFrontier.Crypto.Computational.PointchevalSandersSig.Concrete
 public import CslibFrontier.Computability.WordRAM.Randomized.Defs
@@ -5417,6 +5418,7 @@ public import CslibFrontier.Logics.FirstOrder.Raw.Levels
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Basic
 public import CslibFrontier.Probability.PMF.UniformExtend
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.PrimeDescent
+public import CslibFrontier.Crypto.Protocols.MPC.MapOutput
 public import CslibFrontier.Algorithms.Lean.StableMatching.RothImpossibility
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Cascade
 public import CslibFrontier.Computability.Automata.Weighted.Hankel

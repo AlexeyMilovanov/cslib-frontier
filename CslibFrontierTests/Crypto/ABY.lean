@@ -40,7 +40,7 @@ Concrete evaluations and non-vacuity boundary witnesses for `Cslib.Crypto.Protoc
 
 namespace CslibFrontierTests.Crypto.ABY
 
-open Cslib Cslib.Crypto Cslib.Crypto.Garbling Cslib.Crypto.Protocols.MPC
+open Cslib Cslib.Circuits.Boolean Cslib.Crypto Cslib.Crypto.Garbling Cslib.Crypto.Protocols.MPC
 open Cslib.Crypto.Protocols.MPC.ABY Cslib.Probability
 open scoped NNReal ENNReal
 
@@ -217,6 +217,64 @@ theorem witness_y2aViaB2AProtocol_k4 :
   rw [y2aViaB2AProtocol_correct 4 (ZMod 16) y _ (a2y_correct witnessAShare witnessGarbler) hres,
     Equiv.apply_symm_apply]
   decide
+
+/-- End-to-end external-`module` support execution witness for garbled-circuit `A2Y`, `A2B`, and
+`k`-OT `Y2A` over `MPC.Yao` at both `k = 0` and `k = 4` (`x = 11`). -/
+private example :
+    let F0 : Bool → Slot (rippleAddCircuit 0).topology → Bool × Bool := fun k _ => (k, false)
+    let FY0 : Bool → Slot (y2aAdderCircuit 0).topology → Bool × Bool := fun k _ => (k, false)
+    let F4 : Bool → Slot (rippleAddCircuit 4).topology → Bool × Bool := fun k _ => (k, false)
+    let FY4 : ZMod 16 → Slot (y2aAdderCircuit 4).topology → ZMod 16 × Bool :=
+      fun k _ => (k, false)
+    let a0 : AShare 0 := ⟨0, 0⟩
+    let x0 : Fin 2 → ZMod 1 := Fin.cases a0.share0 (fun _ => a0.share1)
+    let y0 : YShare 0 Bool := ⟨⟨Fin.elim0, Fin.elim0⟩, Fin.elim0⟩
+    let yIn0 : (i : Fin 2) → YaoPartyType 0 Bool i := Fin.cases y0.garbler (fun _ => y0.active)
+    let x4 : Fin 2 → ZMod 16 := Fin.cases witnessAShare.share0 (fun _ => witnessAShare.share1)
+    let y4 := a2y witnessAShare witnessGarbler
+    let yIn4 : (i : Fin 2) → YaoPartyType 4 (ZMod 16) i := Fin.cases y4.garbler (fun _ => y4.active)
+    (∃ res ∈ ((a2yProtocol 0 F0 id).evalWith (batchOTWorld 0 (Bool × Bool)) x0).support,
+        (⟨res.2 0, res.2 1⟩ : YShare 0 Bool).Valid Fin.elim0) ∧
+    (∃ res ∈ ((a2bProtocol 0 F0 id).evalWith (batchOTWorld 0 (Bool × Bool)) x0).support,
+        res.2 0 + res.2 1 = Fin.elim0) ∧
+    (∃ res ∈ ((y2aGarbledProtocol 0 FY0 id).evalWith
+        (batchOTWorld 0 (Bool × Bool)) yIn0).support,
+        res.2 0 + res.2 1 = (0 : ZMod 1)) ∧
+    (∃ res ∈ ((a2yProtocol 4 F4 id).evalWith (batchOTWorld 4 (Bool × Bool)) x4).support,
+        (⟨res.2 0, res.2 1⟩ : YShare 4 Bool).Valid x11Bits) ∧
+    (∃ res ∈ ((a2bProtocol 4 F4 id).evalWith (batchOTWorld 4 (Bool × Bool)) x4).support,
+        res.2 0 + res.2 1 = x11Bits) ∧
+    (∃ res ∈ ((y2aGarbledProtocol 4 FY4 id).evalWith
+        (batchOTWorld 4 (ZMod 16 × Bool)) yIn4).support,
+        res.2 0 + res.2 1 = (11 : ZMod 16)) := by
+  intro F0 FY0 F4 FY4 a0 x0 y0 yIn0 x4 y4 yIn4
+  have h0 : (BitString.equivZModPow2 0).symm a0.secret = Fin.elim0 := funext fun j => j.elim0
+  have hx : (BitString.equivZModPow2 4).symm witnessAShare.secret = x11Bits := by
+    ext j
+    fin_cases j <;> decide
+  obtain ⟨r0a, hr0a⟩ := PMF.support_nonempty
+    ((a2yProtocol 0 F0 id).evalWith (batchOTWorld 0 (Bool × Bool)) x0)
+  obtain ⟨r0b, hr0b⟩ := PMF.support_nonempty
+    ((a2bProtocol 0 F0 id).evalWith (batchOTWorld 0 (Bool × Bool)) x0)
+  obtain ⟨r0y, hr0y⟩ := PMF.support_nonempty
+    ((y2aGarbledProtocol 0 FY0 id).evalWith (batchOTWorld 0 (Bool × Bool)) yIn0)
+  obtain ⟨r1, hr1⟩ := PMF.support_nonempty
+    ((a2yProtocol 4 F4 id).evalWith (batchOTWorld 4 (Bool × Bool)) x4)
+  obtain ⟨r2, hr2⟩ := PMF.support_nonempty
+    ((a2bProtocol 4 F4 id).evalWith (batchOTWorld 4 (Bool × Bool)) x4)
+  obtain ⟨r3, hr3⟩ := PMF.support_nonempty
+    ((y2aGarbledProtocol 4 FY4 id).evalWith (batchOTWorld 4 (ZMod 16 × Bool)) yIn4)
+  refine ⟨⟨r0a, hr0a, h0 ▸ a2yProtocol_correct 0 F0 id a0 hr0a⟩,
+    ⟨r0b, hr0b, h0 ▸ a2bProtocol_correct 0 F0 id a0 hr0b⟩,
+    ⟨r0y, hr0y, ?_⟩,
+    ⟨r1, hr1, hx ▸ a2yProtocol_correct 4 F4 id witnessAShare hr1⟩,
+    ⟨r2, hr2, hx ▸ a2bProtocol_correct 4 F4 id witnessAShare hr2⟩,
+    ⟨r3, hr3, ?_⟩⟩
+  · rw [y2aGarbledProtocol_correct 0 FY0 id y0 Fin.elim0 (fun j => j.elim0) hr0y]
+    decide
+  · rw [y2aGarbledProtocol_correct 4 FY4 id y4 _ (a2y_correct witnessAShare witnessGarbler) hr3,
+      Equiv.apply_symm_apply]
+    decide
 
 end NegativeAndBoundary
 
