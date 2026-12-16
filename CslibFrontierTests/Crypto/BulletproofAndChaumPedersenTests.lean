@@ -14,6 +14,7 @@ import CslibFrontier.Crypto.Computational.ChaumPedersenProtocol.Verifier
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Protocols.BulletproofIPA
+import CslibFrontier.Crypto.Protocols.BulletproofIPA.Concrete
 import CslibFrontierTests.Crypto.PrimeFieldGroups
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.NumberTheory.Bertrand
@@ -743,6 +744,182 @@ example (P : primeFields.IPARound1Prover) (n : ℕ) :
 end CslibFrontierTests.Crypto.BulletproofIPASecurity
 
 end BulletproofIPASecuritySection
+
+/-! ## BulletproofIPA Concrete Bounds and Tree Extraction -/
+
+section BulletproofIPAConcreteSection
+
+namespace CslibFrontierTests.Crypto.BulletproofIPAConcrete
+
+open Cslib Cslib.Crypto Cslib.Crypto.Protocols Cslib.Crypto.Protocols.TreeSpecialSound
+  Cslib.Probability
+open Cslib.Crypto.Protocols.BulletproofIPA
+open NNReal
+
+local instance : Fact (Nat.Prime 11) := ⟨by decide⟩
+
+/-- Standard-basis IPA generators in `(Fin m → F) × (Fin m → F) × F`, satisfying
+`IsEmpty (DLRelation ...)` and non-surjectivity (`¬ HasIpaWitness ... (0, 0, 1)`). -/
+private def stdIpaGens (F : Type) [CommSemiring F] (m : ℕ) :
+    IPAGens F ((Fin m → F) × (Fin m → F) × F) m where
+  g i := (Pi.single i 1, 0, 0)
+  h i := (0, Pi.single i 1, 0)
+  u := (0, 0, 1)
+
+private theorem isEmpty_dlRelation_stdIpaGens (F : Type) [Field F] (m : ℕ) :
+    IsEmpty (DLRelation (stdIpaGens F m)) := by
+  refine ⟨fun rel => ?_⟩
+  have hsum := rel.sum_eq_zero
+  have ha0 : ∀ i, rel.coeffs.a i = 0 := fun i => by
+    have hi := congrFun (congrArg Prod.fst hsum) i
+    simpa [ipaBasisCommit, stdIpaGens, Prod.fst_sum, Finset.sum_apply, Pi.single_apply,
+      Finset.sum_ite_eq'] using hi
+  have hb0 : ∀ i, rel.coeffs.b i = 0 := fun i => by
+    have hi := congrFun (congrArg (fun p => Prod.fst (Prod.snd p)) hsum) i
+    simpa [ipaBasisCommit, stdIpaGens, Prod.fst_sum, Prod.snd_sum, Finset.sum_apply,
+      Pi.single_apply, Finset.sum_ite_eq'] using hi
+  have hz0 : rel.coeffs.z = 0 := by
+    have hz := congrArg (fun p => Prod.snd (Prod.snd p)) hsum
+    simpa [ipaBasisCommit, stdIpaGens, Prod.snd_sum] using hz
+  rcases rel.nontrivial with ⟨i, hi⟩ | ⟨i, hi⟩ | hz'
+  · exact hi (ha0 i)
+  · exact hi (hb0 i)
+  · exact hz' hz0
+
+/-- Non-surjectivity witness for `stdIpaGens`: target `(0, 0, 1)` has no IPA witness whenever
+`m` is positive or zero, confirming `ipaNoWitnessSoundnessGame` is satisfiable on `stdIpaGens`. -/
+private theorem not_hasIpaWitness_stdIpaGens (F : Type) [Field F] (m : ℕ) :
+    ¬ HasIpaWitness (stdIpaGens F m) ((0, 0, 1) : (Fin m → F) × (Fin m → F) × F) := by
+  rintro ⟨w, hw⟩
+  have ha0 : ∀ i, w.a i = 0 := fun i => by
+    have hi := congrFun (congrArg Prod.fst hw) i
+    simpa [ipaCommit, stdIpaGens, Prod.fst_sum, Finset.sum_apply, Pi.single_apply,
+      Finset.sum_ite_eq'] using hi
+  have hdot : dotProduct w.a w.b = 0 := by
+    simp [dotProduct, ha0]
+  have hz : dotProduct w.a w.b = (1 : F) := by
+    have hp := congrArg (fun p => Prod.snd (Prod.snd p)) hw
+    simpa [ipaCommit, stdIpaGens, Prod.snd_sum] using hp
+  exact one_ne_zero (hz.symm.trans hdot)
+
+/-- Concrete `4`-round information-theoretic IPA soundness in `stdIpaGens F (2 ^ 4)`. -/
+private theorem ipa_stdBasis_concrete (F : ℕ → Type) [∀ n, Field (F n)] [∀ n, Fintype (F n)]
+    [∀ n, DecidableEq (F n)]
+    (prover : IpaProver F (fun n => (Fin (2 ^ 4) → F n) × (Fin (2 ^ 4) → F n) × F n)
+      (fun _ => 4))
+    (n : ℕ) :
+    Game.succProbability (ipaNoWitnessSoundnessGame F
+      (fun n => (Fin (2 ^ 4) → F n) × (Fin (2 ^ 4) → F n) × F n)
+      (fun _ => 4) (fun n => stdIpaGens (F n) (2 ^ 4)) prover n) ≤
+      (24 : ℝ≥0) / ((Fintype.card (F n) - 1 : ℕ) : ℝ≥0) := by
+  simpa using succProbability_ipaNoWitnessSoundnessGame_le_of_noRelation F
+    (fun n => (Fin (2 ^ 4) → F n) × (Fin (2 ^ 4) → F n) × F n)
+    (fun _ => 4) (fun n => stdIpaGens (F n) (2 ^ 4))
+    prover n (isEmpty_dlRelation_stdIpaGens (F n) (2 ^ 4))
+
+/-- Asymptotic IPA soundness in `4`-round relation-free growing fields (`hGrow`). -/
+private theorem ipa_asymptotic_recovery (F G : ℕ → Type) [∀ n, Field (F n)] [∀ n, Fintype (F n)]
+    [∀ n, DecidableEq (F n)] [∀ n, AddCommGroup (G n)] [∀ n, Module (F n) (G n)]
+    (gens : ∀ n, IPAGens (F n) (G n) (2 ^ 4))
+    (hNo : ∀ n, IsEmpty (DLRelation (gens n)))
+    (hGrow : ∀ n, 2 ^ n + 1 ≤ Fintype.card (F n)) :
+    Game.Indistinguishable (ipaNoWitnessSoundnessGame F G (fun _ => 4) gens)
+      (fun _ _ => PMF.pure false) (fun _ => True) := by
+  refine ipaInteractive_indistinguishable_of_noRelation F G (fun _ => 4) gens hNo ?_
+  have hgeom : Negligible (fun n => (1 / 2 : ℝ≥0) ^ n) := negligible_geometric (by norm_num)
+  have h24 : Negligible (fun n => (24 : ℝ≥0) * ((1 / 2 : ℝ≥0) ^ n)) := by
+    simpa only [mul_comm, Nat.cast_ofNat] using
+      hgeom.polynomiallyBounded_mul (PolynomiallyBounded.const 24)
+  refine negligible_of_le h24 fun n => ?_
+  have hden : ((2 ^ n : ℕ) : ℝ≥0) ≤ ((Fintype.card (F n) - 1 : ℕ) : ℝ≥0) := by
+    exact_mod_cast Nat.le_sub_one_of_lt (Nat.lt_of_lt_of_le (Nat.lt_succ_self _) (hGrow n))
+  have hle : ((6 * 4 : ℕ) : ℝ≥0) / ((Fintype.card (F n) - 1 : ℕ) : ℝ≥0) ≤
+      (24 : ℝ≥0) / ((2 ^ n : ℕ) : ℝ≥0) :=
+    div_le_div_of_nonneg_left (by norm_num) (by positivity) hden
+  refine hle.trans_eq ?_
+  rw [div_eq_mul_inv, Nat.cast_pow, Nat.cast_ofNat, ← one_div, ← one_div_pow]
+
+/-- Asymptotic IPA soundness in relation-free standard-basis modules `stdIpaGens (F n) (2 ^ 4)`. -/
+private theorem ipa_stdBasis_asymptotic (F : ℕ → Type) [∀ n, Field (F n)] [∀ n, Fintype (F n)]
+    [∀ n, DecidableEq (F n)] (hGrow : ∀ n, 2 ^ n + 1 ≤ Fintype.card (F n)) :
+    Game.Indistinguishable (ipaNoWitnessSoundnessGame F
+      (fun n => (Fin (2 ^ 4) → F n) × (Fin (2 ^ 4) → F n) × F n)
+      (fun _ => 4) (fun n => stdIpaGens (F n) (2 ^ 4)))
+      (fun _ _ => PMF.pure false) (fun _ => True) :=
+  ipa_asymptotic_recovery F (fun n => (Fin (2 ^ 4) → F n) × (Fin (2 ^ 4) → F n) × F n)
+    (fun n => stdIpaGens (F n) (2 ^ 4))
+    (fun n => isEmpty_dlRelation_stdIpaGens (F n) (2 ^ 4)) hGrow
+
+private def gens11_1 : IPAGens (ZMod 11) (ZMod 11) 2 where
+  g := ![1, 2]
+  h := ![3, 4]
+  u := 1
+
+private def w11_1 : IPAWitness (ZMod 11) 2 where
+  a := ![1, 3]
+  b := ![2, 4]
+
+private noncomputable def honestProver11_1 :
+    IpaProver (fun _ => ZMod 11) (fun _ => ZMod 11) (fun _ => 1) where
+  State := fun _ => Option (ZMod 11)ˣ
+  init := fun _ => PMF.pure (none, ipaCommit gens11_1 w11_1)
+  roundStep := fun _ _ _ => PMF.pure (ipaCrossTerms (k := 0) gens11_1 w11_1, fun x => some x)
+  final := fun _ s =>
+    let x := s.getD 1
+    let wf := ipaFoldWitness (k := 0) w11_1 x
+    PMF.pure (wf.a 0, wf.b 0)
+
+/-- Prime-order `ZMod 11` AFK22 tree-extraction test at `k = 1`: `honestProver11_1` accepts with
+probability `1` while `DLRelation` is nonempty, giving linear extraction lower bound `2 / 5` via
+`ipaTreeExtract_prob_ge_sum` and exact extraction probability `1` via
+`ipaTreeExtract_prob_ge_exact`. -/
+private theorem ipa_primeOrder_zmod11_one_round_accept_and_extract :
+    let P := ipaProverToInteractive (honestProver11_1.roundStep 0) (honestProver11_1.final 0) 1 none
+    let inst := (gens11_1, ipaCommit gens11_1 w11_1)
+    P.acceptProb (ipaVerifyTree 1 inst.1 inst.2) = 1 ∧
+      (2 : ℝ) / 5 ≤ ((ipaTreeExtract (ZMod 11) (ZMod 11) 1 inst P).map (fun r => r.1.isSome)
+        true).toReal ∧
+      (1 : ℝ) ≤ ((ipaTreeExtract (ZMod 11) (ZMod 11) 1 inst P).map (fun r => r.1.isSome)
+        true).toReal := by
+  intro P inst
+  have hrun : runIpaRounds (honestProver11_1.roundStep 0) (honestProver11_1.final 0) 1 none
+      inst.1 inst.2 = PMF.pure true := by
+    dsimp only [honestProver11_1, runIpaRounds, inst, Bind.bind, Pure.pure]
+    rw [PMF.pure_bind]
+    refine (congrArg (PMF.uniformOfFintype (ZMod 11)ˣ).bind (funext fun x => ?_)).trans
+      (PMF.bind_const _ (PMF.pure true))
+    dsimp only [Option.getD_some]
+    rw [PMF.pure_bind]
+    refine congrArg PMF.pure (@decide_eq_true _ (Classical.propDecidable _) ?_)
+    convert ipaCommit_fold (k := 0) gens11_1 w11_1 x using 2
+    ext i <;> fin_cases i <;> rfl
+  have hacc : P.acceptProb (ipaVerifyTree 1 inst.1 inst.2) = 1 :=
+    (acceptProb_ipaProverToInteractive (honestProver11_1.roundStep 0) (honestProver11_1.final 0) 1
+      (none : honestProver11_1.State 0) inst.1 inst.2).trans
+      (by rw [hrun, PMF.pure_apply_self, ENNReal.toReal_one])
+  have hsum := ipaTreeExtract_prob_ge_sum (ZMod 11) (ZMod 11) 1 inst P
+  have hexact := ipaTreeExtract_prob_ge_exact (ZMod 11) (ZMod 11) 1
+    (by rw [ZMod.card]; norm_num) inst P
+  have hcard : Fintype.card (ZMod 11) = 11 := ZMod.card 11
+  rw [hacc, hcard] at hsum
+  have hsum' : (2 : ℝ) / 5 ≤
+      ((ipaTreeExtract (ZMod 11) (ZMod 11) 1 inst P).map (fun r => r.1.isSome) true).toReal := by
+    have hnum : (1 : ℝ) - (6 * (1 : ℕ) : ℝ) / ((11 - 1 : ℕ) : ℝ) = 2 / 5 := by norm_num
+    linarith
+  have hκ : knowledgeErrorProd (ipaRounds (ZMod 11) (ZMod 11) 1) (List.replicate 1 7) = 3 / 5 := by
+    simp only [knowledgeErrorProd, retainProb, ipaRounds, List.replicate_succ, List.replicate_zero,
+      ipaRoundSpec, Fintype.card_units, hcard]
+    norm_num
+  rw [hacc, hκ] at hexact
+  have hexact' : (1 : ℝ) ≤
+      ((ipaTreeExtract (ZMod 11) (ZMod 11) 1 inst P).map (fun r => r.1.isSome) true).toReal := by
+    have hnum : ((1 : ℝ) - 3 / 5) / (1 - 3 / 5) = 1 := by norm_num
+    linarith
+  exact ⟨hacc, hsum', hexact'⟩
+
+end CslibFrontierTests.Crypto.BulletproofIPAConcrete
+
+end BulletproofIPAConcreteSection
 
 /-! ## ChaumPedersenProtocol -/
 

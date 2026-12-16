@@ -3588,6 +3588,7 @@ public import CslibFrontier.Logics.Propositional.CNF.Parity
 public import CslibFrontier.Computability.Distributed.SelfStabilization.Basic
 public import CslibFrontier.Crypto.Protocols.Labrador.RingNtt
 public import CslibFrontier.Logics.SecondOrder.Reduction
+public import CslibFrontier.Crypto.Protocols.BulletproofIPA.Concrete
 public import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.AffineSubspaceHelpers
 public import CslibFrontier.Computability.Circuit.Boolean.MarkovFischer.WindowedInverter.Batcher
 public import CslibFrontier.Computability.Catalytic.PrefixSemimeasureCoding
@@ -4256,6 +4257,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Cut
 public import CslibFrontier.Tactic.FinIndex.Init
 public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.Parity
 public import CslibFrontier.Algorithms.Lean.Matroid.Greedy
+public import CslibFrontier.Crypto.Protocols.PietrzakVDF.Concrete
 public import CslibFrontier.Computability.Complexity.FineGrained.Diameter
 public import CslibFrontier.Probability.MarkovChain.RotationMap
 public import CslibFrontier.MachineLearning.UniformLearning.CIKK.Amplification
@@ -11821,6 +11823,7 @@ public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Strassen.Mon
 public import CslibFrontier.Crypto.Computational.FuzzyExtractor.DecodeThenExtract
 public import CslibFrontier.Crypto.Computational.Encryption.EncryptThenMAC.Concrete
 public import CslibFrontier.Logics.FirstOrder.Atom
+public import CslibFrontier.Crypto.Protocols.KZG.Concrete
 public import CslibFrontier.Foundations.RingTheory.LaurentSeries.CartierParameter
 public import CslibFrontier.Crypto.Primitives.LanguageTheoretic
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierProductSectors
@@ -15749,6 +15752,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.PilotRowTasks
 public import CslibFrontier.Foundations.Algebra.PBWGrassmann.PBWUniversalAndFiltration
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.NotBot.Correctness
 public import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
+public import CslibFrontier.Probability.PMF.SqrtExpect
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Matrix.Binary
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Prices.Law
 public import CslibFrontier.Computability.BlumComplexity.Union
