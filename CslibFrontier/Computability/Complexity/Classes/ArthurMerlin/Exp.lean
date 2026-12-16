@@ -185,9 +185,9 @@ theorem MATIME_two_pow_subset_MAEXP {h : ℕ → ℕ} (hh : PolynomiallyBounded 
 /-- `DTIME enc t ⊆ MATIME enc (fun n => t n + n)` via a verifier ignoring witness/coin blocks. -/
 theorem DTIME_subset_MATIME {t : ℕ → ℕ} :
     DTIME enc t ⊆ MATIME enc (fun n => t n + n) := by
-  rintro A ⟨c₁, c₂, s, k, State, hfin, tm, htm⟩
+  rintro A ⟨c₁, c₂, k, State, hfin, tm, htm⟩
   have hf : ComputableInO (indicator A) enc encBool
-      (fun a => c₁ * t (enc a).length + c₂) (fun a => s (enc a).length + 1) :=
+      (fun a => c₁ * t (enc a).length + c₂) (fun a => c₁ * t (enc a).length + c₂ + 1) :=
     ComputableInO.of_bounds ⟨k, State, hfin, tm, htm⟩ 1 (fun _ => by omega) (fun _ => by omega)
       fun a => by rw [encBool_apply, List.length_singleton]; omega
   refine mem_MATIME_of_time_le (c := 1) (K := c₁ + c₂ + 2)

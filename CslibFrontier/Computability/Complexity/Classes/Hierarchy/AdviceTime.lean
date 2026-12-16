@@ -342,7 +342,7 @@ theorem DTIMEWithAdvice_zero_eq_DTIME {t : ℕ → ℕ} (ht : ∀ n, n ≤ t n) 
           (Nat.mul_le_mul_left _ (Nat.le_succ _)))
         (fun x => by simp only [encBool_apply, List.length_singleton]; nlinarith)
     obtain ⟨C, hC, -⟩ := hgO.comp hpre
-    refine ⟨2 * C, 2 * C, fun n => C * (n + s n + 1),
+    refine mem_DTIME_iff_exists_space.mpr ⟨2 * C, 2 * C, fun n => C * (n + s n + 1),
       decidableInTimeAndSpace_iff.mpr ⟨g, hC.mono (fun x => ?_) fun _ => le_rfl, hgL⟩⟩
     have := ht x.length
     simp only [encBits_apply]

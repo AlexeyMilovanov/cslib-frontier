@@ -32,6 +32,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryComparison
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OOptionPrimitives
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.ChoiceTable
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.BlockNetwork
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Deterministic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.IntervalCount.PolyTime

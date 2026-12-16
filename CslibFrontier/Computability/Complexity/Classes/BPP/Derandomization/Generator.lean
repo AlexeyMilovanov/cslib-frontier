@@ -86,7 +86,7 @@ theorem exists_computableInO_of_mem_DTIME {A : Set (List Bool)} {t : ℕ → ℕ
     (h : A ∈ DTIME encBits t) :
     ∃ g : List Bool → Bool, (∀ y, y ∈ A ↔ g y = true) ∧
       ComputableInO g encBits encBool (fun y => t y.length) fun y => t y.length := by
-  obtain ⟨c₁, c₂, s, hA⟩ := h
+  obtain ⟨c₁, c₂, hA⟩ := h
   obtain ⟨g, hg, hgA⟩ := decidableInTimeAndSpace_iff.mp hA
   obtain ⟨c, hg⟩ := hg.exists_space_linear
   set K := c * (c₁ + c₂) + (c₁ + c₂) + c + 1

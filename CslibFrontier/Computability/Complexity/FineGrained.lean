@@ -114,7 +114,7 @@ the encoded instance, `Cslib.Complexity.DecidableInTimeO` is membership in
 theorem mem_DTIME_iff_decidableInTimeO {t : ℕ → ℕ} :
     A ∈ DTIME enc t ↔ DecidableInTimeO A enc fun a => t (enc a).length := by
   constructor
-  · rintro ⟨c₁, c₂, s, h⟩
+  · rintro ⟨c₁, c₂, h⟩
     refine ⟨c₁ + c₂, _, _, fun a => ?_, h⟩
     cast_nlinarith
   · rintro ⟨c, t', s, ht', h⟩
@@ -122,12 +122,8 @@ theorem mem_DTIME_iff_decidableInTimeO {t : ℕ → ℕ} :
       have := ht' a
       simp only at this
       exact_mod_cast this
-    obtain ⟨k, h⟩ := ComputableInTimeAndSpace.exists_space_linear h
-    exact ⟨c, c, fun n => k * (c * t n + c) + k,
-      ComputableInTimeAndSpace.mono h ht fun a => by
-        have := Nat.mul_le_mul_left k (ht a)
-        simp only
-        omega⟩
+    exact DTIME_mono_of_le_mul_add (t₁ := fun n => c * t n + c) (C := c) (fun _ => le_rfl)
+      (mem_DTIME_of_decidableInTimeAndSpace (ComputableInTimeAndSpace.mono h ht fun _ => le_rfl))
 
 section Machines
 

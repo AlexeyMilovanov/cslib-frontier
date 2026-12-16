@@ -2283,9 +2283,9 @@ deterministic multi-tape time `O(t n)` (`L ∈ DTIME encBits t`) lies in
 theorem exists_mem_SIZE_nlogn_of_mem_DTIME {L : Language Bool} {t : ℕ → ℕ}
     (hL : L ∈ Cslib.Complexity.DTIME encBits t) :
     ∃ C : ℕ, L ∈ SIZE (fun n => C * (n + t n + 2) * (Nat.log 2 (n + t n + 2) + 1)) := by
-  obtain ⟨c₁, c₂, s, htm⟩ := hL
+  obtain ⟨c₁, c₂, htm⟩ := hL
   obtain ⟨L', C₀, hEq, hC₀⟩ := exists_complexity_slice_nlogn_of_computableInTime
-    (t := fun n => c₁ * t n + c₂) (s := s) htm
+    (t := fun n => c₁ * t n + c₂) (s := fun n => c₁ * t n + c₂) htm
   have hLL' : L = L' := Set.ext fun w =>
     ((MultiTapeTM.indicator_eq_iff (A := (L : Set (List Bool)))).1 rfl w).trans (hEq w)
   let K : ℕ := c₁ + c₂ + 1

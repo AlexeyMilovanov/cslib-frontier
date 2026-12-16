@@ -14,6 +14,7 @@ public import Mathlib.Algebra.Field.ZMod
 import Cslib.Foundations.Control.Monad.IsMonadHom.List
 import Cslib.Foundations.Data.Polynomial.Monotone
 import CslibFrontier.Computability.Complexity.Classes.NP.Image
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
 import CslibFrontier.Foundations.Data.Code.IndividualDegreeSoundness
@@ -295,7 +296,7 @@ theorem PNPRounds_subset_PNP {α : Type} (r s : ℕ → ℕ) (enc : α ↪ List 
         B, Set.mem_ofPred_eq, npOracleAtLen]
   refine ⟨fun a => dec (a, runParallelRounds (npOracleAtLen V (s (enc a).length)) gen a
       (r (enc a).length)),
-    ⟨program, hprog_ppt, fun a => by
+    ⟨program, hprog_ppt.isOraclePolyTimeOn, fun a => by
       change OracleComp.evalPure (languageOracle A) (program a) = _
       rw [OracleComp.evalPure_map, hiter_eval a (r (enc a).length) le_rfl]⟩,
     hL_spec⟩

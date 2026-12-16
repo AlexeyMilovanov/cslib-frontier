@@ -2664,7 +2664,7 @@ theorem DTIME_subset_DSPACE_div_log_via_pebbling {α : Type*} (enc : α ↪ List
     (ht : ∀ n, n ≤ t n) :
     DTIME enc t ⊆ DSPACE enc (fun n => t n / (Nat.log2 (t n) + 1)) := by
   classical
-  rintro A ⟨c₁, c₂, _, k, Q, hfin, M, hM⟩
+  rintro A ⟨c₁, c₂, k, Q, hfin, M, hM⟩
   let : Finite Q := hfin
   let : Fintype Q := Fintype.ofFinite Q
   obtain ⟨K, hE⟩ := hpvEvaluator_correct M (Fintype.equivFin Q)

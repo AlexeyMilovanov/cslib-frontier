@@ -862,7 +862,7 @@ theorem exists_dtime_gap₂ {g : ℕ → ℕ → ℕ} {a : ℕ → ℕ}
     isComputable_haltsInTime (computable_affineStretch hg) ha
   refine ⟨t, ht, htm, hat, Set.Subset.antisymm (fun A hA => ?_)
     (DTIME_mono fun n => hgn n (t n))⟩
-  obtain ⟨c₁, c₂, s, hdec⟩ := hA
+  obtain ⟨c₁, c₂, hdec⟩ := hA
   obtain ⟨f, ⟨k, State, hfin, tm, htm'⟩, hfA⟩ := decidableInTimeAndSpace_iff.mp hdec
   have : Finite State := hfin
   have := Fintype.ofFinite State
@@ -878,8 +878,9 @@ theorem exists_dtime_gap₂ {g : ℕ → ℕ → ℕ} {a : ℕ → ℕ}
       have hhalt_t := hgap w.length (eDesc (desc eS eBit tm)) w hdb_le rfl hhalt_B
       rw [decodeDesc_eDesc, haltsInTime, universal_desc] at hhalt_t
       exact MultiTapeTM.runsInTime_iff_halted.mpr (Option.isNone_iff_eq_none.mp hhalt_t)
-  exact ⟨1, C₀, s, decidableInTimeAndSpace_iff.mpr ⟨f, ⟨k, State, hfin, tm, fun w => by
-    simpa only [encBits_apply] using ⟨(htm' w).1, hC₀ w, (htm' w).2.2⟩⟩, hfA⟩⟩
+  exact mem_DTIME_iff_exists_space.mpr ⟨1, C₀, fun n => c₁ * g n (t n) + c₂,
+    decidableInTimeAndSpace_iff.mpr ⟨f, ⟨k, State, hfin, tm, fun w => by
+      simpa only [encBits_apply] using ⟨(htm' w).1, hC₀ w, (htm' w).2.2⟩⟩, hfA⟩⟩
 
 /-- **Borodin's gap theorem on `DTIME encBits`** [Borodin1972]: for every `MultiTapeTM`-computable
 `g : ℕ → ℕ` with `k ≤ g k` and every computable lower bound `a : ℕ → ℕ`, there exists a strictly

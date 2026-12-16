@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Foundations.Data.Nat.Doubling
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Computability.Complexity.Classes.Time.PolyTime
 
 /-!
 # Hartmanis--Immerman--Sewelson equivalence for tally languages in `NP`

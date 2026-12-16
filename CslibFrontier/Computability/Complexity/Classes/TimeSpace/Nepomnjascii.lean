@@ -51,6 +51,7 @@ import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.Nat.Size
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
+import CslibFrontier.Computability.Complexity.Classes.Time.PolyTime
 
 /-!
 # `Σ_k TIME` and Nepomnjascii's theorem (`TISP(n ^ k, n ^ (1 - ε)) ⊆ Σ_c TIME(n)`)

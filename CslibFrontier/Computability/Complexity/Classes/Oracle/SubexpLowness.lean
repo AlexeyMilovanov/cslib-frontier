@@ -19,6 +19,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Poly
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.NthRoot
 import CslibFrontier.Foundations.Data.Nat.NthRootGrowth
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Computability.Complexity.Classes.Time.PolyTime
 
 /-!
 # Subexponential oracle lowness (`P^(NSUBEXP ∩ coNSUBEXP) ⊆ NSUBEXP`)

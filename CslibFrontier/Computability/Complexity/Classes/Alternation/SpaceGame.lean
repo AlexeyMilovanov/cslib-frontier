@@ -206,7 +206,7 @@ private theorem two_pow_bound (c₁ c₂ m n : ℕ) :
 played in alternating polynomial space. -/
 theorem EXP_subset_APSPACE : EXP enc ⊆ APSPACE enc := by
   intro A hA
-  obtain ⟨d, c₁, c₂, s, k, State, hfin, tm, htm⟩ := mem_EXP_iff.mp hA
+  obtain ⟨d, c₁, c₂, k, State, hfin, tm, htm⟩ := mem_EXP_iff.mp hA
   have := Fintype.ofFinite State
   classical
   set n : α → ℕ := fun a => (enc a).length

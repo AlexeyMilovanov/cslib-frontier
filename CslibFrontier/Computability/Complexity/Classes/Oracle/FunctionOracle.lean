@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.Oracle
+public import CslibFrontier.Computability.Probabilistic.Oracle
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 
 /-!
@@ -65,7 +67,9 @@ theorem ComputableInPolyTimeWithOracle.of_functionOracle {α β : Type} {A : Set
   · have hhandler : IsOraclePPTOn (encStatelessHandlerCall input encUnit) encBits
         fun p : α × (Unit × List Bool) =>
           OracleComp.interpret ProbOracleComp.query (inner p.2.2) :=
-      hinner.preprocess ((ComputableInPolyTime.snd encUnit encBits).comp (.snd input _))
+      hinner.isOraclePPTOn.preprocess
+        ((ComputableInPolyTime.snd encUnit encBits).comp (.snd input _))
+    refine IsOraclePPTOn.isOraclePolyTimeOn ?_
     simpa only [id, OracleComp.interpret_interpret, ProbOracleComp.interpret_query] using
       hprogram.interpret_preprocess_open (operationEncoding := encUnit)
         (handler := fun _ q => OracleComp.interpret ProbOracleComp.query (inner q.2))

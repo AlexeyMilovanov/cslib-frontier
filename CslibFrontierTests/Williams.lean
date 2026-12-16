@@ -48,7 +48,7 @@ example :
   have hlifted : (Set.univ : Set (ULift.{1} (List Bool))) ∈ DTIME liftedEncoding id := by
     obtain ⟨c, h⟩ := computableInTimeAndSpace_of_const (encIn := liftedEncoding)
       (encOut := encBool) true
-    exact ⟨0, c, fun _ => 0, decidableInTimeAndSpace_iff.mpr
+    exact mem_DTIME_iff_exists_space.mpr ⟨0, c, fun _ => 0, decidableInTimeAndSpace_iff.mpr
       ⟨Function.const _ true, by simpa only [Nat.zero_mul, Nat.zero_add] using h,
         fun _ => by simp⟩⟩
   exact ⟨DTIME_subset_DSPACE_sqrt encBits id (fun _ => le_rfl) oddOnes_mem_DTIME,

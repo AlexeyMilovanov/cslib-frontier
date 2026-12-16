@@ -44,6 +44,7 @@ import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
+import CslibFrontier.Computability.Complexity.Classes.Time.PolyTime
 
 /-!
 # Unconditional `PP ⊄ DLOGTIME-uniform TC⁰`, `PP ⊆ P/poly → CH ⊆ P/poly`, and `MAEXP ⊆ PEXP`

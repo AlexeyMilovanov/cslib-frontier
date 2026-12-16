@@ -8,10 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.Space.Basic
-public import CslibFrontier.Computability.Complexity.Classes.Time
+public import CslibFrontier.Computability.Complexity.Classes.Time.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.SpaceInTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ResourceFacts
 
 /-!
 # Comparing deterministic time and space classes
@@ -42,12 +41,8 @@ variable {α : Type*} {enc : α ↪ List Bool} {A : Set α}
 
 /-- **Time bounds space**: a machine visits at most one new cell per work tape and step, so
 `DTIME t ⊆ DSPACE t`. -/
-theorem DTIME_subset_DSPACE {t : ℕ → ℕ} : DTIME enc t ⊆ DSPACE enc t := by
-  rintro A ⟨c₁, c₂, s, hA⟩
-  obtain ⟨c, h⟩ := ComputableInTimeAndSpace.exists_space_linear hA
-  refine mem_DSPACE_iff.mpr ⟨c * c₁, c * c₂ + c, _, ComputableInTimeAndSpace.mono h
-    (fun _ => le_rfl) fun a => ?_⟩
-  rw [Nat.mul_add, Nat.mul_assoc, Nat.add_assoc]
+theorem DTIME_subset_DSPACE {t : ℕ → ℕ} : DTIME enc t ⊆ DSPACE enc t :=
+  fun _ ⟨c₁, c₂, hA⟩ => ⟨c₁, c₂, fun n => c₁ * t n + c₂, hA⟩
 
 /-- **Space bounds time exponentially** (`DSPACE s ⊆ DTIME ((n + 2) * 2 ^ O(s))`, for encoded
 instances, corresponding to the space-to-time inclusion of cslib pull request #767): a decider
@@ -57,8 +52,9 @@ theorem exists_mem_DTIME_of_mem_DSPACE {s : ℕ → ℕ} (h : A ∈ DSPACE enc s
     ∃ c, A ∈ DTIME enc fun n => (n + 2) * 2 ^ (c * s n) := by
   obtain ⟨c₁, c₂, t, hA⟩ := h
   obtain ⟨c, h⟩ := ComputableInTimeAndSpace.exists_time_two_pow (s := fun n => c₁ * s n + c₂) hA
-  refine ⟨c * c₁, c * 2 ^ (c * c₂), 0, fun n => c₁ * s n + c₂, ComputableInTimeAndSpace.mono h
-    (fun a => ?_) fun _ => le_rfl⟩
+  refine ⟨c * c₁, mem_DTIME_iff_exists_space.mpr
+    ⟨c * 2 ^ (c * c₂), 0, fun n => c₁ * s n + c₂, ComputableInTimeAndSpace.mono h
+      (fun a => ?_) fun _ => le_rfl⟩⟩
   dsimp only
   rw [Nat.mul_add, pow_add, ← Nat.mul_assoc c c₁]
   apply le_of_eq

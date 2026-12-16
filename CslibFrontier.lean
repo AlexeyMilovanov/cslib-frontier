@@ -2053,6 +2053,7 @@ public import CslibFrontier.Computability.BranchingProgram.IMZGenerator
 public import CslibFrontier.Computability.Complexity.FineGrained.PPSZ.Placement
 public import CslibFrontier.Algorithms.Lean.MaxFlow.GreeneKleitman
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.NormalForm
+public import CslibFrontier.Computability.Complexity.Classes.Time.PolyTime
 public import CslibFrontier.Foundations.Data.Nat.LogTwoRpow
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyChildError
 public import CslibFrontier.MachineLearning.Rademacher.Contraction
@@ -2936,6 +2937,7 @@ public import CslibFrontier.Computability.Complexity.FineGrained.PPSZ.CriticalTr
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.Compression
 public import CslibFrontier.Foundations.Combinatorics.Partition.Basis
 public import CslibFrontier.Foundations.Data.Code.Justesen
+public import CslibFrontier.Languages.Probabilistic.QueriesWith.Basic
 public import CslibFrontier.Computability.Complexity.Reduction.LocalSelfReducibility
 public import CslibFrontier.Computability.Circuit.Arithmetic.Synthesis
 public import CslibFrontier.Crypto.Protocols.UOV.VinegarRetry
@@ -9599,6 +9601,7 @@ public import CslibFrontier.Computability.PCP.ParallelRepetition.Factorization
 public import CslibFrontier.Crypto.Computational.RSAAttacks
 public import CslibFrontier.Crypto.Computational.SNOVA.VerificationFrontend
 public import CslibFrontier.Foundations.Geometry.CAT0.GridLawSelect
+public import CslibFrontier.Computability.Complexity.Classes.Time.Basic
 public import CslibFrontier.Crypto.Computational.DiffieHellman.CyclicGroupFamily
 public import CslibFrontier.Crypto.Computational.BulletproofIPA.Scheme
 public import CslibFrontier.Computability.PolyTime.CSP.CyclicDifference.WhiteChains
@@ -9655,6 +9658,7 @@ public import CslibFrontier.Logics.Propositional.CSP.Occurrence.AppendLast
 public import CslibFrontier.DataStructure.AVLTree.PointerMachine.Structured.Insert
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Composition
 public import CslibFrontier.Foundations.Analysis.Calculus.LipschitzDeriv
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Deterministic
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Truth
 public import CslibFrontier.Probability.PairwiseIndependentHash.Toeplitz
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Charpoly.EvalDeterminant

@@ -39,6 +39,7 @@ import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LogSpace
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.Space
+import CslibFrontier.Computability.Complexity.Classes.Time.PolyTime
 
 /-!
 # Unconditional separations around `PolyL` and completeness of `CVP` for `L`-uniform `NC`

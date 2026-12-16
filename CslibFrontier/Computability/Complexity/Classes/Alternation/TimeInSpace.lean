@@ -70,7 +70,7 @@ space `O(s n)`, every branch halting, on instances whose encoding under `enc` ha
 theorem DTIME_two_pow_mul_subset_ASPACE_of_spaceConstructible {s : ℕ → ℕ}
     (hs : SpaceConstructible s) (hlog : ∀ n, Nat.log2 n ≤ s n) (c : ℕ) :
     DTIME enc (fun n => 2 ^ (c * s n)) ⊆ ASPACE enc s := by
-  intro A ⟨c₁, c₂, _, k, State, hfin, tm, htm⟩
+  intro A ⟨c₁, c₂, k, State, hfin, tm, htm⟩
   -- the space bound `S = s n + 1` and the step count `T = 2 ^ E`
   set n : α → ℕ := fun a => (enc a).length
   set S : α → ℕ := fun a => s (n a) + 1

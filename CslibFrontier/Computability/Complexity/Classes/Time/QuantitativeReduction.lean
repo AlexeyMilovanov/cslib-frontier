@@ -7,9 +7,11 @@ Authors: vhalan anandarajah
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Complexity.Classes.P
 public import CslibFrontier.Computability.Complexity.Classes.Time
 import CslibFrontier.Foundations.Data.Nat.LogRpow
 import CslibFrontier.Tactic.RealLog
+import CslibFrontier.Computability.Complexity.Classes.Time.PolyTime
 
 /-!
 # Quantitative deterministic time transfer

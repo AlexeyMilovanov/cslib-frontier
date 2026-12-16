@@ -2416,7 +2416,7 @@ theorem diagonal_notMem_blockIO_DTIME {d_H : Universal.Desc} (htot : IsTotalGrow
     (hexp : ∀ k, 2 ^ k ≤ clockedGrowth d_H htot k) (C : ℕ) :
     {x | diagonal x = true} ∉ BlockInfinitelyOften encBits (clockedGrowth d_H htot)
       (DTIME encBits (fun n => (n + 1) ^ (C * (slowInverse d_H n + 1)))) := by
-  rintro ⟨B, ⟨c₁, c₂, s, hB⟩, hblk⟩
+  rintro ⟨B, ⟨c₁, c₂, hB⟩, hblk⟩
   obtain ⟨g, ⟨kM, State, hfinS, tm, htm⟩, hg⟩ := decidableInTimeAndSpace_iff.mp hB
   have := Fintype.ofFinite State
   let eS : State ↪ ℕ := (Fintype.equivFin State).toEmbedding.trans Fin.valEmbedding
@@ -2717,7 +2717,7 @@ private theorem linear_two_pow_quarter_le {c₁ c₂ n : ℕ}
 increasing `H`. -/
 theorem jekyllHydeLanguage_notMem_DTIME {H : ℕ → ℕ} (hInc : StrictMono H) :
     jekyllHydeLanguage H ∉ DTIME encBits (fun n => 2 ^ (n / 4)) := by
-  rintro ⟨c₁, c₂, s, hA⟩
+  rintro ⟨c₁, c₂, hA⟩
   obtain ⟨g, ⟨kM, State, hfinS, tm, htm⟩, hg⟩ := decidableInTimeAndSpace_iff.mp hA
   have := Fintype.ofFinite State
   let eS : State ↪ ℕ := (Fintype.equivFin State).toEmbedding.trans Fin.valEmbedding

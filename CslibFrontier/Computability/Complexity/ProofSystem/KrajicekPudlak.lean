@@ -676,7 +676,7 @@ private theorem exists_desc_decider_of_mem_E {A : Set (List Bool)} (hA : A ∈ E
     ∃ (d : Desc) (c₁ c₂ k : ℕ),
       (∀ z t, runBool d z t = some true → z ∈ A) ∧
       (∀ z ∈ A, ∀ t, c₁ * 2 ^ (k * z.length) + c₂ ≤ t → runBool d z t = some true) := by
-  obtain ⟨k, c₁, c₂, s, hdec⟩ := mem_E_iff.mp hA
+  obtain ⟨k, c₁, c₂, hdec⟩ := mem_E_iff.mp hA
   obtain ⟨f, ⟨m, State, hfin, tm, htm⟩, hf⟩ := decidableInTimeAndSpace_iff.mp hdec
   let _ : Fintype State := Fintype.ofFinite State
   let eS : State ↪ ℕ := (Fintype.equivFin State).toEmbedding.trans Fin.valEmbedding

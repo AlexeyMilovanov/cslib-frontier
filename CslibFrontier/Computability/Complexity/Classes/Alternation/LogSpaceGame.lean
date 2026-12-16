@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Alternation.Space
 public import CslibFrontier.Computability.Circuit.Boolean.Tableau.Basic
 import CslibFrontier.Computability.Circuit.Boolean.Tableau.LocalValueGame
 import CslibFrontier.Computability.Circuit.Boolean.Tableau.Space
-import CslibFrontier.Computability.Complexity.Classes.Time
+import CslibFrontier.Computability.Complexity.Classes.Time.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.InputLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.AlternatingQueryMachine.Compiler
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
@@ -141,7 +141,7 @@ game on the tableau of `(n + 2) ^ D` steps of the polynomial-time decider; the s
 computed within the space bound, so no constructibility hypothesis is needed. -/
 theorem P_subset_AL : P enc ⊆ AL enc := by
   intro A hA
-  obtain ⟨e, c₁, c₂, s, k, State, hfin, tm, htm⟩ := mem_P_iff_exists_mem_DTIME.mp hA
+  obtain ⟨e, c₁, c₂, k, State, hfin, tm, htm⟩ := mem_P_iff_exists_mem_DTIME.mp hA
   obtain ⟨D, hD, hle⟩ := exists_pow_bound c₁ c₂ e
   have hT := budget_natPow (budget_natAdd (inputLength_inSpace enc) (budget_const 2)) D
   refine exists_decidesInSpace_of_runFrom tm (fun a => ((enc a).length + 2) ^ D) _ hT

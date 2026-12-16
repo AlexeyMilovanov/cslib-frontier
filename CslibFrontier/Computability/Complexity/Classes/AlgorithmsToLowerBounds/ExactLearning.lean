@@ -33,6 +33,7 @@ import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Tactic.Linarith
+import CslibFrontier.Computability.Complexity.Classes.Time.PolyTime
 
 /-!
 # Exact learning (`MQ + EQ`) yields almost-everywhere deterministic lower bounds

@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
+import CslibFrontier.Computability.Complexity.Classes.Time.PolyTime
 
 /-!
 # Cook's lower bound (`P ⊆ DetAuxPDASpace(log₂ n)`) and characterization equalities
@@ -967,7 +968,7 @@ private theorem AuxPDASpace_log_subset_P : AuxPDASpace enc Nat.log2 ⊆ P enc :=
 halting deterministic auxiliary pushdown automaton in `O(log n)` work space. -/
 private theorem P_subset_DetAuxPDASpace_log : P enc ⊆ DetAuxPDASpace enc Nat.log2 := by
   intro A hA
-  obtain ⟨e, c₁, c₂, s, k, State, hfin, tm, htm⟩ := mem_P_iff_exists_mem_DTIME.mp hA
+  obtain ⟨e, c₁, c₂, k, State, hfin, tm, htm⟩ := mem_P_iff_exists_mem_DTIME.mp hA
   classical
   let := Fintype.ofFinite State
   set D := e + (c₁ + c₂) + 1

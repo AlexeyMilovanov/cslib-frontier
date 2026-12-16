@@ -7,11 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Classes.Time
+public import CslibFrontier.Computability.Complexity.Classes.Time.Basic
 public import CslibFrontier.Computability.Complexity.Classes.Space.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ResourceFacts
 import CslibFrontier.Foundations.Data.Nat.AffineBound
 
 /-!
@@ -106,27 +105,18 @@ theorem TISP_mono {t₁ t₂ s₁ s₂ : ℕ → ℕ} (ht : ∀ n, t₁ n ≤ t�
 
 /-- Forgetting the space bound. -/
 theorem TISP_subset_DTIME {t s : ℕ → ℕ} : TISP enc t s ⊆ DTIME enc t :=
-  fun _ ⟨c₁, c₂, hA⟩ => ⟨c₁, c₂, fun n => c₁ * s n + c₂, hA⟩
+  fun _ ⟨c₁, c₂, hA⟩ => mem_DTIME_iff_exists_space.mpr ⟨c₁, c₂, fun n => c₁ * s n + c₂, hA⟩
 
 /-- Forgetting the time bound. -/
 theorem TISP_subset_DSPACE {t s : ℕ → ℕ} : TISP enc t s ⊆ DSPACE enc s :=
   fun _ ⟨c₁, c₂, hA⟩ => ⟨c₁, c₂, fun n => c₁ * t n + c₂, hA⟩
 
 /-- A machine running within time `O(t n)` also runs within space `O(t n)`. -/
-theorem DTIME_subset_TISP {t : ℕ → ℕ} : DTIME enc t ⊆ TISP enc t t := by
-  rintro A ⟨c₁, c₂, s, hA⟩
-  obtain ⟨c, hc⟩ := ComputableInTimeAndSpace.exists_space_linear hA
-  have hsplit (T : ℕ) : (c * c₁ + c₁) * T + (c * c₂ + c + c₂) =
-      (c * (c₁ * T + c₂) + c) + (c₁ * T + c₂) := by ring
-  refine ⟨c * c₁ + c₁, c * c₂ + c + c₂, hc.mono (fun a => ?_) fun a => ?_⟩
-  · rw [hsplit]
-    exact Nat.le_add_left _ _
-  · rw [hsplit]
-    exact Nat.le_add_right _ _
+theorem DTIME_subset_TISP {t : ℕ → ℕ} : DTIME enc t ⊆ TISP enc t t :=
+  Set.Subset.rfl
 
 /-- With equal bounds, simultaneous time and space is deterministic time. -/
-theorem TISP_self_eq_DTIME {t : ℕ → ℕ} : TISP enc t t = DTIME enc t :=
-  Set.Subset.antisymm TISP_subset_DTIME DTIME_subset_TISP
+theorem TISP_self_eq_DTIME {t : ℕ → ℕ} : TISP enc t t = DTIME enc t := by rfl
 
 /-- `TISP` is closed under complement: negate the output. -/
 theorem compl_mem_TISP {t s : ℕ → ℕ} (h : A ∈ TISP enc t s) : Aᶜ ∈ TISP enc t s := by

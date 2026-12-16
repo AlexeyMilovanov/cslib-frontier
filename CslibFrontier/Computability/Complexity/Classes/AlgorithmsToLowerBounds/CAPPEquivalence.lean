@@ -446,12 +446,12 @@ private theorem false_of_io_nondet_advice_decider_adviceDiagonal
   let eSc : State_c ↪ ℕ := (Fintype.equivFin State_c).toEmbedding.trans Fin.valEmbedding
   let d_c : Universal.Desc := Universal.desc eSc Universal.eBit tm_c
   let C_tm : ℕ := C_step + (c_chk + 2).size + 2
-  obtain ⟨c₁_nb, c₂_nb, s_nb, hdec_nb⟩ := hNBA
+  obtain ⟨c₁_nb, c₂_nb, hdec_nb⟩ := hNBA
   obtain ⟨g_nb, ⟨k_nb, State_nb, hfin_nb, tm_nb, htm_nb⟩, hg_nb⟩ :=
     decidableInTimeAndSpace_iff.mp hdec_nb
   have hnb_O : ComputableInO g_nb encNEXPBoundedAcceptanceInstance encBool
       (fun a => 2 ^ (encNEXPBoundedAcceptanceInstance a).length ^ a₀)
-      (fun a => s_nb (encNEXPBoundedAcceptanceInstance a).length) :=
+      (fun a => c₁_nb * 2 ^ (encNEXPBoundedAcceptanceInstance a).length ^ a₀ + c₂_nb) :=
     ⟨max c₁_nb c₂_nb + 1, ⟨k_nb, State_nb, hfin_nb, tm_nb, fun a =>
       ⟨(htm_nb a).1,
         (htm_nb a).2.1.mono (by
