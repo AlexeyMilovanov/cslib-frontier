@@ -373,6 +373,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Knapsack
 public import CslibFrontier.Computability.LocallyDecodable.AdaptiveRelaxed.HeavyBlockOverlap
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctLayout
 public import CslibFrontier.Foundations.BooleanAnalysis.EldanGross
+public import CslibFrontier.Foundations.Combinatorics.GaussianBinomial
 public import CslibFrontier.Languages.Electrical.NonlinearCircuit
 public import CslibFrontier.Computability.WangTile.Robinson.Recognizability
 public import CslibFrontier.Crypto.Primitives.Garbling.FreeXOR
@@ -2819,6 +2820,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.CompactTimeLayer
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Replacement.Incidence
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.CoreStep
+public import CslibFrontier.Foundations.Combinatorics.DualPolar.IntersectionArray
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.VariableCycleWords
 public import CslibFrontier.Computability.Circuit.Boolean.Smolensky.Gates
 public import CslibFrontier.Computability.Streaming.MultiPass
@@ -10841,6 +10843,7 @@ public import CslibFrontier.Computability.Distributed.SharedMemory.Hierarchy.Cor
 public import CslibFrontier.Computability.Complexity.Classes.Time.ZeroError
 public import CslibFrontier.Crypto.Computational.SIS.ModuleEncryption.Sampling.Native
 public import CslibFrontier.Computability.Interactive.GKR.Uniform
+public import CslibFrontier.Foundations.Combinatorics.DualPolar.SymplecticTwoTwo
 public import CslibFrontier.Foundations.Data.List.Subperm
 public import CslibFrontier.Computability.Circuit.Frontier.Correlation.BinomialTail
 public import CslibFrontier.Crypto.Computational.DiscreteLog.CanonicalMembership
