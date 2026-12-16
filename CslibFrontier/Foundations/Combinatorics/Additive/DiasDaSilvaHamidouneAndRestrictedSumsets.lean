@@ -62,7 +62,7 @@ unit-exact extremals and complete three-tier composite classifications on `ZMod 
    `factorial_mul_coeff_weighted_sum_pow_mul_vandermonde`).
 2. **Erdős–Heilbronn (1964) & all-`k` Dias da Silva–Hamidoune (1994)** across every field of
    prime characteristic `p` (including `ZMod p` and all extensions `𝔽_{p^e}`, even for `|A|, k > p`)
-   and characteristic `0`, plus distinct-weight `k`-fold and binary linear forms
+   and characteristic `0`, plus `k`-fold and binary linear forms with distinct nonzero weights
    (`card_restrictedKSumset_ge_charP`, `card_restrictedKSumset_ge_charZero`,
    `card_restrictedSumset_self_ge_charP`, `card_restrictedSumset_self_ge_charZero`,
    `card_restrictedSumset_ge_of_card_ne_charP`, `card_restrictedSumset_ge_of_card_ne_charZero`,
@@ -1507,8 +1507,9 @@ private theorem coeff_two_var_linear_pow_mul_vandermonde_ne_zero {K : Type*} [Fi
   exact mul_ne_zero (mul_ne_zero (mul_ne_zero (pow_ne_zero _ (by norm_num))
     (pow_ne_zero _ hα)) (pow_ne_zero _ hβ)) hsum0
 
-/-- Sharp binary distinct-weight law: `min(p, 2 |A| - 2)` when `α + β ≠ 0`, and
-`min(p - 1, 2 |A| - 2)` universally (unit-exact for restricted difference sets `A ˆ- A`). -/
+/-- Sharp binary law for distinct nonzero weights `α`, `β` and `2 ≤ |A|`: `min(p, 2 |A| - 2)` when
+`α + β ≠ 0`, and `min(p - 1, 2 |A| - 2)` when `α + β = 0` (unit-exact for restricted difference
+sets `A ˆ- A`). The law fails if one weight is zero, because the sums then form a dilate of `A`. -/
 theorem card_binaryWeightedRestrictedSumset_ge_charP {K : Type*} [Field K] [DecidableEq K] {p : ℕ}
     [Fact p.Prime] [CharP K p] {α β : K} (hα : α ≠ 0) (hβ : β ≠ 0) (hne : α ≠ β)
     {A : Finset K} (hA : 2 ≤ A.card) :

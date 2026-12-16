@@ -461,7 +461,9 @@ register_result "mrrw1-binary-code-rate-bound" where
   ]
   review := .recorded
   scope := "Unrestricted binary codes via Delsarte's LP bound and Jacobi Rayleigh-quotient bounds \
-    on the smallest root of K_t(x; n): proves finite bounds |C| <= 2(t + 1) choose(n, t + 1) and \
-    rate(C) <= H_2((t + 1)/n) + log2(n)/n whenever r_1(n, t) <= d, and the asymptotic first \
-    MRRW bound rate(C_s) <= H_2(1/2 - sqrt(delta (1 - delta))) + eps eventually for families \
+    on the smallest root r_1(n, t) of K_t(x; n): for codes of minimum distance at least d, \
+    proves finite bounds |C| <= 2(t + 1) choose(n, t + 1) and \
+    rate(C) <= H_2((t + 1)/n) + log2(n)/n whenever 1 <= t, 2(t + 1) <= n and r_1(n, t) <= d, \
+    and the asymptotic first MRRW bound \
+    rate(C_s) <= H_2(1/2 - sqrt(delta (1 - delta))) + eps eventually for families \
     with block length -> infty and relative minimum distance >= delta in [0, 1/2]."
