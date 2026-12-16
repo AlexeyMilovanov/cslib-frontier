@@ -12823,6 +12823,7 @@ public import CslibFrontier.Computability.Machines.AuxPDA.PrefixQuery
 public import CslibFrontier.Computability.Complexity.Classes.Oracle
 public import CslibFrontier.Computability.Communication.Asymmetric.CellProbe
 public import CslibFrontier.Foundations.Algebra.Polynomial.SignLabelPolynomial
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsTriple
 public import CslibFrontier.Computability.Complexity.Classes.Space.Savitch
 public import CslibFrontier.Computability.QueryComplexity.Quantum.SimonSearch
 public import CslibFrontier.Foundations.Quantum.AGSPEntanglement

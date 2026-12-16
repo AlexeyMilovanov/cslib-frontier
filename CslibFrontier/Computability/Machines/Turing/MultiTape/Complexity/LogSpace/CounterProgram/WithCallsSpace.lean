@@ -23,6 +23,8 @@ of the input.
 ## Main results
 
 * `Turing.CounterProgram.WithCalls.computableInSpace`: the value of a procedure in small space.
+* `Turing.CounterProgram.WithCalls.computableInLogSpace`: the value of a procedure in logarithmic
+  space, if its widths and budget are logarithmic.
 * `Turing.CounterProgram.write_inSpace`: writing a fixed register in linear space.
 
 ## Implementation notes
@@ -441,6 +443,21 @@ theorem computableInSpace (P : WithCalls) (p : ℕ) {encA : α ↪ List Bool}
     (P.frameCost + 1 + P.frameCost.succ * (P.body p).height + (encUnit ()).length) fun a => ?_)
   generalize P.frameCost.succ * (P.maxHeight + 1) = K
   nlinarith
+
+/-- **Counter programs with calls in logarithmic space.** If procedure `p` of `P` returns `f a` from
+the global registers `glob a` and the arguments `args a` within widths `W a` and `G a` and budget
+`B a`, and these, together with the space `S` of the global registers and the arguments, are
+`O(log n)` on inputs of length `n`, then `f` is computable in logarithmic space. -/
+theorem computableInLogSpace (P : WithCalls) (p : ℕ) {encA : α ↪ List Bool}
+    {glob args : α → List ℕ} {f : α → ℕ} {S W G B : α → ℕ}
+    (hglob : ComputableInSpace glob encA (encList encNat) S)
+    (hargs : ComputableInSpace args encA (encList encNat) S)
+    (h : ∀ a, P.Returns (encA a) (W a) (G a) p (glob a) (args a) (B a) (f a))
+    (hS : S ≼ fun a => Nat.log2 (encA a).length) (hW : W ≼ fun a => Nat.log2 (encA a).length)
+    (hG : G ≼ fun a => Nat.log2 (encA a).length) (hB : B ≼ fun a => Nat.log2 (encA a).length) :
+    ComputableInLogSpace f encA encNat :=
+  ((P.computableInSpace p hglob hargs h).weaken
+    (((((hS.add hW).add hG).add hB).add (.refl _)))).computableInLogSpace
 
 end WithCalls
 

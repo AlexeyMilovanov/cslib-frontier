@@ -43,6 +43,8 @@ does not have has value `0`.
 ## Main results
 
 * `Turing.CounterProgram.getD_write`: reading a written register.
+* `Turing.CounterProgram.WithCalls.width_cons`: the width of registers, with the `simp` lemmas
+  `width_nil` and `width_replicate_zero`.
 * `Turing.CounterProgram.WithCalls.Runs.fits_start`,
   `Turing.CounterProgram.WithCalls.Runs.fits_end`: the width of the registers.
 -/
@@ -139,7 +141,22 @@ returns its first argument. -/
 @[expose] def prim (P : WithCalls) (k : ℕ) : Prim := P.prims.getD k .zero
 
 /-- The encoded length of registers. -/
-abbrev width (r : List ℕ) : ℕ := (encList encNat r).length
+@[expose] def width (r : List ℕ) : ℕ := (encList encNat r).length
+
+/-! ### The width of registers -/
+
+@[simp] theorem width_nil : width [] = 0 := rfl
+
+@[simp] theorem width_cons (a : ℕ) (r : List ℕ) :
+    width (a :: r) = 2 * (encNat a).length + 1 + width r := by
+  simp only [width, Cslib.Encoding.length_encList, List.map_cons, List.sum_cons,
+    List.length_cons]
+  ring
+
+@[simp] theorem width_replicate_zero (k : ℕ) : width (List.replicate k 0) = k := by
+  induction k with
+  | zero => rfl
+  | succ k ih => rw [List.replicate_succ, width_cons, ih]; simp; omega
 
 /-- The global registers `x.1` have width at most `G` and the local registers `x.2` width at
 most `W`. -/
