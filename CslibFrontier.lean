@@ -9656,6 +9656,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Charpoly.EvalDeterm
 public import CslibFrontier.Foundations.Data.Code.MacWilliamsGleasonAndMDS
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.CircuitImbalance
 public import CslibFrontier.Algorithms.Lean.Query.Select.Defs
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.CoarseExploration
 public import CslibFrontier.Probability.HashChain
 public import CslibFrontier.Foundations.NumberTheory.PrimeCollision
 public import CslibFrontier.Logics.Propositional.CSP.Edge.Size
