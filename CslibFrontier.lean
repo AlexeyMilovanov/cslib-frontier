@@ -9053,6 +9053,7 @@ public import CslibFrontier.Algorithms.Lean.OptimalBST.Yao
 public import CslibFrontier.Computability.Distributed.DijkstraScholten.Safety
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.Codes
 public import CslibFrontier.Computability.Complexity.Problems.GeneralizedGeography
+public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.SpanningRecovery
 public import CslibFrontier.Languages.Probabilistic.UntilBad.PlantedQuery
 public import CslibFrontier.Logics.Propositional.CNF.ModelCount.Declared
 public import CslibFrontier.Algorithms.Lean.Query.Arith.PowerSeriesDiv
