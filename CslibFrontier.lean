@@ -9064,6 +9064,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression
 public import CslibFrontier.Computability.Complexity.Classes.BPP.PermanentCollapse
 public import CslibFrontier.Crypto.Computational.ShamirIBS.Security
 public import CslibFrontier.Foundations.BooleanAnalysis.Bribery
+public import CslibFrontier.Crypto.Computational.BulletproofIPA.Concrete
 public import CslibFrontier.Foundations.Algebra.Group.StraightLineProgram
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.SpreadNecessity
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Adversary
