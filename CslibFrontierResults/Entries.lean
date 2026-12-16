@@ -4140,9 +4140,13 @@ register_result "kolaitis-vardi-zero-one-law" where
     almost-sure connectivity as a corollary of L^3_∞ω definability. KolaitisVardi1992 is cited \
     for the uniform L^k_∞ω 0-1 law; the constant-probability G(Fin n, p) and per-symbol \
     bernoulliStructure extensions combine their pebble-game argument with the repository's \
-    constant-probability extension bounds. Fixed-point 0-1 laws (not needed separately once \
-    FO(LFP) embeds into L^ω_∞ω, which is not yet formalized), probabilities depending on n, and \
-    unlabelled structures are not covered."
+    constant-probability extension bounds. The theorems listed here do not include the 0-1 laws \
+    for FO(LFP), FO(PFP), FO(TC) and FO(DTC). Those are proved in ZeroOneLaw.FixedPoint, for \
+    closed sentences under G(n, 1/2) and under uniformStructure n for the same vocabularies. \
+    They rest on embeddings into L^ω_∞ω for relational languages, which preserve truth on all \
+    structures for FO(PFP), FO(TC) and FO(DTC), and on finite structures for FO(LFP) \
+    (LFP.realize_toInfinitarySentence). Probabilities depending on n and unlabelled structures \
+    are not covered."
 
 register_result "buchi-elgot-trakhtenbrot" where
   title := "Büchi–Elgot–Trakhtenbrot: MSO-definable languages are the regular languages"
@@ -4374,7 +4378,8 @@ register_result "cai-furer-immerman-graphs" where
     the infinite (k + 1)-pebble bijective game on cfiEven k and cfiOdd k, so they agree on all \
     C^(k+1) and FO^(k+1) sentences and have identical d-WL histograms in every round for all \
     d ≤ k. Using K_(2k+4) avoids degree-3 expanders at the cost of graphs of size exponential \
-    in k rather than O(k); the linear-size expander lower bound is not formalized."
+    in k rather than O(k). The lower bound with k linear in the number of vertices, over \
+    bounded-degree expander base graphs, is in cai-furer-immerman-linear-width."
 
 register_result "infinitary-fo-pebble-games" where
   title := "Pebble-game characterizations and expressiveness of L^k_∞ω and C^k_∞ω"
@@ -4663,8 +4668,9 @@ register_result "cai-furer-immerman-isomorphism" where
     without vertex colors. Twisting f along an edge of K_m yields an isomorphic graph, and for \
     3 ≤ m two graphs cfiGraph m f and cfiGraph m g are isomorphic iff ∑ v, f v = ∑ v, g v; in \
     particular cfiEven k and cfiOdd k over K_(2k+4) are non-isomorphic. Indistinguishability \
-    in C^(k+1) and k-WL is in cai-furer-immerman-graphs; expander base graphs of size O(k) are \
-    not formalized."
+    in C^(k+1) and k-WL is in cai-furer-immerman-graphs. Only complete base graphs are covered \
+    here; the family over bounded-degree expander base graphs is in \
+    cai-furer-immerman-linear-width."
 
 register_result "native-sublinear-time-collapse" where
   title := "Sublinear native algorithms have constant runtime"

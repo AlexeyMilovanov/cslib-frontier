@@ -103,11 +103,11 @@ Numeric predicates are computed from the universe size, not supplied as unverifi
 - **Logic and automata on words**: FO[<] = star-free = aperiodic via Schützenberger's theorem, with decidability of first-order definability for regular languages.
   Also homomorphic-image closure of regular languages (upstream to CSLib), the non-elementary formula-to-automaton lower bound, Büchi's theorem for ω-words (S1S), and MSO on finite trees (Thatcher–Wright, Doner) and infinite trees (Rabin, S2S).
 - **Asymptotic probabilities** ([#4080](https://github.com/cslib-community/cslib-frontier/issues/4080)): 0-1 laws for unlabelled structures and for classes defined by parametric axioms such as the simple-graph axioms.
-  Also embeddings from fixed-point and transitive-closure logics into `L^ω_∞ω` for the fixed-point Kolaitis–Vardi 0-1 laws, and the Shelah–Spencer laws for sparse random graphs.
+  Also the Shelah–Spencer laws for sparse random graphs.
 - **Dynamic descriptive complexity:** dynamic programs and update semantics with explicit initialization, auxiliary relations and domain conventions; invariant-preservation rules and reachability in DynFO as a target.
   Relate logical update restrictions to the stateful-algorithm interfaces through explicit translations.
 - **Color refinement and Weisfeiler–Leman**: equitable partitions as fractional automorphisms and isomorphisms (Tinhofer; Ramana–Scheinerman–Ullman; Grohe–Kersting–Mladenov–Selman, Theorems 4.1 and 5.2), and certified polynomial-time algorithms for 1-WL and `k`-WL.
-  Also `k`-WL with arbitrary initial tuple colorings, linear-size expander Cai–Fürer–Immerman graphs, and embeddings of fixed-point logics into `L^k_∞ω`.
+  Also `k`-WL with arbitrary initial tuple colorings, and Cai–Fürer–Immerman graphs of linear size with degree 3, color classes of size 4 and a linear-time canonical labeling algorithm.
 - **Vollmer's generalized quantifier framework** ([#399](https://github.com/cslib-community/cslib-frontier/issues/399)): Vollmer's survey [*A Generalized Quantifier Concept in Computational Complexity Theory*](https://arxiv.org/abs/cs/9809115), covering ordered leaf words, explicit uniformity and input-access models, finite-monoid classification and generalized logical quantifiers.
   The formalization must keep the paper's resource models and quantifier bounds.
 
