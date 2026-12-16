@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Protocols.MPC.CDM
+import CslibFrontier.Crypto.Protocols.MPC.CDM.Multiplicative
 import CslibFrontier.Crypto.Protocols.SecretSharing.AsmuthBloom
 import CslibFrontier.Crypto.Protocols.SecretSharing.BenalohLeichterConcrete
 import CslibFrontier.Crypto.Protocols.SecretSharing.BlakleyConcrete
@@ -1264,6 +1264,193 @@ theorem additive2_not_isMultiplicative (ρ : ProductRecombination additive2) :
   fin_cases i
   · exact h0 (by decide)
   · exact h1 (by decide)
+
+/-! ### Non-threshold `Q2` non-multiplicative span program doubled to multiplicative -/
+
+/-- A 4-party `Q2` monotone span program over `ZMod 5` of size `7` with minimal authorized
+coalitions `{0, 1}`, `{1, 2}`, `{1, 3}`, `{2, 3}`. Its access structure is neither threshold nor
+realizable multiplicatively directly on these matrices, so doubling via `multiplicativeMSP` is
+genuinely needed before running `mulProtocol`. -/
+private def nonMultQ2 : MonotoneSpanProgram (ZMod 5) (Fin 4) where
+  tailDim := 3
+  rowDim
+    | 0 => 1
+    | _ => 2
+  matrix
+    | 0 => !![0, 1, 0, 0]
+    | 1 => !![1, 1, 0, 0; 1, 0, 1, 0]
+    | 2 => !![0, 0, 1, 0; 1, 1, 1, 1]
+    | 3 => !![0, 1, 0, 1; 0, 1, 0, 0]
+
+private theorem nonMultQ2_accepts_01 : nonMultQ2.Accepts {0, 1} := by
+  rw [MonotoneSpanProgram.accepts_iff_exists_vecMul]
+  refine ⟨fun i => match i with
+    | ⟨0, _⟩ => ![4]
+    | ⟨1, _⟩ => ![1, 0]
+    | ⟨2, h⟩ => False.elim (by simp at h)
+    | ⟨3, h⟩ => False.elim (by simp at h), ?_⟩
+  ext j
+  fin_cases j <;> decide
+
+private theorem nonMultQ2_accepts_12 : nonMultQ2.Accepts {1, 2} := by
+  rw [MonotoneSpanProgram.accepts_iff_exists_vecMul]
+  refine ⟨fun i => match i with
+    | ⟨0, h⟩ => False.elim (by simp at h)
+    | ⟨1, _⟩ => ![0, 1]
+    | ⟨2, _⟩ => ![4, 0]
+    | ⟨3, h⟩ => False.elim (by simp at h), ?_⟩
+  ext j
+  fin_cases j <;> decide
+
+private theorem nonMultQ2_accepts_13 : nonMultQ2.Accepts {1, 3} := by
+  rw [MonotoneSpanProgram.accepts_iff_exists_vecMul]
+  refine ⟨fun i => match i with
+    | ⟨0, h⟩ => False.elim (by simp at h)
+    | ⟨1, _⟩ => ![1, 0]
+    | ⟨2, h⟩ => False.elim (by simp at h)
+    | ⟨3, _⟩ => ![0, 4], ?_⟩
+  ext j
+  fin_cases j <;> decide
+
+private theorem nonMultQ2_accepts_23 : nonMultQ2.Accepts {2, 3} := by
+  rw [MonotoneSpanProgram.accepts_iff_exists_vecMul]
+  refine ⟨fun i => match i with
+    | ⟨0, h⟩ => False.elim (by simp at h)
+    | ⟨1, h⟩ => False.elim (by simp at h)
+    | ⟨2, _⟩ => ![4, 1]
+    | ⟨3, _⟩ => ![4, 0], ?_⟩
+  ext j
+  fin_cases j <;> decide
+
+private theorem nonMultQ2_not_accepts_02 : ¬ nonMultQ2.Accepts {0, 2} := by
+  refine MonotoneSpanProgram.not_accepts_of_exists_nullVector nonMultQ2 ![1, 0, 0, 4] rfl ?_
+  intro j hj
+  fin_cases j <;> first | exact absurd hj (by decide) | decide
+
+private theorem nonMultQ2_isQ2 : nonMultQ2.accessStructure.IsQ2 := by
+  refine (AccessStructure.isQ2_iff_compl nonMultQ2.accessStructure).mpr fun s hs => ?_
+  have h01 : ¬ ({0, 1} ⊆ s) := fun h => hs (nonMultQ2.accepts_mono h nonMultQ2_accepts_01)
+  have h12 : ¬ ({1, 2} ⊆ s) := fun h => hs (nonMultQ2.accepts_mono h nonMultQ2_accepts_12)
+  have h13 : ¬ ({1, 3} ⊆ s) := fun h => hs (nonMultQ2.accepts_mono h nonMultQ2_accepts_13)
+  have h23 : ¬ ({2, 3} ⊆ s) := fun h => hs (nonMultQ2.accepts_mono h nonMultQ2_accepts_23)
+  have hcomp :
+      ∀ t : Finset (Fin 4),
+        ¬ ({0, 1} ⊆ t) → ¬ ({1, 2} ⊆ t) → ¬ ({1, 3} ⊆ t) → ¬ ({2, 3} ⊆ t) →
+        ({0, 1} ⊆ tᶜ ∨ {1, 2} ⊆ tᶜ ∨ {1, 3} ⊆ tᶜ ∨ {2, 3} ⊆ tᶜ) := by
+    decide
+  rcases hcomp s h01 h12 h13 h23 with h | h | h | h
+  · exact nonMultQ2.accepts_mono h nonMultQ2_accepts_01
+  · exact nonMultQ2.accepts_mono h nonMultQ2_accepts_12
+  · exact nonMultQ2.accepts_mono h nonMultQ2_accepts_13
+  · exact nonMultQ2.accepts_mono h nonMultQ2_accepts_23
+
+private theorem nonMultQ2_not_isMultiplicative (ρ : ProductRecombination nonMultQ2) :
+    ¬ IsMultiplicative nonMultQ2 ρ := by
+  intro h
+  have hm := (isMultiplicative_iff_sum_transpose_mul nonMultQ2 ρ).mp h
+  let S := ∑ i : Fin 4, (nonMultQ2.matrix i).transpose * ρ i * nonMultQ2.matrix i
+  have hent : S 0 0 - S 0 1 - S 0 2 + S 3 2 =
+      Matrix.single (0 : Fin 4) (0 : Fin 4) (1 : ZMod 5) 0 0 -
+        Matrix.single (0 : Fin 4) (0 : Fin 4) (1 : ZMod 5) 0 1 -
+        Matrix.single (0 : Fin 4) (0 : Fin 4) (1 : ZMod 5) 0 2 +
+        Matrix.single (0 : Fin 4) (0 : Fin 4) (1 : ZMod 5) 3 2 :=
+    congrArg (fun M : Matrix (Fin 4) (Fin 4) (ZMod 5) => M 0 0 - M 0 1 - M 0 2 + M 3 2) hm
+  have hrhs :
+      Matrix.single (0 : Fin 4) (0 : Fin 4) (1 : ZMod 5) 0 0 -
+        Matrix.single (0 : Fin 4) (0 : Fin 4) (1 : ZMod 5) 0 1 -
+        Matrix.single (0 : Fin 4) (0 : Fin 4) (1 : ZMod 5) 0 2 +
+        Matrix.single (0 : Fin 4) (0 : Fin 4) (1 : ZMod 5) 3 2 = 1 := by
+    decide
+  have hlhs : S 0 0 - S 0 1 - S 0 2 + S 3 2 = 0 := by
+    have hc00 : ∀ r : Fin (nonMultQ2.rowDim 0), nonMultQ2.matrix 0 r 0 = 0 := by decide
+    have hc02 : ∀ r : Fin (nonMultQ2.rowDim 0), nonMultQ2.matrix 0 r 2 = 0 := by decide
+    have hc10 : ∀ r : Fin (nonMultQ2.rowDim 1),
+        nonMultQ2.matrix 1 r 0 = nonMultQ2.matrix 1 r 1 + nonMultQ2.matrix 1 r 2 := by decide
+    have hc13 : ∀ r : Fin (nonMultQ2.rowDim 1), nonMultQ2.matrix 1 r 3 = 0 := by decide
+    have hc20 : ∀ r : Fin (nonMultQ2.rowDim 2),
+        nonMultQ2.matrix 2 r 0 = nonMultQ2.matrix 2 r 1 := by decide
+    have hc23 : ∀ r : Fin (nonMultQ2.rowDim 2),
+        nonMultQ2.matrix 2 r 3 = nonMultQ2.matrix 2 r 1 := by decide
+    have hc30 : ∀ r : Fin (nonMultQ2.rowDim 3), nonMultQ2.matrix 3 r 0 = 0 := by decide
+    have hc32 : ∀ r : Fin (nonMultQ2.rowDim 3), nonMultQ2.matrix 3 r 2 = 0 := by decide
+    dsimp only [S]
+    simp only [Matrix.sum_apply, Fin.sum_univ_four, Matrix.mul_apply, Matrix.transpose_apply,
+      Fin.isValue, hc00, hc02, hc10, hc13, hc20, hc23, hc30, hc32, add_mul, mul_add,
+      Finset.sum_add_distrib, zero_mul, mul_zero, Finset.sum_const_zero]
+    ring
+  rw [hlhs, hrhs] at hent
+  exact (by decide : (0 : ZMod 5) ≠ 1) hent
+
+/-- Concrete non-threshold separation, size doubling `7 ↦ 14`, and acceptance preservation on
+`nonMultQ2`. -/
+example :
+    ({2, 3} : Finset (Fin 4)).card = ({0, 2} : Finset (Fin 4)).card ∧
+      nonMultQ2.size = 7 ∧
+      (multiplicativeMSP nonMultQ2 nonMultQ2_isQ2).size = 14 ∧
+      (multiplicativeMSP nonMultQ2 nonMultQ2_isQ2).Accepts {2, 3} ∧
+      ¬ (multiplicativeMSP nonMultQ2 nonMultQ2_isQ2).Accepts {0, 2} := by
+  refine ⟨by decide, by decide, ?_, ?_, ?_⟩
+  · rw [multiplicativeMSP_size]
+    decide
+  · exact (multiplicativeMSP_accepts_iff nonMultQ2 nonMultQ2_isQ2 {2, 3}).mpr nonMultQ2_accepts_23
+  · exact (multiplicativeMSP_accepts_iff nonMultQ2 nonMultQ2_isQ2 {0, 2}).not.mpr
+      nonMultQ2_not_accepts_02
+
+/-- Separation before vs after doubling: no recombination makes `nonMultQ2` multiplicative, while
+`multiplicativeMSP nonMultQ2 nonMultQ2_isQ2` is multiplicative. -/
+example :
+    (∀ ρ : ProductRecombination nonMultQ2, ¬ IsMultiplicative nonMultQ2 ρ) ∧
+      IsMultiplicative (multiplicativeMSP nonMultQ2 nonMultQ2_isQ2)
+        (multiplicativeRecombination nonMultQ2 nonMultQ2_isQ2) :=
+  ⟨nonMultQ2_not_isMultiplicative, isMultiplicative_multiplicativeMSP nonMultQ2 nonMultQ2_isQ2⟩
+
+/-- Concrete `mulProtocol` correctness (`2 * 3 = 1` in `ZMod 5` for `{2, 3}`) and view-only
+privacy on the rejected coalition `{0, 2}` for `multiplicativeMSP nonMultQ2 nonMultQ2_isQ2`. -/
+example (k₁ k₂ : LinearKey (multiplicativeMSP nonMultQ2 nonMultQ2_isQ2))
+    {res : ((i : Fin 4) → PartyView (MulInput (multiplicativeMSP nonMultQ2 nonMultQ2_isQ2))
+        (fun _ => LinearKey (multiplicativeMSP nonMultQ2 nonMultQ2_isQ2))
+        (allToAllSchedule 4 (spec := noOracleSpec)
+          (SubShares (multiplicativeMSP nonMultQ2 nonMultQ2_isQ2))) i) ×
+      ((i : Fin 4) → LinearShare (multiplicativeMSP nonMultQ2 nonMultQ2_isQ2) i)}
+    (hres : res ∈ ((mulProtocol (multiplicativeMSP nonMultQ2 nonMultQ2_isQ2)
+        (multiplicativeRecombination nonMultQ2 nonMultQ2_isQ2)).evalWith noOracleWorld
+        (fun i => (linearShare (multiplicativeMSP nonMultQ2 nonMultQ2_isQ2) k₁ 2 i,
+          linearShare (multiplicativeMSP nonMultQ2 nonMultQ2_isQ2) k₂ 3 i))).support) :
+    linearReconstruct (multiplicativeMSP nonMultQ2 nonMultQ2_isQ2) {2, 3}
+        (fun i => res.snd i.val) = 1 ∧
+      ((PMF.uniformOfFintype (LinearKey (multiplicativeMSP nonMultQ2 nonMultQ2_isQ2) ×
+            LinearKey (multiplicativeMSP nonMultQ2 nonMultQ2_isQ2))).bind fun k =>
+          ((mulProtocol (multiplicativeMSP nonMultQ2 nonMultQ2_isQ2)
+              (multiplicativeRecombination nonMultQ2 nonMultQ2_isQ2)).evalWith noOracleWorld
+            (fun i => (linearShare (multiplicativeMSP nonMultQ2 nonMultQ2_isQ2) k.fst 2 i,
+              linearShare (multiplicativeMSP nonMultQ2 nonMultQ2_isQ2) k.snd 3 i))).map
+            (fun r => ({0, 2} : Finset (Fin 4)).restrict r.fst)) =
+        (PMF.uniformOfFintype (LinearKey (multiplicativeMSP nonMultQ2 nonMultQ2_isQ2) ×
+            LinearKey (multiplicativeMSP nonMultQ2 nonMultQ2_isQ2))).bind fun k =>
+          ((mulProtocol (multiplicativeMSP nonMultQ2 nonMultQ2_isQ2)
+              (multiplicativeRecombination nonMultQ2 nonMultQ2_isQ2)).evalWith noOracleWorld
+            (fun i => (linearShare (multiplicativeMSP nonMultQ2 nonMultQ2_isQ2) k.fst 4 i,
+              linearShare (multiplicativeMSP nonMultQ2 nonMultQ2_isQ2) k.snd 1 i))).map
+            (fun r => ({0, 2} : Finset (Fin 4)).restrict r.fst) := by
+  refine ⟨?_, bind_map_restrict_evalWith_mulProtocol_multiplicativeMSP_eq nonMultQ2 nonMultQ2_isQ2
+    nonMultQ2_not_accepts_02 2 3 4 1⟩
+  rw [linearReconstruct_output_mulProtocol_multiplicativeMSP_eq_mul nonMultQ2 nonMultQ2_isQ2
+    k₁ k₂ 2 3 hres nonMultQ2_accepts_23]
+  decide
+
+/-- Negative boundary of the `Q2` characterization: `additive2` is not `Q2`, so no monotone span
+program over `ZMod 5` recognizing `additive2.accessStructure` can be multiplicative. -/
+example :
+    ¬ additive2.accessStructure.IsQ2 ∧
+      ¬ ∃ (P' : MonotoneSpanProgram (ZMod 5) (Fin 2)) (ρ : ProductRecombination P'),
+        P'.accessStructure = additive2.accessStructure ∧ IsMultiplicative P' ρ := by
+  have hnotQ2 : ¬ additive2.accessStructure.IsQ2 := by
+    intro h
+    obtain ⟨i, h0, h1⟩ := h {0} {1} additive2_not_accepts_zero additive2_not_accepts_one
+    fin_cases i
+    · exact h0 (by decide)
+    · exact h1 (by decide)
+  exact ⟨hnotQ2, (isQ2_iff_exists_multiplicative ⟨additive2, rfl⟩).not.mp hnotQ2⟩
 
 end CslibFrontierTests.Crypto.CDM
 
