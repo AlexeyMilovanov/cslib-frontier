@@ -130,10 +130,10 @@ example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc) (n : ℕ) {M : 
     (mask unmask : (d : F.Desc) → F.Carrier d → M → M)
     (samplePads : (d : F.Desc) → ProbComp (F.Carrier d × F.Carrier d))
     (S₂ : (d : F.Desc) → (J : Finset (Fin 2)) → CoalitionSimulator (ddhOTSchedule (F.Carrier d))
-      (OTIn (F.Carrier d)) (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
+      (OTIn (F.Carrier d)) (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
     (hS₂ : ∀ d, S₂ d {1} = F.ddhOTReceiverSimProb n d) (x : (i : Fin 2) → OTIn M i)
     (D : (d : F.Desc) → ((i : ({1} : Finset (Fin 2))) → PartyView (OTIn M)
-        (Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+        (Schedule.ComposedCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
           (MaskedOTCoins (F.Carrier d)) (maskedOTSchedule (F.Carrier d) M))
         (Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d))
           (maskedOTSchedule (F.Carrier d) M)) i) ×
@@ -217,7 +217,7 @@ example (F : PrimeOrderGroupFamily) (H : F.Desc × List Bool → List Bool) (b :
 example (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc) (u v w : F.Carrier d)
     (x : (d : F.Desc) → (i : Fin 2) → OTIn (F.Carrier d) i)
     (g : (d : F.Desc) → ((s : ({0} : Finset (Fin 2))) → PartyView (OTIn (F.Carrier d))
-        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (ddhOTSchedule (F.Carrier d)) s) ×
+        (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (ddhOTSchedule (F.Carrier d)) s) ×
       ((s : Fin 2) → OTOut (F.Carrier d) s) → ProbComp Bool) :
     F.roundEnvToDDHDistinguisher (fun _ d => pure (.inr ⟨(), {0}, x d, g d⟩)) n d u v w =
       pure false := by
@@ -234,7 +234,7 @@ example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc)
       (Cslib.BitString.sampleList (msgLen n)))
     (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
       CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
-        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
+        (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
     (hH : ∀ d (r : F.Carrier d), (H (d, F.encode d r)).length = msgLen n) (b : Bool) :=
   F.advantage_bind_padHiding_le_kdf setup H msgLen n Sm hSm S₂ (fun d _ => hH d)
     (fun _ _ => pure (.inl b)) fun d _ c hc => by
@@ -246,7 +246,7 @@ example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc)
     (H : F.Desc × List Bool → List Bool) (n : ℕ)
     (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
       CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
-        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
+        (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
     (hS₂ : ∀ d, S₂ n d {1} = F.ddhOTReceiverSimProb n d) (b : Bool) :=
   F.advantage_bind_padTransfer_le_ddh setup H F.kdfPadsProb n S₂ hS₂ (fun _ _ => pure (.inl b))
     fun d c hc => by
@@ -258,12 +258,12 @@ example (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc) {m k : ℕ}
     {sc₁ : Schedule m (batchOTSpec k (F.Carrier d))} {In Coins₁ Out : Fin m → Type}
     (P : Protocol m (batchOTSpec k (F.Carrier d)) sc₁ In Coins₁ Out)
     (S₂ : (J : Finset (Fin 2)) → CoalitionSimulator (ddhOTSchedule (F.Carrier d))
-      (OTIn (F.Carrier d)) (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
+      (OTIn (F.Carrier d)) (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
     (I : Finset (Fin m)) (x : (i : Fin m) → In i)
     (D : ((i : I) → PartyView In
         (Schedule.ComposedCoins
           (fun _ => Schedule.ComposedCoins
-            (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (fun _ => Unit)
+            (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (fun _ => Unit)
             (seqBatchOTSchedule k (F.Carrier d))) Coins₁ sc₁)
         (Schedule.compose
           (fun _ => Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d))
@@ -294,13 +294,13 @@ example {Fn : Type} {Gs : Scheme Fn} (F : PrimeOrderGroupFamily) (setup : ℕ �
       (MaskedOTCoins (F.Carrier d)) (OTOut (List Bool)) J)
     (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
       CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
-        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
+        (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
     (x : (n : ℕ) → F.Desc → (i : Fin 2) → Input (c n) i)
     (D : (n : ℕ) → (d : F.Desc) → ((i : ({1} : Finset (Fin 2))) → PartyView (Input (c n))
         (Schedule.ComposedCoins
           (fun _ => Schedule.ComposedCoins
             (fun _ => Schedule.ComposedCoins
-              (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+              (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
               (MaskedOTCoins (F.Carrier d)) (maskedOTSchedule (F.Carrier d) (List Bool)))
             (fun _ => Unit) (seqBatchOTSchedule (c n).evaluatorLen (List Bool)))
           Coins (schedule (c n)))
@@ -346,7 +346,7 @@ example {Fn : Type} {Gs : Scheme Fn}
       (MaskedOTCoins (F.Carrier d)) (OTOut (List Bool)) J)
     (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
       CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
-        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
+        (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
     (Z : Environment (kdfDDHProbFamily Gs F H c) {0})
     {n : ℕ} (hn : 0 < n)
     (hT₁ : T₁ n {0} = garblerSim Gs n (c n))
@@ -374,7 +374,7 @@ example (F : PrimeOrderGroupFamily) (d : F.Desc) (u : F.Carrier d)
     (msg : List Bool × List Bool) :
     let mkView (bs : List Bool) :
         PartyView (OTIn (List Bool))
-          (Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+          (Schedule.ComposedCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
             (MaskedOTCoins (F.Carrier d)) (maskedOTSchedule (F.Carrier d) (List Bool)))
           (Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d))
             (maskedOTSchedule (F.Carrier d) (List Bool))) 1 :=
@@ -427,7 +427,7 @@ example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc) (hDDH : F.DDH s
     (hH : ComputableInPolyTime H (encProd F.encDesc encBits) encBits)
     (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
       CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
-        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J) :
+        (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J) :
     let inputs : (i : Fin 2) → OTIn (List Bool) i :=
       Fin.cases (motive := fun i => OTIn (List Bool) i) ([true, true], [false, false]) fun _ => true
     let coins (d : F.Desc) : (i : Fin 2) → MaskedOTCoins (F.Carrier d) i :=
@@ -492,7 +492,7 @@ noncomputable def coinFlipDDHOTRoundEnv (F : PrimeOrderGroupFamily) : F.DDHOTRec
 example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc) (hDDH : F.DDH setup)
     (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
       CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
-        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
+        (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
     (hS₂ : ∀ n d, S₂ n d {1} = F.ddhOTReceiverSimProb n d) :
     (F.roundEnvToDDHDistinguisher (coinFlipDDHOTRoundEnv F).toRoundEnv).IsPPT ∧
     Negligible fun n => Game.advantage

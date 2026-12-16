@@ -463,7 +463,7 @@ abbrev WithinGMWControl (F : PrimeOrderGroupFamily) {m : ℕ}
     (I : Finset (Fin m)) (n : ℕ) (B : ControlTime.ControlProfile)
     (D : (nSec : ℕ) → (d : F.Desc) →
       ((i : I) → PartyView In
-        (Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+        (Schedule.ComposedCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
           (Schedule.ComposedCoins (fun _ _ => Unit) Coins₀ sc₀)
           (Schedule.compose (fun _ => seqBatchOTSchedule 1 (F.Carrier d)) sc₀))
         (Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d))
@@ -525,7 +525,7 @@ theorem exists_withinControlProfile_roundEnvToDDHDistinguisher
       ∀ (n : ℕ) (B : ControlTime.ControlProfile)
         (D : (nSec : ℕ) → (d : F.Desc) →
           ((i : I) → PartyView In
-            (Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+            (Schedule.ComposedCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
               (Schedule.ComposedCoins (fun _ _ => Unit) Coins₀ sc₀)
               (Schedule.compose (fun _ => seqBatchOTSchedule 1 (F.Carrier d)) sc₀))
             (Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d))
@@ -735,7 +735,7 @@ theorem gmwDDHOTProb_negligible_of_controlWithin
       (encProd encUnary F.encDesc) (encDPi fun _ : Fin m => encBitString n))
     {D : (nSec : ℕ) → (d : F.Desc) →
       ((i : I) → PartyView (fun _ => BitString n)
-        (Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+        (Schedule.ComposedCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
           (Schedule.ComposedCoins (fun _ _ => Unit)
             (GMWOT12CoinsWith m n k C (GMWOT14Coins m n k C)) (gmwOT12Schedule m n k C))
           (gmwGroupOTSchedule (F.Carrier d) m n k C))
@@ -789,7 +789,7 @@ theorem gmwDDHOTProbRandomized_negligible_of_controlWithin
       (encProd encUnary F.encDesc) (encDPi fun _ : Fin m => encBitString n))
     {D : (nSec : ℕ) → (d : F.Desc) →
       ((i : I) → PartyView (fun _ => BitString n)
-        (Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+        (Schedule.ComposedCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
           (Schedule.ComposedCoins (fun _ _ => Unit)
             (GMWOT12CoinsWith m (n + coins) k (C.comp (xorPreludeCircuit m n coins))
               (fun j => BitString coins ×
@@ -849,7 +849,7 @@ theorem gmwDDHOTProb_sender_indistinguishableWithin {Resource : Type*}
     (Within : ℕ → Resource →
       ((nSec : ℕ) → (d : F.Desc) →
         ((i : I) → PartyView (fun _ => BitString n)
-          (Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+          (Schedule.ComposedCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
             (Schedule.ComposedCoins (fun _ _ => Unit)
               (GMWOT12CoinsWith m n k C (GMWOT14Coins m n k C)) (gmwOT12Schedule m n k C))
             (gmwGroupOTSchedule (F.Carrier d) m n k C))
@@ -880,7 +880,7 @@ theorem gmwDDHOTProb_empty_indistinguishableWithin {Resource : Type*}
     (Within : ℕ → Resource →
       ((nSec : ℕ) → (d : F.Desc) →
         ((i : (∅ : Finset (Fin m))) → PartyView (fun _ => BitString n)
-          (Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+          (Schedule.ComposedCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
             (Schedule.ComposedCoins (fun _ _ => Unit)
               (GMWOT12CoinsWith m n k C (GMWOT14Coins m n k C)) (gmwOT12Schedule m n k C))
             (gmwGroupOTSchedule (F.Carrier d) m n k C))

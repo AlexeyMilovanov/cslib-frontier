@@ -422,7 +422,7 @@ private theorem bcrOT1NDDHProb_nonReceiver_le (F : PrimeOrderGroupFamily)
     (x : ℕ → F.Desc → (i : Fin 2) → (ot1NSpec (k + 2) Bool).Query () i)
     (D : ℕ → (d : F.Desc) →
       ((i : I) → PartyView ((ot1NSpec (k + 2) Bool).Query ())
-        (Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+        (Schedule.ComposedCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
           (Schedule.ComposedCoins (fun _ _ => Unit) (BCRCoins k Bool)
             (seqBatchOTSchedule (k + 1) Bool))
           (Schedule.compose (fun _ => seqBatchOTSchedule 1 (F.Carrier d))
@@ -500,7 +500,7 @@ theorem bcrOT1NDDHProb_sender_indistinguishableWithin {Resource : Type*}
     (Within : ℕ → Resource →
       (ℕ → (d : F.Desc) →
         ((i : ({0} : Finset (Fin 2))) → PartyView ((ot1NSpec (k + 2) Bool).Query ())
-          (Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+          (Schedule.ComposedCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
             (Schedule.ComposedCoins (fun _ _ => Unit) (BCRCoins k Bool)
               (seqBatchOTSchedule (k + 1) Bool))
             (Schedule.compose (fun _ => seqBatchOTSchedule 1 (F.Carrier d))
@@ -522,7 +522,7 @@ theorem negligible_bcrOT1NDDHProb_sender (F : PrimeOrderGroupFamily) (setup : �
     (k : ℕ) (x : ℕ → F.Desc → (i : Fin 2) → (ot1NSpec (k + 2) Bool).Query () i)
     (D : (nSec : ℕ) → (d : F.Desc) →
       ((i : ({0} : Finset (Fin 2))) → PartyView ((ot1NSpec (k + 2) Bool).Query ())
-        (Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+        (Schedule.ComposedCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
           (Schedule.ComposedCoins (fun _ _ => Unit) (BCRCoins k Bool)
             (seqBatchOTSchedule (k + 1) Bool))
           (Schedule.compose (fun _ => seqBatchOTSchedule 1 (F.Carrier d))
@@ -554,7 +554,7 @@ theorem bcrOT1NDDHProb_trivialCoalition_indistinguishableWithin {Resource : Type
     (Within : ℕ → Resource →
       (ℕ → (d : F.Desc) →
         ((i : I) → PartyView ((ot1NSpec (k + 2) Bool).Query ())
-          (Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+          (Schedule.ComposedCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
             (Schedule.ComposedCoins (fun _ _ => Unit) (BCRCoins k Bool)
               (seqBatchOTSchedule (k + 1) Bool))
             (Schedule.compose (fun _ => seqBatchOTSchedule 1 (F.Carrier d))
@@ -586,7 +586,7 @@ theorem bcrOT1NDDHProb_negligible_of_ddh {F : PrimeOrderGroupFamily} {setup : �
       (encProd encUnary F.encDesc) (encDPi (bcrOT1NInEnc k)))
     {D : ℕ → (d : F.Desc) →
       ((i : I) → PartyView ((ot1NSpec (k + 2) Bool).Query ())
-        (Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+        (Schedule.ComposedCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
           (Schedule.ComposedCoins (fun _ _ => Unit) (BCRCoins k Bool)
             (seqBatchOTSchedule (k + 1) Bool))
           (Schedule.compose (fun _ => seqBatchOTSchedule 1 (F.Carrier d))
@@ -632,7 +632,7 @@ theorem bcrOT1NDDHProb_negligible_of_ddhControlWithin {F : PrimeOrderGroupFamily
       (encProd encUnary F.encDesc) (encDPi (bcrOT1NInEnc k)))
     {D : ℕ → (d : F.Desc) →
       ((i : I) → PartyView ((ot1NSpec (k + 2) Bool).Query ())
-        (Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+        (Schedule.ComposedCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
           (Schedule.ComposedCoins (fun _ _ => Unit) (BCRCoins k Bool)
             (seqBatchOTSchedule (k + 1) Bool))
           (Schedule.compose (fun _ => seqBatchOTSchedule 1 (F.Carrier d))

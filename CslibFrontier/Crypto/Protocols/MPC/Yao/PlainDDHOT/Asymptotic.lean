@@ -152,7 +152,7 @@ theorem negligible_advantage_kdfDDHProbFamily_garbler
       (MaskedOTCoins (F.Carrier d)) (OTOut (List Bool)) J)
     (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
       CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
-        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
+        (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
     (Z : Environment (kdfDDHProbFamily Gs F H c) {0})
     (hT₁ : ∀ n, T₁ n {0} = garblerSim Gs n (c n))
     (hSm : ∀ n d, Sm n d {0} = maskedOTSenderSim (F.kdfPadsProb n d))
@@ -202,7 +202,7 @@ private noncomputable def garblerSm (F : PrimeOrderGroupFamily) (n : ℕ) (d : F
 private noncomputable def garblerS₂ (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
     (J : Finset (Fin 2)) :
     CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
-      (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J :=
+      (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J :=
   if h : J = {0} then h ▸ F.ddhOTSenderSimProb n d
   else fun xI _ => pure fun i =>
     match i.val, xI i with
@@ -262,12 +262,12 @@ private theorem idealJoint_empty_congr {m : ℕ} {spec : MultiOracleSpec} {sc : 
 private theorem advantage_ddhOTProb_roundGame_empty_nonpos
     (F : PrimeOrderGroupFamily) (H : F.Desc × List Bool → List Bool) (n : ℕ) (d : F.Desc)
     (S₂ : (J : Finset (Fin 2)) → CoalitionSimulator (ddhOTSchedule (F.Carrier d))
-      (OTIn (F.Carrier d)) (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+      (OTIn (F.Carrier d)) (TwoPartyFamily DDHOTSenderBitCoins (List Bool))
       (OTOut (F.Carrier d)) J)
     (hS₂ : S₂ ∅ = SimulatorFamily.empty F.ddhOTProbFamily n d)
     (q₀ : (i : Fin 2) → OTIn (List Bool) i)
     (guess₀ : ((i : (∅ : Finset (Fin 2))) → PartyView (OTIn (List Bool))
-      (Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+      (Schedule.ComposedCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
         (MaskedOTCoins (F.Carrier d)) (maskedOTSchedule (F.Carrier d) (List Bool)))
       (Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d))
         (maskedOTSchedule (F.Carrier d) (List Bool))) i.val) ×
@@ -357,7 +357,7 @@ theorem kdfDDHProbFamily_semiHonestSecure_empty
     have hmix := advantage_bind_compose_seqBatchOT_maskedOT_le_sum_roundGame
       (m := fun _ : Unit => 2) (spec₂ := fun _ : Unit => noOracleSpec)
       (sc₂ := fun _ : Unit => ddhOTSchedule (F.Carrier d))
-      (Coins₂ := fun _ : Unit => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+      (Coins₂ := fun _ : Unit => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
       (G := fun _ : Unit => F.Carrier d) (M := List Bool) (p := PMF.pure (Sum.inr ()))
       (k := (c n).evaluatorLen) (sc₁ := fun _ => schedule (c n)) (In := fun _ => Input (c n))
       (Coins₁ := fun _ => Coins) (Out := fun _ _ => List Bool) (fun () => protocol Gs n (c n))
@@ -454,7 +454,7 @@ private noncomputable def evaluatorSm (F : PrimeOrderGroupFamily)
 private noncomputable def evaluatorS₂ (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
     (J : Finset (Fin 2)) :
     CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
-      (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J :=
+      (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J :=
   if h : J = {1} then h ▸ F.ddhOTReceiverSimProb n d
   else garblerS₂ F n d J
 

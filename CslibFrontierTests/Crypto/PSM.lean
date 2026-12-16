@@ -69,11 +69,11 @@ theorem witness_fknEq_fields :
 theorem witness_fknTruthTable_fin3 :
     let f : Bool × Fin 3 → Bool := fun p => p.1 && decide (p.2 = 2)
     (fknTruthTablePSM f).dec
-        ((fknTruthTablePSM f).msg (psmPair true (2 : Fin 3)) (1, fun _ => false)) = true ∧
+        ((fknTruthTablePSM f).msg (twoPartyTuple true (2 : Fin 3)) (1, fun _ => false)) = true ∧
       (fknTruthTablePSM f).dec
-        ((fknTruthTablePSM f).msg (psmPair false (2 : Fin 3)) (1, fun _ => true)) = false ∧
-      (fknTruthTablePSM f).msgDist (psmPair false (2 : Fin 3)) =
-        (fknTruthTablePSM f).msgDist (psmPair true (0 : Fin 3)) := by
+        ((fknTruthTablePSM f).msg (twoPartyTuple false (2 : Fin 3)) (1, fun _ => true)) = false ∧
+      (fknTruthTablePSM f).msgDist (twoPartyTuple false (2 : Fin 3)) =
+        (fknTruthTablePSM f).msgDist (twoPartyTuple true (0 : Fin 3)) := by
   let f : Bool × Fin 3 → Bool := fun p => p.1 && decide (p.2 = 2)
   exact ⟨by decide, by decide,
     (fknTruthTablePSM f).msgDist_eq_of_isPerfectlyPrivate (fknTruthTablePSM_private f) rfl⟩

@@ -151,7 +151,7 @@ example (family : List Bool → List Bool → List Bool)
       (MaskedOTCoins (F.Carrier d)) (OTOut (List Bool)) J)
     (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
       CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
-        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J) :
+        (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J) :
     let H : F.Desc × List Bool → List Bool := fun p => F.encDesc p.1
     let c := fun _ : ℕ => andParams family
     let T₁' := fun n => Function.update (T₁ n) {1}
@@ -194,7 +194,7 @@ example (family : List Bool → List Bool → List Bool)
       (MaskedOTCoins (F.Carrier d)) (OTOut (List Bool)) J)
     (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
       CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
-        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J) :
+        (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J) :
     let Gs := PointPermute.scheme family
     let c := fun _ : ℕ => andParams family
     let Sm' := fun n d => Function.update (Sm n d) {1}

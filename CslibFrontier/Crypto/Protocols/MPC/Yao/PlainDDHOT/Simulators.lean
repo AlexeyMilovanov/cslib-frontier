@@ -147,7 +147,7 @@ noncomputable abbrev otMsgEnc (F : PrimeOrderGroupFamily) (d : F.Desc) :
 
 /-- The coin encoding of party `s` in one masked-DDH transfer at group parameters `d`. -/
 noncomputable abbrev otCoinsEnc (F : PrimeOrderGroupFamily) (d : F.Desc) (s : Fin 2) :
-    Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+    Schedule.ComposedCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
       (MaskedOTCoins (F.Carrier d)) (maskedOTSchedule (F.Carrier d) (List Bool)) s ↪ List Bool :=
   let g : F.Carrier d ↪ List Bool := ⟨F.encode d, F.encode_injective d⟩
   Schedule.encComposedCoins (Coins₁ := MaskedOTCoins (F.Carrier d))
@@ -171,7 +171,7 @@ theorem encView_kdfDDHProbEncoding_singleton {Fn : Type} {Gs : Scheme Fn}
       Message).Received j)
     (subCoins : (s : subCoalition (Function.Embedding.refl (Fin 2)) ({j} : Finset (Fin 2))) →
       Schedule.ComposedCoins
-        (fun _ => Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+        (fun _ => Schedule.ComposedCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
           (MaskedOTCoins (F.Carrier d)) (maskedOTSchedule (F.Carrier d) (List Bool)))
         (fun _ => Unit) (seqBatchOTSchedule (c n).evaluatorLen (List Bool)) s.val)
     (subRecv : (s : subCoalition (Function.Embedding.refl (Fin 2)) ({j} : Finset (Fin 2))) →
@@ -250,7 +250,7 @@ theorem eval_expandSimSteps_kdfDDHProb_singleton {Fn : Type} {Gs : Scheme Fn}
       (MaskedOTCoins (F.Carrier d)) (OTOut (List Bool)) J)
     (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
       CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
-        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
+        (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
     (n : ℕ) (d : F.Desc) (i : Fin 2)
     (xs : (j : ({i} : Finset (Fin 2))) → Input (c n) j.val)
     (v₁ : (j : ({i} : Finset (Fin 2))) → PartyView (Input (c n)) Coins (schedule (c n)) j.val)
@@ -341,7 +341,7 @@ private theorem eval_kdfDDHProbSim_singleton {Fn : Type} {Gs : Scheme Fn}
       (MaskedOTCoins (F.Carrier d)) (OTOut (List Bool)) J)
     (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
       CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
-        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
+        (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
     (n : ℕ) (d : F.Desc) (i : Fin 2)
     (xs : (j : ({i} : Finset (Fin 2))) → Input (c n) j.val)
     (ys : (j : ({i} : Finset (Fin 2))) → List Bool)
@@ -440,7 +440,7 @@ private theorem eval_transferWords_maskedOT_garbler (F : PrimeOrderGroupFamily)
       (maskedOTSchedule (F.Carrier d) (List Bool)) (OTIn (List Bool))
       (MaskedOTCoins (F.Carrier d)) (OTOut (List Bool)) J)
     (S₂ : (J : Finset (Fin 2)) → CoalitionSimulator (ddhOTSchedule (F.Carrier d))
-      (OTIn (F.Carrier d)) (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+      (OTIn (F.Carrier d)) (TwoPartyFamily DDHOTSenderBitCoins (List Bool))
       (OTOut (F.Carrier d)) J)
     (hSm : Sm {0} = maskedOTSenderSim (F.kdfPadsProb n d))
     (hS₂ : S₂ {0} = F.ddhOTSenderSimProb n d) {J : Finset (Fin 2)} (hJ : J = {0})
@@ -500,7 +500,7 @@ private theorem eval_kdfDDHProbSim_garbler {Fn : Type} {Gs : Scheme Fn}
       (MaskedOTCoins (F.Carrier d)) (OTOut (List Bool)) J)
     (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
       CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
-        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
+        (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
     (hT₁ : ∀ n, T₁ n {0} = garblerSim Gs n (c n))
     (hSm : ∀ n d, Sm n d {0} = maskedOTSenderSim (F.kdfPadsProb n d))
     (hS₂ : ∀ n d, S₂ n d {0} = F.ddhOTSenderSimProb n d)
@@ -558,7 +558,7 @@ theorem isPPT_kdfDDHProbSim_garbler {Fn : Type} {Gs : Scheme Fn} {encFn : Fn ↪
       (MaskedOTCoins (F.Carrier d)) (OTOut (List Bool)) J)
     (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
       CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
-        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
+        (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
     (hc : ComputableInPolyTime c encUnary (encParams encFn))
     (hinLen : ComputableInPolyTime Gs.inLen encFn encUnary)
     (hcoins : ComputableInPolyTime (fun (k, f) => Gs.coins k f) (encProd encUnary encFn) encUnary)
@@ -715,7 +715,7 @@ theorem eval_transferWords_maskedOT_evaluator (F : PrimeOrderGroupFamily)
       (maskedOTSchedule (F.Carrier d) (List Bool)) (OTIn (List Bool))
       (MaskedOTCoins (F.Carrier d)) (OTOut (List Bool)) J)
     (S₂ : (J : Finset (Fin 2)) → CoalitionSimulator (ddhOTSchedule (F.Carrier d))
-      (OTIn (F.Carrier d)) (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+      (OTIn (F.Carrier d)) (TwoPartyFamily DDHOTSenderBitCoins (List Bool))
       (OTOut (F.Carrier d)) J)
     (hSm : Sm {1} = maskedOTReceiverSim (F.kdfMask H d) (F.kdfPadsProb n d)
       (BitString.sampleList (msgLen n)))
@@ -832,7 +832,7 @@ private theorem eval_kdfDDHProbSim_evaluator {Fn Λ : Type} {Gs : Scheme Fn}
       (MaskedOTCoins (F.Carrier d)) (OTOut (List Bool)) J)
     (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
       CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
-        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
+        (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
     (hT₁ : ∀ n, T₁ n {1} = evaluatorSim Gs Φ S n (c n))
     (hSm : ∀ n d, Sm n d {1} = maskedOTReceiverSim (F.kdfMask H d) (F.kdfPadsProb n d)
       (BitString.sampleList (msgLen n)))
@@ -889,7 +889,7 @@ theorem isPPT_kdfDDHProbSim_evaluator {Fn Λ : Type} {Gs : Scheme Fn}
       (MaskedOTCoins (F.Carrier d)) (OTOut (List Bool)) J)
     (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
       CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
-        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
+        (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
     (hc : ComputableInPolyTime c encUnary (encParams encFn))
     (hinLen : ComputableInPolyTime Gs.inLen encFn encUnary)
     (hΦ : ComputableInPolyTime Φ.phi encFn encΛ)
