@@ -7437,6 +7437,7 @@ public import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
 public import CslibFrontier.Foundations.Data.Code.RandomLinear
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.PropositionQ.Machines
 public import CslibFrontier.Crypto.Computational.Falcon.ApproxExp
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSample.ItemBuf
 public import CslibFrontier.Crypto.Computational.Signature.VerificationQueries
 public import CslibFrontier.Probability.RandomMatrix.FiniteNet
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.Scale
