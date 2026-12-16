@@ -54,8 +54,9 @@ Intermediate Word-RAM realization step extending
 * Exports `RootStorage.writeRootHdrGenProg`, `RootStorage.readRootHdrGenProg`,
   `RootStorage.WriteRootHdrPre`, `RootStorage.ReadRootHdrPre`,
   `RootStorage.realizes_writeRootHdrGen`, `RootStorage.realizes_readRootHdrGen`,
-  `RootStorage.writeRootHdr_framedTriple`, `RootStorage.readRootHdr_framedTriple`, and
-  `RootStorage.witnessRegime3` for reuse across sibling `RootStorage` modules.
+  `RootStorage.writeRootHdr_framedTriple`, `RootStorage.readRootHdr_framedTriple`,
+  `RootStorage.rootPoolPtrBounds_of_valid`, and `RootStorage.witnessRegime3` for reuse across
+  sibling `RootStorage` modules.
 
 ## References
 
@@ -212,7 +213,8 @@ theorem pool_write_frame {w : ℕ} {fe : RootForestEnv} {mem mem' : ℕ → ℕ}
 
 /-! ## Section 2: Word-Bounds and Header Primitives -/
 
-private theorem rootPoolPtrBounds_of_valid {w totalBits V : ℕ} {fe : RootForestEnv}
+/-- Extract `RootPoolPtrBounds (rootPoolEnv fe)` from `RootForestEnvValid`. -/
+theorem rootPoolPtrBounds_of_valid {w totalBits V : ℕ} {fe : RootForestEnv}
     {s : Memory.State} (hv : RootForestEnvValid w totalBits V fe s) :
     RootPoolPtrBounds (rootPoolEnv fe) := by
   have htc : fe.tableCap1 + 1 < 2 ^ fe.ptrBits := by

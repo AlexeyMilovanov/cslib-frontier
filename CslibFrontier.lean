@@ -16163,6 +16163,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDr
 public import CslibFrontier.Computability.Complexity.FineGrained.CliqueGrouping
 public import CslibFrontier.Foundations.Combinatorics.Hoeffding
 public import CslibFrontier.Computability.Circuit.Boolean.AC0ShortPointList.LowerBound.FreeGeometry
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootStorage.Delete
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.PolynomialClock
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Pedersen.Concrete
 public import CslibFrontier.Algorithms.WordRAM.HopcroftKarp.DFSStep
