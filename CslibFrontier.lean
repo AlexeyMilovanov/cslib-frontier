@@ -1165,6 +1165,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.AgreementTwo
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAuthChannel.Ports
 public import CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.MaioranaMcFarland
 public import CslibFrontier.Foundations.RingTheory.MvPolynomial.ProjectiveChartBasis
+public import CslibFrontier.Crypto.Computational.RLWE.SearchToDecision.Native
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Construction
 public import CslibFrontier.Crypto.Computational.MLDSA.RandomXofCoverage
 public import CslibFrontier.Computability.Circuit.Quantum.GottesmanKnill.Soundness
@@ -2365,6 +2366,7 @@ public import CslibFrontier.Computability.Communication.Operations
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Envelope
 public import CslibFrontier.Foundations.Quantum.TableRegister
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.LWEFamily
+public import CslibFrontier.Crypto.Computational.RLWE.Automorphism.Native
 public import CslibFrontier.Computability.Complexity.Reduction.CountingTuring
 public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.Space
 public import CslibFrontier.Algorithms.Lean.KCenter.DominatingSet
@@ -11893,6 +11895,7 @@ public import CslibFrontier.Computability.PCP.AffineLabelReads
 public import CslibFrontier.Foundations.GroupTheory.SLTower.Grp
 public import CslibFrontier.Computability.Communication.Functions
 public import CslibFrontier.GameTheory.RationalCrypto.SecretSharing
+public import CslibFrontier.Crypto.Computational.RLWE.SearchToDecision.Efficient
 public import CslibFrontier.Foundations.Combinatorics.SetFamily.HiltonMilnerGreeneKleitmanAndBaranyai.SkewBollobas
 public import CslibFrontier.Computability.Complexity.Parameterized.Compression
 public import CslibFrontier.Logics.Propositional.CNF.ThreeOccurrence
@@ -17025,6 +17028,7 @@ public import CslibFrontier.Foundations.Combinatorics.Incidence.SzemerediTrotter
 public import CslibFrontier.Logics.Propositional.Resolution.PigeonholeSpace
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout
 public import CslibFrontier.Foundations.BooleanAnalysis.CoalitionalInfluence
+public import CslibFrontier.Crypto.Computational.RLWE.SearchToDecision.Encoding
 public import CslibFrontier.Computability.Complexity.Problems.TermGraphUnification.Signature
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.Simulation
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.LabelExtraction
