@@ -12944,6 +12944,7 @@ public import CslibFrontier.Crypto.Protocols.PIR.Computational.GoldwasserMicaliF
 public import CslibFrontier.MachineLearning.PACLearning.ListDSVandermonde.GrowthBounds
 public import CslibFrontier.Computability.Communication.PartitionJoin
 public import CslibFrontier.Foundations.LinearAlgebra.FinrankMap
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.GraphCutCurve
 public import CslibFrontier.Crypto.Game.Forgery.VerificationQueries
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Loop
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PerfectMatching
