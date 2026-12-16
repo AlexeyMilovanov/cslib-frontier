@@ -3013,6 +3013,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWh
 public import CslibFrontier.Computability.Circuit.Boolean.DepthThreeConjecture
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedSearchCode
 public import CslibFrontier.Computability.QueryComplexity.Quantum.NayakWuConsequences
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierTransport
 public import CslibFrontier.Computability.Complexity.FineGrained.SATVariantsSH
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.RankMeasureMap
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.SaturatedRoot
