@@ -5004,6 +5004,7 @@ public import CslibFrontier.Computability.Complexity.Problems.SubsetSum
 public import CslibFrontier.Foundations.Combinatorics.GaussianMatchingCover
 public import CslibFrontier.Computability.QueryComplexity.PointerFunction.Grid
 public import CslibFrontier.DataStructure.Rope.Compact
+public import CslibFrontier.Crypto.Computational.BBSPlusSig.SelectiveDisclosure.Concrete
 public import CslibFrontier.Crypto.Protocols.MAC.CarterWegman.RandomNonce
 public import CslibFrontier.Foundations.Geometry.Orthogonal.Macrocell
 public import CslibFrontier.Foundations.Combinatorics.LineCode.Menu
