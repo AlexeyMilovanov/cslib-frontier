@@ -17213,6 +17213,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Option
 public import CslibFrontier.Crypto.Protocols.BCS.ROM.UnindexedLeaf
 public import CslibFrontier.Languages.Imp.Compiler
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.PolynomialColumn
 public import CslibFrontier.Crypto.Protocols.PIR.Block
 public import CslibFrontier.Computability.Circuit.Boolean.ProbabilisticPoly.SparsityLowerBounds.CompPmOne
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.SigmaPiSigma
