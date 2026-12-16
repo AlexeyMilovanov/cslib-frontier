@@ -8,6 +8,7 @@ import CslibFrontier.Computability.Circuit.Arithmetic.Encoding.Check
 import CslibFrontier.Computability.Circuit.Arithmetic.IntBitSize
 import CslibFrontier.Computability.Circuit.Arithmetic.IntPIT
 import CslibFrontier.Computability.Circuit.Arithmetic.KabanetsImpagliazzo
+import CslibFrontier.Computability.Circuit.Arithmetic.KabanetsImpagliazzo.FunctionOracle
 import CslibFrontier.Computability.Circuit.Arithmetic.PIT.CoRP
 import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.IntVerification
 import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.LaplaceCheck
@@ -24,6 +25,7 @@ import CslibFrontier.Computability.MCSP.NP
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary.Decode
 import CslibFrontier.Computability.Probabilistic.Sampling.F4
 
@@ -833,5 +835,103 @@ example (hPIT : PITInP) (hperm : (permFamily ℤ).HasSubexpBitSizeIntCircuits) :
     compl_bitGraph_intPermanent_mem_NSUBEXP_of_hasSubexpBitSizeIntCircuits hInt hperm⟩
 
 end PermanentVerification
+
+section FunctionOracleTests
+
+open Cslib.Complexity Cslib.Circuits.Arithmetic Cslib.Circuits.Boolean Probability
+open Turing.MultiTapeTM
+
+/-! ### Word-returning permanent function oracles -/
+
+private theorem not_encList_cons_eq_true {β : Type} (e : β ↪ List Bool)
+    (A : List (List β)) : encList (encList e) A ≠ [true] := by
+  intro h
+  cases A with
+  | nil => simp [encList_nil] at h
+  | cons r rs =>
+    have hf : false ∈ encList (encList e) (r :: rs) := by
+      simp [encList_cons, delimit_eq]
+    rw [h] at hf
+    simp at hf
+
+/-- Concrete `intPermanentOracle` evaluation on a non-trivial `2 × 2` matrix with a negative entry
+(`IntPermanent [[2, -1], [3, 4]] = 5`), empty-table boundary (`1`), and malformed `[true]` (`[]`).
+-/
+example :
+    intPermanentOracle (encIntTable [[2, -1], [3, 4]]) = encIntBin 5 ∧
+      intPermanentOracle (encIntTable []) = encIntBin 1 ∧
+      intPermanentOracle [true] = [] := by
+  have h5 : IntPermanent [[2, -1], [3, 4]] = 5 := by
+    rw [IntPermanent, Matrix.permanent_succ_row_zero]
+    simp [Matrix.permanent, tableMatrix]
+  have h1 : IntPermanent [] = 1 := by
+    simp [IntPermanent, Matrix.permanent]
+  refine ⟨by rw [intPermanentOracle_encIntTable, h5], by rw [intPermanentOracle_encIntTable, h1],
+    intPermanentOracle_nonCanonical (not_encList_cons_eq_true encIntBin)⟩
+
+/-- Concrete `zeroOnePermanentOracle` evaluation on `[[true, true], [true, true]]` (`2`) and
+malformed `[true]` (`[]`). -/
+example :
+    zeroOnePermanentOracle (encBoolTable [[true, true], [true, true]]) = encNat 2 ∧
+      zeroOnePermanentOracle [true] = [] := by
+  have h2 : ZeroOnePermanent [[true, true], [true, true]] = 2 := by
+    rw [ZeroOnePermanent, Matrix.permanent_succ_row_zero]
+    simp [Matrix.permanent, boolTableMatrix]
+  exact ⟨by rw [zeroOnePermanentOracle_encBoolTable, h2],
+    zeroOnePermanentOracle_nonCanonical (not_encList_cons_eq_true encBool)⟩
+
+/-- The concrete non-trivial language `{A : List (List ℤ) | IntPermanent A = 5}` belongs to
+`PWithFunctionOracle intPermanentOracle encIntTable` via one 5-bit `query_take`, hence lies in
+`NP ∩ coNP` under both division-free and rational-division hypotheses. -/
+example :
+    let L : Set (List (List ℤ)) := {A | IntPermanent A = 5}
+    L ∈ PWithFunctionOracle intPermanentOracle encIntTable ∧
+      (IntPIT ∈ NP (encIntArithCircuit 1) →
+        (permFamily ℤ).HasPolyBitSizeIntCircuits → L ∈ NP encIntTable ∩ coNP encIntTable) ∧
+      (IntPIT ∈ NP (encIntArithCircuit 1) →
+        (permFamily ℚ).HasPolyBitSizeRatDivCircuits → L ∈ NP encIntTable ∩ coNP encIntTable) := by
+  let L : Set (List (List ℤ)) := {A | IntPermanent A = 5}
+  let prog : List (List ℤ) → WordQueryComp Unit Bool := fun A =>
+    (fun reply => decide (reply = encIntBin 5)) <$>
+      (List.take 5 <$> OracleComp.query ((), encIntTable A))
+  have hL : L ∈ PWithFunctionOracle intPermanentOracle encIntTable := by
+    refine ⟨prog, ?_, fun A => ?_⟩
+    · have hq : IsOraclePPTOn encIntTable encBits
+          (fun A => List.take 5 <$> ProbOracleComp.query
+            (spec := fun _ : Unit × List Bool => List Bool) ((), encIntTable A)) :=
+        IsOraclePPTOn.query_take (input := encIntTable) ()
+          (ComputableInPolyTime.of_eq (f := fun A : List (List ℤ) => encIntTable A)
+            (encIn := encIntTable) (encOut := encBits) fun _ => rfl)
+          (ComputableInPolyTime.const 5)
+      have hm := hq.map (output := encBool)
+        (ComputableInPolyTime.id'.decide_eq' (ComputableInPolyTime.const (encIntBin 5)))
+      refine hm.congr fun A _ x _ => ?_
+      simp only [prog, OracleComp.interpret_map, OracleComp.interpret_query]
+    · simp only [prog, OracleComp.interpret_map, OracleComp.interpret_query]
+      change IntPermanent A = 5 ↔
+        decide (List.take 5 (intPermanentOracle (encIntTable A)) = encIntBin 5) = true
+      rw [intPermanentOracle_encIntTable, decide_eq_true_eq]
+      constructor
+      · intro h
+        rw [h]
+        decide
+      · intro h
+        have hlen4 : (encIntBin 5).length = 4 := by decide
+        have hlt : (encIntBin (IntPermanent A)).length ≤ 5 := by
+          by_contra hge
+          have hge' : 5 ≤ (encIntBin (IntPermanent A)).length := by omega
+          have htake := congrArg List.length h
+          rw [List.length_take_of_le hge', hlen4] at htake
+          omega
+        rw [List.take_of_length_le hlt] at h
+        exact encIntBin.injective h
+  refine ⟨hL,
+    fun hPIT hperm =>
+      PWithFunctionOracle_intPermanentOracle_subset_NP_inter_coNP hPIT hperm encIntTable hL,
+    fun hPIT hperm =>
+      PWithFunctionOracle_intPermanentOracle_subset_NP_inter_coNP_of_ratDiv
+        hPIT hperm encIntTable hL⟩
+
+end FunctionOracleTests
 
 end CslibFrontierTests.IntArithCircuitCode

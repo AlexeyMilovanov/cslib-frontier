@@ -17,9 +17,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Permanent.Basic
 public import CslibFrontier.Computability.Complexity.Reduction.EncTuring
 import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.Verification
 import CslibFrontier.Computability.Complexity.Classes.Oracle.SubexpLowness
-import CslibFrontier.Computability.Complexity.Classes.SharpP.MetricOracle
-import CslibFrontier.Computability.Complexity.Problems.Permanent.Membership
-import CslibFrontier.Computability.Complexity.Problems.Permanent.ZeroOne
+import CslibFrontier.Computability.Complexity.Problems.Permanent.FunctionOracle
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryTestBit
 
 /-!
@@ -92,13 +90,6 @@ bit graph via `metricReducible_intPermanent_zeroOnePermanent`. -/
 private theorem bitGraph_intPermanent_mem_PWithOracle_zeroOnePermanent :
     bitGraph encIntTable (fun A => delimCode encIntBin (IntPermanent A)) ∈
       PWithOracle (bitGraph encBoolTable ZeroOnePermanent) encBits := by
-  obtain ⟨p, hp⟩ := SharpP.exists_le_two_pow ZeroOnePermanent.mem_SharpP
-  have hIntPerm :
-      ComputableInPolyTimeWithOracle (bitGraph encBoolTable ZeroOnePermanent)
-        IntPermanent encIntTable encIntBin :=
-    metricReducible_intPermanent_zeroOnePermanent.computableInPolyTimeWithOracle
-      (p := p + 1) fun B =>
-        (hp B).trans_lt (Nat.pow_lt_pow_right (by norm_num) (by simp))
   let D' : Decoder (encProd encIntTable encNat) :=
     (Decoder.list (Decoder.list Decoder.intBin)).pair Decoder.nat
   have hdec : ComputableInPolyTime D'.decode encBits (encProd encIntTable encNat) :=
@@ -106,7 +97,8 @@ private theorem bitGraph_intPermanent_mem_PWithOracle_zeroOnePermanent :
   have hdelim :
       ComputableInPolyTimeWithOracle (bitGraph encBoolTable ZeroOnePermanent)
         (fun w => delimCode encIntBin (IntPermanent (D'.decode w).1)) encBits encNat :=
-    (hIntPerm.map (computableInPolyTime_delimCode encIntBin)).preprocess
+    (intPermanent_computableInPolyTimeWithOracle_zeroOnePermanent.map
+      (computableInPolyTime_delimCode encIntBin)).preprocess
       ((ComputableInPolyTime.fst encIntTable encNat).comp hdec)
   let check : List Bool → ℕ → Bool := fun w d =>
     decide (encProd encIntTable encNat (D'.decode w) = w) && d.testBit (D'.decode w).2
