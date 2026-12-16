@@ -6340,6 +6340,7 @@ public import CslibFrontier.Foundations.RingTheory.CutIntersection
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Instances
 public import CslibFrontier.Foundations.LinearAlgebra.WittQuadratic.ChevalleyDickson
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.GridDrawing.Strand
+public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.PackingFormat
 public import CslibFrontier.DataStructure.DisjointSet.WordRAM.Model
 public import CslibFrontier.Crypto.Game.CloseTo.RejectedProgramming
 public import CslibFrontier.Crypto.Computational.DiscreteLog.Interpolation
