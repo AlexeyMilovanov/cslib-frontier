@@ -50,6 +50,8 @@ All results are original library infrastructure; no cited theorem is formalized 
   polynomial.
 * `Cslib.Circuits.Arithmetic.partialDecoderIntCode`: strict polynomial-time decoder for raw
   integer circuit codes.
+* `Cslib.Circuits.Arithmetic.intCodeDecoder`: total polynomial-time decoder for raw integer
+  circuit codes, backed by `partialDecoderIntCode`.
 * `Cslib.Circuits.Arithmetic.intModularOutputs`: outputs of a raw integer circuit code modulo a
   runtime modulus.
 
@@ -145,6 +147,14 @@ list, to that pair. Whether the pair is the code of a circuit is a separate chec
 (`computableInPolyTime_isSome_ofCode`). -/
 def partialDecoderIntCode : PartialDecoder encIntArithCode :=
   Circuit.partialDecoderCode (partialDecoderArithOp (.ofDecoder Decoder.intBin))
+
+/-- A total decoder for raw integer circuit codes, backed by `partialDecoderIntCode`. -/
+def intCodeDecoder : Decoder encIntArithCode where
+  decode w := (partialDecoderIntCode.decode w).getD ([], [])
+  decode_enc c := by rw [partialDecoderIntCode.decode_enc]; rfl
+  computable :=
+    (ComputableInPolyTime.optionGetDWithInput partialDecoderIntCode.computable
+      (ComputableInPolyTime.const ([], []))).exists_degree
 
 /-! ### Evaluation with a runtime modulus -/
 

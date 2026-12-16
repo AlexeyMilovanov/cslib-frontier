@@ -7708,6 +7708,7 @@ public import CslibFrontier.Computability.Distributed.OrientedCycle.LCL.Linear
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.FibonacciHeap.MinPQ.Program
 public import CslibFrontier.Computability.Complexity.Fagin.Layout
 public import CslibFrontier.Computability.WordRAM.AddressSpace
+public import CslibFrontier.Computability.Circuit.Arithmetic.DivisionElimination
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.CubicMatching
 public import CslibFrontier.Computability.Complexity.Reduction.Isomorphism.SchroederBernstein
 public import CslibFrontier.Foundations.BooleanAnalysis.CentralLimit
@@ -10878,6 +10879,7 @@ public import CslibFrontier.Logics.Propositional.CSP.UnsatVal
 public import CslibFrontier.Logics.FirstOrder.Reduction.QuantifierFree
 public import CslibFrontier.Foundations.Data.List.EmitChain
 public import CslibFrontier.Tactic.StrideOmega
+public import CslibFrontier.Computability.Circuit.Arithmetic.KabanetsImpagliazzo.Division
 public import CslibFrontier.DataStructure.PriorityQueue.BinaryHeap.Native.Program
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.OnWords
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Machine

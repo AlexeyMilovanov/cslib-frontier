@@ -32,6 +32,7 @@ import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Lowness
 import CslibFrontier.Computability.Complexity.Classes.Oracle.SubexpLowness
 import CslibFrontier.Computability.Complexity.Classes.Time.Subexp
+import CslibFrontier.Computability.Complexity.Reduction.BitHard
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary.Decode
@@ -384,11 +385,6 @@ private theorem mem_coRP_image_of_partialDecoder {α : Type} {enc : α ↪ List 
   · obtain ⟨a, haA, rfl⟩ : w ∈ enc '' A := by simpa using hw
     have ha : a ∉ Aᶜ := by simpa using haA
     simpa [W, D.decode_enc] using (hspec a).2 ha r
-
-/-- Every encoded problem reduces in polynomial time to its bit-string image along `enc`. -/
-private theorem polyTimeReducible_image {α : Type} (enc : α ↪ List Bool) (A : Set α) :
-    PolyTimeReducible enc encBits A (enc '' A) :=
-  ⟨enc, ComputableInPolyTime.of_eq fun _ => rfl, fun _ => enc.injective.mem_set_image.symm⟩
 
 /-- **Encoded division-free rational PIT as a raw bit-string language lies in `coRP encBits`**
 ([KabanetsImpagliazzo2004], [AroraBarak07]), via `PIT_mem_coRP` and a strict polynomial-time partial
