@@ -74,7 +74,7 @@ coefficient bit-lengths, rather than the stronger clause-count theorem of
      tree-like mod-`p` Tseitin upper bound for general primes `p` (whereas here we formalize
      DAG-like `p = 2`, matching [RazTzameret2008] Theorem 19 at `p = 2`).
    - Instantiating on `grid3TseitinCNF n` (`3-CNF`, max degree `≤ 3`) and constant-degree expanders
-     (`RotationMap.expander`) yields unconditional exponential separations of Cook–Reckhow bit-size
+     (`RotationMap.expander`) yields superpolynomial separations of Cook–Reckhow bit-size
      `Res(⊕)` over both canonical Resolution
      (`ResLin.not_exists_polynomiallyBounded_resolution_simulates_resXor`) and bounded-depth
      Hilbert `AC⁰`-Frege
@@ -138,7 +138,7 @@ coefficient bit-lengths, rather than the stronger clause-count theorem of
   `grid3TseitinCNF n`).
 * `Cslib.Logic.PL.ResLin.not_exists_polynomiallyBounded_resolution_simulates_resXor`,
   `Cslib.Logic.PL.ResLin.not_exists_polynomiallyBounded_bdFrege_simulates_resXor_3cnf`:
-  unconditional exponential separations `Resolution ⊊_{exp} Res(⊕)` and `AC⁰-Frege ⊉ Res(⊕)`
+  unconditional superpolynomial separations `Resolution ⊊ Res(⊕)` and `AC⁰-Frege ⊉ Res(⊕)`
   (the latter on 3-CNFs).
 * `Cslib.Logic.PL.ResLin.two_pow_le_bitSize_sq_bvp`: library-original exponential Cook–Reckhow
   binary-coefficient bit-size lower bound for DAG-like `Res(lin_ℚ)` refuting `BVP_0(n)` for all
@@ -1062,7 +1062,8 @@ theorem refutableInBitSize_resXor_grid3Tseitin (n : ℕ) :
   rw [hcard]
   norm_num
 
-/-- **Unconditional exponential separation `AC⁰-Frege ⊉ Res(⊕)` on a 3-CNF Tseitin family**
+/-- **Unconditional superpolynomial separation `AC⁰-Frege ⊉ Res(⊕)` on a 3-CNF Tseitin family**,
+from the stretched-exponential `Frege.exists_two_pow_le_symbolSize_of_grid3Tseitin_refutation`
 ([RazTzameret2008] Theorem 19 at `p = 2`; [BenSasson2002]): for every fixed alternation depth `d`,
 no `PolynomiallyBounded` function simulates Cook–Reckhow bit-size `Res(⊕)`
 (`ResXorRefutableInBitSize`) in depth-`d` Hilbert `Frege` (`Frege.proofSize`) on the 3-CNF family
@@ -1103,7 +1104,8 @@ theorem not_exists_polynomiallyBounded_bdFrege_simulates_resXor_3cnf (d : ℕ) :
   rw [hrpow, Nat.floor_natCast, Nat.mul_div_cancel_left _ (by decide : 0 < 512)] at h1
   exact absurd (h1.trans hsz') (not_le_of_gt hs_lt)
 
-/-- **Strict exponential separation `Resolution ⊊_{exp} Res(⊕)`**
+/-- **Superpolynomial separation `Resolution ⊊ Res(⊕)`**, from the `exp (n / (960 * 36000 ^ 2))`
+Resolution lower bound on `n`-vertex expanders (`Tseitin.exp_div_le_of_refutableInSize`)
 ([RazTzameret2008] Prop. 1 & Theorem 19 at `p = 2`; [Urquhart1987]; [BenSassonWigderson2001]):
 `Res(⊕)` linearly simulates Resolution (`toResLin_of_resolution`) and refutes bounded-degree
 expander Tseitin formulas in quadratic Cook–Reckhow bit-size (`refutableInBitSize_resXor_tseitin`),

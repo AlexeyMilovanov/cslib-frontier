@@ -53,8 +53,8 @@ doubly-exponential weights can blow up line count exponentially).
    resolution step uses only literal axioms, additions, and division by `2`, so resolution
    simulates directly into `CP₂` (and `CP`) with line `maxWeight ≤ 4 * w + 2` and support at
    most `2 * w` (`IsProof.cuttingPlanesDiv2_weight`); combined with
-   `refutableInBitSize_pigeonhole`, `CP₂` refutes `PHP^{n+1}_n` in polynomial bit-size and is
-   exponentially stronger than resolution.
+   `refutableInBitSize_pigeonhole`, `CP₂` refutes `PHP^{n+1}_n` in polynomial bit-size, whereas
+   resolution needs `2 ^ (n / 24)` lines (`CNF.two_pow_le_of_refutableInSize_pigeonhole`).
 
 ## Main definitions
 
@@ -83,7 +83,7 @@ doubly-exponential weights can blow up line count exponentially).
   simulation of resolution by `CP₂` and `CP`.
 * `Cslib.Logic.PL.CuttingPlanesDiv2.refutableInBitSize_pigeonhole`,
   `Cslib.Logic.PL.CuttingPlanesDiv2.not_exists_polynomiallyBounded_refutableInBitSize_pigeonhole`:
-  polynomial bit-size `CP₂` refutations of `PHP^m_n` and exponential bit-size separation from
+  polynomial bit-size `CP₂` refutations of `PHP^m_n` and superpolynomial separation from
   resolution.
 
 ## References
@@ -1128,9 +1128,11 @@ theorem refutableInBitSize_pigeonhole {m n : ℕ} (h : n < m) :
         ((m * n + 1) * (Nat.log 2 (2 * m + 1) + 2)) + 1) ^ 5) :=
   (CuttingPlanes.refutableInBitSize_pigeonhole h).toDivTwo
 
-/-- **Exponential bit-size separation of `CP₂` from resolution on `PHP^{n+1}_n`**:
+/-- **Superpolynomial bit-size separation of `CP₂` from resolution on `PHP^{n+1}_n`**:
 no polynomially bounded `f` turns every `CP₂` refutation of `PHP^{n+1}_n` of bit-size at most `B`
-into a resolution refutation of at most `f B` lines. -/
+into a resolution refutation of at most `f B` lines. The explicit bounds behind it are
+`2 ^ (n / 24)` resolution lines (`CNF.two_pow_le_of_refutableInSize_pigeonhole`) and the polynomial
+of `refutableInBitSize_pigeonhole`. -/
 theorem not_exists_polynomiallyBounded_refutableInBitSize_pigeonhole :
     ¬ ∃ f : ℕ → ℕ, PolynomiallyBounded f ∧ ∀ n B,
       RefutableInBitSize (CNF.pigeonhole (n + 1) n).toIneqs B →

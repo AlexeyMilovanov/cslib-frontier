@@ -28,7 +28,7 @@ magnitude and binary encoding length of the integer coefficients and right-hand-
 
 This module introduces canonical magnitude and bit-length measures on integer linear inequalities
 and cutting planes proofs, proves their basic algebraic properties, and upgrades the polynomial
-`PHP^m_n` refutation and exponential separation from resolution to the full bit-size measure.
+`PHP^m_n` refutation and superpolynomial separation from resolution to the full bit-size measure.
 
 ## Main definitions
 
@@ -859,10 +859,12 @@ theorem refutableInBitSize_pigeonhole_succ (n : ℕ) :
       ((n + 1) * (n + 2) ^ 2 * (((n + 1) * n + 1) * (Nat.log 2 (2 * (n + 1) + 1) + 2))) :=
   refutableInBitSize_pigeonhole n.lt_succ_self
 
-/-- **Exponential separation of cutting planes from resolution under full bit-size**
+/-- **Superpolynomial separation of cutting planes from resolution under full bit-size**
 [Cook, Coullard and Turán][CookCoullardTuran1987] [Haken][Haken1985]: no polynomially bounded `f`
 turns every cutting planes refutation of `PHP^{n+1}_n` of bit-size at most `B` into a resolution
-refutation of at most `f B` lines. -/
+refutation of at most `f B` lines. The explicit bounds behind it are `2 ^ (n / 24)` resolution lines
+(`CNF.two_pow_le_of_refutableInSize_pigeonhole`) and the polynomial of
+`refutableInBitSize_pigeonhole_succ`. -/
 theorem not_exists_polynomiallyBounded_refutableInBitSize_pigeonhole :
     ¬ ∃ f : ℕ → ℕ, PolynomiallyBounded f ∧ ∀ n B,
       RefutableInBitSize (pigeonhole (n + 1) n).toIneqs B →

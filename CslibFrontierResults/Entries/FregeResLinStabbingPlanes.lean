@@ -48,7 +48,8 @@ register_result "mod3-tseitin-nullstellensatz-degree" where
     Ω(m) simultaneously over every field K."
 
 register_result "bounded-depth-frege-count-two" where
-  title := "Ajtai / BIKPP exponential AC⁰-Frege lower bound and Frege separation on Count₂"
+  title := "Ajtai / BIKPP stretched-exponential AC⁰-Frege lower bound and superpolynomial Frege \
+    separation on Count₂"
   topic := "proof complexity"
   sources := [
     { paper := Ajtai1990, theorem := unverified, locator := unverified },
@@ -66,8 +67,9 @@ register_result "bounded-depth-frege-count-two" where
     graph-matching switching lemma (exists_extension_canonTree_height_lt), stretched-exponential \
     lower bounds 2^(⌊n^(1 / (2 * 4^d))⌋ / 256) on both unbounded-fan-in DMFrege and \
     bounded-alternation-depth Hilbert Frege proof size (Formula.altDepth ≤ d), polynomial-size \
-    ordinary Frege refutations via balanced masked XOR trees, and the unconditional \
-    non-simulation AC⁰-Frege <_{exp} Frege. Paywalled/print-only sources remain unverified."
+    ordinary Frege refutations via balanced masked XOR trees, and that no \
+    polynomially bounded function translates them into depth-d ones. Paywalled/print-only \
+    sources remain unverified."
 
 register_result "bounded-depth-frege-grid-tseitin" where
   title := "Ben-Sasson stretched-exponential AC⁰-Frege lower bounds and superpolynomial Frege \

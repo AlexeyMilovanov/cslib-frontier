@@ -18,12 +18,13 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
-# Exponential `AC⁰`-Frege lower bound and polynomial `Frege` upper bound for `Count₂`
+# Stretched-exponential `AC⁰`-Frege lower bound and polynomial `Frege` upper bound for `Count₂`
 
 This module formalizes the Ajtai (1990) / Beame–Impagliazzo–Krajíček–Pitassi–Pudlák (1994/1996)
-unconditional exponential separation between bounded-depth `AC⁰`-Frege and ordinary non-extended
-`Frege` on the odd-set `MOD₂` Counting Principle `Count₂(2n + 1)`
-(`Cslib.Logic.PL.CNF.countTwo (2 * n + 1)`) [Ajtai1990], [BeameEtAl1996]:
+unconditional separation between bounded-depth `AC⁰`-Frege and ordinary non-extended `Frege` on the
+odd-set `MOD₂` Counting Principle `Count₂(2n + 1)` (`Cslib.Logic.PL.CNF.countTwo (2 * n + 1)`)
+[Ajtai1990], [BeameEtAl1996]. The bounded-depth lower bound is stretched-exponential in `n` and the
+`Frege` upper bound is polynomial, so no polynomially bounded translation exists:
 
 1. **`Count₂` Switching Lemma (`exists_extension_canonTree_height_lt`):**
    - Instantiates the shared `PartialMatching` / `MatchingTree` / `canonTree` Razborov switching
@@ -39,7 +40,7 @@ unconditional exponential separation between bounded-depth `AC⁰`-Frege and ord
      `256 ^ (2 * 4 ^ d) ≤ n` (`Frege.two_pow_le_symbolSize_of_countTwo_refutation`), together with
      the matching unbounded-fan-in `DMFrege` lower bound
      (`CountTwo.DMFrege.two_pow_le_proofSize_of_countTwo_refutation`).
-3. **Polynomial-size non-extended `Frege` upper bound and `AC⁰-Frege <_{exp} Frege` separation:**
+3. **Polynomial-size non-extended `Frege` upper bound and superpolynomial separation:**
    - Balanced masked disjunction trees `maskedOr` agree with balanced masked XOR trees
      (`CslibFrontier/Logics/Propositional/Frege/TseitinUpperBound.lean`) on every vertex's
      incident edges by pairwise disjointness (`atMostOneClause`), and `atLeastOneClause` forces
@@ -67,7 +68,7 @@ unconditional exponential separation between bounded-depth `AC⁰`-Frege and ord
 * `Cslib.Logic.PL.Frege.exists_isProof_symbolSize_countTwo`: polynomial total-symbol-size
   ordinary `Frege` refutations of `Count₂(2n + 1)`.
 * `Cslib.Logic.PL.Frege.not_exists_polynomiallyBounded_bdFrege_simulates_countTwo`: unconditional
-  exponential separation `AC⁰-Frege <_{exp} Frege` on `Count₂`.
+  superpolynomial separation of `Frege` from `AC⁰`-Frege on `Count₂`.
 
 ## References
 
@@ -584,7 +585,7 @@ theorem exists_forall_pow_lt_symbolSize_of_countTwo_refutation (d c : ℕ) :
     (hdom n hn).trans_le
       (two_pow_le_symbolSize_of_countTwo_refutation hproof href hdepth (hn₀.trans hn))⟩
 
-/-! ### Part 5: Polynomial-size non-extended `Frege` upper bound and `AC⁰-Frege <_{exp} Frege` -/
+/-! ### Part 5: Polynomial-size non-extended `Frege` upper bound and superpolynomial separation -/
 
 section UpperBound
 
@@ -1365,10 +1366,13 @@ theorem exists_isProof_symbolSize_countTwo (n : ℕ) :
   unfold countTwoFregeSizeBound
   exact Nat.mul_le_mul_left _ (Nat.add_le_add (Nat.mul_le_mul_left _ hpow4) hpow4)
 
-/-- **Unconditional exponential separation `AC⁰-Frege <_{exp} Frege` on the `MOD₂` Counting
+/-- **Unconditional superpolynomial separation of `Frege` from `AC⁰`-Frege on the `MOD₂` Counting
 Principle (`Count₂`)** [Ajtai1990], [BeameEtAl1996]: for every fixed alternation depth `d`, no
 polynomially bounded function translates ordinary `Frege` refutations of `Count₂(2n + 1)` into
-depth-`d` `Frege` refutations. -/
+depth-`d` `Frege` refutations. The explicit bounds behind it are the stretched-exponential lower
+bound `2 ^ (⌊n ^ (1 / (2 * 4 ^ d))⌋ / 256)` at depth `d`, for `256 ^ (2 * 4 ^ d) ≤ n`
+(`two_pow_le_symbolSize_of_countTwo_refutation`), and the polynomial upper bound
+`countTwoFregeSizeBound n` (`exists_isProof_symbolSize_countTwo`). -/
 theorem not_exists_polynomiallyBounded_bdFrege_simulates_countTwo (d : ℕ) :
     ¬ ∃ f : ℕ → ℕ, PolynomiallyBounded f ∧ ∀ n s,
       (∃ L, IsProof ((CNF.countTwo (2 * n + 1)).map Clause.toFormula) L ∧
