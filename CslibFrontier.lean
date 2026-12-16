@@ -11984,6 +11984,7 @@ public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.Checkpoint
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Blossom.Transport
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.CoinStep
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Uni.CmpU
+public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.GridPlanarity
 public import CslibFrontier.Probability.MartonTransportation
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DenseCase.Scan
 public import CslibFrontier.Logics.Propositional.Frege.Basis.Context

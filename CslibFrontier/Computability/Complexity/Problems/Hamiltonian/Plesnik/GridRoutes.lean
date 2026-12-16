@@ -1261,6 +1261,7 @@ private theorem complementTerminal (F : Formula n) (v : Fin (n + 1)) (positive e
     (variableComplement_planar F v) ExclusiveOr.slabGraph_vertices hi).symm.trans lookup)
 
 /-- Use the complement tile's boundary arc to enter or leave the basic slot's tile. -/
+@[expose]
 def complementStationRoute (F : Formula n) (v : Fin (n + 1)) (positive exit : Bool) : Route :=
   let tile := complementPatch F v
   let i := complementPort F v positive
