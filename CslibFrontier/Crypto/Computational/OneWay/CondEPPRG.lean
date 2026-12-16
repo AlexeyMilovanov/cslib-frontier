@@ -40,8 +40,8 @@ This module formalizes conditional entropy-preserving pseudorandom generators
 [Y. Liu and R. Pass, *On One-Way Functions and Kolmogorov Complexity*][LiuPass2020]. All section,
 definition, theorem, lemma, and page locators follow the full version `arXiv:2009.11514v1`
 (and ECCC TR20-052): Section 5 (Definition 5.1, §5.1, p. 11; Lemma 5.1, §5.3, p. 14; Lemma 5.2,
-§5.3, p. 15; Theorem 5.5, §5.3, p. 15) and Appendix A (printed pp. 21–23, PDF pp. 22–24). Note that
-in `arXiv:2009.11514v1`, `Theorem` and `Definition` share one section counter while `Lemma` and
+§5.3, p. 15; Theorems 5.5–5.6, §5.3, pp. 15–17) and Appendix A (printed pp. 21–23, PDF pp. 22–24).
+In `arXiv:2009.11514v1`, `Theorem` and `Definition` share one section counter while `Lemma` and
 `Fact` share a separate section counter.
 
 ## Main definitions
@@ -61,10 +61,11 @@ in `arXiv:2009.11514v1`, `Theorem` and `Definition` share one section counter wh
   bucket $S_{n, r}$ has cardinality at least $2^n / (n + 1)$ and every $x \in S_{n, r}$ has fiber
   cardinality in $[2^r, 2^{r + 1})$
   ([Liu and Pass, Lemma 5.2 and Claim 3, §5.3, p. 15 of arXiv:2009.11514v1][LiuPass2020]).
-* `Cslib.Crypto.OneWay.exists_condEPPRG`: every one-way function yields a
-  $(1 / n^\delta, \gamma)$-condEP-PRG for any prescribed stretch factor $\gamma$ and polynomial
-  security exponent $\delta$
-  ([Liu and Pass, Theorem 5.5, §5.3, p. 15 of arXiv:2009.11514v1][LiuPass2020]).
+* `Cslib.Crypto.coreSeedLen_ge_succ`, `Cslib.Crypto.eventually_coreSeedLen_succ_le_pow`: lower and
+  eventual polynomial upper bounds for the core seed length.
+
+The construction and its security proof are in
+`CslibFrontier.Crypto.Computational.OneWay.CondEPPRG.Schedule`.
 
 ## References
 
@@ -425,15 +426,13 @@ private def mMax (d γ_core k : ℕ) : ℕ :=
 /-- Total number of rows in the second universal hash matrix $h_2$ at core parameter $k$. -/
 private def h2Rows (d γ_core k : ℕ) : ℕ := k + mMax d γ_core k
 
-/-- Core seed length at OWF input length $k$:
-$\mathrm{regWidth}(k) + k + k \cdot \mathrm{imgLen}(k) +
-\mathrm{h2Rows}(d, \gamma_{\text{core}}, k) \cdot k$. -/
-private def coreSeedLen (imgLen : ℕ → ℕ) (d γ_core k : ℕ) : ℕ :=
+/-- Core seed length at input length `k`: the regularity header, input, and two hash matrices. -/
+def coreSeedLen (imgLen : ℕ → ℕ) (d γ_core k : ℕ) : ℕ :=
   regWidth k + k + k * imgLen k + h2Rows d γ_core k * k
 
-/-- Actual Goldreich–Levin bit count extracted at core parameter $k$ and total seed length $n$. -/
-private def mActual (d γ k n : ℕ) : ℕ :=
-  2 * (d * Nat.log 2 k) + Nat.log 2 k + 1 + γ * Nat.log 2 n
+/-- Goldreich–Levin bit count at core parameter `k` and log seed length `ℓ`. -/
+private def mActual (d γ k ℓ : ℕ) : ℕ :=
+  2 * (d * Nat.log 2 k) + Nat.log 2 k + 1 + γ * ℓ
 
 /-- Number of LHL bits extracted from $x$ by $h_2$ for regularity index $r$. -/
 private def l2Val (d k r : ℕ) : ℕ := min (r - d * Nat.log 2 k) (k - 2 * (d * Nat.log 2 k))
@@ -455,13 +454,59 @@ private theorem l1Val_add_le_of_gap {d k r : ℕ} (hgap : r + d * Nat.log 2 k �
   have hsum := l1Val_add_l2Val d k r; have hl2 := l2Val_eq_of_gap hgap; omega
 private theorem mActual_le_mMax {d γ γ_core k n : ℕ}
     (hlog : γ * Nat.log 2 n ≤ γ_core * Nat.log 2 k) :
-    mActual d γ k n ≤ mMax d γ_core k := by unfold mActual mMax; omega
+    mActual d γ k (Nat.log 2 n) ≤ mMax d γ_core k := by unfold mActual mMax; omega
 private theorem lhlPrefixLen_add_mActual {d γ k n : ℕ}
     (hle : 2 * (d * Nat.log 2 k) + Nat.log 2 k + 1 ≤ n) :
-    lhlPrefixLen d k n + mActual d γ k n = n + γ * Nat.log 2 n := by
+    lhlPrefixLen d k n + mActual d γ k (Nat.log 2 n) = n + γ * Nat.log 2 n := by
   unfold lhlPrefixLen mActual; omega
-private theorem coreSeedLen_ge_succ (imgLen : ℕ → ℕ) (d γ_core k : ℕ) :
+
+/-- The core seed contains at least `k + 1` bits. -/
+theorem coreSeedLen_ge_succ (imgLen : ℕ → ℕ) (d γ_core k : ℕ) :
     k + 1 ≤ coreSeedLen imgLen d γ_core k := by unfold coreSeedLen regWidth; omega
+
+/-- If `imgLen` has a polynomial bound, then the core seed length at `k + 1` is eventually
+bounded by a fixed power of `k`. -/
+theorem eventually_coreSeedLen_succ_le_pow {imgLen : ℕ → ℕ} {c_i d_i : ℕ}
+    (himg : ∀ k, imgLen k ≤ c_i * (k + 1) ^ d_i) (d γ_core : ℕ) :
+    ∀ᶠ k : ℕ in atTop, coreSeedLen imgLen d γ_core (k + 1) ≤ k ^ (d_i + 4) := by
+  filter_upwards [eventually_ge_atTop (max 8 (c_i * 2 ^ d_i + 2 * d + γ_core + 4))] with k hk
+  have hk8 : 8 ≤ k := le_trans (le_max_left _ _) hk
+  have hkM := (le_max_right _ _).trans hk
+  have hlog : Nat.log 2 (k + 1) ≤ k + 1 := Nat.log_le_self 2 (k + 1)
+  have himg_k1 : imgLen (k + 1) ≤ k ^ (d_i + 1) := calc
+    imgLen (k + 1) ≤ c_i * (k + 2) ^ d_i := himg (k + 1)
+    _ ≤ c_i * (2 * k) ^ d_i := by gcongr; omega
+    _ = c_i * 2 ^ d_i * k ^ d_i := by rw [mul_pow]; ring
+    _ ≤ k * k ^ d_i := by gcongr; omega
+    _ = k ^ (d_i + 1) := (pow_succ' k d_i).symm
+  have hh2 : h2Rows d γ_core (k + 1) ≤ 2 * k ^ 2 := by
+    have hd := Nat.mul_le_mul_left d hlog
+    have hγ := Nat.mul_le_mul_left γ_core hlog
+    have hlin : h2Rows d γ_core (k + 1) ≤ (2 * d + γ_core + 3) * (k + 1) := by
+      rw [show (2 * d + γ_core + 3) * (k + 1) =
+        2 * (d * (k + 1)) + γ_core * (k + 1) + 3 * (k + 1) by ring]
+      unfold h2Rows mMax
+      omega
+    calc h2Rows d γ_core (k + 1) ≤ (2 * d + γ_core + 3) * (k + 1) := hlin
+      _ ≤ k * (2 * k) := by gcongr <;> omega
+      _ = 2 * k ^ 2 := by ring
+  have hpow2 : k ^ (d_i + 2) ≤ k ^ (d_i + 3) :=
+    Nat.pow_le_pow_right (by omega) (by omega)
+  have hpow3 : k ^ 3 ≤ k ^ (d_i + 3) :=
+    Nat.pow_le_pow_right (by omega) (by omega)
+  have hsq : 8 * k ≤ k ^ 2 := by rw [sq]; exact Nat.mul_le_mul_right k hk8
+  have hpow_sq : k ^ 2 ≤ k ^ (d_i + 3) :=
+    Nat.pow_le_pow_right (by omega) (by omega)
+  calc coreSeedLen imgLen d γ_core (k + 1)
+      ≤ 2 * k ^ (d_i + 3) + (2 * k) * k ^ (d_i + 1) + (2 * k ^ 2) * (2 * k) := by
+        unfold coreSeedLen regWidth
+        gcongr <;> omega
+    _ = 2 * k ^ (d_i + 3) + 2 * k ^ (d_i + 2) + 4 * k ^ 3 := by
+        rw [show 2 * k * k ^ (d_i + 1) = 2 * k ^ (d_i + 2) by rw [pow_succ']; ring]
+        ring
+    _ ≤ k * k ^ (d_i + 3) :=
+        (by omega : _ ≤ 8 * k ^ (d_i + 3)).trans (Nat.mul_le_mul_right _ hk8)
+    _ = k ^ (d_i + 4) := (pow_succ' k (d_i + 3)).symm
 
 @[local fun_prop]
 private theorem computableInPolyTime_regWidth {α : Type} {encode : α ↪ List Bool}
@@ -469,29 +514,30 @@ private theorem computableInPolyTime_regWidth {α : Type} {encode : α ↪ List 
     ComputableInPolyTime (fun a => regWidth (k a)) encode encUnary := by unfold regWidth; fun_prop
 
 @[local fun_prop]
-private theorem computableInPolyTime_mMax {α : Type} {encode : α ↪ List Bool}
-    (d γ_core : ℕ) {k : α → ℕ} (hk : ComputableInPolyTime k encode encUnary) :
-    ComputableInPolyTime (fun a => mMax d γ_core (k a)) encode encUnary := by unfold mMax; fun_prop
-
-@[local fun_prop]
 private theorem computableInPolyTime_h2Rows {α : Type} {encode : α ↪ List Bool}
-    (d γ_core : ℕ) {k : α → ℕ} (hk : ComputableInPolyTime k encode encUnary) :
-    ComputableInPolyTime (fun a => h2Rows d γ_core (k a)) encode encUnary := by
-  unfold h2Rows; fun_prop
+    {d γ k : α → ℕ} (hd : ComputableInPolyTime d encode encUnary)
+    (hγ : ComputableInPolyTime γ encode encUnary) (hk : ComputableInPolyTime k encode encUnary) :
+    ComputableInPolyTime (fun a => h2Rows (d a) (γ a) (k a)) encode encUnary := by
+  unfold h2Rows mMax
+  fun_prop
 
 @[local fun_prop]
 private theorem computableInPolyTime_coreSeedLen {α : Type} {encode : α ↪ List Bool}
     {imgLen : ℕ → ℕ} (himgLen : ComputableInPolyTime imgLen encUnary encUnary)
-    (d γ_core : ℕ) {k : α → ℕ} (hk : ComputableInPolyTime k encode encUnary) :
-    ComputableInPolyTime (fun a => coreSeedLen imgLen d γ_core (k a)) encode encUnary := by
-  unfold coreSeedLen; fun_prop
+    {d γ k : α → ℕ} (hd : ComputableInPolyTime d encode encUnary)
+    (hγ : ComputableInPolyTime γ encode encUnary) (hk : ComputableInPolyTime k encode encUnary) :
+    ComputableInPolyTime (fun a => coreSeedLen imgLen (d a) (γ a) (k a)) encode encUnary := by
+  unfold coreSeedLen
+  fun_prop
 
 @[local fun_prop]
 private theorem computableInPolyTime_mActual {α : Type} {encode : α ↪ List Bool}
-    (d γ : ℕ) {k n : α → ℕ}
-    (hk : ComputableInPolyTime k encode encUnary) (hn : ComputableInPolyTime n encode encUnary) :
-    ComputableInPolyTime (fun a => mActual d γ (k a) (n a)) encode encUnary := by
-  unfold mActual; fun_prop
+    {d γ k ℓ : α → ℕ} (hd : ComputableInPolyTime d encode encUnary)
+    (hγ : ComputableInPolyTime γ encode encUnary) (hk : ComputableInPolyTime k encode encUnary)
+    (hℓ : ComputableInPolyTime ℓ encode encUnary) :
+    ComputableInPolyTime (fun a => mActual (d a) (γ a) (k a) (ℓ a)) encode encUnary := by
+  unfold mActual
+  fun_prop
 
 @[local fun_prop]
 private theorem computableInPolyTime_l2Val {α : Type} {encode : α ↪ List Bool}
@@ -505,76 +551,6 @@ private theorem computableInPolyTime_l1Val {α : Type} {encode : α ↪ List Boo
     (hk : ComputableInPolyTime k encode encUnary) (hr : ComputableInPolyTime r encode encUnary) :
     ComputableInPolyTime (fun a => l1Val d (k a) (r a)) encode encUnary := by unfold l1Val; fun_prop
 
-/-- Unpadded output of the conditional entropy-preserving generator on seed `z`:
-`pad ++ h1 ++ LinearHash.wordHash l1 h1 (g x) ++ h2 ++ LinearHash.wordHash (l2 + mActual) h2 x`. -/
-private def rawGen (g : List Bool → List Bool) (imgLen : ℕ → ℕ) (d γ_core γ : ℕ)
-    (z : List Bool) : List Bool :=
-  let n := z.length
-  let k := GeneratorReindex.parameter (coreSeedLen imgLen d γ_core) n
-  let w := regWidth k
-  let r := boundedBinaryValue k (z.take w)
-  let l1 := l1Val d k r
-  let l2 := l2Val d k r
-  let x := (z.drop w).take k
-  let h1 := (z.drop (w + k)).take (k * imgLen k)
-  let h2 := (z.drop (w + k + k * imgLen k)).take (h2Rows d γ_core k * k)
-  let pad := z.drop (coreSeedLen imgLen d γ_core k)
-  pad ++ h1 ++ LinearHash.wordHash l1 h1 (g x) ++
-    h2 ++ LinearHash.wordHash (l2 + mActual d γ k n) h2 x
-
-/-- Full deterministic conditional entropy-preserving generator `G` ([Liu and Pass, Proof of
-Theorem 5.5, §5.3, pp. 15–16 and Appendix A, pp. 21–23 of arXiv:2009.11514v1][LiuPass2020]),
-normalized to output length `z.length + γ * Nat.log 2 z.length` on every input `z`. -/
-private def fullGen (g : List Bool → List Bool) (imgLen : ℕ → ℕ) (d γ_core γ : ℕ)
-    (z : List Bool) : List Bool :=
-  let targetLen := z.length + γ * Nat.log 2 z.length
-  (rawGen g imgLen d γ_core γ z ++ List.replicate targetLen false).take targetLen
-
-@[simp]
-private theorem length_fullGen (g : List Bool → List Bool) (imgLen : ℕ → ℕ) (d γ_core γ : ℕ)
-    (z : List Bool) :
-    (fullGen g imgLen d γ_core γ z).length = z.length + γ * Nat.log 2 z.length := by
-  simp only [fullGen, List.length_take, List.length_append, List.length_replicate,
-    min_eq_left (Nat.le_add_left _ _)]
-
-/-- When `coreSeedLen k ≤ z.length` and `2 * (d * Nat.log 2 k) ≤ k`, `rawGen` already has length
-`z.length + γ * Nat.log 2 z.length`, so `fullGen` equals `rawGen`. -/
-private theorem fullGen_eq_rawGen {g : List Bool → List Bool} {imgLen : ℕ → ℕ} {d γ_core γ : ℕ}
-    {z : List Bool}
-    (hfits : coreSeedLen imgLen d γ_core
-      (GeneratorReindex.parameter (coreSeedLen imgLen d γ_core) z.length) ≤ z.length)
-    (hk : 2 * (d * Nat.log 2
-      (GeneratorReindex.parameter (coreSeedLen imgLen d γ_core) z.length)) ≤
-        GeneratorReindex.parameter (coreSeedLen imgLen d γ_core) z.length) :
-    fullGen g imgLen d γ_core γ z = rawGen g imgLen d γ_core γ z := by
-  refine List.take_left' ?_
-  have := l1Val_add_l2Val d
-    (GeneratorReindex.parameter (coreSeedLen imgLen d γ_core) z.length)
-    (boundedBinaryValue (GeneratorReindex.parameter (coreSeedLen imgLen d γ_core) z.length)
-      (z.take (regWidth (GeneratorReindex.parameter (coreSeedLen imgLen d γ_core) z.length))))
-  simp only [rawGen, coreSeedLen, regWidth, mActual, List.length_append, List.length_drop,
-    List.length_take, LinearHash.length_wordHash] at hfits this ⊢
-  omega
-
-@[local fun_prop]
-private theorem computableInPolyTime_rawGen {g : List Bool → List Bool} {imgLen : ℕ → ℕ}
-    (hg : ComputableInPolyTime g encBits encBits)
-    (himgLen : ComputableInPolyTime imgLen encUnary encUnary)
-    (d γ_core γ : ℕ) :
-    ComputableInPolyTime (rawGen g imgLen d γ_core γ) encBits encBits := by
-  realize_ppt [rawGen]
-
-private theorem computableInPolyTime_fullGen {g : List Bool → List Bool} {imgLen : ℕ → ℕ}
-    (hg : ComputableInPolyTime g encBits encBits)
-    (himgLen : ComputableInPolyTime imgLen encUnary encUnary)
-    (d γ_core γ : ℕ) :
-    ComputableInPolyTime (fullGen g imgLen d γ_core γ) encBits encBits := by
-  realize_ppt [fullGen]
-
-/-! ### Seed packing and conditioning events $E_n$ -/
-
-/-- Product of a nonempty finset with `Finset.univ` under `PMF.uniformOfFinset` factors into
-independent sampling from `PMF.uniformOfFinset` and `PMF.uniformOfFintype`. -/
 private theorem uniformOfFinset_product_univ {α β : Type*} [Fintype β] [Nonempty β]
     (s : Finset α) (hs : s.Nonempty) :
     PMF.uniformOfFinset (s ×ˢ (Finset.univ : Finset β)) (hs.product Finset.univ_nonempty) =
@@ -596,20 +572,21 @@ private abbrev RestTuple (imgLen : ℕ → ℕ) (d γ_core k n : ℕ) : Type :=
   BitString (k * imgLen k) × BitString (h2Rows d γ_core k * k) ×
     BitString (n - coreSeedLen imgLen d γ_core k)
 
-/-- Structured seed tuple `(x, h1, h2, pad)` at core parameter `k` and seed length `n`. -/
+/-- Product space of the bucket sample and the independent uniform draws. -/
 private abbrev SeedTuple (imgLen : ℕ → ℕ) (d γ_core k n : ℕ) : Type :=
   BitString k × RestTuple imgLen d γ_core k n
 
 /-- Concatenate the regularity header `binaryWord (regWidth k) r` with `x, h1, h2, pad`. -/
 private def packSeedWords {imgLen : ℕ → ℕ} {d γ_core k n : ℕ} (r : ℕ)
     (t : SeedTuple imgLen d γ_core k n) : List Bool :=
-  binaryWord (regWidth k) r ++ List.ofFn t.1 ++ List.ofFn t.2.1 ++
-    List.ofFn t.2.2.1 ++ List.ofFn t.2.2.2
+  let (x, h1, h2, pad) := t
+  binaryWord (regWidth k) r ++ List.ofFn x ++ List.ofFn h1 ++ List.ofFn h2 ++ List.ofFn pad
 
 private theorem length_packSeedWords {imgLen : ℕ → ℕ} {d γ_core k n r : ℕ}
     (hr : r ≤ k) (hfits : coreSeedLen imgLen d γ_core k ≤ n)
     (t : SeedTuple imgLen d γ_core k n) :
     (packSeedWords r t).length = n := by
+  obtain ⟨x, h1, h2, pad⟩ := t
   have hrw : (binaryWord (regWidth k) r).length = regWidth k :=
     length_binaryWord (lt_two_pow_regWidth hr)
   have hcs : coreSeedLen imgLen d γ_core k =
@@ -646,99 +623,7 @@ private theorem ofFn_packSeedEmb {imgLen : ℕ → ℕ} {d γ_core k n r : ℕ}
   (congrArg List.ofFn (congrFun (Function.Embedding.coeFn_mk _ _) t)).trans
     (ofFn_ofList (length_packSeedWords hr hfits t))
 
-/-- Evaluating `fullGen` on a packed seed (when `coreSeedLen k ≤ n` and `2 * (d * log₂ k) ≤ k`)
-recovers the exact concatenation of `pad`, `h1`, `wordHash l1 h1 (g x)`, `h2`, and
-`wordHash (l2 + mActual) h2 x`. -/
-private theorem fullGen_packSeedWords (g : List Bool → List Bool) (imgLen : ℕ → ℕ)
-    (d γ_core γ n r : ℕ)
-    (hr : r ≤ GeneratorReindex.parameter (coreSeedLen imgLen d γ_core) n)
-    (hfits : coreSeedLen imgLen d γ_core
-      (GeneratorReindex.parameter (coreSeedLen imgLen d γ_core) n) ≤ n)
-    (hk_2d : 2 * (d * Nat.log 2
-      (GeneratorReindex.parameter (coreSeedLen imgLen d γ_core) n)) ≤
-        GeneratorReindex.parameter (coreSeedLen imgLen d γ_core) n)
-    (t : SeedTuple imgLen d γ_core
-      (GeneratorReindex.parameter (coreSeedLen imgLen d γ_core) n) n) :
-    let k := GeneratorReindex.parameter (coreSeedLen imgLen d γ_core) n
-    fullGen g imgLen d γ_core γ (packSeedWords r t) =
-      List.ofFn t.2.2.2 ++ List.ofFn t.2.1 ++
-        LinearHash.wordHash (l1Val d k r) (List.ofFn t.2.1) (g (List.ofFn t.1)) ++
-        List.ofFn t.2.2.1 ++
-        LinearHash.wordHash (l2Val d k r + mActual d γ k n)
-          (List.ofFn t.2.2.1) (List.ofFn t.1) := by
-  intro k
-  have hu0 : (binaryWord (regWidth k) r).length = regWidth k :=
-    length_binaryWord (lt_two_pow_regWidth hr)
-  have hlen : (packSeedWords r t).length = n := length_packSeedWords hr hfits t
-  have hpack : packSeedWords r t = binaryWord (regWidth k) r ++
-      (List.ofFn t.1 ++ (List.ofFn t.2.1 ++ (List.ofFn t.2.2.1 ++ List.ofFn t.2.2.2))) := by
-    simp only [packSeedWords, k, List.append_assoc]
-  rw [fullGen_eq_rawGen (by rwa [hlen]) (by rwa [hlen])]
-  unfold rawGen
-  dsimp only
-  rw [hlen]
-  dsimp only [k] at hu0 hpack ⊢
-  simp only [coreSeedLen, hpack, ← List.drop_drop, List.drop_left' hu0,
-    List.drop_left' List.length_ofFn, List.take_left' hu0, List.take_left' List.length_ofFn,
-    boundedBinaryValue_eq, binaryValue_binaryWord, Nat.min_eq_right hr]
-
-/-- Conditioning event $E_n \subseteq \mathrm{BitString}\; n$ at seed length $n$
-([Liu and Pass, Proof of Theorem 5.5, §5.3, pp. 15–16 of arXiv:2009.11514v1][LiuPass2020]). -/
-private noncomputable def condSeedSet (imgLen : ℕ → ℕ) (d γ_core : ℕ)
-    (S : ∀ k, Finset (BitString k)) (r : ∀ k, Fin (k + 1)) (n : ℕ) :
-    Finset (BitString n) :=
-  let k := GeneratorReindex.parameter (coreSeedLen imgLen d γ_core) n
-  if hfits : coreSeedLen imgLen d γ_core k ≤ n then
-    (S k ×ˢ (Finset.univ : Finset (RestTuple imgLen d γ_core k n))).map
-      (packSeedEmb (Nat.le_of_lt_succ (r k).isLt) hfits)
-  else Finset.univ
-
-private theorem condSeedSet_nonempty (imgLen : ℕ → ℕ) (d γ_core : ℕ)
-    (S : ∀ k, Finset (BitString k)) (hS : ∀ k, (S k).Nonempty)
-    (r : ∀ k, Fin (k + 1)) (n : ℕ) :
-    (condSeedSet imgLen d γ_core S r n).Nonempty := by
-  unfold condSeedSet
-  dsimp only
-  split_ifs
-  · exact Finset.map_nonempty.mpr ((hS _).product Finset.univ_nonempty)
-  · exact Finset.univ_nonempty
-
-/-- When `coreSeedLen k ≤ n` and `S k = S'`, sampling uniformly from `condSeedSet ... n` and
-converting to `List Bool` is identical to sampling `x ← uniformOfFinset S'` and independent uniform
-`h1, h2, pad` and applying `packSeedWords (r k).val`. -/
-private theorem uniformOfFinset_condSeedSet_map_ofFn (imgLen : ℕ → ℕ) (d γ_core : ℕ)
-    (S : ∀ k, Finset (BitString k)) (hS : ∀ k, (S k).Nonempty)
-    (r : ∀ k, Fin (k + 1)) {n k : ℕ}
-    (hk : k = GeneratorReindex.parameter (coreSeedLen imgLen d γ_core) n)
-    (hfits : coreSeedLen imgLen d γ_core k ≤ n)
-    {S' : Finset (BitString k)} (hS' : S'.Nonempty) (hS_eq : S k = S') :
-    (PMF.uniformOfFinset (condSeedSet imgLen d γ_core S r n)
-      (condSeedSet_nonempty imgLen d γ_core S hS r n)).map List.ofFn =
-      (PMF.uniformOfFinset S' hS').bind fun x =>
-        (PMF.uniformOfFintype (BitString (k * imgLen k))).bind fun h1 =>
-          (PMF.uniformOfFintype (BitString (h2Rows d γ_core k * k))).bind fun h2 =>
-            (PMF.uniformOfFintype (BitString (n - coreSeedLen imgLen d γ_core k))).map fun pad =>
-              packSeedWords (r k).val (x, h1, h2, pad) := by
-  classical
-  subst hS_eq hk
-  let k0 := GeneratorReindex.parameter (coreSeedLen imgLen d γ_core) n
-  have hpmf : PMF.uniformOfFinset (condSeedSet imgLen d γ_core S r n)
-      (condSeedSet_nonempty imgLen d γ_core S hS r n) =
-      (PMF.uniformOfFinset (S k0 ×ˢ (Finset.univ : Finset (RestTuple imgLen d γ_core k0 n)))
-        ((hS k0).product Finset.univ_nonempty)).map
-          (packSeedEmb (Nat.le_of_lt_succ (r k0).isLt) hfits) := by
-    rw [PMF.map_uniformOfFinset_of_injOn _ _ (Function.Injective.injOn (packSeedEmb _ _).injective)]
-    congr 1
-    rw [← Finset.map_eq_image]
-    unfold condSeedSet
-    exact dite_eq_left hfits
-  rw [hpmf, PMF.map_comp, uniformOfFinset_product_univ (hs := hS k0)]
-  simp only [pmf_norm, RestTuple, ← PMF.uniformOfFintype_prod, ofFn_packSeedEmb]
-  rfl
-
-/-! ### Leftover hash statistical distance and conditional entropy preservation -/
-
-/-- Any initial row prefix of a flat uniform Boolean matrix is two-universal. -/
+/-- A prefix of the rows of a uniform hash matrix gives a two-universal family. -/
 private theorem isTwoUniversal_block_prefix {n m count : ℕ} (h : m ≤ count) :
     IsTwoUniversal (PMF.uniformOfFintype (BitString (count * n)))
       (fun matrix => LinearHash.hash (block matrix ∘ Fin.castLE h)) := by
@@ -971,86 +856,6 @@ private theorem unifCoreDist_bind_pad_append (k imgLen_k m1 m2 c2 padLen : ℕ) 
   simp only [pmf_norm, unifCoreDist]
   pmf_swap
 
-private theorem entropy_fullGen_condSeedSet_ge (g : List Bool → List Bool) (imgLen : ℕ → ℕ)
-    (d γ_core γ : ℕ) (S : ∀ k, Finset (BitString k)) (hS : ∀ k, (S k).Nonempty)
-    (r : ∀ k, Fin (k + 1)) {n k : ℕ}
-    (hk : k = GeneratorReindex.parameter (coreSeedLen imgLen d γ_core) n)
-    (hfits : coreSeedLen imgLen d γ_core k ≤ n)
-    (hlhl_pos : 1 ≤ lhlPrefixLen d k n)
-    (hk_2d : 2 * (d * Nat.log 2 k) ≤ k)
-    (hg_len : ∀ x : BitString k, (g (List.ofFn x)).length = imgLen k)
-    (hS_eq : S k = regularityBucket
-      (fun x : BitString k => ofList (imgLen k) (g (List.ofFn x))) (r k))
-    (hdist : dist
-      (coreLHLDist (fun x : BitString k => ofList (imgLen k) (g (List.ofFn x))) (r k)
-        (hS_eq ▸ hS k) (l1Val_le d k (r k).val) (l2Val_le_h2Rows d γ_core k (r k).val))
-      (unifCoreDist k (imgLen k) (l1Val d k (r k).val) (l2Val d k (r k).val)
-        (h2Rows d γ_core k)) ≤ 1 / (lhlPrefixLen d k n : ℝ) ^ 2) :
-    ((lhlPrefixLen d k n : ℝ) - 2) ≤
-      PMF.entropy ((PMF.uniformOfFinset (condSeedSet imgLen d γ_core S r n)
-        (condSeedSet_nonempty imgLen d γ_core S hS r n)).map fun x =>
-          ofList (n + γ * Nat.log 2 n) (fullGen g imgLen d γ_core γ (List.ofFn x))) := by
-  subst hk
-  set k := GeneratorReindex.parameter (coreSeedLen imgLen d γ_core) n
-  let f (x : BitString k) : BitString (imgLen k) := ofList (imgLen k) (g (List.ofFn x))
-  have hS_reg : (regularityBucket f (r k)).Nonempty := hS_eq ▸ hS k
-  let m_lhl := lhlPrefixLen d k n
-  let padLen := n - coreSeedLen imgLen d γ_core k
-  let m1 := l1Val d k (r k).val
-  let m2 := l2Val d k (r k).val
-  let c2 := h2Rows d γ_core k
-  let D_lhl := ((PMF.uniformOfFinset (condSeedSet imgLen d γ_core S r n)
-    (condSeedSet_nonempty imgLen d γ_core S hS r n)).map List.ofFn).map fun z =>
-      ofList m_lhl ((fullGen g imgLen d γ_core γ z).take m_lhl)
-  let packWord
-      (c : (BitString (k * imgLen k) × BitString m1) × (BitString (c2 * k) × BitString m2)) :=
-    (PMF.uniformOfFintype (BitString padLen)).map fun pad =>
-      List.ofFn pad ++ List.ofFn c.1.1 ++ List.ofFn c.1.2 ++ List.ofFn c.2.1 ++ List.ofFn c.2.2
-  let packLHL c := (packWord c).map (ofList m_lhl)
-  have hlen := lhlPrefixLen_split imgLen d γ_core (r k).val hfits hk_2d
-  have hreal_lhl : D_lhl = (coreLHLDist f (r k) hS_reg (l1Val_le d k (r k).val)
-      (l2Val_le_h2Rows d γ_core k (r k).val)).bind packLHL := by
-    dsimp only [D_lhl, coreLHLDist, packLHL, packWord]
-    rw [uniformOfFinset_condSeedSet_map_ofFn imgLen d γ_core S hS r rfl hfits hS_reg hS_eq]
-    simp only [pmf_norm]
-    pmf_swap with x h1 h2 pad
-    congr 2
-    rw [fullGen_packSeedWords g imgLen d γ_core γ n (r k).val
-      (Nat.le_of_lt_succ (r k).isLt) hfits hk_2d (x, h1, h2, pad)]
-    set u := List.ofFn pad ++ List.ofFn h1 ++
-      LinearHash.wordHash m1 (List.ofFn h1) (g (List.ofFn x)) ++ List.ofFn h2
-    have hu : m_lhl = u.length + m2 := by
-      simp only [u, List.length_append, List.length_ofFn, LinearHash.length_wordHash]
-      exact hlen.symm
-    rw [hu, List.take_append, List.take_of_length_le (Nat.le_add_right _ _),
-      Nat.add_sub_cancel_left, wordHash_take (Nat.le_add_right m2 _),
-      wordHash_ofFn_prefix (l2Val_le_h2Rows d γ_core k (r k).val)]
-    dsimp only [u]
-    rw [show g (List.ofFn x) = List.ofFn (f x) from (ofFn_ofList (hg_len x)).symm,
-      wordHash_ofFn_prefix (l1Val_le d k (r k).val)]
-    rfl
-  have hunif_lhl : (unifCoreDist k (imgLen k) m1 m2 c2).bind packLHL =
-      PMF.uniformOfFintype (BitString m_lhl) := by
-    rw [show (unifCoreDist k (imgLen k) m1 m2 c2).bind packLHL =
-        ((unifCoreDist k (imgLen k) m1 m2 c2).bind packWord).map (ofList m_lhl) from
-        (PMF.map_bind ..).symm,
-      unifCoreDist_bind_pad_append, hlen, Cslib.BitString.uniformList_ofList]
-  refine (entropy_ge_of_dist_uniform_le hlhl_pos D_lhl (by
-    rw [hreal_lhl, ← hunif_lhl]
-    exact (PMF.dist_bind_le _ _ packLHL).trans hdist)).trans ?_
-  have hmap : D_lhl = ((PMF.uniformOfFinset (condSeedSet imgLen d γ_core S r n)
-      (condSeedSet_nonempty imgLen d γ_core S hS r n)).map fun x =>
-        ofList (n + γ * Nat.log 2 n) (fullGen g imgLen d γ_core γ (List.ofFn x))).map
-          fun y => ofList m_lhl (List.ofFn y) := by
-    simp only [D_lhl, PMF.map_comp, Function.comp_def]
-    refine congrArg (PMF.map · _) (funext fun x => ?_)
-    rw [ofFn_ofList (by simp only [length_fullGen, List.length_ofFn]), BitString.ofList_take]
-  rw [hmap]
-  exact PMF.entropy_map_le _ _
-
-/-! ### Goldreich–Levin hybrid reduction and PPT inverter -/
-
-/-- Overwrite row `idx` of a flat `k`-column Boolean matrix word `h2` with `query`. -/
 private def spliceMatrixWord (k idx : ℕ) (h2 query : List Bool) : List Bool :=
   h2.take (idx * k) ++ query ++ h2.drop ((idx + 1) * k)
 
@@ -1191,7 +996,7 @@ private noncomputable def stepAuxInverter (g : List Bool → List Bool) (imgLen 
   let r_word ← BitString.sampleList 1
   let pol_word ← BitString.sampleList 1
   let z_tail ← BitString.sampleList
-    (mActual d γ k (coreSeedLen imgLen d γ_core k + n_offset) - (j + 1))
+    (mActual d γ k (Nat.log 2 (coreSeedLen imgLen d γ_core k + n_offset)) - (j + 1))
   let coins ← BitString.sampleList
     (condCoinBudget c_eval d_eval γ (coreSeedLen imgLen d γ_core k + n_offset))
   innerGuessInverter g evaluate d γ_core deg
@@ -1217,29 +1022,7 @@ private theorem isPPTOn_stepAuxInverter {α : Type} {encode : α ↪ List Bool}
       c_eval d_eval deg (k a) (r_val a) (n_offset a) (j a) (image a)) := by
   realize_ppt [stepAuxInverter]
 
-/-- Complete uniform PPT inverter reducing conditional PRG distinguishing to inverting `g`:
-samples `r_val`, `n_offset`, and hybrid step `j` in dyadic ranges and runs `stepAuxInverter`. -/
-private noncomputable def condInverter (g : List Bool → List Bool) (imgLen : ℕ → ℕ)
-    (evaluate : (ℕ × List Bool) → List Bool → Bool)
-    (d γ_core γ c_eval d_eval deg : ℕ) : Inverter := fun k image => do
-  let r_val ← ProbComp.sampleDyadicIndex (k + 1)
-  let n_offset ← ProbComp.sampleDyadicIndex (coreSeedLen imgLen d γ_core (k + 1))
-  let j ← ProbComp.sampleDyadicIndex
-    (mActual d γ k (coreSeedLen imgLen d γ_core k + n_offset))
-  stepAuxInverter g imgLen evaluate d γ_core γ c_eval d_eval deg k r_val n_offset j image
-
-private theorem isPPT_condInverter {g : List Bool → List Bool} {imgLen : ℕ → ℕ}
-    {evaluate : (ℕ × List Bool) → List Bool → Bool}
-    (hg : ComputableInPolyTime g encBits encBits)
-    (himgLen : ComputableInPolyTime imgLen encUnary encUnary)
-    (hevaluate : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × List Bool => evaluate p.1 p.2)
-      (encProd (encProd encUnary encBits) encBits) encBool)
-    (d γ_core γ c_eval d_eval deg : ℕ) :
-    IsPPT encBits (condInverter g imgLen evaluate d γ_core γ c_eval d_eval deg) := by
-  realize_ppt [condInverter]
-
-/-- Typed finite predictor matching `wordStepPredictor`. -/
+/-- The linear predictor on block rows and bit strings, implemented by the word predictor. -/
 private def stepPredictor (evaluate : (ℕ × List Bool) → List Bool → Bool)
     (n k imgLen_k d γ_core r_val j : ℕ)
     (pad h1 r_word pol_word z_tail coins : List Bool)
@@ -1543,7 +1326,7 @@ private theorem eval_stepAuxInverter_map_eq (g : List Bool → List Bool) (imgLe
     (evaluate : (ℕ × List Bool) → List Bool → Bool)
     (d γ_core γ c_eval d_eval deg r_val n_offset j : ℕ) :
     let n := coreSeedLen imgLen d γ_core k + n_offset
-    let m := mActual d γ k n
+    let m := mActual d γ k (Nat.log 2 n)
     let coinLen := condCoinBudget c_eval d_eval γ n
     let Aux := BitString n_offset × BitString (k * imgLen k) × BitString (m - (j + 1)) ×
       BitString coinLen
@@ -1585,10 +1368,10 @@ private theorem fiberHybrid_step_le (g : List Bool → List Bool) (imgLen : ℕ 
     (x₀ : BitString k)
     (evaluate : (ℕ × List Bool) → List Bool → Bool) (pol : Bool)
     (d γ_core γ c_eval d_eval deg r_val n_offset j : ℕ)
-    (hj : j < mActual d γ k (coreSeedLen imgLen d γ_core k + n_offset))
+    (hj : j < mActual d γ k (Nat.log 2 (coreSeedLen imgLen d γ_core k + n_offset)))
     (hidx_lt : l2Val d k r_val + j < h2Rows d γ_core k) :
     let n := coreSeedLen imgLen d γ_core k + n_offset
-    let m := mActual d γ k n
+    let m := mActual d γ k (Nat.log 2 n)
     let coinLen := condCoinBudget c_eval d_eval γ n
     2 * ((fiberHybridAcceptDist f x₀ evaluate pol n d γ_core r_val n_offset m coinLen (j + 1)
           (Nat.succ_le_of_lt hidx_lt) true).toReal -
@@ -1684,76 +1467,7 @@ private theorem sum_range_le_mul_sampleDyadicIndex {α : Type} (bound : ℕ)
   sum_le_mul_sampleDyadicIndex bound (Finset.range bound)
     (Finset.range_mono (lt_dyadicSize bound).le) P E
 
-/-- Telescoped hybrid inequality across all `m = mActual d γ k n` steps on the fiber of `x₀`,
-bounded by `condInverter`. -/
-private theorem fiberHybrid_total_le (g : List Bool → List Bool) (imgLen : ℕ → ℕ)
-    {k : ℕ} (f : BitString k → BitString (imgLen k))
-    (hf : ∀ x : BitString k, g (List.ofFn x) = List.ofFn (f x))
-    (x₀ : BitString k)
-    (evaluate : (ℕ × List Bool) → List Bool → Bool) (pol : Bool)
-    (d γ_core γ c_eval d_eval deg r_val n_offset : ℕ)
-    (hr_le : r_val ≤ k + 1)
-    (hn_off_le : n_offset ≤ coreSeedLen imgLen d γ_core (k + 1))
-    (hm_le : l2Val d k r_val + mActual d γ k (coreSeedLen imgLen d γ_core k + n_offset) ≤
-      h2Rows d γ_core k) :
-    let n := coreSeedLen imgLen d γ_core k + n_offset
-    let m := mActual d γ k n
-    let coinLen := condCoinBudget c_eval d_eval γ n
-    2 * ((fiberHybridAcceptDist f x₀ evaluate pol n d γ_core r_val n_offset m coinLen m
-          hm_le true).toReal -
-        (fiberHybridAcceptDist f x₀ evaluate pol n d γ_core r_val n_offset m coinLen 0
-          (by omega) true).toReal) ≤
-      (m : ℝ) * fiberErr deg k (l2Val d k r_val) (Nat.card {x : BitString k // f x = f x₀}) +
-      (2 : ℝ) ^ (m + 1) * (dyadicSize m : ℝ) *
-        (dyadicSize (coreSeedLen imgLen d γ_core (k + 1)) : ℝ) *
-        (dyadicSize (k + 1) : ℝ) *
-        (((ProbComp.eval (condInverter g imgLen evaluate d γ_core γ c_eval d_eval deg
-          k (List.ofFn (f x₀)))).map
-            (fun w => decide (g w = List.ofFn (f x₀)))) true).toReal := by
-  intro n m coinLen
-  let F (j : ℕ) : ℝ :=
-    if hj : l2Val d k r_val + j ≤ h2Rows d γ_core k then
-      (fiberHybridAcceptDist f x₀ evaluate pol n d γ_core r_val n_offset m coinLen j hj true).toReal
-    else 0
-  let C : ℝ := fiberErr deg k (l2Val d k r_val) (Nat.card {x : BitString k // f x = f x₀})
-  let stepInv (j : ℕ) : ℝ :=
-    (((ProbComp.eval (stepAuxInverter g imgLen evaluate d γ_core γ c_eval d_eval deg
-      k r_val n_offset j (List.ofFn (f x₀)))).map
-        (fun w => decide (g w = List.ofFn (f x₀)))) true).toReal
-  have hsum_step : 2 * (F m - F 0) ≤
-      (m : ℝ) * C + (2 : ℝ) ^ (m + 1) * ∑ j ∈ Finset.range m, stepInv j := by
-    rw [← Finset.sum_range_sub, Finset.mul_sum, Finset.mul_sum,
-      show (m : ℝ) * C = ∑ _j ∈ Finset.range m, C by simp, ← Finset.sum_add_distrib]
-    refine Finset.sum_le_sum fun j hj => ?_
-    have hj_lt : j < m := Finset.mem_range.mp hj
-    have hidx_lt : l2Val d k r_val + j < h2Rows d γ_core k := by dsimp only [m, n] at hj_lt; omega
-    rw [show F (j + 1) = _ from dite_eq_left (Nat.succ_le_of_lt hidx_lt),
-      show F j = _ from dite_eq_left hidx_lt.le]
-    refine (fiberHybrid_step_le g imgLen f hf x₀ evaluate pol d γ_core γ c_eval d_eval deg
-      r_val n_offset j hj_lt hidx_lt).trans (add_le_add le_rfl ?_)
-    exact mul_le_mul_of_nonneg_right
-      (pow_le_pow_right₀ (by norm_num) (by dsimp [m] at hj_lt; omega)) ENNReal.toReal_nonneg
-  let E (w : List Bool) := decide (g w = List.ofFn (f x₀))
-  let runOff r_v n_off := do
-    let j ← ProbComp.sampleDyadicIndex (mActual d γ k (coreSeedLen imgLen d γ_core k + n_off))
-    stepAuxInverter g imgLen evaluate d γ_core γ c_eval d_eval deg k r_v n_off j (List.ofFn (f x₀))
-  have hdyadic := (sum_range_le_mul_sampleDyadicIndex m
-    (stepAuxInverter g imgLen evaluate d γ_core γ c_eval d_eval deg k r_val n_offset ·
-      (List.ofFn (f x₀))) E).trans <|
-    mul_le_mul_of_nonneg_left
-      ((single_le_mul_sampleDyadicIndex (coreSeedLen imgLen d γ_core (k + 1)) n_offset hn_off_le
-        (runOff r_val) E).trans <|
-        mul_le_mul_of_nonneg_left (single_le_mul_sampleDyadicIndex (k + 1) r_val hr_le
-          (fun r_v => do
-            let n_off ← ProbComp.sampleDyadicIndex (coreSeedLen imgLen d γ_core (k + 1))
-            runOff r_v n_off) E) (by positivity))
-      (by positivity)
-  rw [show F m = _ from dite_eq_left hm_le,
-    show F 0 = _ from dite_eq_left (by omega)] at hsum_step
-  refine hsum_step.trans (add_le_add le_rfl ?_)
-  simpa only [mul_assoc, condInverter, E, runOff, stepInv] using
-    mul_le_mul_of_nonneg_left hdyadic (by positivity : (0 : ℝ) ≤ (2 : ℝ) ^ (m + 1))
-
+/-- Expand inversion success as a uniform average of pointwise success probabilities. -/
 private theorem inversionGame_succProbability_eq (g : List Bool → List Bool) {k imgLen_k : ℕ}
     (f : BitString k → BitString imgLen_k)
     (hf : ∀ x : BitString k, g (List.ofFn x) = List.ofFn (f x))
@@ -1769,65 +1483,7 @@ private theorem inversionGame_succProbability_eq (g : List Bool → List Bool) {
   rw [hf x₀]
   rfl
 
-/-- Telescoped hybrid inequality averaged over a dense regularity bucket $S_{k, r}$ under the
-regularity gap $r + d \lfloor \log_2 k \rfloor \le k$. -/
-private theorem bucketHybrid_total_le (g : List Bool → List Bool) (imgLen : ℕ → ℕ)
-    {k : ℕ} (f : BitString k → BitString (imgLen k))
-    (hf : ∀ x : BitString k, g (List.ofFn x) = List.ofFn (f x))
-    (r : Fin (k + 1)) (hS : (regularityBucket f r).Nonempty)
-    (hdense : 2 ^ k ≤ (k + 1) * (regularityBucket f r).card)
-    (evaluate : (ℕ × List Bool) → List Bool → Bool) (pol : Bool)
-    (d γ_core γ c_eval d_eval deg n_offset n : ℕ)
-    (hn_eq : coreSeedLen imgLen d γ_core k + n_offset = n)
-    (hgap : r.val + d * Nat.log 2 k ≤ k)
-    (hn_off_le : n_offset ≤ coreSeedLen imgLen d γ_core (k + 1))
-    (hm_le : l2Val d k r.val + mActual d γ k n ≤ h2Rows d γ_core k) :
-    let m := mActual d γ k n
-    let coinLen := condCoinBudget c_eval d_eval γ n
-    let side := PMF.uniformOfFinset (regularityBucket f r) hS
-    2 * (((side.bind fun x₀ =>
-          fiberHybridAcceptDist f x₀ evaluate pol n d γ_core r.val n_offset m coinLen m
-            hm_le) true).toReal -
-        ((side.bind fun x₀ =>
-          fiberHybridAcceptDist f x₀ evaluate pol n d γ_core r.val n_offset m coinLen 0
-            (by omega)) true).toReal) ≤
-      (m : ℝ) * (1 / (GoldreichLevin.precision deg k : ℝ) +
-        2 * Real.sqrt (1 / (2 : ℝ) ^ (d * Nat.log 2 k))) +
-      (2 : ℝ) ^ (m + 1) * (dyadicSize m : ℝ) *
-        (dyadicSize (coreSeedLen imgLen d γ_core (k + 1)) : ℝ) *
-        (dyadicSize (k + 1) : ℝ) * (k + 1 : ℝ) *
-        (Game.succProbability (ProbComp.eval
-          (inversionGame g
-            (condInverter g imgLen evaluate d γ_core γ c_eval d_eval deg) k)) : ℝ) := by
-  subst hn_eq
-  intro m coinLen side
-  let n := coreSeedLen imgLen d γ_core k + n_offset
-  let invX (x₀ : BitString k) : ℝ :=
-    (((ProbComp.eval (condInverter g imgLen evaluate d γ_core γ c_eval d_eval deg
-      k (List.ofFn (f x₀)))).map (fun w => decide (g w = List.ofFn (f x₀)))) true).toReal
-  let W : ℝ := (2 : ℝ) ^ (m + 1) * (dyadicSize m : ℝ) *
-    (dyadicSize (coreSeedLen imgLen d γ_core (k + 1)) : ℝ) * (dyadicSize (k + 1) : ℝ)
-  refine (two_mul_bind_sub_toReal_le side
-    (fun x₀ => fiberHybridAcceptDist f x₀ evaluate pol n d γ_core r.val n_offset m coinLen m hm_le)
-    (fun x₀ => fiberHybridAcceptDist f x₀ evaluate pol n d γ_core r.val n_offset m coinLen 0
-      (by omega))
-    ((m : ℝ) * (1 / (GoldreichLevin.precision deg k : ℝ) +
-      2 * Real.sqrt (1 / (2 : ℝ) ^ (d * Nat.log 2 k)))) W invX fun x₀ ha => ?_).trans ?_
-  · have hx₀ : x₀ ∈ regularityBucket f r :=
-      (PMF.mem_support_uniformOfFinset_iff hS x₀).mp ha
-    refine (fiberHybrid_total_le g imgLen f hf x₀ evaluate pol d γ_core γ c_eval d_eval deg
-      r.val n_offset r.isLt.le hn_off_le hm_le).trans (add_le_add ?_ le_rfl)
-    exact mul_le_mul_of_nonneg_left
-      (add_le_add le_rfl (sqrt_l2Val_fiber_le (by norm_num) hgap
-        (by exact_mod_cast (card_fiber_of_mem_regularityBucket f r hx₀).1)))
-      (Nat.cast_nonneg _)
-  · refine add_le_add le_rfl ?_
-    have hbucket_le := sum_uniformOfFinset_le_mul_uniformOfFintype (regularityBucket f r) hS hdense
-      invX (fun _ => ENNReal.toReal_nonneg)
-    rw [← inversionGame_succProbability_eq g f hf
-      (condInverter g imgLen evaluate d γ_core γ c_eval d_eval deg)] at hbucket_le
-    simpa only [W, mul_assoc] using mul_le_mul_of_nonneg_left hbucket_le (by positivity : 0 ≤ W)
-
+/-- Averaging over the bucket absorbs the resampling of a point in the same fiber. -/
 private theorem bind_fiberHybridAcceptDist_eq {k imgLen_k : ℕ}
     (f : BitString k → BitString imgLen_k) (r : Fin (k + 1))
     (hS : (regularityBucket f r).Nonempty)
@@ -1911,42 +1567,15 @@ private theorem unifCoreDist_bind_evalCore_eq (k imgLen_k m1 m2 c2 : ℕ)
     simp only [BitString.uniformList, pmf_norm]
   rw [hstep, unifCoreDist_bind_pad_append, ← BitString.uniformList_add, hL]
 
-/-- At hybrid step `j = mActual d γ k n`, averaging `fiberHybridAcceptDist` over $S_{k, r(k)}$
-equals the real conditional generator output distribution on `condSeedSet` fed into the twisted
-distinguisher. -/
-private theorem bind_fiberHybridAcceptDist_top_eq (g : List Bool → List Bool) (imgLen : ℕ → ℕ)
-    (d γ_core γ : ℕ) (S : ∀ k, Finset (BitString k)) (hS : ∀ k, (S k).Nonempty)
-    (r : ∀ k, Fin (k + 1))
-    (evaluate : (ℕ × List Bool) → List Bool → Bool) (pol : Bool)
-    {n k coinLen : ℕ}
-    (hk : k = GeneratorReindex.parameter (coreSeedLen imgLen d γ_core) n)
-    (hfits : coreSeedLen imgLen d γ_core k ≤ n)
-    (hk_2d : 2 * (d * Nat.log 2 k) ≤ k)
-    (hf : ∀ x : BitString k, g (List.ofFn x) = List.ofFn (ofList (imgLen k) (g (List.ofFn x))))
-    (hS_eq : S k = regularityBucket
-      (fun x : BitString k => ofList (imgLen k) (g (List.ofFn x))) (r k))
-    (hm_le : l2Val d k (r k).val + mActual d γ k n ≤ h2Rows d γ_core k) :
-    let f (x : BitString k) : BitString (imgLen k) := ofList (imgLen k) (g (List.ofFn x))
-    ((PMF.uniformOfFinset (regularityBucket f (r k)) (hS_eq ▸ hS k)).bind fun x₀ =>
-      fiberHybridAcceptDist f x₀ evaluate pol n d γ_core (r k).val
-        (n - coreSeedLen imgLen d γ_core k) (mActual d γ k n) coinLen (mActual d γ k n) hm_le) =
-    ((PMF.uniformOfFinset (condSeedSet imgLen d γ_core S r n)
-      (condSeedSet_nonempty imgLen d γ_core S hS r n)).map List.ofFn).bind fun seed =>
-        (BitString.uniformList coinLen).map fun coins =>
-          (evaluate (n, fullGen g imgLen d γ_core γ seed) coins) ^^ pol := by
-  subst hk
-  set k := GeneratorReindex.parameter (coreSeedLen imgLen d γ_core) n
-  intro f
-  rw [bind_fiberHybridAcceptDist_eq,
-    uniformOfFinset_condSeedSet_map_ofFn imgLen d γ_core S hS r rfl hfits (hS_eq ▸ hS k) hS_eq]
-  rw [Nat.sub_self, BitString.uniformList_zero]
-  simp only [pmf_norm, BitString.uniformList]
-  congr 1; funext x
-  pmf_swap with h1 h2 pad coins
-  rw [List.append_nil, fullGen_packSeedWords g imgLen d γ_core γ n (r k).val
-    (Nat.le_of_lt_succ (r k).isLt) hfits hk_2d (x, h1, h2, pad),
-    hf x, wordHash_ofFn_prefix hm_le h2 x]
-  rfl
+/-- The coin budget covers the encoded input of every challenge of the prescribed length. -/
+private theorem length_encProd_le_condCoinBudget (c_eval d_eval γ n : ℕ) {w : List Bool}
+    (hw : w.length = n + γ * Nat.log 2 n) :
+    c_eval * ((encProd encUnary encBits (n, w)).length + 1) ^ d_eval ≤
+      condCoinBudget c_eval d_eval γ n := by
+  unfold condCoinBudget
+  apply Nat.mul_le_mul_left
+  apply Nat.pow_le_pow_left
+  enc_len [hw]
 
 private theorem pow_le_two_pow_two_mul_log (B : ℕ) {k : ℕ} (hk : 2 ≤ k) :
     k ^ B ≤ 2 ^ (2 * B * Nat.log 2 k) := by
@@ -1972,163 +1601,6 @@ private theorem dist_bool_le_of_xor_sub_le (P₁ P₂ : PMF Bool) (B : ℝ)
       PMF.toReal_false_eq_one_sub] using h true
   rw [dist_bool, abs_sub_le_iff]
   exact ⟨hfalse, by linarith⟩
-
-private theorem length_encProd_le_condCoinBudget (c_eval d_eval γ n : ℕ) {w : List Bool}
-    (hw : w.length = n + γ * Nat.log 2 n) :
-    c_eval * ((encProd encUnary encBits (n, w)).length + 1) ^ d_eval ≤
-      condCoinBudget c_eval d_eval γ n := by
-  unfold condCoinBudget
-  apply Nat.mul_le_mul_left
-  apply Nat.pow_le_pow_left
-  enc_len [hw]
-
-/-- Combined conditional PRG distinguishing bound at seed length `n`:
-bounds the advantage of `adversary n` between `fullGen` on `condSeedSet` and `uniformList` by the
-sum of the LHL core error, the Goldreich–Levin precision error, the prefix fiber hash error, and
-the `condInverter` success probability. -/
-private theorem dist_condSeedSet_uniform_le (g : List Bool → List Bool) (imgLen : ℕ → ℕ)
-    (d γ_core γ c_eval d_eval deg : ℕ)
-    (S : ∀ k, Finset (BitString k)) (hS : ∀ k, (S k).Nonempty)
-    (r : ∀ k, Fin (k + 1))
-    (evaluate : (ℕ × List Bool) → List Bool → Bool)
-    (adversary : Distinguisher)
-    (hlaw : ∀ (a : ℕ × List Bool) length,
-      c_eval * ((encProd encUnary encBits a).length + 1) ^ d_eval ≤ length →
-      ProbComp.eval (adversary a.1 a.2) = (BitString.uniformList length).map (evaluate a))
-    {n k : ℕ}
-    (hk : k = GeneratorReindex.parameter (coreSeedLen imgLen d γ_core) n)
-    (hfits : coreSeedLen imgLen d γ_core k ≤ n)
-    (hlt_next : n < coreSeedLen imgLen d γ_core (k + 1))
-    (hk_2d : 2 * (d * Nat.log 2 k) ≤ k)
-    (hgap : (r k).val + d * Nat.log 2 k ≤ k)
-    (hm_le : l2Val d k (r k).val + mActual d γ k n ≤ h2Rows d γ_core k)
-    (hf : ∀ x : BitString k, g (List.ofFn x) = List.ofFn (ofList (imgLen k) (g (List.ofFn x))))
-    (hS_eq : S k = regularityBucket
-      (fun x : BitString k => ofList (imgLen k) (g (List.ofFn x))) (r k))
-    (hdense : 2 ^ k ≤ (k + 1) *
-      (regularityBucket (fun x : BitString k => ofList (imgLen k) (g (List.ofFn x))) (r k)).card) :
-    let m := mActual d γ k n
-    (Game.advantage
-      ((((PMF.uniformOfFinset (condSeedSet imgLen d γ_core S r n)
-        (condSeedSet_nonempty imgLen d γ_core S hS r n)).map List.ofFn).map
-          (fullGen g imgLen d γ_core γ)).bind fun y => ProbComp.eval (adversary n y))
-      ((BitString.uniformList (n + γ * Nat.log 2 n)).bind
-        fun y => ProbComp.eval (adversary n y)) : ℝ) ≤
-      Real.sqrt (2 * (k + 1 : ℝ) / (2 : ℝ) ^ (d * Nat.log 2 k)) +
-      (m : ℝ) / (2 * (GoldreichLevin.precision deg k : ℝ)) +
-      (m : ℝ) * Real.sqrt (1 / (2 : ℝ) ^ (d * Nat.log 2 k)) +
-      (1 / 2) * (2 : ℝ) ^ (m + 1) * (dyadicSize m : ℝ) *
-        (dyadicSize (coreSeedLen imgLen d γ_core (k + 1)) : ℝ) *
-        (dyadicSize (k + 1) : ℝ) * (k + 1 : ℝ) *
-        (Game.succProbability (ProbComp.eval
-          (inversionGame g
-            (condInverter g imgLen evaluate d γ_core γ c_eval d_eval deg) k)) : ℝ) := by
-  subst hk
-  set k := GeneratorReindex.parameter (coreSeedLen imgLen d γ_core) n
-  intro m
-  let f (x : BitString k) : BitString (imgLen k) := ofList (imgLen k) (g (List.ofFn x))
-  let hS_reg : (regularityBucket f (r k)).Nonempty := hS_eq ▸ hS k
-  let n_offset := n - coreSeedLen imgLen d γ_core k
-  let coinLen := condCoinBudget c_eval d_eval γ n
-  let evalWith (P : PMF (List Bool)) : PMF Bool :=
-    P.bind fun y => (BitString.uniformList coinLen).map (evaluate (n, y))
-  have heval_eq {α : Type} (μ : PMF α) (g_map : α → List Bool)
-      (hg_len : ∀ a, (g_map a).length = n + γ * Nat.log 2 n) :
-      ((μ.map g_map).bind fun y => ProbComp.eval (adversary n y)) = evalWith (μ.map g_map) := by
-    simp only [evalWith, PMF.bind_map, Function.comp_def]
-    exact congrArg _ (funext fun a => hlaw _ coinLen
-      (length_encProd_le_condCoinBudget c_eval d_eval γ n (hg_len a)))
-  let P₁ := evalWith (((PMF.uniformOfFinset (condSeedSet imgLen d γ_core S r n)
-      (condSeedSet_nonempty imgLen d γ_core S hS r n)).map List.ofFn).map
-      (fullGen g imgLen d γ_core γ))
-  let P₂ := evalWith (BitString.uniformList (n + γ * Nat.log 2 n))
-  have hreal : ((((PMF.uniformOfFinset (condSeedSet imgLen d γ_core S r n)
-      (condSeedSet_nonempty imgLen d γ_core S hS r n)).map List.ofFn).map
-      (fullGen g imgLen d γ_core γ)).bind fun y => ProbComp.eval (adversary n y)) = P₁ := by
-    simpa only [P₁, PMF.map_comp] using heval_eq _
-      (fullGen g imgLen d γ_core γ ∘ (List.ofFn : BitString n → List Bool))
-      fun x => (length_fullGen ..).trans (by rw [List.length_ofFn])
-  have hideal : ((BitString.uniformList (n + γ * Nat.log 2 n)).bind
-      fun y => ProbComp.eval (adversary n y)) = P₂ :=
-    heval_eq (PMF.uniformOfFintype (BitString (n + γ * Nat.log 2 n))) List.ofFn
-      fun _ => List.length_ofFn
-  rw [hreal, hideal, Game.advantage_eq_nnDist, coe_nnDist]
-  refine dist_bool_le_of_xor_sub_le P₁ P₂ _ fun pol => ?_
-  have hP₁ : P₁.map (· ^^ pol) =
-      (PMF.uniformOfFinset (regularityBucket f (r k)) hS_reg).bind fun x₀ =>
-        fiberHybridAcceptDist f x₀ evaluate pol n d γ_core (r k).val n_offset m
-          coinLen m hm_le := by
-    rw [bind_fiberHybridAcceptDist_top_eq g imgLen d γ_core γ S hS r evaluate pol
-      rfl hfits hk_2d hf hS_eq hm_le]
-    simp only [P₁, evalWith, pmf_norm]
-  have hL : n_offset + k * imgLen k + l1Val d k (r k).val + h2Rows d γ_core k * k +
-      l2Val d k (r k).val + m = n + γ * Nat.log 2 n := by
-    rw [lhlPrefixLen_split imgLen d γ_core (r k).val hfits hk_2d,
-      lhlPrefixLen_add_mActual (by unfold coreSeedLen regWidth at hfits; omega)]
-  have hP₂ : P₂.map (· ^^ pol) =
-      (unifCoreDist k (imgLen k) (l1Val d k (r k).val) (l2Val d k (r k).val)
-        (h2Rows d γ_core k)).bind (evalCore evaluate pol n n_offset m coinLen) := by
-    rw [unifCoreDist_bind_evalCore_eq _ _ _ _ _ _ _ _ _ _ _ _ hL]
-    simp only [P₂, evalWith, pmf_norm]
-  let P₀ : PMF Bool :=
-    (PMF.uniformOfFinset (regularityBucket f (r k)) hS_reg).bind fun x₀ =>
-      fiberHybridAcceptDist f x₀ evaluate pol n d γ_core (r k).val n_offset m coinLen 0
-        (l2Val_le_h2Rows d γ_core k (r k).val)
-  have hdist_core : (P₀ true).toReal - ((P₂.map (· ^^ pol)) true).toReal ≤
-      Real.sqrt (2 * (k + 1 : ℝ) / (2 : ℝ) ^ (d * Nat.log 2 k)) := by
-    refine ((le_abs_self _).trans_eq (dist_bool P₀ _).symm).trans ?_
-    dsimp only [P₀]
-    rw [bind_fiberHybridAcceptDist_zero_eq, hP₂]
-    exact (PMF.dist_bind_le _ _ _).trans
-      (dist_coreLHLDist_unifCoreDist_le_of_gap f (r k) hS_reg hdense hgap)
-  have hbucket := bucketHybrid_total_le g imgLen f hf (r k) hS_reg hdense evaluate pol
-    d γ_core γ c_eval d_eval deg n_offset n (Nat.add_sub_of_le hfits) hgap
-    (by dsimp [n_offset]; omega) hm_le
-  dsimp only [m, coinLen] at hbucket ⊢
-  rw [hP₁]
-  linarith [show (m : ℝ) * (1 / (GoldreichLevin.precision deg k : ℝ) +
-      2 * Real.sqrt (1 / (2 : ℝ) ^ (d * Nat.log 2 k))) =
-      2 * ((m : ℝ) / (2 * (GoldreichLevin.precision deg k : ℝ)) +
-        (m : ℝ) * Real.sqrt (1 / (2 : ℝ) ^ (d * Nat.log 2 k))) by ring]
-
-/-! ### Theorem 5.5: Existence of a conditional entropy-preserving PRG from any OWF -/
-
-private theorem eventually_coreSeedLen_succ_le_pow {imgLen : ℕ → ℕ} {c_i d_i : ℕ}
-    (himg : ∀ k, imgLen k ≤ c_i * (k + 1) ^ d_i) (d γ_core : ℕ) :
-    ∀ᶠ k : ℕ in atTop, coreSeedLen imgLen d γ_core (k + 1) ≤ k ^ (d_i + 4) := by
-  filter_upwards [eventually_ge_atTop (max 8 (c_i * 2 ^ d_i + 2 * d + γ_core + 4))] with k hk
-  have hk8 : 8 ≤ k := le_trans (le_max_left _ _) hk
-  have hkM : c_i * 2 ^ d_i + 2 * d + γ_core + 4 ≤ k := le_trans (le_max_right _ _) hk
-  have hlog : Nat.log 2 (k + 1) ≤ k + 1 := Nat.log_le_self 2 (k + 1)
-  have himg_k1 : imgLen (k + 1) ≤ k ^ (d_i + 1) := calc
-    imgLen (k + 1) ≤ c_i * (k + 2) ^ d_i := himg (k + 1)
-    _ ≤ c_i * (2 * k) ^ d_i := by gcongr; omega
-    _ = c_i * 2 ^ d_i * k ^ d_i := by rw [mul_pow]; ring
-    _ ≤ k * k ^ d_i := by gcongr; omega
-    _ = k ^ (d_i + 1) := (pow_succ' k d_i).symm
-  have hh2 : h2Rows d γ_core (k + 1) ≤ 2 * k ^ 2 := by
-    have hd := Nat.mul_le_mul_left d hlog
-    have hγ := Nat.mul_le_mul_left γ_core hlog
-    have hlin : h2Rows d γ_core (k + 1) ≤ (2 * d + γ_core + 3) * (k + 1) := by
-      rw [show (2 * d + γ_core + 3) * (k + 1) =
-        2 * (d * (k + 1)) + γ_core * (k + 1) + 3 * (k + 1) by ring]
-      unfold h2Rows mMax
-      omega
-    calc h2Rows d γ_core (k + 1) ≤ (2 * d + γ_core + 3) * (k + 1) := hlin
-      _ ≤ k * (2 * k) := by gcongr <;> omega
-      _ = 2 * k ^ 2 := by ring
-  have hpow2 : k ^ (d_i + 2) ≤ k ^ (d_i + 3) := Nat.pow_le_pow_right (by omega) (by omega)
-  have hpow3 : k ^ 3 ≤ k ^ (d_i + 3) := Nat.pow_le_pow_right (by omega) (by omega)
-  have hsq : 8 * k ≤ k ^ 2 := by rw [sq]; exact Nat.mul_le_mul_right k hk8
-  have hpow_sq : k ^ 2 ≤ k ^ (d_i + 3) := Nat.pow_le_pow_right (by omega) (by omega)
-  calc coreSeedLen imgLen d γ_core (k + 1)
-      ≤ 2 * k ^ (d_i + 3) + (2 * k) * k ^ (d_i + 1) + (2 * k ^ 2) * (2 * k) := by
-        unfold coreSeedLen regWidth
-        gcongr <;> omega
-    _ = 2 * k ^ (d_i + 3) + 2 * k ^ (d_i + 2) + 4 * k ^ 3 := by
-        rw [show 2 * k * k ^ (d_i + 1) = 2 * k ^ (d_i + 2) by rw [pow_succ']; ring]; ring
-    _ ≤ k * k ^ (d_i + 3) := (by omega : _ ≤ 8 * k ^ (d_i + 3)).trans (Nat.mul_le_mul_right _ hk8)
-    _ = k ^ (d_i + 4) := (pow_succ' k (d_i + 3)).symm
 
 private theorem sqrt_lhl_err_le {E δ k n : ℕ} (hk : 8 ≤ k) (hn_pos : 1 ≤ n) (hn : n ≤ k ^ E) :
     let d := 2 * (E * (2 * δ + 4) + 4)
@@ -2214,208 +1686,5 @@ private theorem inv_term_le {E δ d γ_core k n m cs_succ : ℕ} {succProb : ℝ
     _ ≤ 1 / (4 * (n : ℝ) ^ δ) := by
         rw [mul_one_div, div_le_div_iff₀ (by positivity) (by positivity), one_mul]
         exact_mod_cast hprod_nat
-
-private theorem coreSeedLen_parameter_bounds {imgLen : ℕ → ℕ} {d γ_core E n k : ℕ}
-    (hk : k = GeneratorReindex.parameter (coreSeedLen imgLen d γ_core) n)
-    (hn0 : coreSeedLen imgLen d γ_core 0 ≤ n)
-    (hcs_pow : coreSeedLen imgLen d γ_core (k + 1) ≤ k ^ E) :
-    coreSeedLen imgLen d γ_core k ≤ n ∧
-      n < coreSeedLen imgLen d γ_core (k + 1) ∧
-      n ≤ k ^ E ∧
-      k < n ∧
-      1 ≤ n := by
-  subst hk
-  have hfits := GeneratorReindex.parameter_fits hn0
-  have hlt_next :=
-    GeneratorReindex.lt_length_succ_parameter (coreSeedLen_ge_succ imgLen d γ_core) n
-  have hk_lt_n : GeneratorReindex.parameter (coreSeedLen imgLen d γ_core) n < n :=
-    lt_of_lt_of_le (Nat.lt_succ_self _) ((coreSeedLen_ge_succ imgLen d γ_core _).trans hfits)
-  exact ⟨hfits, hlt_next, hlt_next.le.trans hcs_pow, hk_lt_n, by omega⟩
-
-private theorem fullGen_condSeedSet_advantage_le
-    {g : List Bool → List Bool} {imgLen : ℕ → ℕ}
-    (himgLen : ∀ x, (g x).length = imgLen x.length)
-    (E δ γ d γ_core c_eval d_eval : ℕ)
-    (hd : d = 2 * (E * (2 * δ + 4) + 4)) (hγ_core : γ_core = γ * (2 * E))
-    (S : ∀ k, Finset (BitString k)) (hS : ∀ k, (S k).Nonempty) (r : ∀ k, Fin (k + 1))
-    (hS_eq : ∀ k,
-      S k = regularityBucket (fun x : BitString k => ofList (imgLen k) (g (List.ofFn x))) (r k))
-    (hdense : ∀ k, 2 ^ k ≤ (k + 1) * (S k).card)
-    (evaluate : (ℕ × List Bool) → List Bool → Bool) (adversary : Distinguisher)
-    (hlaw : ∀ (a : ℕ × List Bool) length,
-      c_eval * ((encProd encUnary encBits a).length + 1) ^ d_eval ≤ length →
-      ProbComp.eval (adversary a.1 a.2) = (BitString.uniformList length).map (evaluate a))
-    {n k : ℕ} (hk_eq : k = GeneratorReindex.parameter (coreSeedLen imgLen d γ_core) n)
-    (hn0 : coreSeedLen imgLen d γ_core 0 ≤ n)
-    (hk_min : 2 * d + γ_core + γ + 8 ≤ k)
-    (hk_2d : 2 * (d * Nat.log 2 k) ≤ k)
-    (hgap : (r k).val + d * Nat.log 2 k ≤ k)
-    (hcs_pow : coreSeedLen imgLen d γ_core (k + 1) ≤ k ^ E)
-    (hinv_le : (Game.succProbability (ProbComp.eval
-      (inversionGame g (condInverter g imgLen evaluate d γ_core γ c_eval d_eval
-        (E * (δ + 2) + 2)) k)) : ℝ) ≤
-      1 / ((k + 1 : ℝ) ^ ((2 * d + γ_core + 2) + 3 + (E + 1) + 2 + 2 + E * δ))) :
-    (Game.advantage
-      (condEPPRGRealGame (fullGen g imgLen d γ_core γ) (condSeedSet imgLen d γ_core S r)
-        (condSeedSet_nonempty imgLen d γ_core S hS r) adversary n)
-      (condEPPRGIdealGame γ adversary n) : ℝ) ≤ 1 / (n : ℝ) ^ δ := by
-  simp only [condEPPRGRealGame, condEPPRGIdealGame, distinguishingGame_eq_bind,
-    PMF.monad_bind_eq_bind]
-  subst hk_eq
-  set k := GeneratorReindex.parameter (coreSeedLen imgLen d γ_core) n
-  obtain ⟨hfits, hlt_next, hn_le_pow, hk_lt_n, hn_pos⟩ :=
-    coreSeedLen_parameter_bounds (k := k) rfl hn0 hcs_pow
-  have hlog_le := log_le_two_mul_log_of_le_pow (by omega : 2 ≤ k) hn_le_pow
-  have hm_le_mMax : mActual d γ k n ≤ mMax d γ_core k := mActual_le_mMax (by
-    rw [hγ_core, Nat.mul_assoc]; exact Nat.mul_le_mul_left γ hlog_le)
-  have hm_le : l2Val d k (r k).val + mActual d γ k n ≤ h2Rows d γ_core k := by
-    have := l2Val_le d k (r k).val; unfold h2Rows; omega
-  have hm_le_n2 : mActual d γ k n ≤ n ^ 2 := by
-    have hcs : coreSeedLen imgLen d γ_core k =
-        (Nat.log 2 k + 1) + k + k * imgLen k + h2Rows d γ_core k * k := rfl
-    have hγ_log := Nat.mul_le_mul_left γ (Nat.log_le_self 2 n)
-    unfold mActual
-    calc _ ≤ (γ + 1) * n := by
-          rw [show (γ + 1) * n = γ * n + n by ring]; omega
-      _ ≤ n * n := Nat.mul_le_mul_right n (by omega)
-      _ = n ^ 2 := (sq n).symm
-  have hdist := dist_condSeedSet_uniform_le g imgLen d γ_core γ c_eval d_eval (E * (δ + 2) + 2)
-    S hS r evaluate adversary hlaw rfl hfits hlt_next hk_2d hgap hm_le
-    (fun x => (finiteFn_ofFn himgLen x).symm) (hS_eq k)
-    (by rw [← hS_eq k]; exact hdense k)
-  have hlhl_err : Real.sqrt (2 * (k + 1 : ℝ) / (2 : ℝ) ^ (d * Nat.log 2 k)) ≤
-      1 / (4 * (n : ℝ) ^ (δ + 2)) := by
-    rw [hd]; exact sqrt_lhl_err_le (δ := δ) (by omega) hn_pos hn_le_pow
-  have hn_rpos : (0 : ℝ) < n := Nat.cast_pos.mpr hn_pos
-  have hterm1 : Real.sqrt (2 * (k + 1 : ℝ) / (2 : ℝ) ^ (d * Nat.log 2 k)) ≤
-      1 / (4 * (n : ℝ) ^ δ) := hlhl_err.trans <| one_div_le_one_div_of_le (by positivity) <|
-    mul_le_mul_of_nonneg_left (by exact_mod_cast Nat.pow_le_pow_right hn_pos (Nat.le_add_right δ 2))
-      (by norm_num)
-  have hterm2 := gl_err_le (δ := δ) (by omega) hn_pos hn_le_pow hm_le_n2
-  have hterm3 : (mActual d γ k n : ℝ) * Real.sqrt (1 / (2 : ℝ) ^ (d * Nat.log 2 k)) ≤
-      1 / (4 * (n : ℝ) ^ δ) := by
-    have hs := (Real.sqrt_le_sqrt (div_le_div_of_nonneg_right
-      (by linarith : (1 : ℝ) ≤ 2 * (k + 1 : ℝ)) (by positivity))).trans hlhl_err
-    have hm_r : (mActual d γ k n : ℝ) ≤ (n : ℝ) ^ 2 := by exact_mod_cast hm_le_n2
-    refine (mul_le_mul hm_r hs (by positivity) (by positivity)).trans_eq ?_
-    rw [pow_add (n : ℝ) δ 2]; field_simp
-  have hterm4 := inv_term_le (by omega) hn_pos hn_le_pow hcs_pow hm_le_mMax hinv_le
-  dsimp only [k] at hdist hterm1 hterm2 hterm3 hterm4
-  linarith only [hdist, hterm1, hterm2, hterm3, hterm4,
-    show 4 * (1 / (4 * (n : ℝ) ^ δ)) = 1 / (n : ℝ) ^ δ by ring]
-
-private theorem fullGen_condSeedSet_entropy_ge
-    {g : List Bool → List Bool} {imgLen : ℕ → ℕ}
-    (himgLen : ∀ x, (g x).length = imgLen x.length)
-    (E δ γ d γ_core : ℕ) (hd : d = 2 * (E * (2 * δ + 4) + 4))
-    (S : ∀ k, Finset (BitString k)) (hS : ∀ k, (S k).Nonempty) (r : ∀ k, Fin (k + 1))
-    (hS_eq : ∀ k,
-      S k = regularityBucket (fun x : BitString k => ofList (imgLen k) (g (List.ofFn x))) (r k))
-    (hdense : ∀ k, 2 ^ k ≤ (k + 1) * (S k).card)
-    {n k : ℕ} (hk_eq : k = GeneratorReindex.parameter (coreSeedLen imgLen d γ_core) n)
-    (hn0 : coreSeedLen imgLen d γ_core 0 ≤ n) (hlog_n1 : 1 ≤ Nat.log 2 n)
-    (hk8 : 8 ≤ k) (hk_2d : 2 * (d * Nat.log 2 k) ≤ k)
-    (hgap : (r k).val + d * Nat.log 2 k ≤ k)
-    (hcs_pow : coreSeedLen imgLen d γ_core (k + 1) ≤ k ^ E) :
-    (n : ℝ) - ((2 * d + 4 : ℕ) : ℝ) * (Nat.log 2 n : ℝ) ≤
-      PMF.entropy ((PMF.uniformOfFinset (condSeedSet imgLen d γ_core S r n)
-        (condSeedSet_nonempty imgLen d γ_core S hS r n)).map fun x =>
-          BitString.ofList (n + γ * Nat.log 2 n)
-            (fullGen g imgLen d γ_core γ (List.ofFn x))) := by
-  subst hk_eq
-  set k := GeneratorReindex.parameter (coreSeedLen imgLen d γ_core) n
-  let f_k (x : BitString k) : BitString (imgLen k) := ofList (imgLen k) (g (List.ofFn x))
-  have hS_reg : (regularityBucket f_k (r k)).Nonempty := hS_eq k ▸ hS k
-  obtain ⟨hfits, -, hn_le_pow, hk_lt_n, hn_pos⟩ :=
-    coreSeedLen_parameter_bounds (k := k) rfl hn0 hcs_pow
-  have hcs_def : coreSeedLen imgLen d γ_core k =
-      (Nat.log 2 k + 1) + k + k * imgLen k + h2Rows d γ_core k * k := rfl
-  have hh2_pos : 1 ≤ h2Rows d γ_core k * k :=
-    Nat.mul_pos (by unfold h2Rows mMax; omega) (by omega)
-  have hlhl_pos : 1 ≤ lhlPrefixLen d k n := by unfold lhlPrefixLen; omega
-  have hlhl_le_n : lhlPrefixLen d k n ≤ n := by unfold lhlPrefixLen; omega
-  have hdist_core :
-      dist (coreLHLDist f_k (r k) hS_reg (l1Val_le d k (r k).val)
-          (l2Val_le_h2Rows d γ_core k (r k).val))
-        (unifCoreDist k (imgLen k) (l1Val d k (r k).val) (l2Val d k (r k).val)
-          (h2Rows d γ_core k)) ≤ 1 / (lhlPrefixLen d k n : ℝ) ^ 2 :=
-    (dist_coreLHLDist_unifCoreDist_le_of_gap f_k (r k) hS_reg (hS_eq k ▸ hdense k) hgap).trans <|
-      (hd ▸ sqrt_lhl_err_le (δ := δ) hk8 hn_pos hn_le_pow).trans <|
-        one_div_le_one_div_of_le (by positivity) <| by
-          exact_mod_cast ((Nat.pow_le_pow_left hlhl_le_n 2).trans
-            (Nat.pow_le_pow_right hn_pos (Nat.le_add_left 2 δ))).trans (by omega :
-              n ^ (δ + 2) ≤ 4 * n ^ (δ + 2))
-  have hent := entropy_fullGen_condSeedSet_ge g imgLen d γ_core γ S hS r rfl hfits hlhl_pos hk_2d
-    (fun x => by simp only [himgLen, List.length_ofFn]) (hS_eq k) hdist_core
-  have hlog_kn := Nat.log_mono_right (b := 2) hk_lt_n.le
-  refine le_trans ?_ hent
-  unfold lhlPrefixLen
-  rw [Nat.cast_sub (by omega : 2 * (d * Nat.log 2 k) + Nat.log 2 k + 1 ≤ n)]
-  cast_linarith [hlog_kn, Nat.mul_le_mul_left d hlog_kn, hlog_n1]
-
-/-- **[Liu and Pass, Theorem 5.5, §5.3, p. 15 of arXiv:2009.11514v1][LiuPass2020]: Every one-way
-function yields a conditional entropy-preserving pseudorandom generator.**
-For every one-way function $f : \{0, 1\}^* \to \{0, 1\}^*$ and every prescribed polynomial
-security exponent $\delta \in \mathbb{N}$ and stretch constant $\gamma \in \mathbb{N}$, there
-exist a deterministic polynomial-time generator $G : \{0, 1\}^* \to \{0, 1\}^*$ and an
-entropy-loss constant $\alpha \in \mathbb{N}$ such that $G$ is a $(1 / n^\delta, \gamma)$-condEP-PRG
-with entropy loss $\alpha$. -/
-theorem OneWay.exists_condEPPRG {f : List Bool → List Bool} (hf : OneWay f) (δ γ : ℕ) :
-    ∃ (G : List Bool → List Bool) (α : ℕ),
-      CondEPPRG G (fun n => 1 / (n : ℝ) ^ δ) γ α := by
-  obtain ⟨g, imgLen, hg, himgLen, himgLen_poly⟩ := hf.exists_fixedOutputLength
-  obtain ⟨c_i, d_i, himg_raw⟩ := hg.polyTime.polyBounded_length.exists_le
-  have himg_le : ∀ k, imgLen k ≤ c_i * (k + 1) ^ d_i := fun k => by
-    simpa only [encBits_apply, himgLen, List.length_replicate] using
-      himg_raw (List.replicate k false)
-  let E := d_i + 4
-  let γ_core := γ * (2 * E)
-  let d := 2 * (E * (2 * δ + 4) + 4)
-  let α := 2 * d + 4
-  let deg := E * (δ + 2) + 2
-  let f_fin (k : ℕ) (x : BitString k) : BitString (imgLen k) :=
-    ofList (imgLen k) (g (List.ofFn x))
-  have hbucket (k : ℕ) := exists_regularity_bucket (f_fin k)
-  let r (k : ℕ) : Fin (k + 1) := (hbucket k).choose
-  let S (k : ℕ) : Finset (BitString k) := regularityBucket (f_fin k) (r k)
-  have hS (k : ℕ) : (S k).Nonempty := (hbucket k).choose_spec.1
-  have hdense (k : ℕ) : 2 ^ k ≤ (k + 1) * (S k).card := (hbucket k).choose_spec.2.1
-  have hparam_tendsto := GeneratorReindex.parameter_tendsto (coreSeedLen imgLen d γ_core)
-  have hev_k_base : ∀ᶠ k : ℕ in atTop,
-      (2 * d + γ_core + γ + 8 ≤ k) ∧
-      (2 * (d * Nat.log 2 k) ≤ k) ∧
-      ((r k).val + d * Nat.log 2 k ≤ k) ∧
-      (coreSeedLen imgLen d γ_core (k + 1) ≤ k ^ E) := by
-    filter_upwards [eventually_ge_atTop (2 * d + γ_core + γ + 8),
-      Nat.eventually_add_mul_log_le 0 (2 * d) Nat.one_lt_two,
-      eventually_regularity_gap hg himgLen r hdense d,
-      eventually_coreSeedLen_succ_le_pow himg_le d γ_core] with k hk1 hk2 hk3 hk4
-    exact ⟨hk1, by rw [← Nat.mul_assoc]; omega, hk3, hk4⟩
-  refine ⟨fullGen g imgLen d γ_core γ, α,
-    computableInPolyTime_fullGen hg.polyTime himgLen_poly d γ_core γ,
-    length_fullGen g imgLen d γ_core γ,
-    condSeedSet imgLen d γ_core S r, condSeedSet_nonempty imgLen d γ_core S hS r, ?_, ?_⟩
-  · intro adversary hadv
-    obtain ⟨c_eval, d_eval, evaluate, hevaluate, -, hlaw⟩ := hadv.exists_total_seeded_evaluator
-    let D_inv := (2 * d + γ_core + 2) + 3 + (E + 1) + 2 + 2 + E * δ
-    have hinv_ppt : IsPPT encBits
-        (condInverter g imgLen evaluate d γ_core γ c_eval d_eval deg) :=
-      isPPT_condInverter hg.polyTime himgLen_poly hevaluate d γ_core γ c_eval d_eval
-        deg
-    have hinv_neg :=
-      (hg.inversion_negligible _ hinv_ppt).eventually_le_inv_polynomial
-        (p := fun k => (k + 1) ^ D_inv) (by fun_prop) (fun k => by positivity)
-    filter_upwards [eventually_ge_atTop (coreSeedLen imgLen d γ_core 0),
-      hparam_tendsto.eventually (hev_k_base.and hinv_neg)] with
-      n hn0 ⟨⟨hk_min, hk_2d, hgap, hcs_pow⟩, hinv_le⟩
-    exact fullGen_condSeedSet_advantage_le himgLen E δ γ d γ_core c_eval d_eval rfl rfl
-      S hS r (fun _ => rfl) hdense evaluate adversary hlaw rfl hn0 hk_min hk_2d hgap hcs_pow
-      (by simpa only [Nat.cast_pow, Nat.cast_add, Nat.cast_one] using hinv_le)
-  · filter_upwards [eventually_ge_atTop (coreSeedLen imgLen d γ_core 0),
-      Nat.eventually_le_log 1 Nat.one_lt_two,
-      hparam_tendsto.eventually hev_k_base] with
-      n hn0 hlog_n1 ⟨hk_min, hk_2d, hgap, hcs_pow⟩
-    exact fullGen_condSeedSet_entropy_ge himgLen E δ γ d γ_core rfl S hS r (fun _ => rfl) hdense
-      rfl hn0 hlog_n1 (by omega) hk_2d hgap hcs_pow
 
 end Cslib.Crypto

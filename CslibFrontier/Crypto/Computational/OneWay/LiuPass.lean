@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Computational.OneWay.CondEPPRG
+public import CslibFrontier.Crypto.Computational.OneWay.CondEPPRG.Schedule
 public import CslibFrontier.Crypto.Computational.OneWay.LiuPassConverse
 public import CslibFrontier.Computability.Complexity.AverageCase
 public import CslibFrontier.Computability.Kolmogorov.AverageCase
