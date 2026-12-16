@@ -4047,6 +4047,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Scal
 public import CslibFrontier.Crypto.Primitives.AggregateMAC
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Ramsey.Erdos
 public import CslibFrontier.Foundations.Analysis.HarmonicMean
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkSlotTranslations
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Quantum.VMWSimulation.RandBlock
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.InputFromTape
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.AtomProgram
