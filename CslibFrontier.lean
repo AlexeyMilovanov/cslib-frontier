@@ -195,6 +195,7 @@ public import CslibFrontier.Algorithms.Lean.EditDistance.HirschbergBase
 public import CslibFrontier.Foundations.GroupTheory.SLTower.Tower
 public import CslibFrontier.Computability.Circuit.Boolean.BicliqueCoverAndProjectiveDim.ProjectiveDimension
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Quantum.Basic
+public import CslibFrontier.Crypto.Computational.TwinDH.Strong
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.LinearMask
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QueryHybrid
 public import CslibFrontier.DataStructure.PriorityQueue.BinaryHeap.Native.Read
