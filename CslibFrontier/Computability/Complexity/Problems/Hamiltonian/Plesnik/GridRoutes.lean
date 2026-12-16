@@ -101,17 +101,21 @@ def PlacedPatch.exitArc (tile : PlacedPatch V) (i : Fin tile.instruction.portCou
       (2 * i.val + 1) :=
   tile.orient _ (patchTemplate_port_edges _ i).2
 
+/-- A template vertex on a placed arc is one of its two oriented endpoints. -/
+theorem PlacedPatch.Arc.incident_of_vertex_mem_support
+    {tile : PlacedPatch V} {u v w : ℕ} (arc : tile.Arc u v)
+    (hw : w ∈ (patchTemplateGraph tile.instruction).vertices)
+    (h : realPoint (Graph.drawingPosition (patchTemplateGraph tile.instruction) tile.drawing w) ∈
+      support arc.route) : w = u ∨ w = v := by
+  obtain ⟨i, edge, support_eq⟩ := arc.listedSupport
+  have ends := tile.planar.avoidsVertices i.val i.isLt w hw (support_eq ▸ h)
+  rwa [edge] at ends
+
 private theorem PlacedPatch.Arc.avoids {tile : PlacedPatch V} {u v w : ℕ}
     (arc : tile.Arc u v) (hw : w ∈ (patchTemplateGraph tile.instruction).vertices)
     (hu : w ≠ u) (hv : w ≠ v) :
     realPoint (Graph.drawingPosition (patchTemplateGraph tile.instruction) tile.drawing w) ∉
-      support arc.route := by
-  obtain ⟨i, edge, support_eq⟩ := arc.listedSupport
-  rw [support_eq]
-  intro h
-  have ends := tile.planar.avoidsVertices i.val i.isLt w hw h
-  rw [edge] at ends
-  exact ends.elim hu hv
+      support arc.route := fun h => (arc.incident_of_vertex_mem_support hw h).elim hu hv
 
 private theorem PlacedPatch.Arc.contact_of_ne {tile : PlacedPatch V} {u v w z : ℕ}
     (r : tile.Arc u v) (s : tile.Arc w z) (ne : (u, v) ≠ (w, z)) {p : ℝ × ℝ}
@@ -1116,11 +1120,6 @@ theorem fanLink_disjoint_stationFanLinkRoute_exit (F : Formula n)
       (fun e => (al.ne e.symm).elim) (fun _ => by decide),
     fanVariableEntryExit_disjoint F order⟩
 
-private theorem targetRank_lt (key : Fin n × Bool) : bucketRank key < 2 * n := by
-  have h := key.1.isLt
-  unfold bucketRank
-  split <;> omega
-
 /-- The joins at the ends of a fan chain lie in the same linear-size grid box
 as all variable-station terminals. -/
 theorem stationFanLinkRoute_point_bounds (F : Formula n)
@@ -1129,7 +1128,7 @@ theorem stationFanLinkRoute_point_bounds (F : Formula n)
     0 ≤ p.1 ∧ p.1 ≤ (288 * F.length + 92 : ℕ) ∧
       0 ≤ p.2 ∧ p.2 ≤ (60 * F.length + 40 * n + 36 : ℕ) := by
   let rank := bucketRank (target F (grouped F)[lane.val])
-  have hrank := targetRank_lt (target F (grouped F)[lane.val])
+  have hrank := bucketRank_lt (target F (grouped F)[lane.val])
   have railBounds : p = variableRailPoint F rank exit →
       0 ≤ p.1 ∧ p.1 ≤ (288 * F.length + 92 : ℕ) ∧
         0 ≤ p.2 ∧ p.2 ≤ (60 * F.length + 40 * n + 36 : ℕ) := by
@@ -1279,7 +1278,8 @@ private theorem complementPort_tag (F : Formula n) (v : Fin (n + 1)) (positive :
       (Base.signedVariable v positive, false) := by
   cases positive <;> rfl
 
-private theorem complementTerminal (F : Formula n) (v : Fin (n + 1)) (positive exit : Bool) :
+/-- The numbered complement terminal is the corresponding signed station rail point. -/
+theorem complementTerminal (F : Formula n) (v : Fin (n + 1)) (positive exit : Bool) :
     Graph.drawingPosition ExclusiveOr.slabGraph (variableComplement F v)
       (2 * (!positive).toNat + exit.toNat) =
       variableRailPoint F (2 * v.val + (!positive).toNat) exit := by

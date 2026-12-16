@@ -19,7 +19,9 @@ import Mathlib.Data.List.GetD
 On the clause side of the layout the return can only meet a route at the entrance
 of the first clause. This includes a first-column bypass through its tile stub.
 Routes leaving a relay or a column tile lie away from the return, including the
-final relay's connector to the variable stations.
+final relay's connector to the variable stations. On the variable side, only the
+final spare exit and, for an empty formula, the initial station entry can meet the
+closing route.
 
 ## Main results
 
@@ -27,6 +29,8 @@ final relay's connector to the variable stations.
   final point and an endpoint of the clause route.
 * `RelaySourceRoute.disjoint_hostReturn` and `ColumnTileSourceRoute.disjoint_hostReturn`:
   relay and column tile routes are disjoint from the closing route.
+* `GridSourceRoute.hostReturn_contact`: every contact with a different layout
+  route is at an endpoint of both routes.
 -/
 
 public section
@@ -93,12 +97,12 @@ private theorem capRoute_hostReturn_contact (F : Formula n) (hF : F.isEmpty = fa
   · intro e
     rwa [← e, entry] at finish
 
-private theorem hostReturn_disjoint_tile (F : Formula n) (hF : F.isEmpty = false)
-    {d : Graph.OrthogonalDrawing} {w h : ℕ} (fit : Graph.drawingFits d w h)
-    (height : h ≤ 60 * F.length + 40 * n) {r : Route} (hr : r ∈ d.routes) :
+private theorem hostReturn_disjoint_bounded (F : Formula n) (hF : F.isEmpty = false)
+    {w h : ℕ} (height : h ≤ 60 * F.length + 40 * n) {r : Route}
+    (bounds : ∀ a ∈ r, 0 ≤ a.1 ∧ a.1 ≤ w ∧ 0 ≤ a.2 ∧ a.2 ≤ h) :
     Disjoint (support (hostReturn F)) (support r) := by
   refine Set.disjoint_left.mpr fun p hp hq => ?_
-  obtain ⟨xl, _, yl, yu⟩ := support_bounds_of_points (fit.2 r hr) hq
+  obtain ⟨xl, _, yl, yu⟩ := support_bounds_of_points bounds hq
   exact hostReturn_outside F hp hF (by exact_mod_cast xl)
     (by cast_linarith only [yl]) (by cast_linarith only [yu, height])
 
@@ -108,7 +112,7 @@ private theorem hostReturn_disjoint_tileArc (F : Formula n) (hF : F.isEmpty = fa
     Disjoint (support (hostReturn F)) (support arc.route) := by
   obtain ⟨s, hs, trace⟩ := arc.supporting_route
   rw [trace]
-  exact hostReturn_disjoint_tile F hF fit height hs
+  exact hostReturn_disjoint_bounded F hF height (fit.2 s hs)
 
 private theorem clauseArm_hostReturn_contact (F : Formula n) (hF : F.isEmpty = false)
     (c : Fin F.length) (literal : Fin 3) {p : ℝ × ℝ}
@@ -189,6 +193,19 @@ private theorem hostReturn_disjoint_relayTurn (F : Formula n) (hF : F.isEmpty = 
   · split_ifs at hy <;> cast_linarith only [hy.1, lanes]
   · split_ifs at hy <;> cast_linarith only [hy.2]
 
+private theorem hostReturn_disjoint_fanRelayLink (F : Formula n)
+    (lane : Fin (grouped F).length) (exit : Bool) :
+    Disjoint (support (hostReturn F)) (support (fanRelayLinkRoute F lane exit)) := by
+  have hF := formula_nonempty_of_fanLane F lane
+  have trace := (fanRelayLinkRoute_draws_arc F lane exit).2.2.1
+  rw [trace, Set.disjoint_union_right]
+  refine ⟨hostReturn_disjoint_fanRoute F lane (!exit), ?_⟩
+  cases exit
+  · exact hostReturn_disjoint_tileArc F hF (placedFanTile_fits F lane) le_rfl
+      ((fanPatch F lane).entryArc (fanRelayPort F lane))
+  · exact hostReturn_disjoint_tileArc F hF (placedFanTile_fits F lane) le_rfl
+      ((fanPatch F lane).exitArc (fanRelayPort F lane))
+
 /-- The closing route is disjoint from each route leaving a relay. -/
 theorem RelaySourceRoute.disjoint_hostReturn {F : Formula n}
     {station : Fin (relayNames F).length} {exit : Bool} {r : Route}
@@ -205,13 +222,7 @@ theorem RelaySourceRoute.disjoint_hostReturn {F : Formula n}
     exact ⟨hostReturn_disjoint_relayArm F hF k.val _ (columnLane_lt F j i lane) _ !east,
       hostReturn_disjoint_tileArc F hF (placedTile_fits F j i) (by omega)
         ((columnPatch F j i).entryArc port)⟩
-  | fan lane _ =>
-    have trace := (fanRelayLinkRoute_draws_arc F lane false).2.2.1
-    simp only [Bool.false_eq_true, ite_false, Bool.not_false] at trace
-    rw [trace, Set.disjoint_union_right]
-    exact ⟨hostReturn_disjoint_fanRoute F lane true,
-      hostReturn_disjoint_tileArc F hF (placedFanTile_fits F lane) le_rfl
-        ((fanPatch F lane).entryArc (fanRelayPort F lane))⟩
+  | fan lane _ => exact hostReturn_disjoint_fanRelayLink F lane false
   | bridge j lane near _ =>
     split_ifs <;> simpa only [support_reverse] using
       hostReturn_disjoint_relayBridge F hF j.val lane near
@@ -257,5 +268,144 @@ theorem ColumnTileSourceRoute.disjoint_hostReturn {F : Formula n}
     rw [trace, Set.disjoint_union_right]
     exact ⟨hostReturn_disjoint_relayArm F hF k.val _ (columnLane_lt F j i lane) _ !east,
       stub ((columnPatch F j i).exitArc port)⟩
+
+private theorem hostReturn_disjoint_stationFanLink (F : Formula n)
+    (lane : Fin (grouped F).length) (exit : Bool) :
+    Disjoint (support (hostReturn F)) (support (stationFanLinkRoute F lane exit)) := by
+  rw [stationFanLinkRoute_support, Set.disjoint_union_right]
+  refine ⟨hostReturn_disjoint_stationFanConnector F lane exit, ?_⟩
+  have hF := formula_nonempty_of_fanLane F lane
+  cases exit
+  · exact hostReturn_disjoint_tileArc F hF (placedFanTile_fits F lane) le_rfl
+      (fanVariableEntryArc F lane)
+  · exact hostReturn_disjoint_tileArc F hF (placedFanTile_fits F lane) le_rfl
+      (fanVariableExitArc F lane)
+
+private theorem fanTileSource_disjoint_hostReturn {F : Formula n}
+    {lane : Fin (grouped F).length} {u : Fin (Numbering.added (fanPatch F lane).instruction)}
+    {r : Route} (kind : FanTileSourceRoute F lane u r) :
+    Disjoint (support (hostReturn F)) (support r) := by
+  have hF := formula_nonempty_of_fanLane F lane
+  cases kind with
+  | internal _ _ arc =>
+    exact hostReturn_disjoint_tileArc F hF (placedFanTile_fits F lane) le_rfl arc
+  | relay => exact hostReturn_disjoint_fanRelayLink F lane true
+  | next b _ _ =>
+    exact hostReturn_disjoint_bounded F hF le_rfl fun _ => fanTileLinkRoute_point_bounds F lane b
+  | station _ => exact hostReturn_disjoint_stationFanLink F lane true
+
+private theorem complementArc_hostReturn_contact (F : Formula n) (v : Fin (n + 1))
+    {u w : ℕ} (arc : (complementPatch F v).Arc u w) {p : ℝ × ℝ}
+    (hp : p ∈ support (hostReturn F)) (hq : p ∈ support arc.route) :
+    ∃ k < 4, (k = u ∨ k = w) ∧ ∃ a : Point, p = realPoint a ∧
+      (arc.route.head? = some a ∨ arc.route.getLast? = some a) ∧
+      ((hostReturn F).head? = some a ∨ (hostReturn F).getLast? = some a) := by
+  obtain ⟨r, hr, trace⟩ := arc.supporting_route
+  have incident {k : ℕ} (hk : k < 4) {a : Point}
+      (pos : ExclusiveOr.slabGraph.drawingPosition (variableComplement F v) k = a)
+      (atA : p = realPoint a) :
+      (k = u ∨ k = w) ∧
+        (arc.route.head? = some a ∨ arc.route.getLast? = some a) := by
+    have mem : k ∈ (patchTemplateGraph (complementPatch F v).instruction).vertices := by
+      change k ∈ ExclusiveOr.slabGraph.vertices
+      rw [ExclusiveOr.slabGraph_vertices, List.mem_range]
+      omega
+    have hit : p = realPoint (ExclusiveOr.slabGraph.drawingPosition (variableComplement F v) k) :=
+      atA.trans (congrArg realPoint pos).symm
+    have supportMem : realPoint (ExclusiveOr.slabGraph.drawingPosition (variableComplement F v) k) ∈
+        support arc.route := hit ▸ hq
+    have ends := arc.incident_of_vertex_mem_support mem supportMem
+    refine ⟨ends, ?_⟩
+    rcases ends with rfl | rfl
+    · exact Or.inl (arc.start.trans (congrArg some pos))
+    · exact Or.inr (arc.finish.trans (congrArg some pos))
+  rcases hostReturn_complement_contact F v hr hp (trace ▸ hq) with ⟨last, atA⟩ | ⟨empty, first, atA⟩
+  · have pos := complementTerminal F v false true
+    rw [last] at pos
+    obtain ⟨ends, onArc⟩ := incident (k := 3) (by decide) pos atA
+    exact ⟨3, by decide, ends, _, atA, onArc, Or.inl (hostReturn_endpoints F).1⟩
+  · have pos := complementTerminal F v true false
+    rw [first] at pos
+    obtain ⟨ends, onArc⟩ := incident (k := 0) (by decide) pos atA
+    exact ⟨0, by decide, ends, _, atA, onArc,
+      Or.inr (by simpa only [empty, ite_true] using (hostReturn_endpoints F).2)⟩
+
+private theorem complementStation_hostReturn_contact (F : Formula n) (v : Fin (n + 1))
+    (positive exit : Bool) {p : ℝ × ℝ}
+    (hp : p ∈ support (hostReturn F))
+    (hq : p ∈ support (complementStationRoute F v positive exit)) :
+    ∃ a : Point, p = realPoint a ∧
+      ((complementStationRoute F v positive exit).head? = some a ∨
+        (complementStationRoute F v positive exit).getLast? = some a) ∧
+      ((hostReturn F).head? = some a ∨ (hostReturn F).getLast? = some a) := by
+  cases exit
+  · exact (complementArc_hostReturn_contact F v
+      ((complementPatch F v).entryArc (complementPort F v positive)) hp hq).elim
+      fun _ h => h.2.2
+  · exact (complementArc_hostReturn_contact F v
+      ((complementPatch F v).exitArc (complementPort F v positive)) hp hq).elim
+      fun _ h => h.2.2
+
+private theorem rail_hostReturn_contact (F : Formula n) {rank : ℕ} (hr : rank ≤ 2 * n + 1)
+    {p : ℝ × ℝ} (hp : p ∈ support (hostReturn F)) (hq : p ∈ support (emptyStationRoute F rank)) :
+    ∃ a : Point, p = realPoint a ∧
+      ((emptyStationRoute F rank).head? = some a ∨ (emptyStationRoute F rank).getLast? = some a) ∧
+      ((hostReturn F).head? = some a ∨ (hostReturn F).getLast? = some a) := by
+  rcases hostReturn_emptyStation_contact F hr hp hq with ⟨rfl, atA⟩ | ⟨empty, rfl, atA⟩
+  · exact ⟨_, atA, Or.inr rfl, Or.inl (hostReturn_endpoints F).1⟩
+  · exact ⟨_, atA, Or.inl rfl, Or.inr (by simpa only [empty, ite_true] using
+      (hostReturn_endpoints F).2)⟩
+
+/-- A different layout route can meet the closing route only at a shared endpoint,
+including when the host cycle starts at a variable station for an empty formula. -/
+theorem GridSourceRoute.hostReturn_contact {F : Formula n} {u : ℕ} {r : Route}
+    (kind : GridSourceRoute F u r) (ne : r ≠ hostReturn F) {p : ℝ × ℝ}
+    (hp : p ∈ support (hostReturn F)) (hq : p ∈ support r) :
+    ∃ a : Point, p = realPoint a ∧ (r.head? = some a ∨ r.getLast? = some a) ∧
+      ((hostReturn F).head? = some a ∨ (hostReturn F).getLast? = some a) := by
+  cases kind with
+  | clause _ _ route =>
+    obtain ⟨finish, atA, ends⟩ := route.hostReturn_contact hp hq
+    exact ⟨_, atA, ends, Or.inr finish⟩
+  | relay _ _ route => exact (Set.disjoint_left.mp route.disjoint_hostReturn hp hq).elim
+  | column _ _ _ _ _ _ route => exact (Set.disjoint_left.mp route.disjoint_hostReturn hp hq).elim
+  | fan _ _ _ _ _ route =>
+    exact (Set.disjoint_left.mp (fanTileSource_disjoint_hostReturn route) hp hq).elim
+  | station v positive _ route =>
+    cases route with
+    | complement => exact complementStation_hostReturn_contact F v positive false hp hq
+    | fan lane _ _ =>
+      exact (Set.disjoint_left.mp (hostReturn_disjoint_stationFanLink F lane false) hp hq).elim
+    | rail _ =>
+      exact rail_hostReturn_contact F (by have := v.isLt; cases positive <;> simp <;> omega) hp hq
+    | bridge next =>
+      have rank : 2 * v.val + (!positive).toNat < 2 * n + 1 := by
+        cases positive
+        · simpa using next
+        · simpa using Nat.le_of_lt_succ v.isLt
+      exact (Set.disjoint_left.mp (hostReturn_disjoint_variableBridge F rank) hp hq).elim
+    | returnArc _ _ => exact (ne rfl).elim
+  | complement v _ _ _ _ route =>
+    cases route with
+    | station positive => exact complementStation_hostReturn_contact F v positive true hp hq
+    | internal _ _ arc =>
+      obtain ⟨k, small, ends, _⟩ := complementArc_hostReturn_contact F v arc hp hq
+      change k = 4 + _ ∨ k = 4 + _ at ends
+      omega
+
+-- The empty instance reaches the two ends of the spare pair by distinct rails.
+private example :
+    let F : Formula 0 := []
+    realPoint (variableRailPoint F 0 false) ∈
+        support (hostReturn F) ∩ support (emptyStationRoute F 0) ∧
+      realPoint (variableRailPoint F 1 true) ∈
+        support (hostReturn F) ∩ support (emptyStationRoute F 1) := by
+  let F : Formula 0 := []
+  have entry : (hostReturn F).getLast? = some (variableRailPoint F 0 false) :=
+    (hostReturn_endpoints F).2
+  exact ⟨⟨Or.inl ⟨_, List.mem_of_getLast? entry, rfl⟩,
+      Or.inl ⟨_, List.mem_cons_self, rfl⟩⟩,
+    ⟨Or.inl ⟨_, List.mem_of_mem_head? (hostReturn_endpoints F).1, rfl⟩,
+      Or.inl ⟨_, List.mem_cons_of_mem _ List.mem_cons_self, rfl⟩⟩⟩
 
 end Cslib.Complexity.Plesnik.Layout

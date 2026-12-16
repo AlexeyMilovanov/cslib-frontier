@@ -36,6 +36,12 @@ variable {n : ℕ}
 @[expose] def bucketRank (key : Fin n × Bool) : ℕ :=
   2 * key.1.val + if key.2 then 0 else 1
 
+/-- The signed bucket rank of a real variable is below both spare stations. -/
+theorem bucketRank_lt (key : Fin n × Bool) : bucketRank key < 2 * n := by
+  have h := key.1.isLt
+  unfold bucketRank
+  split <;> omega
+
 private theorem bucketRank_injective : Function.Injective (@bucketRank n) := by
   rintro ⟨a, u⟩ ⟨b, v⟩ hab
   change 2 * a.val + (if u then 0 else 1) = 2 * b.val + (if v then 0 else 1) at hab
@@ -1406,19 +1412,17 @@ theorem relayToStations_disjoint_fanTile (F : Formula n) (lane : Fin (grouped F)
     Nat.cast_nonneg _
   linarith
 
-private theorem firstStation_of_complement_low (F : Formula n) (v : Fin (n + 1))
-    {r : Route} (hr : r ∈ (variableComplement F v).routes) {p : ℝ × ℝ}
-    (hp : p ∈ support r) (hy : p.2 ≤ 8) :
-    v.val = 0 ∧ p.2 = ((variableRailPoint F 0 false).2 : ℝ) := by
-  have hlow := (variableComplement_bounds F v hr hp).2.1
+private theorem firstStation_of_low (F : Formula n) (rank : ℕ) {y : ℝ}
+    (hlow : ((variableRailPoint F rank false).2 : ℝ) ≤ y) (hy : y ≤ 8) :
+    rank = 0 ∧ y = ((variableRailPoint F 0 false).2 : ℝ) := by
   have hb : (variableRailPoint F 0 false).2 = 8 := by
     simp [variableRailPoint, variableBaseHeight_zero]
   have h8 : ((variableRailPoint F 0 false).2 : ℝ) = 8 := by exact_mod_cast hb
-  have hrank : v.val = 0 := by
+  have hrank : rank = 0 := by
     by_contra hv
-    have hlt := variableRailPoint_lt F (a := 0) (b := 2 * v.val) (by omega) false false
+    have hlt := variableRailPoint_lt F (a := 0) (b := rank) (by omega) false false
     have hlt' : ((variableRailPoint F 0 false).2 : ℝ) <
-        (variableRailPoint F (2 * v.val) false).2 := by exact_mod_cast hlt
+        (variableRailPoint F rank false).2 := by exact_mod_cast hlt
     linarith
   rw [hrank] at hlow
   exact ⟨hrank, by linarith⟩
@@ -1429,9 +1433,10 @@ theorem relayToStations_complement_contact (F : Formula n) (v : Fin (n + 1))
     (hp : p ∈ support (relayToStations F)) (hq : p ∈ support r) :
     v.val = 0 ∧ p = realPoint (variableRailPoint F 0 false) := by
   have ⟨⟨_, hx⟩, ⟨_, hy⟩, _⟩ := relayToStations_support F hp
-  obtain ⟨hv, hheight⟩ := firstStation_of_complement_low F v hr hq hy
-  have hleft : ((variableRailPoint F 0 false).1 : ℝ) ≤ p.1 :=
-    (variableComplement_bounds F v hr hq).1.1
+  obtain ⟨⟨hleft, _⟩, hlow, _⟩ := variableComplement_bounds F v hr hq
+  obtain ⟨rank, hheight⟩ := firstStation_of_low F (2 * v.val) hlow hy
+  have hv : v.val = 0 := by omega
+  rw [rank] at hleft
   exact ⟨hv, Prod.ext (le_antisymm hx hleft) hheight⟩
 
 private def outsideTurn (rail top entry : ℤ) : Route :=
@@ -1581,16 +1586,20 @@ theorem hostReturn_disjoint_relayToStations (F : Formula n) (hF : F.isEmpty = fa
     exact_mod_cast (show 8 < 60 * F.length + 40 * n + 36 by omega)
   exact hostReturn_outside F hp hF hx0 (by linarith) (hhi.trans_lt htop)
 
+/-- A fan lane is an occurrence of a clause in a nonempty formula. -/
+theorem formula_nonempty_of_fanLane (F : Formula n) (lane : Fin (grouped F).length) :
+    F.isEmpty = false := by
+  cases F with
+  | nil =>
+    have h : (grouped ([] : Formula n)).length = 0 := by simp [grouped_length]
+    exact (Nat.not_lt_zero _ (lane.isLt.trans_eq h)).elim
+  | cons c cs => rfl
+
 /-- The outer return stays outside the fan paths. -/
 theorem hostReturn_disjoint_fanRoute (F : Formula n) (lane : Fin (grouped F).length)
     (upper : Bool) : Disjoint (support (hostReturn F)) (support (fanRoute F lane upper)) := by
   refine Set.disjoint_left.mpr fun p hp hq => ?_
-  have hF : F.isEmpty = false := by
-    cases F with
-    | nil =>
-      have h : (grouped ([] : Formula n)).length = 0 := by simp [grouped_length]
-      exact (Nat.not_lt_zero _ (lane.isLt.trans_eq h)).elim
-    | cons c cs => rfl
+  have hF := formula_nonempty_of_fanLane F lane
   obtain ⟨hx, _, hy, ht⟩ := support_bounds_of_points
     (fun _ => fanRoute_fits F lane upper) hq
   have hpos : (0 : ℝ) ≤ p.1 := by exact_mod_cast hx
@@ -1601,8 +1610,31 @@ theorem hostReturn_disjoint_fanRoute (F : Formula n) (lane : Fin (grouped F).len
     exact_mod_cast (show 60 * F.length + 40 * n < 60 * F.length + 40 * n + 36 by omega)
   exact hostReturn_outside F hp hF hpos (by linarith) (hhi.trans_lt htop)
 
-/-- The return leaves the complement tiles at the final spare port. For an empty
-formula it also meets the first station's entry. -/
+private theorem hostReturn_station_interval (F : Formula n) {a b : ℕ}
+    (ha : a ≤ 2 * n + 1) (hb : b ≤ 2 * n + 1) {p : ℝ × ℝ}
+    (hp : p ∈ support (hostReturn F)) (hx : 0 ≤ p.1)
+    (hlo : ((variableRailPoint F a false).2 : ℝ) ≤ p.2)
+    (hhi : p.2 ≤ ((variableRailPoint F b true).2 : ℝ)) :
+    (b = 2 * n + 1 ∧ p = realPoint (variableRailPoint F (2 * n + 1) true)) ∨
+      (F.isEmpty = true ∧ a = 0 ∧ p = realPoint (variableRailPoint F 0 false)) := by
+  have low := (variableRailPoint_height F a false ha).1
+  have top := station_exit_mono F hb
+  rcases hostReturn_interior F hp (by linarith) (by cast_linarith only [low, hlo])
+      (by cast_linarith only [top, hhi]) with ⟨col, height⟩ | ⟨col, height⟩
+  · have last : b = 2 * n + 1 := by
+      by_contra hne
+      have ltLast := variableRailPoint_lt F (lt_of_le_of_ne hb hne) true true
+      cast_linarith only [hhi, height, ltLast]
+    exact Or.inl ⟨last, Prod.ext col (le_antisymm (last ▸ hhi) height)⟩
+  · cases hF : F.isEmpty
+    · simp only [hF, Bool.false_eq_true, ite_false] at col
+      linarith
+    · simp only [hF, ite_true] at col
+      obtain ⟨first, hy⟩ := firstStation_of_low F a hlo height
+      exact Or.inr ⟨rfl, first, Prod.ext col hy⟩
+
+/-- A contact in a complement tile with the closing route is at the final station's
+exit, or at the first station's entry when there are no clauses. -/
 theorem hostReturn_complement_contact (F : Formula n) (v : Fin (n + 1))
     {r : Route} (hr : r ∈ (variableComplement F v).routes) {p : ℝ × ℝ}
     (hp : p ∈ support (hostReturn F)) (hq : p ∈ support r) :
@@ -1610,31 +1642,68 @@ theorem hostReturn_complement_contact (F : Formula n) (v : Fin (n + 1))
       (F.isEmpty = true ∧ v.val = 0 ∧ p = realPoint (variableRailPoint F 0 false)) := by
   obtain ⟨⟨hx, _⟩, ⟨hlo, hhi⟩⟩ := variableComplement_bounds F v hr hq
   have hx0 : (0 : ℝ) ≤ (variableRailPoint F (2 * v.val) false).1 := by
-    exact_mod_cast (show 0 ≤ (variableRailPoint F (2 * v.val) false).1 by
-      rw [variableRailPoint_column]
-      positivity)
-  have hy0 : (0 : ℝ) ≤ (variableRailPoint F (2 * v.val) false).2 := by
-    exact_mod_cast (show 0 ≤ (variableRailPoint F (2 * v.val) false).2 from
-      (by decide : 0 ≤ (8 : ℤ)).trans (variableRailPoint_height F _ false (by omega)).1)
-  have htop : ((variableRailPoint F (2 * v.val + 1) true).2 : ℝ) ≤
-      (variableRailPoint F (2 * n + 1) true).2 := by
-    exact_mod_cast station_exit_mono F (show 2 * v.val + 1 ≤ 2 * n + 1 by omega)
-  rcases hostReturn_interior F hp (by linarith) (by linarith) (by linarith) with
-    ⟨hcol, hheight⟩ | ⟨hcol, hheight⟩
-  · have hv : v.val = n := by
-      by_contra hne
-      have hlt := variableRailPoint_lt F
-        (show 2 * v.val + 1 < 2 * n + 1 by omega) true true
-      have hlt' : ((variableRailPoint F (2 * v.val + 1) true).2 : ℝ) <
-          (variableRailPoint F (2 * n + 1) true).2 := by exact_mod_cast hlt
-      linarith
-    exact Or.inl ⟨hv, Prod.ext hcol (le_antisymm (hhi.trans htop) hheight)⟩
-  · cases hF : F.isEmpty
-    · have hcol' : p.1 = -1 := by simpa [hF] using hcol
-      linarith
-    · have hcol' : p.1 = ((variableRailPoint F 0 false).1 : ℝ) := by simpa [hF] using hcol
-      have ⟨hv, hy⟩ := firstStation_of_complement_low F v hr hq hheight
-      exact Or.inr ⟨rfl, hv, Prod.ext hcol' hy⟩
+    rw [variableRailPoint_column]
+    positivity
+  rcases hostReturn_station_interval F (by omega) (by omega) hp (hx0.trans hx) hlo hhi with
+    ⟨rank, eq⟩ | ⟨empty, rank, eq⟩
+  · exact Or.inl ⟨by omega, eq⟩
+  · exact Or.inr ⟨empty, by omega, eq⟩
+
+/-- The closing route meets an unused station rail only at a shared end of the host cycle. -/
+theorem hostReturn_emptyStation_contact (F : Formula n) {rank : ℕ} (hr : rank ≤ 2 * n + 1)
+    {p : ℝ × ℝ} (hp : p ∈ support (hostReturn F)) (hq : p ∈ support (emptyStationRoute F rank)) :
+    (rank = 2 * n + 1 ∧ p = realPoint (variableRailPoint F rank true)) ∨
+      (F.isEmpty = true ∧ rank = 0 ∧ p = realPoint (variableRailPoint F rank false)) := by
+  obtain ⟨hx, hlo, hhi⟩ := emptyStationRoute_support F rank hq
+  have hx0 : 0 ≤ p.1 := by
+    rw [hx, variableRailPoint_column]
+    positivity
+  rcases hostReturn_station_interval F hr hr hp hx0 hlo hhi with ⟨rfl, eq⟩ | ⟨empty, rfl, eq⟩
+  · exact Or.inl ⟨rfl, eq⟩
+  · exact Or.inr ⟨empty, rfl, eq⟩
+
+private theorem railColumn_nonneg (F : Formula n) : 0 ≤ (fanRight F : ℝ) + 45 := by
+  have h := variableRailPoint_column F 0 false
+  change fanRight F + 45 = _ at h
+  cast_linarith only [h, Nat.zero_le (288 * F.length + 92)]
+
+/-- The closing route avoids the bridges between consecutive stations. -/
+theorem hostReturn_disjoint_variableBridge (F : Formula n) {rank : ℕ} (hr : rank < 2 * n + 1) :
+    Disjoint (support (hostReturn F)) (support (variableBridge F rank)) := by
+  refine Set.disjoint_left.mpr fun p hp hq => ?_
+  obtain ⟨hx, hlo, hhi⟩ := variableBridge_support F rank hq
+  have hx0 : 0 ≤ p.1 := hx.symm ▸ railColumn_nonneg F
+  have bottom := (variableRailPoint_height F rank false hr.le).1.trans_lt
+    (variableRailPoint_order F rank).1
+  have top := (variableRailPoint_order F (rank + 1)).1.trans_le
+    (station_exit_mono F (Nat.succ_le_of_lt hr))
+  rcases hostReturn_interior F hp (by linarith) (by cast_linarith only [hlo, bottom])
+      (by cast_linarith only [hhi, top]) with h | h
+  · cast_linarith only [hhi, top, h.2]
+  · cast_linarith only [hlo, bottom, h.2]
+
+/-- The connector between a station and its fan lies below the return's source
+and east of its destination. -/
+theorem hostReturn_disjoint_stationFanConnector (F : Formula n)
+    (lane : Fin (grouped F).length) (exit : Bool) :
+    Disjoint (support (hostReturn F)) (support (stationFanConnector F lane exit)) := by
+  have hF := formula_nonempty_of_fanLane F lane
+  have hr : laneRank F lane < 2 * n + 1 :=
+    (bucketRank_lt (target F (grouped F)[lane.val])).trans (Nat.lt_succ_self _)
+  have bottom := (variableRailPoint_height F _ false hr.le).1
+  have top := variableRailPoint_lt F hr true true
+  refine Set.disjoint_left.mpr fun p hp hq => ?_
+  obtain ⟨hx, hlo, hhi⟩ := stationFanConnector_support F lane exit hq
+  have hx0 : 0 ≤ p.1 := hx.symm ▸ railColumn_nonneg F
+  rw [variableRailPoint_last_height] at top
+  have win :
+      (variableRailPoint F (laneRank F lane) false).2 < (fanHeight F lane exit : ℤ) ∧
+        (fanHeight F lane exit : ℤ) < (variableRailPoint F (laneRank F lane) true).2 :=
+    fanHeight_between_station_ends F lane exit
+  cases exit <;> simp only [endConnectorHeights, Bool.false_eq_true, ite_false, ite_true] at hlo hhi
+  all_goals
+    exact hostReturn_outside F hp hF hx0 (by cast_linarith only [bottom, win.1, hlo])
+      (by cast_linarith only [top, win.2, hhi])
 
 -- Both signs of variable zero are absent, but each still reserves one lane.
 private example :
