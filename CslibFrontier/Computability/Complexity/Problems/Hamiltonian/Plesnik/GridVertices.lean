@@ -12,6 +12,8 @@ public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesni
 import CslibFrontier.Foundations.Data.List.FlatMapPositions
 import CslibFrontier.Foundations.Data.List.NodupFlatMap
 import CslibFrontier.Foundations.Data.List.RowMajor
+import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDrawing.Routes
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Vertex positions of the Plesník grid layout
@@ -721,104 +723,118 @@ private theorem stationPositions_nodup (F : Formula n) : (stationPositions F).No
     · have hx := railPositions_column F rail
       omega
 
-private theorem columnPatch_newPositions_before_fan (F : Formula n) (j : Fin (columns F))
-    (i : Fin (column F j).length) {p : Point} (hp : p ∈ (columnPatch F j i).newPositions) :
-    p.1 < (288 * F.length + 47 : ℕ) := by
-  have h := (placedTile_point_bounds F j i).1 p (List.mem_of_mem_drop hp)
+private theorem columnWall_before_fan (F : Formula n) (j : Fin (columns F)) :
+    47 * (j.val : ℤ) + 45 < (288 * F.length + 47 : ℕ) := by
   have hj : j.val < 2 * (3 * F.length) + 1 := (columns_eq F) ▸ j.isLt
   omega
 
-private theorem columnPatches_newPositions_disjoint (F : Formula n)
-    {j k : Fin (columns F)} (hjk : j ≠ k) (i : Fin (column F j).length)
-    (l : Fin (column F k).length) :
-    (columnPatch F j i).newPositions.Disjoint (columnPatch F k l).newPositions := by
-  refine List.disjoint_left.mpr fun p hp hq => ?_
-  have h := (placedTile_point_bounds F j i).1 p (List.mem_of_mem_drop hp)
-  have h' := (placedTile_point_bounds F k l).1 p (List.mem_of_mem_drop hq)
-  exact hjk (Fin.ext (by omega))
+private theorem columnPatch_newPositions_before_fan (F : Formula n) (j : Fin (columns F))
+    (i : Fin (column F j).length) {p : Point} (hp : p ∈ (columnPatch F j i).newPositions) :
+    p.1 < (288 * F.length + 47 : ℕ) :=
+  ((placedTile_point_bounds F j i).1 p (List.mem_of_mem_drop hp)).2.1.trans_lt
+    (columnWall_before_fan F j)
 
-private theorem columnPatches_newPositions_disjoint_of_lt (F : Formula n) (j : Fin (columns F))
-    {i k : Fin (column F j).length} (h : i < k) :
-    (columnPatch F j i).newPositions.Disjoint (columnPatch F j k).newPositions := by
-  refine List.disjoint_left.mpr fun p hp hq => ?_
-  have high := ((placedTile_point_bounds F j i).1 p (List.mem_of_mem_drop hp)).2.2.2
-  have low := ((placedTile_point_bounds F j k).1 p (List.mem_of_mem_drop hq)).2.2.1
-  have sep := columnPiece_height_separated F j h
-  omega
+private def PlacedPatch.RouteSupportsDisjoint {V : Type} (a b : PlacedPatch V) : Prop :=
+  ∀ r ∈ a.drawing.routes, ∀ s ∈ b.drawing.routes, Disjoint (support r) (support s)
 
-private theorem columnPatches_pairwise_disjoint (F : Formula n) :
+private theorem columnPatches_pairwise_routeSupportsDisjoint (F : Formula n) :
     ((List.finRange (columns F)).flatMap fun j =>
       (List.finRange (column F j).length).map (columnPatch F j)).Pairwise
-      (Function.onFun List.Disjoint PlacedPatch.newPositions) := by
+      PlacedPatch.RouteSupportsDisjoint := by
   apply List.pairwise_flatMap.mpr
   refine ⟨fun j _ => ?_, ?_⟩
   · rw [List.pairwise_map]
     apply (List.nodup_finRange _).imp
-    intro i k ne
+    intro i k ne r hr s hs
     rcases lt_or_gt_of_ne ne with lt | gt
-    · exact columnPatches_newPositions_disjoint_of_lt F j lt
-    · exact (columnPatches_newPositions_disjoint_of_lt F j gt).symm
+    · exact placedTile_disjoint_of_lane_lt F j lt hr hs
+    · exact (placedTile_disjoint_of_lane_lt F j gt hs hr).symm
   · apply (List.nodup_finRange _).imp
     intro j k ne a ha b hb
     obtain ⟨i, _, rfl⟩ := List.mem_map.mp ha
     obtain ⟨l, _, rfl⟩ := List.mem_map.mp hb
-    exact columnPatches_newPositions_disjoint F ne i l
+    intro r hr s hs
+    rcases lt_or_gt_of_ne ne with lt | gt
+    · exact placedTile_disjoint_of_column_lt F lt i l hr hs
+    · exact (placedTile_disjoint_of_column_lt F gt l i hs hr).symm
 
-private theorem PlacedPatch.newPositions_disjoint {V : Type} {a b : PlacedPatch V}
-    (h : a.drawing.positions.Disjoint b.drawing.positions) :
-    a.newPositions.Disjoint b.newPositions :=
-  List.disjoint_left.mpr fun _ hp hq =>
-    List.disjoint_left.mp h (List.mem_of_mem_drop hp) (List.mem_of_mem_drop hq)
-
-private theorem fanPatches_pairwise_disjoint (F : Formula n) :
+private theorem fanPatches_pairwise_routeSupportsDisjoint (F : Formula n) :
     ((List.finRange (grouped F).length).reverse.map (fanPatch F)).Pairwise
-      (Function.onFun List.Disjoint PlacedPatch.newPositions) := by
+      PlacedPatch.RouteSupportsDisjoint := by
   rw [List.pairwise_map]
   have unique : ((List.finRange (grouped F).length).reverse).Nodup := by
     simpa using List.nodup_finRange (grouped F).length
   apply unique.imp
-  intro a b ne
-  apply PlacedPatch.newPositions_disjoint
+  intro a b ne r hr s hs
   rcases lt_or_gt_of_ne ne with lt | gt
-  · exact placedFanTile_positions_disjoint F lt
-  · exact (placedFanTile_positions_disjoint F gt).symm
+  · exact placedFanTile_disjoint F a b lt hr hs
+  · exact (placedFanTile_disjoint F b a gt hs hr).symm
 
-private theorem complementPatches_pairwise_disjoint (F : Formula n) :
+private theorem complementPatches_pairwise_routeSupportsDisjoint (F : Formula n) :
     ((List.finRange (n + 1)).map (complementPatch F)).Pairwise
-      (Function.onFun List.Disjoint PlacedPatch.newPositions) := by
+      PlacedPatch.RouteSupportsDisjoint := by
   rw [List.pairwise_map]
   apply (List.nodup_finRange _).imp
-  intro u v ne
-  apply PlacedPatch.newPositions_disjoint
+  intro u v ne r hr s hs
   rcases lt_or_gt_of_ne ne with lt | gt
-  · exact variableComplement_positions_disjoint F lt
-  · exact (variableComplement_positions_disjoint F gt).symm
+  · exact variableComplement_disjoint F lt hr hs
+  · exact (variableComplement_disjoint F gt hs hr).symm
 
-private theorem placedPatches_pairwise_disjoint (F : Formula n) :
-    (placedPatches F).Pairwise (Function.onFun List.Disjoint PlacedPatch.newPositions) := by
+private theorem placedPatches_pairwise_routeSupportsDisjoint (F : Formula n) :
+    (placedPatches F).Pairwise PlacedPatch.RouteSupportsDisjoint := by
   rw [placedPatches, List.pairwise_append, List.pairwise_append]
-  refine ⟨⟨columnPatches_pairwise_disjoint F, fanPatches_pairwise_disjoint F, ?_⟩,
-    complementPatches_pairwise_disjoint F, ?_⟩
+  refine ⟨⟨columnPatches_pairwise_routeSupportsDisjoint F,
+    fanPatches_pairwise_routeSupportsDisjoint F, ?_⟩,
+    complementPatches_pairwise_routeSupportsDisjoint F, ?_⟩
   · intro a ha b hb
     obtain ⟨j, _, hm⟩ := List.mem_flatMap.mp ha
     obtain ⟨i, _, rfl⟩ := List.mem_map.mp hm
     obtain ⟨lane, _, rfl⟩ := List.mem_map.mp hb
-    refine List.disjoint_left.mpr fun p hp hq => ?_
-    have h := columnPatch_newPositions_before_fan F j i hp
-    have h' := placedFanTile_newPositions_columns F lane hq
-    omega
+    intro r hr s hs
+    refine Set.disjoint_left.mpr fun p hp hq => ?_
+    have west := (placedTile_support_bounds F j i hr hp).1.2
+    have east := (placedFanTile_support_bounds F lane hs hq).1.1
+    cast_linarith only [west, east, columnWall_before_fan F j]
   · intro a ha b hb
     obtain ⟨v, _, rfl⟩ := List.mem_map.mp hb
-    refine List.disjoint_left.mpr fun p hp hq => ?_
-    have east := variableComplement_newPositions_east F v hq
     rcases List.mem_append.mp ha with col | fan
     · obtain ⟨j, _, hm⟩ := List.mem_flatMap.mp col
       obtain ⟨i, _, rfl⟩ := List.mem_map.mp hm
-      have h := columnPatch_newPositions_before_fan F j i hp
-      omega
+      intro r hr s hs
+      refine Set.disjoint_left.mpr fun p hp hq => ?_
+      have west := (placedTile_support_bounds F j i hr hp).1.2
+      have east := (variableComplement_bounds F v hs hq).1.1
+      rw [variableRailPoint_column] at east
+      cast_linarith only [west, east, columnWall_before_fan F j]
     · obtain ⟨lane, _, rfl⟩ := List.mem_map.mp fan
-      have h := placedFanTile_newPositions_columns F lane hp
-      omega
+      intro r hr s hs
+      exact (variableComplement_disjoint_fanTile F v lane hs hr).symm
+
+/-- Routes listed by distinct tile occurrences have disjoint continuous supports. -/
+theorem placedPatches_routes_disjoint (F : Formula n) {i j : ℕ}
+    (hi : i < (placedPatches F).length) (hj : j < (placedPatches F).length) (ne : i ≠ j)
+    {r s : Route} (hr : r ∈ (placedPatches F)[i].drawing.routes)
+    (hs : s ∈ (placedPatches F)[j].drawing.routes) : Disjoint (support r) (support s) := by
+  have sep := List.pairwise_iff_getElem.mp (placedPatches_pairwise_routeSupportsDisjoint F)
+  rcases lt_or_gt_of_ne ne with lt | gt
+  · exact sep i j hi hj lt r hr s hs
+  · exact (sep j i hj hi gt s hs r hr).symm
+
+private theorem patchTemplateGraph_incident {V : Type} (op : Patch V) :
+    ∀ v ∈ (patchTemplateGraph op).vertices, ∃ e ∈ (patchTemplateGraph op).edges,
+      v = e.1 ∨ v = e.2 := by
+  cases op
+  · exact ExclusiveOr.slabGraph_incident
+  · exact Crossover.graph_incident
+
+private theorem PlacedPatch.RouteSupportsDisjoint.newPositions {V : Type} {a b : PlacedPatch V}
+    (h : a.RouteSupportsDisjoint b) : a.newPositions.Disjoint b.newPositions := by
+  refine List.disjoint_left.mpr fun p hp hq => ?_
+  obtain ⟨r, hr, hpr⟩ := Graph.OrthogonalDrawing.exists_route_of_mem_positions a.planar
+    (patchTemplateGraph_incident a.instruction) (List.mem_of_mem_drop hp)
+  obtain ⟨s, hs, hps⟩ := Graph.OrthogonalDrawing.exists_route_of_mem_positions b.planar
+    (patchTemplateGraph_incident b.instruction) (List.mem_of_mem_drop hq)
+  exact Set.disjoint_left.mp (h r hr s hs) hpr hps
 
 private theorem relayPositions_disjoint_patches (F : Formula n) {tile : PlacedPatch (Name F)}
     (mem : tile ∈ placedPatches F) : (relayPositions F).Disjoint tile.newPositions := by
@@ -859,7 +875,8 @@ private theorem stationPositions_disjoint_patches (F : Formula n) :
 /-- Distinct numbered vertices in the routed graph have distinct grid positions. -/
 theorem gridVertexPositions_nodup (F : Formula n) : (gridVertexPositions F).Nodup := by
   refine List.nodup_append'.mpr ⟨stationPositions_nodup F, ?_, stationPositions_disjoint_patches F⟩
-  refine List.nodup_flatMap.mpr ⟨fun tile _ => ?_, placedPatches_pairwise_disjoint F⟩
+  refine List.nodup_flatMap.mpr ⟨fun tile _ => ?_,
+    (placedPatches_pairwise_routeSupportsDisjoint F).imp (fun h => h.newPositions)⟩
   exact tile.planar.positionsNodup.sublist (List.drop_sublist _ _)
 
 /-- The listed vertex coordinates lie in a rectangle with linear side lengths in the

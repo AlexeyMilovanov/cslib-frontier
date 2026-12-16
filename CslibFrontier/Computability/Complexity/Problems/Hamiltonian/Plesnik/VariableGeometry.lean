@@ -456,25 +456,6 @@ private theorem fanTile_between_variables (F : Formula n) (lane : Fin (grouped F
   simp only [variableBaseHeight, fanTileOrigin]
   omega
 
-private theorem placedFanTile_position_heights (F : Formula n) (lane : Fin (grouped F).length)
-    {p : Point} (hp : p ∈ (placedFanTile F lane).positions) :
-    (fanTileOrigin F lane).2 ≤ p.2 ∧ p.2 ≤ (fanTileOrigin F lane).2 + 19 := by
-  rw [placedFanTile, Graph.OrthogonalDrawing.translate] at hp
-  obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hp
-  have h := (ExclusiveOr.slabDrawing_planar false).2.1 q hq
-  simp only [Prod.snd_add]
-  omega
-
-/-- The positions of two fan tiles in distinct lanes are disjoint. -/
-theorem placedFanTile_positions_disjoint (F : Formula n) {a b : Fin (grouped F).length}
-    (hab : a < b) : (placedFanTile F a).positions.Disjoint (placedFanTile F b).positions := by
-  refine List.disjoint_left.mpr fun p ha hb => ?_
-  have high := (placedFanTile_position_heights F a ha).2
-  have low := (placedFanTile_position_heights F b hb).1
-  have sep : (fanTileOrigin F a).2 + 20 ≤ (fanTileOrigin F b).2 := by
-    exact_mod_cast (fanTile_separated F a b hab)
-  omega
-
 /-- A fan tile's entire support stays between the two consecutive station reserves. -/
 theorem placedFanTile_between_variables (F : Formula n) (lane : Fin (grouped F).length)
     {r : Route} (hr : r ∈ (placedFanTile F lane).routes) {p : ℝ × ℝ}
@@ -1086,14 +1067,6 @@ private theorem complementStationBands_separated (F : Formula n) {u v : Fin (n +
     ((variableRailPoint F (2 * u.val + 1) true).2 : ℝ) <
       ((variableRailPoint F (2 * v.val) false).2 : ℝ) := by
   exact_mod_cast (variableRailPoint_lt F (show 2 * u.val + 1 < 2 * v.val by omega) true false)
-
-/-- The positions of complement tiles lie in disjoint bands for distinct variables. -/
-theorem variableComplement_positions_disjoint (F : Formula n) {u v : Fin (n + 1)}
-    (h : u < v) :
-    (variableComplement F u).positions.Disjoint (variableComplement F v).positions := by
-  refine List.disjoint_left.mpr fun p hp hq => ?_
-  exact (not_lt_of_ge ((variableComplement_position_bounds F v hq).2.1.trans
-    (variableComplement_position_bounds F u hp).2.2)) (complementStationBands_separated F h)
 
 /-- The only possible contacts on the variable rail are the four signed-station terminals. -/
 theorem variableComplement_rail_contact (F : Formula n) (v : Fin (n + 1))

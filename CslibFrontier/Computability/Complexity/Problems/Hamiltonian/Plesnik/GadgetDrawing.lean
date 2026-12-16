@@ -246,6 +246,11 @@ private def orientedSlabPosition (down : Bool) (v : ℕ) : Point :=
 private def orientedSlabRoute (down : Bool) (e : ℕ × ℕ) : Route :=
   if down then slabRoute e else (slabRoute e).map (reverseHeight 19)
 
+/-- Every vertex of the slab template is incident to a template edge. -/
+theorem slabGraph_incident :
+    ∀ v ∈ slabGraph.vertices, ∃ e ∈ slabGraph.edges, v = e.1 ∨ v = e.2 := by
+  decide +kernel
+
 /-- The single patch in a relay lane of height 20, facing a downward or upward column. -/
 def slabDrawing (down : Bool) : Graph.OrthogonalDrawing :=
   gadgetDrawing slabGraph (orientedSlabPosition down) (orientedSlabRoute down)
@@ -517,6 +522,11 @@ def graph : Graph := gadgetGraph 64 next
 
 /-- The first eight labels are the terminals and the last 56 label the crossing patch. -/
 theorem graph_vertices : graph.vertices = List.range 64 := by simp [graph, gadgetGraph]
+
+/-- Every vertex of the crossover template is incident to a template edge. -/
+theorem graph_incident :
+    ∀ v ∈ graph.vertices, ∃ e ∈ graph.edges, v = e.1 ∨ v = e.2 := by
+  decide +kernel
 
 /-- The crossover tile uses the numbered crossing patch, retaining its arc list order. -/
 theorem graph_eq_listed :

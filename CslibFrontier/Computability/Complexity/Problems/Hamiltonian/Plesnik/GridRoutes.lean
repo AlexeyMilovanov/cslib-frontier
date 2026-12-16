@@ -38,6 +38,7 @@ Each clause arc retains its cap support, bypass arm, bridge, or turn to the rela
 The host-cycle connectors trace numbered basic exit arcs between clauses, relay
 columns and variable stations, and back to the first station.
 Every numbered arc has a route with its grid endpoints and a layout case for its source.
+Two distinct tile arcs can meet only at a common endpoint of the same placed tile.
 -/
 
 public section
@@ -112,23 +113,53 @@ private theorem PlacedPatch.Arc.avoids {tile : PlacedPatch V} {u v w : ℕ}
   rw [edge] at ends
   exact ends.elim hu hv
 
+private theorem PlacedPatch.Arc.contact_of_ne {tile : PlacedPatch V} {u v w z : ℕ}
+    (r : tile.Arc u v) (s : tile.Arc w z) (ne : (u, v) ≠ (w, z)) {p : ℝ × ℝ}
+    (hp : p ∈ support r.route) (hq : p ∈ support s.route) :
+    ∃ k ∈ (patchTemplateGraph tile.instruction).vertices,
+      (k = u ∨ k = v) ∧ (k = w ∨ k = z) ∧
+        p = realPoint ((patchTemplateGraph tile.instruction).drawingPosition tile.drawing k) := by
+  obtain ⟨i, ei, sri⟩ := r.listedSupport
+  obtain ⟨j, ej, ssj⟩ := s.listedSupport
+  have distinct : i.val ≠ j.val := by
+    intro h
+    have eq : i = j := Fin.ext h
+    subst j
+    exact ne (ei.symm.trans ej)
+  rw [sri] at hp
+  rw [ssj] at hq
+  obtain ⟨k, hk, hr, hs, atK⟩ := tile.planar.contacts i.val i.isLt j.val j.isLt distinct p hp hq
+  rw [ei] at hr
+  rw [ej] at hs
+  exact ⟨k, hk, hr, hs, atK⟩
+
 private theorem PlacedPatch.Arc.disjoint_of_endpoints {tile : PlacedPatch V} {u v w z : ℕ}
     (r : tile.Arc u v) (s : tile.Arc w z)
     (apart : ∀ k, (k = u ∨ k = v) → (k = w ∨ k = z) → False) :
     Disjoint (support r.route) (support s.route) := by
-  obtain ⟨i, ei, sri⟩ := r.listedSupport
-  obtain ⟨j, ej, ssj⟩ := s.listedSupport
-  have ne : i.val ≠ j.val := by
-    intro h
-    have eq : i = j := Fin.ext h
-    subst j
-    exact apart u (Or.inl rfl) (Or.inl (congrArg Prod.fst (ei.symm.trans ej)))
-  rw [sri, ssj]
+  have ne : (u, v) ≠ (w, z) := fun eq => apart u (Or.inl rfl) (Or.inl (congrArg Prod.fst eq))
   refine Set.disjoint_left.mpr fun p hp hq => ?_
-  obtain ⟨k, _, hr, hs, _⟩ := tile.planar.contacts i.val i.isLt j.val j.isLt ne p hp hq
-  rw [ei] at hr
-  rw [ej] at hs
+  obtain ⟨k, _, hr, hs, _⟩ := r.contact_of_ne s ne hp hq
   exact apart k hr hs
+
+/-- Distinct placed tile arcs can meet only at a common endpoint in the same tile.
+The argument applies to internal arcs and to the terminal stubs of joined routes. -/
+theorem placedPatches_arcs_contact (F : Formula n) {i j u v w z : ℕ}
+    (hi : i < (placedPatches F).length) (hj : j < (placedPatches F).length)
+    (r : (placedPatches F)[i].Arc u v) (s : (placedPatches F)[j].Arc w z)
+    (ne : i ≠ j ∨ (u, v) ≠ (w, z)) {p : ℝ × ℝ}
+    (hp : p ∈ support r.route) (hq : p ∈ support s.route) :
+    i = j ∧ ∃ k ∈ (patchTemplateGraph (placedPatches F)[i].instruction).vertices,
+      (k = u ∨ k = v) ∧ (k = w ∨ k = z) ∧
+        p = realPoint ((patchTemplateGraph (placedPatches F)[i].instruction).drawingPosition
+          (placedPatches F)[i].drawing k) := by
+  by_cases eq : i = j
+  · subst j
+    exact ⟨rfl, r.contact_of_ne s (ne.resolve_left (fun h => h rfl)) hp hq⟩
+  · obtain ⟨a, ha, traceA⟩ := r.supporting_route
+    obtain ⟨b, hb, traceB⟩ := s.supporting_route
+    exact (Set.disjoint_left.mp (placedPatches_routes_disjoint F hi hj eq ha hb)
+      (traceA ▸ hp) (traceB ▸ hq)).elim
 
 private theorem extend_tile_port (tile : PlacedPatch V) (port : Fin tile.instruction.portCount)
     (exit : Bool) (arm : Route) (wall : Point) (armEnd : arm.getLast? = some wall)
