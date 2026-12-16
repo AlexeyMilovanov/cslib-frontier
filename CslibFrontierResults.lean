@@ -175,6 +175,7 @@ import CslibFrontierResults.Entries.ImpagliazzoPaturiSaksParity
 import CslibFrontierResults.Entries.AlmostEntropicCone
 import CslibFrontierResults.Entries.PlanarBooleanCSP
 import CslibFrontierResults.Entries.LowBasis
+import CslibFrontierResults.Entries.NivatRationalRelations
 import CslibFrontierResults.Entries.UniversalRelation
 import CslibFrontierResults.Entries.YaoNextBit
 import CslibFrontierResults.Entries.BodeFano
