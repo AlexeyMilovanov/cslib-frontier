@@ -392,7 +392,11 @@ def omufExperiment [DecidableEq T.PK] [DecidableEq T.Context] [DecidableEq T.Nul
   let (out, st) ← ((A pks).runState (omufOracle S keys)).run ⟨[]⟩
   return omufAccept S pks st out
 
-/-- Asymptotic `IHAT-OMUF` security over a family of schemes indexed by security parameter `n`. -/
+/-- Asymptotic `IHAT-OMUF` security over a family of schemes indexed by security parameter `n`.
+
+The class must contain an admissible adversary. An adversary family outputs issuance and redemption
+contexts at every `n`, so a single `n` with empty `(T n).Context` leaves no adversary families; the
+property then fails instead of holding for every scheme family. -/
 def OneMoreUnforgeable {T : ℕ → Types}
     [∀ n, DecidableEq (T n).PK] [∀ n, DecidableEq (T n).Context]
     [∀ n, DecidableEq (T n).Nullifier]
@@ -400,7 +404,7 @@ def OneMoreUnforgeable {T : ℕ → Types}
     {Adversary : Type*}
     (toAdv : Adversary → ∀ n, OmufAdversary (T n) (N n))
     (Admissible : Adversary → Prop) : Prop :=
-  Game.Indistinguishable
+  (∃ A, Admissible A) ∧ Game.Indistinguishable
     (fun A n => ProbComp.eval (omufExperiment (F n) (N n) (toAdv A n)))
     (fun _ _ => PMF.pure false)
     Admissible
@@ -608,7 +612,11 @@ def chalBindExperiment [DecidableEq T.PK] [DecidableEq T.Context] [DecidableEq T
   let (out, st) ← ((A pks).runState (chalBindOracle S keys)).run ⟨[], [], []⟩
   return chalBindAccept S pks st out
 
-/-- Asymptotic `IHAT-ChalBind` security over a family of schemes. -/
+/-- Asymptotic `IHAT-ChalBind` security over a family of schemes.
+
+The class must contain an admissible adversary. An adversary family outputs a context, a challenge
+and a redemption request at every `n`, so a single `n` where one of these types is empty leaves no
+adversary families; the property then fails instead of holding for every scheme family. -/
 def ChallengeBinding {T : ℕ → Types}
     [∀ n, DecidableEq (T n).PK] [∀ n, DecidableEq (T n).Context]
     [∀ n, DecidableEq (T n).Challenge] [∀ n, DecidableEq (T n).Nullifier]
@@ -616,7 +624,7 @@ def ChallengeBinding {T : ℕ → Types}
     {Adversary : Type*}
     (toAdv : Adversary → ∀ n, ChalBindAdversary (T n) (N n))
     (Admissible : Adversary → Prop) : Prop :=
-  Game.Indistinguishable
+  (∃ A, Admissible A) ∧ Game.Indistinguishable
     (fun A n => ProbComp.eval (chalBindExperiment (F n) (N n) (toAdv A n)))
     (fun _ _ => PMF.pure false)
     Admissible
