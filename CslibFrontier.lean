@@ -5915,6 +5915,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.PolyTime.E
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.RootIsolation
 public import CslibFrontier.Crypto.Primitives.AuthCodes.EntropyBounds
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.ExtendBlock
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.SlotPayloadProg
 public import CslibFrontier.Computability.CostedIR.WordRAM.PersistentMap.Set
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.SelectorNetwork.Emission
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.UniformGram
