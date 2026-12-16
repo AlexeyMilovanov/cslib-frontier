@@ -1150,7 +1150,7 @@ private theorem slotPayload_witness_pre
       ((Nat.pow_le_pow_right two_pos (by omega)).trans_eq hreg.symm)
   have hv0 : frp.Valid (offPop + packedWords powB b w + packedWords (powB * b) b w +
       packedWords (powBH * b * b) b w) := by
-    refine ⟨?_, ?_, ?_, hpowB, hpowBH, ?_, ?_, ?_, Or.inl ?_, Or.inl ?_, Or.inl ?_⟩
+    refine ⟨?_, ?_, hpowB, hpowBH, ?_, ?_, ?_, Or.inl ?_, Or.inl ?_, Or.inl ?_⟩
     all_goals dsimp only [frp, witFRP]
     all_goals first
       | exact hb ▸ by decide

@@ -1322,7 +1322,7 @@ private theorem vba_witness_base {b powB powBH rExp regW offPop ell w k389 k390 
     ((((Nat.mul_two (2 ^ (3 * ell))).symm.trans (Nat.pow_succ 2 (3 * ell)).symm)).le.trans
       (Nat.pow_le_pow_right Nat.two_pos (by omega))))
   have hv0 : frp.Valid (offPop + p1 + p2 + p3) := by
-    refine ⟨?_, ?_, ?_, hpowB, hpowBH, ?_, ?_, ?_, Or.inl ?_, Or.inl ?_, Or.inl ?_⟩
+    refine ⟨?_, ?_, hpowB, hpowBH, ?_, ?_, ?_, Or.inl ?_, Or.inl ?_, Or.inl ?_⟩
     all_goals dsimp only [frp]
     all_goals omega
   have henv : VBAEnv w vp := vba_witness_env hb hrExp hreg hell hw hk389 hk390 hpg_le

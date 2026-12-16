@@ -263,7 +263,7 @@ structure FRTablesParams where
   offSel : ℕ
   /-- Word offset of `findKickTab` (`powBHalf * b * b` entries of width `b`). -/
   offKick : ℕ
-  /-- Four-Russians block width `b` (`2 ≤ b`, `b % 2 = 0`, `4 * b < w`). -/
+  /-- Four-Russians block width `b` (`2 ≤ b`, `4 * b < w`). -/
   b : ℕ
   /-- Precomputed `2 ^ b`. -/
   powB : ℕ
@@ -302,13 +302,11 @@ word_enc_structure frTablesParamsWords : FRTablesParams where
 @[expose, region_simps] def FRTablesParams.allRegion (p : FRTablesParams) : Set ℕ :=
   p.popRegion ∪ p.selRegion ∪ p.kickRegion
 
-/-- Validity of `FRTablesParams` against `frontier`: even block size `2 ≤ b` with `4 * b < w`,
+/-- Validity of `FRTablesParams` against `frontier`: block size `2 ≤ b` with `4 * b < w`,
 matching powers of two, frontier bounds, and pairwise disjointness of the 3 table regions. -/
 structure FRTablesParams.Valid (p : FRTablesParams) (frontier : ℕ) : Prop where
   /-- Block width is at least `2`. -/
   two_le_b : 2 ≤ p.b
-  /-- Block width is even. -/
-  b_even : p.b % 2 = 0
   /-- Four blocks strictly fit in one machine word. -/
   four_b_lt_w : 4 * p.b < p.w
   /-- `powB` equals `2 ^ b`. -/
@@ -384,7 +382,7 @@ theorem FRTablesParams.Valid.two_pow_b_lt_two_pow_w (hv : p.Valid frontier) :
 /-- `FRTablesParams.Valid` is monotone in the memory frontier. -/
 theorem FRTablesParams.Valid.mono (hv : p.Valid frontier) {f' : ℕ} (hle : frontier ≤ f') :
     p.Valid f' :=
-  ⟨hv.two_le_b, hv.b_even, hv.four_b_lt_w, hv.powB_eq, hv.powBHalf_eq,
+  ⟨hv.two_le_b, hv.four_b_lt_w, hv.powB_eq, hv.powBHalf_eq,
     hv.pop_in_bounds.trans hle, hv.sel_in_bounds.trans hle, hv.kick_in_bounds.trans hle,
     hv.disj_pop_sel, hv.disj_pop_kick, hv.disj_sel_kick⟩
 

@@ -1188,7 +1188,7 @@ private example :
     decide⟩
   have hv0 : p.Valid s0.frontier := by
     dsimp only [p, s0]
-    exact ⟨by decide, by decide, by decide, rfl, rfl, by decide, by decide, by decide,
+    exact ⟨by decide, by decide, rfl, rfl, by decide, by decide, by decide,
       Or.inl (by decide), Or.inl (by decide), Or.inl (by decide)⟩
   obtain ⟨_, t, _, _, _, _, hpost⟩ := (framedTriple_initFRTablesGen p s0 hwf0 hv0).exists_eq
   have hv_t : p.Valid t.frontier := hpost.frontier_eq ▸ hv0
