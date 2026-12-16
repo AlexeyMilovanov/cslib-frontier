@@ -429,11 +429,10 @@ private theorem isPPTOn_callSISSolver {P : SISParams} (hP : MR07ParamPolyTime P)
     IsPPTOn (encProd encUnary (encList (encList encNat))) (encList encIntBin)
       (fun p => callSISSolver P F p.1 p.2) := by
   have hF_list : IsPPTOn P.encInput (encList encIntBin)
-      (fun x => List.ofFn <$> F x.secParam x.matrix) := by
-    obtain ⟨k, State, hfin, tm, c, d, hrun⟩ := hF
-    refine ⟨k, State, hfin, tm, c, d, fun x => ?_⟩
-    simpa only [SIS.encodeVec, encBits_apply,
-      ProbComp.eval_map, PMF.map_comp, Function.comp_def] using hrun x
+      (fun x => List.ofFn <$> F x.secParam x.matrix) :=
+    hF.congr_enc id (fun _ => rfl) fun x => by
+      simp only [id_eq, SIS.encodeVec, encBits_apply, ProbComp.eval_map, PMF.map_comp,
+        Function.comp_def]
   exact (hF_list.preprocess (makeSISInput_polytime hP)).congr fun _ => rfl
 
 /-- Exact single-column combiner realizing `MR07Core.combineColumn`: solves `S *ᵥ ξ = v + u / q`,

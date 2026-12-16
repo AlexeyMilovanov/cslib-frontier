@@ -1185,7 +1185,7 @@ def dyadicBranchForger (forger : Forger) : Forger :=
 theorem isOraclePPT_dyadicBranchForger {forger : Forger}
     (hf : IsOraclePPT (encProd encBits encBits) forger) :
     IsOraclePPT (encProd encBits encBits) (dyadicBranchForger forger) := by
-  obtain ⟨hfinite, k, Control, hfiniteC, machine, c, d, hrealize⟩ := hf.on
+  obtain ⟨k, Control, _, machine, c, d, hrealize⟩ := hf.on.exists_halting_polyClock
   let input := encProd encUnary encBits
   let prepare : ℕ × List Bool → ℕ × List Bool := fun p => (p.1, [false] ++ p.2)
   let fuel (a : ℕ × List Bool) : ℕ := c * ((input (prepare a)).length + 1) ^ d
@@ -1235,8 +1235,8 @@ theorem isOraclePPT_dyadicBranchForger {forger : Forger}
         Functor.map_map]
       congr 1 with reply
       cases fuel a <;> simp [List.take_take]
-    rw [hstep, ProbOracleComp.runWith_simulate, ← hrealize (prepare a) State _ s,
-      ← ProbOracleComp.runWith_simulate, ProbOracleComp.simulate_map]
+    rw [hstep, ProbOracleComp.runWith_simulate, ← (hrealize (prepare a) State _ s).1,
+      ← ProbOracleComp.runWith_map, ← ProbOracleComp.runWith_simulate, ProbOracleComp.simulate_map]
   have htail := ComputableInPolyTime.bitsTail
   exact IsOraclePPTOn.isOraclePPT
     ((huncapped.map (output := encProd encBits encBits) (f := fun out => (out.1, out.2.tail))

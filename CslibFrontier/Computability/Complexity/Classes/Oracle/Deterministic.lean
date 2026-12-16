@@ -230,8 +230,10 @@ theorem exists_run_pure_false_stateM {program : α → WordQueryComp Operation �
           Prod.map output id
             ((OracleComp.interpret (m := StateM σ) (fun q => (step q : StateM σ _))
               (program a)).run s) := by
-  obtain ⟨-, k, Control, hfinite, machine, c, d, h⟩ := h
-  exact ⟨k, Control, hfinite, machine, c, d, exists_run_pure_false_stateM_of_clock machine h⟩
+  obtain ⟨k, Control, hfinite, machine, c, d, h⟩ := h.exists_halting_polyClock
+  exact ⟨k, Control, hfinite, machine, c, d,
+    exists_run_pure_false_stateM_of_clock machine fun a State oracle s => by
+      simpa only [ProbOracleComp.runWith_map] using (h a State oracle s).1⟩
 
 /-- **Certificates are deterministic runs.** A certificate for a deterministic program yields a
 finite machine and a polynomial clock whose run with every coin fixed to `false` returns, against
@@ -266,8 +268,10 @@ theorem exists_fin_run_pure_false {program : α → WordQueryComp Operation β}
             (fun op word => OracleComp.query (op, word)) (c * ((input a).length + 1) ^ d)
             (input a)) =
           output (OracleComp.interpret (m := Id) answer (program a)) := by
-  obtain ⟨-, k, Control, hfinite, machine, c, d, h⟩ := h
-  obtain ⟨m, finMachine, hrun⟩ := exists_fin_run_pure_false_of_clock machine h
+  obtain ⟨k, Control, hfinite, machine, c, d, h⟩ := h.exists_halting_polyClock
+  obtain ⟨m, finMachine, hrun⟩ :=
+    exists_fin_run_pure_false_of_clock machine fun a State oracle s => by
+      simpa only [ProbOracleComp.runWith_map] using (h a State oracle s).1
   exact ⟨k, m, finMachine, c, d, hrun⟩
 
 /-- **Probabilistic certificates for deterministic programs yield deterministic certificates.**
@@ -300,8 +304,11 @@ theorem IsOraclePolyTimeOn.isOraclePPTOn {program : α → WordQueryComp Operati
     IsOraclePPTOn input output
       (fun a => OracleComp.interpret ProbOracleComp.query (program a)) := by
   obtain ⟨hops, k, Control, hfinite, machine, c, d, hrun⟩ := h
-  refine ⟨hops, k, Control, hfinite, machine.toPTM, c, d, fun a State oracle s => ?_⟩
-  rw [← OracleComp.interpret_map, hrun a, MultiTapeMachine.runWith_runOracle_toPTM]
+  let _ := hops
+  let _ := hfinite
+  refine IsOraclePPTOn.of_polyClock machine.toPTM c d fun a State oracle s => ?_
+  rw [← ProbOracleComp.runWith_map, ← OracleComp.interpret_map, hrun a,
+    MultiTapeMachine.runWith_runOracle_toPTM]
 
 /-- **Deterministic certificates yield fixed-coin `Fin m`-state `MultiTapePTM` runs.** -/
 theorem IsOraclePolyTimeOn.exists_fin_run_pure_false {program : α → WordQueryComp Operation β}

@@ -219,8 +219,13 @@ theorem of_polyBounded [Finite Operation] {k : ℕ} {Control : Type} [Finite Con
 theorem isOraclePPTOn {program : α → FunctionOracleComp Operation γ}
     (h : IsTidyOraclePPTOn input output program) : IsOraclePPTOn input output program := by
   obtain ⟨hops, k, Control, hfinite, machine, c, d, h⟩ := h
-  exact ⟨hops, k, Control, hfinite, machine, c, d,
-    fun a State oracle s => ((h a).runOracle oracle s).symm⟩
+  let _ := hops
+  let _ := hfinite
+  refine IsOraclePPTOn.of_halting_clock machine
+    (polynomiallyBounded_iff_le.mpr ⟨c, d, fun _ => le_rfl⟩) fun a State oracle s => ?_
+  refine ⟨?_, ((h a) []).halted oracle s (machine.initialConfig (input a))
+    (Cfg.init_eq_wordsCfg machine.initial (input a)) (fun _ => rfl)⟩
+  simpa only [ProbOracleComp.runWith_map] using ((h a).runOracle oracle s).symm
 
 /-- Equality of the complete stateful semantics preserves a clean realization. -/
 theorem congr {program program' : α → FunctionOracleComp Operation γ}

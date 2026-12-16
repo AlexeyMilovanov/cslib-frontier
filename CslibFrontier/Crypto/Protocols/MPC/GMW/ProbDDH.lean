@@ -2335,11 +2335,9 @@ theorem isPPTOn_ddhOTProbRoundGuessSampler (F : PrimeOrderGroupFamily) {m : ℕ}
         pure ((w?.map (ddhOTGuessTuple F encIn encCoins₀ encOut I
           (x a.secParam a.groupParameters) a c₀)).getD (0, a.groupParameters, [], []))) :=
     hpi.bind_pair (hwordopt.bind_pair hmap.isPPTOn)
-  obtain ⟨k, State, hfin, machine, c, d, hmachine⟩ := hsamp
-  refine ⟨k, State, hfin, machine, c, d, fun a => ?_⟩
-  rw [← hmachine a]
+  refine hsamp.congr_enc id (fun _ => rfl) fun a => ?_
   have hj' : nthOracleSubCoalition I sc₀ j = some {1} := (Finset.mem_filter.mp hj).2
-  simp only [ddhOTProbRoundGuessSampler, ddhOTProbRoundTypedOpt, pmf_norm, Function.comp_def]
+  simp only [id_eq, ddhOTProbRoundGuessSampler, ddhOTProbRoundTypedOpt, pmf_norm, Function.comp_def]
   refine congrArg (PMF.bind _) (funext fun c₀ => ?_)
   refine PMF.bind_congr_on_support _ _ _ fun res? hres => ?_
   have hsome := isSome_of_mem_support_bitOTRoundEnvDDHTypedOpt Q.steps j _ hj' hres

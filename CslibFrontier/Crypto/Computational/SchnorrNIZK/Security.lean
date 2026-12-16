@@ -1853,7 +1853,8 @@ theorem DiscreteLog.negligible_schnorrNativeNIZKRealExtGameOn {description : ℕ
   obtain ⟨k, Control, _, machine, c, e, -, -, hrun⟩ :=
     hprover.exists_savedCoins_of_length_le keyC keyD
   refine negligible_of_realExt_step c e keyC keyD hchallenge
-    (hDL _ (F.isPPTOn_schnorrNIZKSimExtractor machine c e keyC keyD hwidth)) fun n => ?_
+    (hDL (F.schnorrNIZKSimExtractor machine c e keyC keyD width)
+      (F.isPPTOn_schnorrNIZKSimExtractor machine c e keyC keyD hwidth)) fun n => ?_
   exact F.succProbability_schnorrNativeNIZKRealExtGameOn_bound machine c e keyC keyD description
     width (prover n) n (hwq n) (hkey n) (hrun n)
 
@@ -1942,7 +1943,8 @@ theorem DiscreteLog.negligible_schnorrNativeNIZKRealExtGame {description : ℕ �
   obtain ⟨k, Control, _, machine, c, e, -, -, hrun⟩ :=
     hprover.exists_savedCoins_of_length_le keyC keyD
   refine negligible_of_realExt_step c e keyC keyD hchallenge
-    (hDL _ (F.isPPTOn_schnorrNIZKSimPiExtractor machine c e keyC keyD hwidth)) fun n => ?_
+    (hDL (F.schnorrNIZKSimPiExtractor machine c e keyC keyD width)
+      (F.isPPTOn_schnorrNIZKSimPiExtractor machine c e keyC keyD hwidth)) fun n => ?_
   exact F.succProbability_schnorrNativeNIZKRealExtGame_bound machine c e keyC keyD description
     width (prover n) n (hwq n) (hkey n) (hrun n)
 

@@ -100,7 +100,8 @@ private theorem exists_word_program {X Op : Type} [DecidableEq Op] {code : X ↪
       ∀ k x (S : Type) (oracle : Op × List Bool → StateT S PMF (List Bool)) s,
         ProbOracleComp.runWith oracle (p k (code x)) s =
           ProbOracleComp.runWith oracle (test (k, x)) s := by
-  obtain ⟨hOp, tapes, control, hf, machine, c, d, hmachine⟩ := h
+  have hOp := h.finite_operations
+  obtain ⟨tapes, control, hf, machine, c, d, hmachine⟩ := h.exists_halting_polyClock
   let run (w : List Bool) := machine.runOracle (c * (w.length + 1) ^ d) w
   let decode := Decoder.bool.decode
   refine ⟨fun k w => decode <$> run (encProd encUnary encBits (k, w)),
@@ -108,10 +109,10 @@ private theorem exists_word_program {X Op : Type} [DecidableEq Op] {code : X ↪
       Decoder.bool.computableInPolyTime, ?_⟩
   intro k x S oracle s
   change ProbOracleComp.runWith oracle (decode <$> run (encProd encUnary code (k, x))) s = _
-  have heq : ProbOracleComp.runWith oracle (encBool <$> test (k, x)) s =
+  have heq : (ProbOracleComp.runWith oracle (test (k, x)) s).map (Prod.map encBool id) =
       ProbOracleComp.runWith oracle (run (encProd encUnary code (k, x))) s :=
-    hmachine (k, x) S oracle s
-  rw [ProbOracleComp.runWith_map, ← heq, ProbOracleComp.runWith_map, PMF.map_comp]
+    (hmachine (k, x) S oracle s).1
+  rw [ProbOracleComp.runWith_map, ← heq, PMF.map_comp]
   have hid : Prod.map decode (id : S → S) ∘ Prod.map encBool id = id := by
     funext ⟨v, st⟩
     exact Prod.ext (Decoder.bool.decode_enc v) rfl

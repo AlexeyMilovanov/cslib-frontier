@@ -409,9 +409,10 @@ private theorem isOraclePPTOn_pvwEnvStep
       (Operation := (WordInterface.exec fotBoolPartyPort pvwOTRealNetPort).Channel)
       encEnvParam ((WordInterface.exec fotBoolPartyPort pvwOTRealNetPort).reply q)
       (pvwEnvStep q) :=
-  (WordInterface.exec fotBoolPartyPort pvwOTRealNetPort).isOraclePPTOn_lowerWith_query
-    (query := fun _ : EnvParam => q) (limit := EnvParam.replyBound) (.const _) (.const _)
-    (by fun_prop)
+  IsOraclePPTOn.iff_encoded.mpr <|
+    (WordInterface.exec fotBoolPartyPort pvwOTRealNetPort).isOraclePPTOn_lowerWith_query
+      (query := fun _ : EnvParam => q) (limit := EnvParam.replyBound) (.const _) (.const _)
+      (by fun_prop)
 
 private theorem isOraclePPTOn_pvwEnvSeq {α β : Type} {eA : α ↪ List Bool} {eB : β ↪ List Bool}
     {f : EnvParam →
