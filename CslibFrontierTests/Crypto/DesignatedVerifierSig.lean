@@ -15,6 +15,7 @@ import CslibFrontier.Crypto.Protocols.DLEQVRF.Security
 import CslibFrontier.Crypto.Protocols.HMQV
 import CslibFrontier.Crypto.Computational.DamgardJurik
 import CslibFrontier.Crypto.Computational.DesignatedVerifierSig
+import CslibFrontier.Crypto.Computational.DesignatedVerifierSig.Concrete
 import Mathlib.NumberTheory.Bertrand
 import Mathlib.Tactic.NormNum.Prime
 import CslibFrontier.Crypto.Computational.KurosawaDesmedt.Concrete
@@ -294,6 +295,185 @@ private theorem eufCma_bertrand_wide_forger
   (DiscreteLog.eufCma_dvsNativeROMScheme hDL polynomiallyBounded_bertrandPrime
     (width := fun n => n + 2) (by fun_prop) negligible_wide_challenge).negligible
     dvsTestForger dvsTestForger_ppt
+
+example : dvsConcreteError 1 7 5 67 (1 / 64) < 1 :=
+  dvsConcreteError_lt_one (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+
+example {εDL : ℕ → ControlTime.ControlProfile → ℝ≥0}
+    (hDL : Game.SuccWithin (primeFields.discreteLogGame fun m => PMF.pure (bertrandPrime m))
+      primeFields.WithinDiscreteLogControl εDL)
+    (hNeg : ∀ B : ControlTime.ControlProfile,
+      PolynomiallyBounded B.profile → Negligible fun n => εDL n B) :
+    (∃ (c e keyC keyD : ℕ) (B : ControlTime.ControlProfile),
+      PolynomiallyBounded B.profile ∧
+      ∀ n : ℕ,
+        (Game.succProbability (wordEufCmaGame (encBitString (n + 2))
+            (primeFields.dvsNativeROMScheme n (bertrandPrime n) (n + 2))
+            (dvsTestForger n)) : ℝ) ≤
+          dvsConcreteError (savedCoinBudget c e keyC keyD n) n (n + 2)
+            (primeFields.order (bertrandPrime n)) (εDL n B)) ∧
+    ROMSignature.EUFCMA (fun n => encBitString (n + 2))
+      (fun n => primeFields.dvsNativeROMScheme n (bertrandPrime n) (n + 2)) := by
+  obtain ⟨c, e, keyC, keyD, B, hB, hbound⟩ :=
+    primeFields.exists_wordEufCmaGame_dvsNative_le_of_controlWithin
+      polynomiallyBounded_bertrandPrime (width := fun n => n + 2) (by fun_prop) dvsTestForger_ppt
+  exact ⟨⟨c, e, keyC, keyD, B, hB, fun n => hbound hDL n⟩,
+    primeFields.eufCma_dvsNativeROMScheme_of_controlWithin
+      polynomiallyBounded_bertrandPrime (width := fun n => n + 2) (by fun_prop)
+      negligible_wide_challenge hDL hNeg⟩
+
+example (n : ℕ) :
+    IsOraclePPT (encProd encBits encBits) dvsZeroQueryForger ∧
+    (1 / 4 : ℝ≥0) =
+      Game.succProbability (wordEufCmaGame (encBitString 2)
+        (primeFields.dvsNativeROMScheme n d7 2) (dvsZeroQueryForger n)) ∧
+    Game.succProbability (wordEufCmaGame (encBitString 4)
+        (primeFields.dvsNativeROMScheme n d7 4) (dvsZeroQueryForger n)) ≤
+      (1 / 7 + 1 / 16 : ℝ≥0) ∧
+    ¬ ROMSignature.EUFCMA (fun _ => encBitString 2)
+        (fun m => primeFields.dvsNativeROMScheme m d7 2) := by
+  have hinv4 : ((2 ^ 2 : ℝ≥0)⁻¹) = 1 / 4 := by
+    apply NNReal.coe_injective
+    push_cast
+    norm_num
+  have hwrapEq : (primeFields.order d7 : ℝ≥0)⁻¹ + (2 ^ 4 : ℝ≥0)⁻¹ = 1 / 7 + 1 / 16 := by
+    rw [show primeFields.order d7 = 7 from rfl]
+    apply NNReal.coe_injective
+    push_cast
+    norm_num
+  have hlo : (1 / 4 : ℝ≥0) ≤ Game.succProbability (wordEufCmaGame (encBitString 2)
+      (primeFields.dvsNativeROMScheme n d7 2) (dvsZeroQueryForger n)) :=
+    hinv4 ▸ primeFields.inv_two_pow_le_succProbability_wordEufCmaGame_dvsZeroQueryForger n d7 2
+  have hhi : Game.succProbability (wordEufCmaGame (encBitString 2)
+      (primeFields.dvsNativeROMScheme n d7 2) (dvsZeroQueryForger n)) ≤ (1 / 4 : ℝ≥0) :=
+    hinv4 ▸ primeFields.succProbability_wordEufCmaGame_dvsNative_zeroQuery_le_of_le n d7 2
+      (by decide) (dvsZeroQueryForger n) (isQueryBounded_dvsZeroQueryForger n)
+  have hwrap : Game.succProbability (wordEufCmaGame (encBitString 4)
+      (primeFields.dvsNativeROMScheme n d7 4) (dvsZeroQueryForger n)) ≤
+        (1 / 7 + 1 / 16 : ℝ≥0) :=
+    hwrapEq ▸ primeFields.succProbability_wordEufCmaGame_dvsNative_zeroQuery_le n d7 4
+      (dvsZeroQueryForger n) (isQueryBounded_dvsZeroQueryForger n)
+  exact ⟨isOraclePPT_dvsZeroQueryForger, le_antisymm hlo hhi, hwrap,
+    primeFields.not_wordEUFCMA_dvsNative_of_not_negligible (fun _ => d7) (fun _ => 2)
+      (Cslib.Crypto.not_negligible_const (c := (1 / 2 ^ 2 : ℝ≥0)) (by norm_num))⟩
+
+example (n : ℕ) :
+    IsOraclePPT (encProd encBits encBits)
+      (primeFields.dvsZeroKeyForger (fun _ => d7) (fun _ => 4)) ∧
+    (∀ pk, (primeFields.dvsZeroKeyForger (fun _ => d7) (fun _ => 4) n pk).IsQueryBounded 1) ∧
+    (13 / 49 : ℝ≥0) ≤
+      Game.succProbability (wordEufCmaGame (encBitString 4)
+        (primeFields.dvsEncodedROMScheme d7 4 (primeFields.dvsIdealKeyGen d7)
+          (primeFields.dvsSampledRand n d7))
+        (primeFields.dvsZeroKeyForger (fun _ => d7) (fun _ => 4) n)) ∧
+    (13 / 49 - 1 / 16 : ℝ≥0) ≤
+      Game.succProbability (wordEufCmaGame (encBitString 4)
+        (primeFields.dvsNativeROMScheme 5 d7 4)
+        (primeFields.dvsZeroKeyForger (fun _ => d7) (fun _ => 4) 5)) := by
+  have hdesc : ComputableInPolyTime (fun _ : ℕ => d7) encUnary primeFields.encDesc :=
+    ComputableInPolyTime.const _
+  have hid := primeFields.succProbability_wordEufCmaGame_dvsIdeal_dvsZeroKeyForger_ge
+    (fun _ => d7) (fun _ => 4) n
+  have hnat := primeFields.succProbability_wordEufCmaGame_dvsNative_dvsZeroKeyForger_ge
+    (fun _ => d7) (fun _ => 4) 5
+  have hq : primeFields.order d7 = 7 := rfl
+  rw [hq] at hid hnat
+  have h13 : (13 / 49 : ℝ≥0) = (2 * (7 : ℝ≥0) - 1) / (7 : ℝ≥0) ^ 2 := by
+    apply NNReal.coe_injective
+    push_cast [NNReal.coe_sub (by norm_num : (1 : ℝ≥0) ≤ 2 * 7)]
+    norm_num
+  have hsub : (13 / 49 - 1 / 16 : ℝ≥0) = (2 * (7 : ℝ≥0) - 1) / (7 : ℝ≥0) ^ 2 - 2 / 2 ^ 5 := by
+    apply NNReal.coe_injective
+    have hle1 : (1 / 16 : ℝ≥0) ≤ 13 / 49 := by
+      rw [← NNReal.coe_le_coe]
+      norm_num
+    have hle2 : (2 / 2 ^ 5 : ℝ≥0) ≤ (2 * (7 : ℝ≥0) - 1) / (7 : ℝ≥0) ^ 2 := by
+      rw [← h13, ← NNReal.coe_le_coe]
+      norm_num
+    rw [NNReal.coe_sub hle1, NNReal.coe_sub hle2, ← h13]
+    push_cast
+    norm_num
+  exact ⟨primeFields.isOraclePPT_dvsZeroKeyForger hdesc (by fun_prop),
+    primeFields.isQueryBounded_dvsZeroKeyForger (fun _ => d7) (fun _ => 4) n,
+    h13 ▸ hid, hsub ▸ hnat⟩
+
+example (n : ℕ) :
+    IsOraclePPT (encProd encBits encBits)
+      (primeFields.dvsBruteForger 7 (fun _ => d7) (fun _ => 4)) ∧
+    (∀ pk, (primeFields.dvsBruteForger 7 (fun _ => d7) (fun _ => 4) n pk).IsQueryBounded 1) ∧
+    wordEufCmaGame (encBitString 4)
+        (primeFields.dvsEncodedROMScheme d7 4 (primeFields.dvsIdealKeyGen d7)
+          (primeFields.dvsSampledRand n d7))
+        (primeFields.dvsBruteForger 7 (fun _ => d7) (fun _ => 4) n) = PMF.pure true ∧
+    (15 / 16 : ℝ≥0) ≤
+      Game.succProbability (wordEufCmaGame (encBitString 4)
+        (primeFields.dvsNativeROMScheme 5 d7 4)
+        (primeFields.dvsBruteForger 7 (fun _ => d7) (fun _ => 4) 5)) := by
+  have hdesc : ComputableInPolyTime (fun _ : ℕ => d7) encUnary primeFields.encDesc :=
+    ComputableInPolyTime.const _
+  have hnat := primeFields.succProbability_wordEufCmaGame_dvsNative_dvsBruteForger_ge 7
+    (fun _ => d7) (fun _ => 4) 5 (by decide)
+  have h15 : (15 / 16 : ℝ≥0) = 1 - 2 / 2 ^ 5 := by
+    apply NNReal.coe_injective
+    have hle : (2 / 2 ^ 5 : ℝ≥0) ≤ 1 := by
+      rw [← NNReal.coe_le_coe]
+      norm_num
+    rw [NNReal.coe_sub hle]
+    push_cast
+    norm_num
+  exact ⟨primeFields.isOraclePPT_dvsBruteForger 7 hdesc (by fun_prop),
+    primeFields.isQueryBounded_dvsBruteForger 7 (fun _ => d7) (fun _ => 4) n,
+    primeFields.wordEufCmaGame_dvsIdeal_dvsBruteForger_eq_pure_true 7 (fun _ => d7) (fun _ => 4) n
+      (by decide),
+    h15 ▸ hnat⟩
+
+example :
+    Game.IndistinguishableWithin
+      (fun D m => primeFields.dvsNonTransferRealGame m d7 3 2 4
+        (fun _ s => PMF.pure (fun _ => false, s)) () D)
+      (fun D m => primeFields.dvsNonTransferSimGame m d7 3 2 4
+        (fun _ s => PMF.pure (fun _ => false, s)) () D)
+      (fun _ (Q : ℕ) D => OracleComp.IsCostBounded
+        (Sum.elim (fun _ => 0) (signingCost (M := List Bool) (Query := List Bool))) D Q)
+      (fun m Q => 6 * (Q : ℝ≥0) / 2 ^ m) ∧
+    Game.advantage
+      (primeFields.dvsNonTransferRealGame 0 d7 3 1 1
+        (fun _ s => PMF.pure (fun _ => false, s)) () (dvsOneSignZeroS1Distinguisher 3))
+      (primeFields.dvsNonTransferSimGame 0 d7 3 1 1
+        (fun _ s => PMF.pure (fun _ => false, s)) () (dvsOneSignZeroS1Distinguisher 3)) =
+      (3 / 32 : ℝ≥0) ∧
+    0 < Game.advantage
+      (primeFields.dvsNonTransferRealGame 0 d7 3 1 1
+        (fun _ s => PMF.pure (fun _ => false, s)) () (dvsOneSignZeroS1Distinguisher 3))
+      (primeFields.dvsNonTransferSimGame 0 d7 3 1 1
+        (fun _ s => PMF.pure (fun _ => false, s)) () (dvsOneSignZeroS1Distinguisher 3)) ∧
+    ¬ Game.IndistinguishableWithin
+      (fun D m => primeFields.dvsNonTransferRealGame m d7 3 1 1
+        (fun _ s => PMF.pure (fun _ => false, s)) () D)
+      (fun D m => primeFields.dvsNonTransferSimGame m d7 3 1 1
+        (fun _ s => PMF.pure (fun _ => false, s)) () D)
+      (fun _ (Q : ℕ) D => OracleComp.IsCostBounded
+        (Sum.elim (fun _ => 0) (signingCost (M := List Bool) (Query := List Bool))) D Q)
+      (fun _ _ => (1 / 16 : ℝ≥0)) := by
+  have hraw := primeFields.advantage_dvsNonTransfer_oneSignZeroS1_eq 0 d7 3 (by decide)
+  have hpos := primeFields.advantage_dvsNonTransfer_oneSignZeroS1_pos 0 d7 3 (by decide)
+  have hlen : (encNat (primeFields.order d7)).length = 3 := by decide
+  have hval : (((((d7 : ℕ) - 2 ^ (0 + 3) % (d7 : ℕ)) *
+      (2 ^ (0 + 3) / (d7 : ℕ)) : ℕ) : ℝ≥0) / ((2 ^ (0 + 3) : ℕ) : ℝ≥0) ^ 2) = 3 / 32 := by
+    rw [show (d7 : ℕ) = 7 from rfl]
+    apply NNReal.coe_injective
+    push_cast
+    norm_num
+  dsimp only at hraw
+  rw [hlen, hval] at hraw
+  refine ⟨primeFields.dvsNonTransfer_indistinguishableWithin_of_signQueries d7 3 2 4
+      (fun _ s => PMF.pure (fun _ => false, s)) () _ (fun _ Q => Q) (fun _ _ _ h => h),
+    hraw, hpos, fun h => ?_⟩
+  have hle := h 0 1 (dvsOneSignZeroS1Distinguisher 3)
+    (isCostBounded_dvsOneSignZeroS1Distinguisher 3)
+  rw [hraw] at hle
+  rw [← NNReal.coe_le_coe] at hle
+  norm_num at hle
 
 end Computational
 

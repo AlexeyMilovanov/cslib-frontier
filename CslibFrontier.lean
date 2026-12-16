@@ -16188,6 +16188,7 @@ public import CslibFrontier.Computability.Communication.Lifting.Volume
 public import CslibFrontier.Computability.PCP.KPlayerXOR.Gluing
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyRankEnvironmentWords
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplaySupplierChunkTable
+public import CslibFrontier.Crypto.Computational.DesignatedVerifierSig.Concrete
 public import CslibFrontier.Foundations.FieldTheory.Finite.Trinomial
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.Exec.Witness
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.SigmaPiSigmaRestriction

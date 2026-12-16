@@ -386,16 +386,17 @@ theorem ofBits_dvsForkOutput_extract (F : PrimeOrderGroupFamily) (d : F.Desc) (w
       (by simpa [dsig₁, dsig₂, dvsSigOfWords] using hc)]
     simpa [dsig₁, dsig₂, dvsSigOfWords, mul_comm] using hext
 
-private theorem bad_dvsChallenge_le (q w : ℕ) [NeZero q] (c : BitString w) :
-    (PMF.map (fun c' => decide ((ofBits (List.ofFn c) : ZMod q) =
-        (ofBits (List.ofFn c') : ZMod q)))
+/-- A uniform `w`-bit challenge hits any fixed residue `r : ZMod q` with probability at most
+`1 / q + 1 / 2 ^ w`. -/
+theorem bad_dvsChallenge_le (q w : ℕ) [NeZero q] (r : ZMod q) :
+    (PMF.map (fun c' => decide (r = (ofBits (List.ofFn c') : ZMod q)))
       (PMF.uniformOfFintype (BitString w))) true ≤ (1 / q + 1 / 2 ^ w : ℝ≥0∞) := by
   have : NeZero (2 ^ w) := ⟨pow_ne_zero w two_ne_zero⟩
-  let r : ZMod q := ofBits (List.ofFn c)
   have hmap :
       (PMF.uniformOfFintype (BitString w)).map (fun c' => (ofBits (List.ofFn c') : ZMod q)) =
       (PMF.uniformOfFintype (Fin (2 ^ w))).map fun x => (x.val : ZMod q) := by
-    relabel_uniform (BitString.equivFin w) with c'; simp [ofBits_ofFn]
+    relabel_uniform (BitString.equivFin w) with c'
+    simp [ofBits_ofFn]
   have heq : (PMF.map (fun c' => decide (r = (ofBits (List.ofFn c') : ZMod q)))
       (PMF.uniformOfFintype (BitString w))) true =
       ((PMF.uniformOfFintype (BitString w)).map fun c' => (ofBits (List.ofFn c') : ZMod q)) r := by
@@ -411,7 +412,9 @@ private theorem bad_dvsChallenge_le (q w : ℕ) [NeZero q] (c : BitString w) :
     (le_div_iff₀ hqpos).2 (by exact_mod_cast Nat.div_mul_le_self (2 ^ w) q)
   have hite : (if r.val < 2 ^ w % q then (1 : ℝ) else 0) ≤ 1 := by split_ifs <;> norm_num
   calc ((2 ^ w / q + if r.val < 2 ^ w % q then 1 else 0 : ℕ) : ℝ) / (2 ^ w : ℕ)
-      ≤ ((2 ^ w : ℝ) / q + 1) / (2 ^ w : ℝ) := by push_cast; gcongr
+      ≤ ((2 ^ w : ℝ) / q + 1) / (2 ^ w : ℝ) := by
+        push_cast
+        gcongr
     _ = 1 / (q : ℝ) + 1 / (2 ^ w : ℝ) := by field_simp
 
 private noncomputable def dvsBranchGame (F : PrimeOrderGroupFamily) (d : F.Desc) (w : ℕ)
@@ -558,7 +561,7 @@ private theorem fork_isSome_le_dvsBranchGame (F : PrimeOrderGroupFamily) (d : F.
     refine (Forking.bad_reply_le first alg (fun r => r.1.2.challenge) (fun s h j hj => ?_)
       (fun c c' => decide ((ofBits (List.ofFn c) : ZMod (F.order d)) =
         (ofBits (List.ofFn c') : ZMod (F.order d))))).trans
-      (Finset.sup_le fun c _ => bad_dvsChallenge_le (F.order d) w c)
+      (Finset.sup_le fun c _ => bad_dvsChallenge_le (F.order d) w (ofBits (List.ofFn c)))
     dsimp only [alg, OracleComp.forkingAlgorithm] at hj ⊢
     rcases hrun : OracleComp.runWithAnswers (Classical.arbitrary (BitString w))
         (FiatShamir.forkingProgram dvsHashPoint (F.dvsWordSigma d w)
@@ -642,7 +645,9 @@ private theorem negligible_inv_order_of_discreteLog (F : PrimeOrderGroupFamily)
     (fun k => PMF.pure (description k)) (n := n) (M := F.order (description n))
     fun d hd => by simp only [PMF.support_pure, Set.mem_singleton_iff] at hd; subst hd; rfl
 
-private theorem exists_dvsNativeKeyGen_length_bound (F : PrimeOrderGroupFamily)
+/-- Polynomial public-key length bound for `dvsNativeKeyGen` under a polynomial-length
+`description` schedule. -/
+theorem exists_dvsNativeKeyGen_length_bound (F : PrimeOrderGroupFamily)
     (description : ℕ → F.Desc)
     (hDesc : PolynomiallyBounded fun n => (F.encDesc (description n)).length) :
     ∃ keyC keyD, ∀ n, ∀ keys ∈ (F.dvsNativeKeyGen n (description n)).eval.support,
