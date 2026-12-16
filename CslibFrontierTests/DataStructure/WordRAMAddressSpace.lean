@@ -7,7 +7,13 @@ Authors: Renfei Zhou
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Computability.WordRAM.AddressSpace.Resize
 import CslibFrontier.DataStructure.WordRAM.AddressSpace.Randomized.RegisterReduce
+import CslibFrontier.DataStructure.WordRAM.AddressSpace.Randomized.WordSize
+import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Tactic.Fits
+import CslibFrontier.Tactic.SuppCases
 
 set_option linter.privateModule false
 
@@ -32,6 +38,14 @@ declarations) exercising `CslibFrontier.DataStructure.WordRAM.AddressSpace`:
    width-read preservation, `reduceStateTransition`, `reduceStateTransitionGrow`,
    `reduceRandStateTransition`, `reduceRandStateTransitionGrow`, `reduceObliviousSequence`, and
    `reduceObliviousSequenceGrow` through `seq_program_amortized` and `seq_toExecProgramDist`.
+4. Randomized word-size adjustments (`WordSize`) exercising `adjustRandDSCode`, `adjustRandDSSim`,
+   `adjustRandStateTransition`, and `adjustObliviousSequence` across the public `module` boundary
+   (through plain `import`) on a `Code.rand` sampler parametric in `isExact : Bool`: `.full`
+   shrinking (`5 -> 3`, `C = 2`, `a = 1`, bound `10 >= 2 ^ 3`) with `.toStandard` and
+   `seq_expected_amortized`, `.full` growing (`2 -> 4`, `C = 0`, `a = 0`, bound `2`), `.fixed`
+   shrinking (`5 -> 3`, `initFrontier = 1`, preserved packed frontier `2`), and
+   `adjustObliviousSequence` `.full` shrinking (`5 -> 3`) with `.toStandard` and `seq_expected`
+   on both `[]` and `[10, 2]`.
 -/
 
 namespace CslibFrontierTests.DataStructure.WordRAMAddressSpace
@@ -1010,5 +1024,472 @@ example :
     growZeroPrefix_callStore_execPeak (r := 0) (.empty 0) (fun h => absurd h (Nat.lt_irrefl 0))⟩
 
 end RegisterReduce
+
+section RandomizedWordSize
+
+open Cslib.WordRAM.AddressSpace.RegisterReduce (growZeroPrefix)
+open Cslib.WordRAM.WordSize (packedWords wordBasis)
+open Cslib.WordRAM.WordSize.AddressSpace (asMultiRandRetryProb asMultiRandStepFactor
+  asSingleStepFactor)
+open Cslib.DataStructure.SeedCoupled (PrefixExecSteps StepOutcome
+  forall_support_map_ofLatentState)
+open Cslib.DataStructure.WordRAM.AddressSpace.Randomized (CodeExecStore latentStatePort)
+open Cslib.DataStructure.WordRAM.AddressSpace.RegisterReduce (growZeroPrefix_callStore_execPeak)
+open Cslib.DataStructure.WordRAM.AddressSpace.WordSize
+open Cslib.Probability.PMF (tsum_mul_const)
+
+private abbrev exRandSpec (w : ℕ) : StateTransitionSpec where
+  State := ℕ
+  Op := ℕ
+  Result _ := ℕ
+  valid _ o := Fits w o
+  step _ o s' a := s' = o ∧ a ≤ o
+
+private def exRandCode (rm : ResizeMode) (isExact : Bool) : DSCode rm (wordBasis isExact) 2 where
+  initCode := match rm with
+    | .fixed => .skip
+    | .full => growZeroPrefix .state rfl 1
+  opCode :=
+    .seq (.op (.load 1 .input 0)) <|
+    .seq (.rand 1 1) <|
+    .seq (.op (.store .state rfl 0 1)) <|
+    .op (.store .output rfl 0 1)
+
+private def exRandPost (st : Cslib.WordRAM.AddressSpace) (w o j : ℕ) :
+    AddressSpaceStore ThreeAddressSpacePort :=
+  (((Data.init (r := 2) (callStore st (.ofList w [o]) w 1)).write .state 0 j).write
+    .output 0 j).addressSpaces
+
+private theorem exRand_init_store (rm : ResizeMode) (isExact : Bool) (w : ℕ) (hfit : Fits w 1) :
+    CodeExecStore w (exRandCode rm isExact).initCode
+      (callStore (zeroAddressSpace w (1 - stateBase rm)) (.empty w) w 0)
+      (threeAddressSpacePeak 1 0 0)
+      ((2 * stateBase rm : ℕ) : ℝ≥0∞)
+      (PMF.pure (callStore (zeroAddressSpace w 1) (.empty w) w 0)) := by
+  refine CodeExecStore.of_codeExecDist (.of_codeExecPeak ?_)
+    (PMF.pure_map Data.addressSpaces (Data.init _))
+  cases rm with
+  | fixed => exact .skip ⟨rfl, fun p => by cases p <;> exact le_rfl⟩
+  | full =>
+    refine (growZeroPrefix_callStore_execPeak (B := wordBasis isExact) (r := 1) (w := w)
+      (stateWidth := w) (initFrontier := 0) (outWidth := w) (initOutLen := 0)
+      (.empty w) (fun _ => hfit)).mono (fun _ _ ⟨hz, hpk⟩ => ⟨hz, fun p => ?_⟩) le_rfl
+    exact (hpk p).trans (by cases p <;> exact le_rfl)
+
+private theorem exRand_op_store (rm : ResizeMode) (isExact : Bool) {w o : ℕ}
+    {st : Cslib.WordRAM.AddressSpace} (hb : st.Bounded) (hw : st.width = w)
+    (hf : st.frontier = 1) (hv : Fits w o) :
+    CodeExecStore w (exRandCode rm isExact).opCode (callStore st (.ofList w [o]) w 1)
+      (threeAddressSpacePeak 1 1 1) 4
+      ((ProbComp.unifFin o).eval.map fun j => exRandPost st w o j.val) ∧
+    ∀ j : Fin (o + 1),
+      (exRandPost st w o j.val .state).Bounded ∧
+      (exRandPost st w o j.val .state).width = w ∧
+      (exRandPost st w o j.val .state).frontier = 1 ∧
+      (exRandPost st w o j.val .state).mem 0 = j.val ∧
+      (exRandPost st w o j.val .output).read? 0 = some j.val := by
+  let σ := ThreeAddressSpaceSig (.readWrite rm)
+  let x0 : Data ThreeAddressSpacePort 2 := .init (callStore st (.ofList w [o]) w 1)
+  have hfr0 : ∀ p, (x0.addressSpaces p).frontier ≤ threeAddressSpacePeak 1 1 1 p := fun
+    | .state => hf.le | .input => le_rfl | .output => le_rfl
+  have e0 : CodeExecDist (σ := σ) (B := wordBasis isExact) w (.op (.load 1 .input 0)) x0
+      (threeAddressSpacePeak 1 1 1) ((1 : ℕ) : ℝ≥0∞) (PMF.pure (x0.set 1 o)) :=
+    .of_codeExecPeak ((CodeExecPeak.load (σ := σ) (B := wordBasis isExact) (x := x0)
+      (d := 1) (a := 0) (t := .input) (show 0 < 1 by decide)
+      (show Fits w o from hv)).mono (fun _ _ ⟨hz, hp⟩ => ⟨hz, fun p => hp p ▸ hfr0 p⟩) le_rfl)
+  have hr1 : (x0.set 1 o).regs 1 = o := by simp [Data.set]
+  have e1 := (CodeExecDist.rand (σ := σ) (B := wordBasis isExact) (x := x0.set 1 o)
+    (dst := 1) (src := 1) hfr0 (hr1.symm ▸ hv)).congr_dist (by rw [hr1]) le_rfl
+  let wr (z : Data ThreeAddressSpacePort 2) :=
+    (z.write .state 0 (z.regs 1)).write .output 0 (z.regs 1)
+  have e23 : ∀ z ∈ ((ProbComp.unifFin o).eval.map fun j => (x0.set 1 o).set 1 j.val).support,
+      CodeExecDist (σ := σ) (B := wordBasis isExact) w
+        (.seq (.op (.store .state rfl 0 1)) (.op (.store .output rfl 0 1))) z
+        (threeAddressSpacePeak 1 1 1) ((2 : ℕ) : ℝ≥0∞) (PMF.pure (wr z)) := by
+    intro z hz
+    supp_cases hz with ⟨j, _, rfl⟩
+    have hj : Fits w j.val := by fits [j.isLt]
+    have hs1 := CodeExecPeak.store (σ := σ) (B := wordBasis isExact) (w := w)
+      (x := (x0.set 1 o).set 1 j.val) (t := .state) (ht := rfl) (a := 0) (s := 1)
+      (show 0 < st.frontier by omega) (show Fits st.width j.val from hw.symm ▸ hj)
+    have hs2 := CodeExecPeak.store (σ := σ) (B := wordBasis isExact) (w := w)
+      (x := ((x0.set 1 o).set 1 j.val).write .state 0 j.val) (t := .output) (ht := rfl)
+      (a := 0) (s := 1) (by simp [x0, Data.set, Data.init, callStore, threeAddressSpaceStore,
+        packDSStore, zeroAddressSpace])
+      (by simpa [x0, Data.set, Data.init, callStore, threeAddressSpaceStore, packDSStore,
+        zeroAddressSpace] using hj)
+    exact .of_codeExecPeak ((CodeExecPeak.seq_eq_same hs1 (fun p => by rw [Data.write_frontier])
+      hs2).mono (fun _ _ ⟨hze, hp⟩ => ⟨by simpa [wr, Data.set, x0, Data.init] using hze,
+        fun p => by simpa only [hp p, Data.write_frontier, Data.set] using hfr0 p⟩) le_rfl)
+  have hrun := (e0.seq_pure (e1.seq_const (B₂ := ((2 : ℕ) : ℝ≥0∞)) e23 fun _ _ => le_rfl)).mono
+    (by norm_num : ((1 : ℕ) : ℝ≥0∞) + (1 + ((2 : ℕ) : ℝ≥0∞)) ≤ 4)
+  have hx0b : x0.Bounded w := Data.bounded_init w (bounded_callStore hb
+    (Cslib.WordRAM.AddressSpace.bounded_ofList_iff.mpr fun _ hx =>
+      List.mem_singleton.mp hx ▸ hv))
+  refine ⟨.of_codeExecDist hrun ?_, fun j => ?_⟩
+  · change (((ProbComp.unifFin o).eval.map _).map wr).map Data.addressSpaces = _
+    simp only [PMF.map_comp]
+    exact congrArg (PMF.map · _) (funext fun j => by
+      simp [Function.comp_apply, wr, exRandPost, x0, Data.write, Data.setAddressSpace, Data.set])
+  · have hj : Fits w j.val := by fits [j.isLt]
+    have hne : exRandPost st w o j.val .state = (x0.write .state 0 j.val).addressSpaces .state :=
+      Data.write_addressSpaces_ne (x0.write .state 0 j.val) (t := ThreeAddressSpacePort.output)
+        (i := ThreeAddressSpacePort.state) (fun h => nomatch h) 0 j.val
+    have hwb := Data.Bounded.write (t := ThreeAddressSpacePort.state) (a := 0) (v := j.val) hx0b
+      (show 0 < st.frontier by omega) (show Fits st.width j.val from hw.symm ▸ hj)
+    refine ⟨hne ▸ hwb.2 .state, ?_, ?_, ?_, ?_⟩
+    · exact (congrArg Cslib.WordRAM.AddressSpace.width hne).trans ((Data.write_width ..).trans hw)
+    · exact (congrArg Cslib.WordRAM.AddressSpace.frontier hne).trans
+        ((Data.write_frontier ..).trans hf)
+    · simp only [hne, Data.write_mem_self, Function.update_self]
+    · simp [exRandPost, Cslib.WordRAM.AddressSpace.read?, Data.init, callStore,
+        threeAddressSpaceStore, packDSStore, zeroAddressSpace]
+
+private theorem exRand_step_exec (rm : ResizeMode) (isExact : Bool) (w o : ℕ)
+    (ν : PMF (CoupledState ℕ ℕ Cslib.WordRAM.AddressSpace))
+    (hsupp : ∀ t ∈ ν.support, Fits w o ∧
+      (t.data.Bounded ∧ t.data.width = w ∧ t.data.frontier = 1 ∧ t.data.mem 0 = t.seed ∧
+        t.seed ≤ t.state) ∧ Fits w 1) :
+    ∃ (μ_step : CoupledState ℕ ℕ Cslib.WordRAM.AddressSpace →
+        PMF (CoupledState ℕ ℕ (AddressSpaceStore ThreeAddressSpacePort)))
+      (T_step : CoupledState ℕ ℕ Cslib.WordRAM.AddressSpace → ℝ≥0∞),
+      (∀ t ∈ ν.support,
+        CodeExecStore w (exRandCode rm isExact).opCode (callStore t.data (.ofList w [o]) w 1)
+          (threeAddressSpacePeak 1 (Cslib.WordRAM.AddressSpace.ofList w [o]).frontier 1)
+          (T_step t) ((μ_step t).map CoupledState.data) ∧
+        ∀ q ∈ (μ_step t).support, ∃ res : ℕ,
+          (q.state = o ∧ res ≤ o) ∧ (q.data .output).read? 0 = some res ∧
+          ((q.data .state).Bounded ∧ (q.data .state).width = w ∧ (q.data .state).frontier = 1 ∧
+            (q.data .state).mem 0 = q.seed ∧ q.seed ≤ q.state)) ∧
+      (∀ s', (∀ q ∈ (ν.bind μ_step).support, q.state = s') →
+        ∀ θ', ((ν.bind μ_step).map CoupledState.seed) θ' ≤
+          1 * ((ProbComp.unifFin s').eval.map Fin.val) θ') ∧
+      (True → ∃ s', ∀ q ∈ (ν.bind μ_step).support, q.state = s') ∧
+      (∑' t, ν t * (T_step t + ∑' q, μ_step t q * ((0 : ℕ) : ℝ≥0∞))) ≤
+        ∑' t, ν t * (((4 : ℕ) : ℝ≥0∞) + ((0 : ℕ) : ℝ≥0∞)) := by
+  let μ_step (t : CoupledState ℕ ℕ Cslib.WordRAM.AddressSpace) :=
+    (ProbComp.unifFin o).eval.map fun j =>
+      (⟨j.val, o, exRandPost t.data w o j.val⟩ : CoupledState ℕ ℕ _)
+  refine ⟨μ_step, fun _ => 4, fun t ht => ?_, fun s' hs' θ' => ?_,
+    fun _ => ⟨o, fun _ hq => by
+      supp_cases hq [μ_step] with ⟨_, _, _, _, rfl⟩
+      rfl⟩,
+    by simp⟩
+  · obtain ⟨hv, ⟨hb, hw, hf, _, _⟩, _⟩ := hsupp t ht
+    obtain ⟨he, hpost⟩ := exRand_op_store rm isExact hb hw hf hv
+    refine ⟨by simpa only [μ_step, PMF.map_comp, Function.comp_def,
+        Cslib.WordRAM.AddressSpace.ofList, List.length_singleton] using he, fun _ hq => ?_⟩
+    supp_cases hq [μ_step] with ⟨j, _, rfl⟩
+    obtain ⟨hjb, hjw, hjf, hjm, hjr⟩ := hpost j
+    exact ⟨j.val, ⟨rfl, Nat.le_of_lt_succ j.isLt⟩, hjr, hjb, hjw, hjf, hjm,
+      Nat.le_of_lt_succ j.isLt⟩
+  · obtain ⟨t₀, ht₀⟩ := ν.support_nonempty
+    obtain ⟨j₀, hj₀⟩ := (ProbComp.unifFin o).eval.support_nonempty
+    have hs_eq : o = s' := hs' ⟨j₀.val, o, exRandPost t₀.data w o j₀.val⟩
+      ((PMF.mem_support_bind_iff _ _ _).mpr
+        ⟨t₀, ht₀, (PMF.mem_support_map_iff _ _ _).mpr ⟨j₀, hj₀, rfl⟩⟩)
+    subst hs_eq
+    simp only [μ_step, PMF.map_bind, PMF.map_comp, Function.comp_def, PMF.bind_const, one_mul,
+      le_rfl]
+
+private noncomputable abbrev exRandCert (rm : ResizeMode) (isExact : Bool) (w : ℕ) :
+    Randomized.StateTransitionImpl (exRandCode rm isExact) (exRandSpec w) w w 0 where
+  Seed := ℕ
+  seedLaw s := (ProbComp.unifFin s).eval.map Fin.val
+  seedSlack := 1
+  seedSlack_ne_top := ENNReal.one_ne_top
+  spaceBound _ := 1
+  peakSpaceBound _ _ := 1
+  initFrontier := 1 - stateBase rm
+  initPeak := 1
+  initTime := ((2 * stateBase rm : ℕ) : ℝ≥0∞)
+  initPotential := 0
+  charge _ _ := 4
+  rep θ s st := st.Bounded ∧ st.width = w ∧ st.frontier = 1 ∧ st.mem 0 = θ ∧ θ ≤ s
+  potential _ _ := 0
+  outWidth := w
+  initInput := .empty w
+  initOutLen := 0
+  encodeOp o := .ofList w [o]
+  outLen _ := 1
+  decodeOp _ out := out.read? 0
+  singleState := True
+  initInput_bounded := Cslib.WordRAM.AddressSpace.bounded_empty w
+  encodeOp_bounded _ hv := Cslib.WordRAM.AddressSpace.bounded_ofList_iff.mpr fun _ hx =>
+    List.mem_singleton.mp hx ▸ hv
+  bounded hr := ⟨hr.1, hr.2.1⟩
+  frontier_le hr := hr.2.2.1.le
+  init_exec hfit := by
+    refine ⟨PMF.pure (0, callStore (zeroAddressSpace w 1) (.empty w) w 0),
+      by simpa only [PMF.pure_map, Cslib.WordRAM.AddressSpace.empty] using
+        exRand_init_store rm isExact w hfit,
+      fun θ => ?_, fun _ hp => ?_⟩
+    · have h0 : (ProbComp.unifFin 0).eval.map Fin.val = PMF.pure 0 := by
+        rw [show (Fin.val : Fin 1 → ℕ) = Function.const (Fin 1) 0 from
+          funext fun j => Fin.val_eq_zero j, PMF.map_const]
+      simp only [PMF.pure_map, h0, one_mul, le_rfl]
+    · obtain rfl := (PMF.mem_support_pure_iff _ _).mp hp
+      exact ⟨⟨bounded_zeroAddressSpace w 1, rfl, rfl, rfl, le_rfl⟩, le_rfl⟩
+  step_exec o ν _ _ hsupp := by exact exRand_step_exec rm isExact w o ν hsupp
+
+private theorem ppf_5_3 {b len : ℕ} (h : Fits 3 (b + packedWords len 5 3)) :
+    PackedPortFits b 5 3 len :=
+  ⟨h, fun hlt => by omega⟩
+
+-- `.full` shrinking witness (`5 -> 3`, `C = 2`, `a = 1`, non-dyadic `rand` bound `10 >= 2 ^ 3`)
+-- composed with `.toStandard` and `seq_expected_amortized`.
+example (isExact : Bool) :
+    let M := adjustRandDSSim (C := 2) (a := 1) (w₁ := 5) (w₂ := 3)
+      (exRandCode .full isExact) 5 0 1 0 (.empty 5)
+      (fun _ => by decide) (fun _ => by decide) (fun _ _ _ _ => rfl) rfl
+      (ppf_5_3 (b := inputBase true) (len := 0) (by decide))
+      (fun _ _ _ _ => ppf_5_3 (b := 0) (len := 0) (by decide))
+    let P := (adjustRandDSCode isExact 2 1 (exRandCode .full isExact)).toStandard
+    let C : Randomized.StateTransitionImpl P (exRandSpec 5) 3 3 0 :=
+      (adjustRandStateTransition (C := 2) (a := 1) (w₂ := 3) (exRandCert .full isExact 5)
+        (fun _ => by decide) (fun _ => by decide) (fun _ => rfl) rfl
+        (ppf_5_3 (b := inputBase true) (len := 0) (by decide))
+        (fun _ => ppf_5_3 (b := 0) (len := 0) (by decide))
+        (fun h => by omega)
+        (fun _ _ _ _ _ _ _ => ⟨rfl, ppf_5_3 (b := inputBase false) (len := 1) (by decide),
+          ppf_5_3 (b := 0) (len := 1) (by decide)⟩)
+        (fun h => by omega)).toStandard
+    M.qInit = 1 / 8 ∧ M.qOp = 1 / 8 ∧ M.ovInit = 17 ∧ M.ovOp = 14 ∧
+      C.initFrontier = 0 ∧ C.spaceBound 0 = 3 ∧ C.peakSpaceBound 0 10 = 3 ∧
+      C.charge 0 10 = 2 * asMultiRandStepFactor 2 1 0 * 4 + 14 ∧ Fits 3 C.initPeak ∧
+      ∃ (ν₀ : PMF (C.Seed × AddressSpaceStore ThreeAddressSpacePort)) (ν_final : _)
+        (T_ops C_ops : ℝ≥0∞),
+        CodeExecStore 3 P.initCode C.initStore C.initPeakBound C.initTime (ν₀.map Prod.snd) ∧
+        C.ExecSteps [10] (ν₀.map (CoupledState.lift 0)) ν_final T_ops C_ops ∧
+        (∀ θ, (ν_final.map CoupledState.seed) θ ≤ ((ProbComp.unifFin 10).eval.map Fin.val) θ) ∧
+        T_ops ≤ C_ops := by
+  intro M P C
+  have hf : Fits 3 (stateBase .full + packedWords 1 5 3) := by decide
+  have hb : stateBase .full + packedWords 1 5 3 = 3 := by decide
+  have hq : asMultiRandRetryProb 1 3 = 1 / 8 := by
+    change min (1 / 2 : ℝ≥0∞) (1 / ((2 ^ (1 * 3) : ℕ) : ℝ≥0∞)) = 1 / 8
+    norm_num
+  obtain ⟨ν₀, νf, T_ops, C_ops, hi, _, hex, hseed, _, ham⟩ :=
+    C.seq_expected_amortized [10] hf ⟨show Fits 5 10 by decide, fun _ _ _ => trivial⟩
+      ⟨hf, fun _ _ _ => trivial⟩
+  have hst10 : ∀ q ∈ νf.support, q.state = 10 := by
+    cases hex with
+    | cons hstep hrest =>
+      cases hrest
+      intro q hq
+      supp_cases hq with ⟨t, ht, hqt⟩
+      obtain ⟨_, ⟨hqs, _⟩, _⟩ := (hstep t ((PMF.mem_support_map_iff _ _ _).mpr ht)).2 q hqt
+      exact hqs
+  have hpot0 : C.initPotential = 0 := Nat.mul_zero _
+  have hsl : C.seedSlack = 1 := rfl
+  refine ⟨hq, hq, rfl, rfl, show packedWords 0 5 3 = 0 by decide, hb, hb, rfl, hf,
+    ν₀, νf, T_ops, C_ops, hi, hex, fun θ => ?_, ?_⟩
+  · refine (hseed 10 hst10 θ).trans_eq ?_
+    rw [hsl, one_mul]
+    rfl
+  · rw [hpot0, Nat.cast_zero, zero_add] at ham
+    exact le_self_add.trans ham
+
+-- `.full` growing witness with `C = 0`, `a = 0` (`2 -> 4`, non-dyadic `rand` bound `2`), exercising
+-- the `w₂ < w₁` guards on `hC` and `hw₁_fit`.
+example (isExact : Bool) :
+    let P := adjustRandDSCode isExact 0 0 (exRandCode .full isExact)
+    let C : Randomized.StateTransitionImpl P (exRandSpec 2) 4 4 0 :=
+      adjustRandStateTransition (C := 0) (a := 0) (w₂ := 4) (exRandCert .full isExact 2)
+        (fun h => by omega) (fun h => by omega) (fun _ => rfl) rfl
+        (show PackedPortFits (inputBase true) 2 4 0 from ⟨by decide, fun _ => by decide⟩)
+        (fun _ => show PackedPortFits 0 2 4 0 from ⟨by decide, fun _ => by decide⟩)
+        (fun _ _ => show Fits 2 1 by decide)
+        (fun _ _ _ _ _ _ _ => ⟨rfl,
+          show PackedPortFits (inputBase false) 2 4 1 from ⟨by decide, fun _ => by decide⟩,
+          show PackedPortFits 0 2 4 1 from ⟨by decide, fun _ => by decide⟩⟩)
+        (fun _ {_ _ _} _ _ _ _ _ => show Fits 2 1 by decide)
+    C.initFrontier = 0 ∧ C.spaceBound 0 = 2 ∧ C.initTime = 159 ∧ C.charge 0 2 = 298 ∧
+      Fits 4 C.initPeak ∧
+      ∃ (ν₀ : PMF (C.Seed × AddressSpaceStore ThreeAddressSpacePort)) (ν_final : _)
+        (T_ops C_ops : ℝ≥0∞),
+        CodeExecStore 4 P.initCode C.initStore C.initPeakBound C.initTime (ν₀.map Prod.snd) ∧
+        C.ExecSteps [2] (ν₀.map (CoupledState.lift 0)) ν_final T_ops C_ops ∧
+        ∀ q ∈ ν_final.support, C.rep q.seed q.state (q.data .state) := by
+  intro P C
+  have hf : Fits 4 (stateBase .full + packedWords 1 2 4) := by decide
+  obtain ⟨ν₀, νf, T_ops, C_ops, hi, _, hex, _, hrep, _⟩ :=
+    C.seq_expected_amortized [2] hf ⟨show Fits 2 2 by decide, fun _ _ _ => trivial⟩
+      ⟨hf, fun _ _ _ => trivial⟩
+  have hinitT : C.initTime = 159 := by
+    change ((asSingleStepFactor : ℕ) : ℝ≥0∞) * ((2 : ℕ) : ℝ≥0∞) + ((17 : ℕ) : ℝ≥0∞) = 159
+    norm_num [asSingleStepFactor]
+  exact ⟨show packedWords 0 2 4 = 0 by decide,
+    show stateBase .full + packedWords 1 2 4 = 2 by decide, hinitT, rfl, hf,
+    ν₀, νf, T_ops, C_ops, hi, hex, hrep⟩
+
+-- `.fixed` shrinking witness (`5 -> 3`, `initFrontier = 1`): zero `.state` header slack and
+-- preserved packed frontier `2` across `initCode` and `opCode`.
+example (isExact : Bool) :
+    let P := adjustRandDSCode isExact 2 1 (exRandCode .fixed isExact)
+    let C : Randomized.StateTransitionImpl P (exRandSpec 5) 3 3 0 :=
+      adjustRandStateTransition (C := 2) (a := 1) (w₂ := 3) (exRandCert .fixed isExact 5)
+        (fun _ => by decide) (fun _ => by decide) (fun _ => rfl) rfl
+        (ppf_5_3 (b := inputBase true) (len := 0) (by decide))
+        (fun _ => ppf_5_3 (b := 0) (len := 0) (by decide))
+        (fun h => by omega)
+        (fun _ _ _ _ _ _ _ => ⟨rfl, ppf_5_3 (b := inputBase true) (len := 1) (by decide),
+          ppf_5_3 (b := 0) (len := 1) (by decide)⟩)
+        (fun h => by omega)
+    stateBase .fixed = 0 ∧ C.initFrontier = 2 ∧ C.spaceBound 0 = 2 ∧ Fits 3 C.initPeak ∧
+      ∃ (ν₀ : PMF (C.Seed × AddressSpaceStore ThreeAddressSpacePort)) (ν_final : _)
+        (T_ops C_ops : ℝ≥0∞),
+        CodeExecStore 3 P.initCode C.initStore C.initPeakBound C.initTime (ν₀.map Prod.snd) ∧
+        C.ExecSteps [10] (ν₀.map (CoupledState.lift 0)) ν_final T_ops C_ops ∧
+        ∀ q ∈ ν_final.support, (q.data .state).frontier = 2 := by
+  intro P C
+  have hf : Fits 3 (stateBase .fixed + packedWords 1 5 3) := by decide
+  have hb : stateBase .fixed + packedWords 1 5 3 = 2 := by decide
+  obtain ⟨ν₀, νf, T_ops, C_ops, hi, _, hex, _, hrep, _⟩ :=
+    C.seq_expected_amortized [10] hf ⟨show Fits 5 10 by decide, fun _ _ _ => trivial⟩
+      ⟨hf, fun _ _ _ => trivial⟩
+  refine ⟨rfl, show packedWords 1 5 3 = 2 by decide, hb, hf, ν₀, νf, T_ops, C_ops, hi, hex,
+    fun q hq => ?_⟩
+  obtain ⟨⟨_, hsteq⟩, _⟩ := hrep q hq
+  exact (congrArg Cslib.WordRAM.AddressSpace.frontier hsteq).trans hb
+
+private noncomputable def exUnifTr : List ℕ → PMF (List (Sigma fun _ : ℕ => ℕ))
+  | [] => PMF.pure []
+  | o :: os => (ProbComp.unifFin o).eval.bind fun j => (exUnifTr os).map (⟨o, j.val⟩ :: ·)
+
+private noncomputable abbrev exRandOblivSpec (w : ℕ) : ObliviousSequenceSpec where
+  Op := ℕ
+  Result _ := ℕ
+  ValidOpSeq ops := ∀ o ∈ ops, Fits w o
+  Contract ops μ := μ = exUnifTr ops
+
+private theorem exRandObliv_steps (isExact : Bool) (w : ℕ) (rem : List ℕ) :
+    ∀ (pref : List ℕ)
+      (ν : PMF (SeqOutcome Unit (fun _ : ℕ => ℕ) (AddressSpaceStore ThreeAddressSpacePort))),
+      (∀ o ∈ rem, Fits w o) →
+      (∀ t ∈ ν.support, (t.data .state).Bounded ∧ (t.data .state).width = w ∧
+        (t.data .state).frontier = 1) →
+      ∃ νf,
+        Randomized.ExecSteps (exRandCode .full isExact) (exRandOblivSpec w) Unit w w w
+          (fun _ => 1) (fun _ _ => 1) (fun o => .ofList w [o]) (fun _ => 1)
+          (fun _ out => out.read? 0) pref rem ν νf ((4 * rem.length : ℕ) : ℝ≥0∞) ∧
+        νf.map SeqOutcome.transcript =
+          (ν.map SeqOutcome.transcript).bind fun tr => (exUnifTr rem).map (tr ++ ·) := by
+  induction rem with
+  | nil =>
+    intro pref ν _ _
+    refine ⟨ν, by simpa using PrefixExecSteps.nil pref ν, ?_⟩
+    simp [exUnifTr, PMF.pure_map, PMF.bind_pure]
+  | cons o os ih =>
+    intro pref ν hv hsp
+    have hvo : Fits w o := hv o List.mem_cons_self
+    let μ_step (t : SeqOutcome Unit (fun _ : ℕ => ℕ) (AddressSpaceStore ThreeAddressSpacePort)) :=
+      (ProbComp.unifFin o).eval.map fun j =>
+        (⟨(), exRandPost (t.data .state) w o j.val, j.val⟩ : StepOutcome ..)
+    let ν₁ := ν.bind fun t => (μ_step t).map (t.appendStep o)
+    obtain ⟨νf, hrest, htr⟩ := ih (pref ++ [o]) ν₁
+      (fun o' ho => hv o' (List.mem_cons_of_mem _ ho)) fun _ hu => by
+        supp_cases hu [ν₁, μ_step] with ⟨t, ht, _, ⟨j, _, rfl⟩, rfl⟩
+        obtain ⟨hb, hw, hf⟩ := hsp t ht
+        obtain ⟨hjb, hjw, hjf, _, _⟩ := (exRand_op_store .full isExact hb hw hf hvo).2 j
+        exact ⟨hjb, hjw, hjf⟩
+    have htime : (∑' t, ν t * (4 : ℝ≥0∞)) + ((4 * os.length : ℕ) : ℝ≥0∞) =
+        ((4 * (o :: os).length : ℕ) : ℝ≥0∞) := by
+      rw [tsum_mul_const]
+      simp only [List.length_cons, Nat.mul_add, Nat.mul_one, Nat.cast_add, Nat.cast_ofNat, add_comm]
+    refine ⟨νf, htime ▸ PrefixExecSteps.cons (μ_step := μ_step) (T_step := fun _ => 4)
+      (fun t ht => ?_) hrest, ?_⟩
+    · obtain ⟨hb, hw, hf⟩ := hsp t ht
+      obtain ⟨he, hpost⟩ := exRand_op_store .full isExact hb hw hf hvo
+      refine ⟨hb, hw, Cslib.WordRAM.AddressSpace.bounded_ofList_iff.mpr fun _ hx =>
+          List.mem_singleton.mp hx ▸ hvo,
+        by simpa only [μ_step, PMF.map_comp, Function.comp_def,
+          Cslib.WordRAM.AddressSpace.ofList, List.length_singleton] using he, fun _ hq => ?_⟩
+      supp_cases hq [μ_step] with ⟨j, _, rfl⟩
+      obtain ⟨hjb, hjw, hjf, _, hjr⟩ := hpost j
+      exact ⟨hjb, hjw, hjf.le, hjr⟩
+    · rw [htr]
+      simp only [ν₁, μ_step, exUnifTr, pmf_norm, SeqOutcome.appendStep, List.append_assoc,
+        List.singleton_append]
+
+private noncomputable abbrev exRandOblivCert (isExact : Bool) (w : ℕ) :
+    Randomized.ObliviousSequenceImpl (exRandCode .full isExact) (exRandOblivSpec w) w w where
+  Latent := Unit
+  spaceBound _ := 1
+  peakSpaceBound _ _ := 1
+  initFrontier := 0
+  initPeak := 1
+  initTime := ((2 : ℕ) : ℝ≥0∞)
+  charge _ := 4
+  initInv ν := ∀ t ∈ ν.support, t.data.Bounded ∧ t.data.width = w ∧ t.data.frontier = 1
+  initInput := .empty w
+  encodeOp o := .ofList w [o]
+  outLen _ := 1
+  decodeOp _ out := out.read? 0
+  initInput_bounded := Cslib.WordRAM.AddressSpace.bounded_empty w
+  bounded hinv t ht := ⟨(hinv t ht).1, (hinv t ht).2.1⟩
+  frontier_le hinv t ht := (hinv t ht).2.2.le
+  init_exec hfit := by
+    refine ⟨PMF.pure ⟨(), callStore (zeroAddressSpace w 1) (.empty w) w 0⟩, ?_, fun _ ht => ?_⟩
+    · rw [PMF.pure_map]
+      exact exRand_init_store .full isExact w hfit
+    supp_cases ht
+    exact ⟨bounded_zeroAddressSpace w 1, rfl, rfl⟩
+  steps_exec ops ν₀ hv _ hinv := by
+    obtain ⟨νf, hex, htr⟩ := exRandObliv_steps isExact w ops [] (ν₀.map SeqOutcome.ofLatentState) hv
+      (forall_support_map_ofLatentState fun t ht =>
+        hinv (latentStatePort t) ((PMF.mem_support_map_iff _ _ _).mpr ⟨t, ht, rfl⟩))
+    refine ⟨νf, _, hex, ?_, ?_⟩
+    · rw [htr, PMF.map_comp, PMF.bind_map]
+      simp only [Function.comp_def, SeqOutcome.ofLatentState, List.nil_append, PMF.bind_const]
+      exact PMF.map_id _
+    · simp [List.map_const', List.sum_replicate, Nat.mul_comm]
+
+-- `.full` shrinking `ObliviousSequenceImpl` witness (`5 -> 3`, `C = 2`, `a = 1`) preserving the
+-- exact uniform transcript distribution on both `ops = []` and `ops = [10, 2]`.
+example (isExact : Bool) :
+    let P := (adjustRandDSCode isExact 2 1 (exRandCode .full isExact)).toStandard
+    let C : Randomized.ObliviousSequenceImpl P (exRandOblivSpec 5) 3 3 :=
+      (adjustObliviousSequence (C := 2) (a := 1) (w₂ := 3) (exRandOblivCert isExact 5)
+        (fun _ => by decide) (fun _ => by decide) (fun _ => rfl) rfl
+        (ppf_5_3 (b := inputBase true) (len := 0) (by decide))
+        (fun _ => ppf_5_3 (b := 0) (len := 0) (by decide))
+        (fun h => by omega)
+        (fun _ _ _ _ _ _ _ _ _ => ⟨rfl, ppf_5_3 (b := inputBase false) (len := 1) (by decide),
+          ppf_5_3 (b := 0) (len := 1) (by decide)⟩)
+        (fun h => by omega)).toStandard
+    C.initFrontier = 0 ∧ Fits 3 C.initPeak ∧ C.spaceBound [10, 2] = 3 ∧
+      (∃ (ν₀ : PMF (LatentState C.Latent (AddressSpaceStore ThreeAddressSpacePort))) (νf : _)
+          (T_ops : ℝ≥0∞),
+        CodeExecStore 3 P.initCode C.initStore C.initPeakBound C.initTime
+          (ν₀.map LatentState.data) ∧
+        Randomized.ExecSteps P (exRandOblivSpec 5) C.Latent 3 3 C.outWidth C.spaceBound
+          C.peakSpaceBound C.encodeOp C.outLen C.decodeOp [] []
+          (ν₀.map SeqOutcome.ofLatentState) νf T_ops ∧
+        νf.map SeqOutcome.transcript = PMF.pure [] ∧ T_ops = 0) ∧
+      (∃ (ν₀ : PMF (LatentState C.Latent (AddressSpaceStore ThreeAddressSpacePort))) (νf : _)
+          (T_ops : ℝ≥0∞),
+        CodeExecStore 3 P.initCode C.initStore C.initPeakBound C.initTime
+          (ν₀.map LatentState.data) ∧
+        Randomized.ExecSteps P (exRandOblivSpec 5) C.Latent 3 3 C.outWidth C.spaceBound
+          C.peakSpaceBound C.encodeOp C.outLen C.decodeOp [] [10, 2]
+          (ν₀.map SeqOutcome.ofLatentState) νf T_ops ∧
+        νf.map SeqOutcome.transcript = exUnifTr [10, 2] ∧
+        T_ops ≤ (C.totalCharge [10, 2] : ℝ≥0∞)) := by
+  intro P C
+  have hf : Fits 3 (stateBase .full + packedWords 1 5 3) := by decide
+  have hpot0 : C.initPotential = 0 := Nat.mul_zero _
+  obtain ⟨ν₀, νf, T₀, hi₀, hex₀, _, hc₀, ht₀⟩ := C.seq_expected [] hf (by simp) trivial
+  obtain ⟨ν₁, νf₁, T₁, hi₁, hex₁, _, hc₁, ht₁⟩ := C.seq_expected [10, 2] hf
+    (by decide : ∀ o ∈ [10, 2], Fits 5 o) ⟨hf, hf, trivial⟩
+  have htc0 : C.totalCharge [] = 0 := rfl
+  rw [hpot0, htc0, Nat.cast_zero, add_zero] at ht₀
+  rw [hpot0, Nat.cast_zero, zero_add] at ht₁
+  exact ⟨show packedWords 0 5 3 = 0 by decide, hf,
+    show stateBase .full + packedWords 1 5 3 = 3 by decide,
+    ⟨ν₀, νf, T₀, hi₀, hex₀, hc₀, le_antisymm ht₀ zero_le⟩,
+    ⟨ν₁, νf₁, T₁, hi₁, hex₁, hc₁, ht₁⟩⟩
+
+end RandomizedWordSize
 
 end CslibFrontierTests.DataStructure.WordRAMAddressSpace

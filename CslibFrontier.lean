@@ -6616,6 +6616,7 @@ public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.A
 public import CslibFrontier.Computability.PCP.BinaryAffineVerifier
 public import CslibFrontier.Probability.SDPI.BinaryChannel
 public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Hybrid.Game
+public import CslibFrontier.DataStructure.WordRAM.AddressSpace.Randomized.WordSize
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP.Forget
 public import CslibFrontier.Foundations.Data.BitString.Affine
 public import CslibFrontier.Computability.Circuit.Boolean.UpperBounds.SparsePolyShiftFFT.SubspaceFFT
