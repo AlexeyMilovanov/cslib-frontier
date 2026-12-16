@@ -5000,6 +5000,7 @@ public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PreparationSpec
 public import CslibFrontier.Computability.Complexity.Problems.XorChoice
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Ite
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.OutputLatch
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkPhysicalExpansion
 public import CslibFrontier.Foundations.Analysis.ODE.Autonomous
 public import CslibFrontier.GameTheory.Mechanism.VCG
 public import CslibFrontier.Computability.Complexity.Classes.HardTable.Sigma3
