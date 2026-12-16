@@ -377,6 +377,7 @@ public import CslibFrontier.Crypto.Primitives.Garbling.FreeXOR
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OPrimitives
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.LewisWeights
 public import CslibFrontier.Computability.DecisionTree.FreeM
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.BinaryColumn
 public import CslibFrontier.Computability.Circuit.Boolean.IntegerMultWireLB.Basic
 public import CslibFrontier.Foundations.BooleanAnalysis.CharacterProjection
 public import CslibFrontier.Computability.Communication.Asymmetric.Predecessor
