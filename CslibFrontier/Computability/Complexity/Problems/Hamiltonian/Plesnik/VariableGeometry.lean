@@ -1548,17 +1548,27 @@ theorem hostReturn_interior (F : Formula n) {p : ℝ × ℝ} (hp : p ∈ support
   · exact (hbottom.ne' h).elim
   · exact Or.inr ⟨by simpa [hostReturnEntry, apply_ite (fun x : ℤ => (x : ℝ))] using h.1, h.2⟩
 
-private theorem hostReturn_outside (F : Formula n) {p : ℝ × ℝ}
+/-- Below the final station and inside the outer frame, the return is on its entry leg. -/
+theorem hostReturn_contact_below_last (F : Formula n) {p : ℝ × ℝ}
+    (hp : p ∈ support (hostReturn F)) (west : -6 < p.1) (low : -2 < p.2)
+    (high : p.2 < ((variableRailPoint F (2 * n + 1) true).2 : ℝ)) :
+    p.1 = (if F.isEmpty then ((variableRailPoint F 0 false).1 : ℝ) else -1) ∧ p.2 ≤ 8 := by
+  rcases hostReturn_interior F hp west low (by linarith) with last | entry
+  · exact (high.not_ge last.2).elim
+  · exact entry
+
+/-- For a nonempty formula the return avoids the area east of the caps, above its
+bottom horizontal segment and below the final station. -/
+theorem hostReturn_outside (F : Formula n) {p : ℝ × ℝ}
     (hp : p ∈ support (hostReturn F)) (hF : F.isEmpty = false)
     (hx : 0 ≤ p.1) (hy : -2 < p.2) (ht : p.2 < (60 * F.length + 40 * n + 36 : ℕ)) :
     False := by
   have hr : p.2 < ((variableRailPoint F (2 * n + 1) true).2 : ℝ) := by
     rw [variableRailPoint_last_height]
     exact ht
-  rcases hostReturn_interior F hp (by linarith) hy (by linarith) with h | h
-  · exact hr.not_ge h.2
-  · simp only [hF, Bool.false_eq_true, ite_false] at h
-    linarith [h.1]
+  have entry := hostReturn_contact_below_last F hp (by linarith) hy hr
+  simp only [hF, Bool.false_eq_true, ite_false] at entry
+  linarith [entry.1]
 
 /-- The outer return is disjoint from the lower transfer, which is used for nonempty formulas. -/
 theorem hostReturn_disjoint_relayToStations (F : Formula n) (hF : F.isEmpty = false) :

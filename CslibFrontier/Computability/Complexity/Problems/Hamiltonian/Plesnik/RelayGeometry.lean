@@ -218,9 +218,6 @@ private theorem tile_wall_contacts (tile : ColumnPiece A) (down : Bool)
         | exact ⟨⟨1, by simp [ColumnPiece.before]⟩, false, rfl⟩
         | exact ⟨⟨1, by simp [ColumnPiece.before]⟩, true, rfl⟩
 
-private theorem before_pos (p : ColumnPiece A) : 1 ≤ p.before.length := by
-  cases p <;> simp [ColumnPiece.before]
-
 /-- The lower-left corner of a tile in the relay array. -/
 @[expose] def pieceOrigin (F : Formula n) (j : Fin (columns F)) (i : ℕ) : Point :=
   ((47 * j.val : ℕ), (20 * columnLane F j i : ℕ))
@@ -250,7 +247,7 @@ theorem placedTile_point_bounds (F : Formula n) (j : Fin (columns F))
     (∀ p ∈ d.positions, within p) ∧ ∀ r ∈ d.routes, ∀ p ∈ r, within p := by
   let tile := (column F j)[i.val]
   have ht := tile.tile_fits (j.val % 2 == 0)
-  have hs := before_pos tile
+  have hs := tile.before_length_pos
   have htop : ((20 * columnLane F j (i.val + 1) - 1 : ℕ) : ℤ) =
       (20 * columnLane F j i.val : ℕ) + (20 * tile.before.length - 1 : ℕ) := by
     rw [columnLane_succ]
@@ -306,6 +303,11 @@ theorem placedTile_support_bounds (F : Formula n) (j : Fin (columns F))
 
 /-- Ordinate of either terminal of a lane, indexed by its lower or upper port. -/
 @[expose] def laneHeight (lane : ℕ) (upper : Bool) : ℕ := 20 * lane + if upper then 11 else 8
+
+/-- A port in the given range of lanes lies below the top of that range. -/
+theorem laneHeight_lt_of_lt {lane lanes : ℕ} (h : lane < lanes) (upper : Bool) :
+    laneHeight lane upper < 20 * lanes := by
+  cases upper <;> simp [laneHeight] <;> omega
 
 private theorem drawingPosition_prefix {G : Graph} {d : Graph.OrthogonalDrawing}
     {count width label : ℕ} {ports : List Point} (vertices : G.vertices = List.range count)
@@ -424,7 +426,7 @@ theorem columnPiece_height_separated (F : Formula n) (j : Fin (columns F))
     {i k : Fin (column F j).length} (h : i < k) :
     20 * columnLane F j (i.val + 1) - 1 < 20 * columnLane F j k.val := by
   have sep := columnLane_separate F j i k h
-  have pos := before_pos ((column F j)[i.val])
+  have pos := ((column F j)[i.val]).before_length_pos
   rw [columnLane_succ]
   omega
 
@@ -734,7 +736,7 @@ theorem relayTurn_disjoint_tile (F : Formula n) (j : ℕ) (down : Bool)
   · cases down
     · have h := columnLane_end_le F k i
       rw [← columnLane_succ] at h
-      have hpos := before_pos ((column F k)[i.val])
+      have hpos := ((column F k)[i.val]).before_length_pos
       have hlt : 20 * columnLane F k (i.val + 1) - 1 < 20 * (3 * F.length) := by
         have hs := columnLane_succ F k i
         omega
@@ -1048,7 +1050,7 @@ theorem clauseTurn_disjoint_tile (F : Formula n)
       cast_linarith
   · have h := columnLane_end_le F j i
     rw [← columnLane_succ] at h
-    have hpos := before_pos ((column F j)[i.val])
+    have hpos := ((column F j)[i.val]).before_length_pos
     have hstep := columnLane_succ F j i
     have nonempty : 0 < F.length := by omega
     have hbound : 20 * columnLane F j (i.val + 1) - 1 < 60 * F.length := by omega

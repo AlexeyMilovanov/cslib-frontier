@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.GridBounds
 import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.Degree
-import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDrawing.Routes
 import CslibFrontier.Foundations.Data.List.Range
 import Mathlib.Data.List.GetD
 
@@ -95,8 +94,9 @@ private theorem stationFanLinkRoute_length_ge_two (F : Formula n)
 private theorem clauseSource_length_ge_two (F : Formula n) {c : Fin F.length}
     {u : Fin 24} {r : Route} (kind : ClauseSourceRoute F c u r) : 2 ≤ r.length := by
   cases kind with
-  | cap _ i _ _ trace =>
-    exact length_ge_two_of_listed_support (placedClause_planar c.val) i.isLt (trace ▸ subset_rfl)
+  | cap _ i _ =>
+    rw [List.length_reverse]
+    exact sourceRoute_length_ge_two (placedClause_planar c.val) i.isLt
   | bridge _ => simp [clauseBridge]
   | turn _ => simp [clauseTurn]
   | arm literal j _ i _ _ port _ trace =>

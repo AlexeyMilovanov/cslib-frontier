@@ -79,8 +79,7 @@ private theorem relayColumn_right_le (F : Formula n) (j : Fin (columns F)) :
 private theorem laneHeight_le_gridTop (F : Formula n) {row : ℕ}
     (bound : row < 3 * F.length) (upper : Bool) :
     (laneHeight row upper : ℝ) ≤ 60 * (F.length : ℝ) + 40 * (n : ℝ) + 37 := by
-  exact_mod_cast (show laneHeight row upper ≤ 60 * F.length + 40 * n + 37 by
-    cases upper <;> simp [laneHeight] <;> omega)
+  cast_linarith only [laneHeight_lt_of_lt bound upper]
 
 private theorem clauseArm_support_in_gridRectangle (F : Formula n) (c : Fin F.length)
     (literal : Fin 3) (upper : Bool) :
@@ -131,10 +130,10 @@ private theorem clauseSource_support_in_gridRectangle (F : Formula n) {c : Fin F
     {u : Fin 24} {r : Route} (kind : ClauseSourceRoute F c u r) :
     support r ⊆ gridRectangle F := by
   cases kind with
-  | cap _ i _ _ trace =>
+  | cap _ i _ =>
     have hi : i.val < (placedClause c.val).routes.length :=
       (placedClause_planar c.val).edgeCount.symm ▸ i.isLt
-    rw [trace, List.getD_eq_getElem _ _ hi]
+    rw [support_reverse, Graph.OrthogonalDrawing.support_sourceRoute, List.getD_eq_getElem _ _ hi]
     intro p hp
     obtain ⟨⟨xl, xu⟩, yl, yu⟩ := placedClause_band c.val (List.getElem_mem hi) hp
     simp only [gridRectangle, Set.mem_prod, Set.mem_Icc]
