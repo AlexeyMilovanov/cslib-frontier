@@ -26,6 +26,8 @@ other routes only at the cap exit or first relay entry.
   classified route is a shared endpoint.
 * `GridSourceRoute.clauseTurn_contact`: the turn into the relay array has the same
   endpoint-contact property.
+* `GridSourceRoute.clauseCap_contact`: a cap route meets a different classified route
+  only at a shared endpoint.
 -/
 
 public section
@@ -37,105 +39,113 @@ open Graph.OrthogonalDrawing (sourceRoute sourceRoute_reverse_spec)
 
 variable {n : ℕ}
 
-private theorem clauseBridge_disjoint_east (a : ℕ) {r : Route}
-    (east : ∀ p ∈ support r, 0 ≤ p.1) : Disjoint (support (clauseBridge a)) (support r) :=
-  Set.disjoint_left.mpr fun p hp hq => by linarith [(clauseBridge_support hp).1, east p hq]
+private abbrev EastOfClauseWall (r : Route) : Prop :=
+  support r ⊆ {p | 0 ≤ p.1}
 
-private theorem clauseBridge_disjoint_bounded (a : ℕ) {r : Route} {w h : ℕ}
-    (bounds : ∀ p ∈ r, 0 ≤ p.1 ∧ p.1 ≤ w ∧ 0 ≤ p.2 ∧ p.2 ≤ h) :
-    Disjoint (support (clauseBridge a)) (support r) :=
-  clauseBridge_disjoint_east a fun _ hp => by
+private theorem clauseBridge_disjoint_east (a : ℕ) {r : Route}
+    (east : EastOfClauseWall r) : Disjoint (support (clauseBridge a)) (support r) :=
+  Set.disjoint_left.mpr fun p hp hq => by
+    have hx : 0 ≤ p.1 := east hq
+    linarith [(clauseBridge_support hp).1]
+
+private theorem eastOfClauseWall_of_bounds {r : Route} {w h : ℕ}
+    (bounds : ∀ p ∈ r, 0 ≤ p.1 ∧ p.1 ≤ w ∧ 0 ≤ p.2 ∧ p.2 ≤ h) : EastOfClauseWall r :=
+  fun {p} hp => by
+    change 0 ≤ p.1
     exact_mod_cast (support_bounds_of_points bounds hp).1
 
-private theorem clauseBridge_disjoint_tileArc (a : ℕ) {V : Type} {tile : PlacedPatch V}
-    {w h u v : ℕ} (fit : Graph.drawingFits tile.drawing w h) (arc : tile.Arc u v) :
-    Disjoint (support (clauseBridge a)) (support arc.route) :=
-  arc.disjoint_of_supporting_routes fun s hs => clauseBridge_disjoint_bounded a (fit.2 s hs)
+private theorem PlacedPatch.Arc.eastOfClauseWall {V : Type} {tile : PlacedPatch V} {w h u v : ℕ}
+    (arc : tile.Arc u v) (fit : Graph.drawingFits tile.drawing w h) :
+    EastOfClauseWall arc.route := by
+  obtain ⟨s, hs, trace⟩ := arc.supporting_route
+  rw [EastOfClauseWall, trace]
+  exact eastOfClauseWall_of_bounds (fit.2 s hs)
 
-private theorem clauseBridge_disjoint_relayArm (a j lane : ℕ) (upper east : Bool) :
-    Disjoint (support (clauseBridge a)) (support (relayArm j lane upper east)) :=
-  clauseBridge_disjoint_east a fun _ hp => by
-    have xl := (relayArm_bounds hp).1
-    cases east <;> simp only [ite_true, Bool.false_eq_true, ite_false] at xl <;>
-      cast_linarith only [xl]
+private theorem relayArm_eastOfClauseWall (j lane : ℕ) (upper east : Bool) :
+    EastOfClauseWall (relayArm j lane upper east) := by
+  intro p hp
+  have xl := (relayArm_bounds hp).1
+  change 0 ≤ p.1
+  cases east <;> simp only [ite_true, Bool.false_eq_true, ite_false] at xl <;>
+    cast_linarith only [xl]
 
-private theorem clauseBridge_disjoint_fanRelayLink (F : Formula n) (a : ℕ)
+private theorem fanRelayLink_eastOfClauseWall (F : Formula n)
     (lane : Fin (grouped F).length) (exit : Bool) :
-    Disjoint (support (clauseBridge a)) (support (fanRelayLinkRoute F lane exit)) := by
-  rw [(fanRelayLinkRoute_draws_arc F lane exit).2.2.1, Set.disjoint_union_right]
-  refine ⟨clauseBridge_disjoint_bounded a (fun _ => fanRoute_fits F lane (!exit)), ?_⟩
+    EastOfClauseWall (fanRelayLinkRoute F lane exit) := by
+  rw [EastOfClauseWall, (fanRelayLinkRoute_draws_arc F lane exit).2.2.1, Set.union_subset_iff]
+  refine ⟨eastOfClauseWall_of_bounds (fun _ => fanRoute_fits F lane (!exit)), ?_⟩
   cases exit
-  · exact clauseBridge_disjoint_tileArc a (placedFanTile_fits F lane)
-      ((fanPatch F lane).entryArc (fanRelayPort F lane))
-  · exact clauseBridge_disjoint_tileArc a (placedFanTile_fits F lane)
-      ((fanPatch F lane).exitArc (fanRelayPort F lane))
+  · exact ((fanPatch F lane).entryArc (fanRelayPort F lane)).eastOfClauseWall
+      (placedFanTile_fits F lane)
+  · exact ((fanPatch F lane).exitArc (fanRelayPort F lane)).eastOfClauseWall
+      (placedFanTile_fits F lane)
 
-private theorem clauseBridge_relaySource_disjoint {F : Formula n} (a : ℕ)
+private theorem RelaySourceRoute.eastOfClauseWall {F : Formula n}
     {station : Fin (relayNames F).length} {exit : Bool} {r : Route}
-    (kind : RelaySourceRoute F station exit r) :
-    Disjoint (support (clauseBridge a)) (support r) := by
+    (kind : RelaySourceRoute F station exit r) : EastOfClauseWall r := by
   cases kind with
   | columnArm j k east _ i lane port _ trace =>
-    rw [trace, Set.disjoint_union_right]
-    exact ⟨clauseBridge_disjoint_relayArm a k.val _ _ (!east),
-      clauseBridge_disjoint_tileArc a (placedTile_fits F j i) ((columnPatch F j i).entryArc port)⟩
-  | fan lane _ => exact clauseBridge_disjoint_fanRelayLink F a lane false
+    rw [EastOfClauseWall, trace, Set.union_subset_iff]
+    exact ⟨relayArm_eastOfClauseWall k.val _ _ (!east),
+      ((columnPatch F j i).entryArc port).eastOfClauseWall (placedTile_fits F j i)⟩
+  | fan lane _ => exact fanRelayLink_eastOfClauseWall F lane false
   | bridge j lane _ _ =>
-    have apart : Disjoint (support (clauseBridge a)) (support (relayBridge j.val lane)) :=
-      clauseBridge_disjoint_east a fun _ hp => by cast_linarith only [(relayBridge_bounds hp).1]
-    split_ifs <;> simpa only [support_reverse] using apart
+    have apart : EastOfClauseWall (relayBridge j.val lane) := by
+      intro p hp
+      change 0 ≤ p.1
+      cast_linarith only [(relayBridge_bounds hp).1]
+    split_ifs <;> simpa only [EastOfClauseWall, support_reverse] using apart
   | turn j next _ =>
     have pos : 0 < 3 * F.length := by
       have h := next.trans_le (columns_eq F).le
       omega
-    exact clauseBridge_disjoint_east a fun _ hp => by
-      cast_linarith only [(relayTurn_bounds pos hp).1.1]
+    intro p hp
+    change 0 ≤ p.1
+    cast_linarith only [(relayTurn_bounds pos hp).1.1]
   | toStations _ =>
-    refine clauseBridge_disjoint_east a fun _ hp => ?_
+    intro p hp
     have xl := (support_bounds_of_points (fun _ => relayToStations_point_bounds F) hp).1
     simp only [relayPoint] at xl
+    change 0 ≤ p.1
     cast_linarith only [xl]
 
-private theorem clauseBridge_fanSource_disjoint {F : Formula n} (a : ℕ)
+private theorem FanTileSourceRoute.eastOfClauseWall {F : Formula n}
     {lane : Fin (grouped F).length} {u : Fin (Numbering.added (fanPatch F lane).instruction)}
-    {r : Route} (kind : FanTileSourceRoute F lane u r) :
-    Disjoint (support (clauseBridge a)) (support r) := by
+    {r : Route} (kind : FanTileSourceRoute F lane u r) : EastOfClauseWall r := by
   cases kind with
-  | internal _ _ arc =>
-    exact clauseBridge_disjoint_tileArc a (placedFanTile_fits F lane) arc
-  | relay => exact clauseBridge_disjoint_fanRelayLink F a lane true
-  | next b _ _ =>
-    exact clauseBridge_disjoint_bounded a (fun _ => fanTileLinkRoute_point_bounds F lane b)
+  | internal _ _ arc => exact arc.eastOfClauseWall (placedFanTile_fits F lane)
+  | relay => exact fanRelayLink_eastOfClauseWall F lane true
+  | next b _ _ => exact eastOfClauseWall_of_bounds (fun _ => fanTileLinkRoute_point_bounds F lane b)
   | station _ =>
-    exact clauseBridge_disjoint_bounded a (fun _ => stationFanLinkRoute_point_bounds F lane true)
+    exact eastOfClauseWall_of_bounds (fun _ => stationFanLinkRoute_point_bounds F lane true)
 
-private theorem clauseBridge_stationSource_disjoint {F : Formula n} (a : Fin F.length)
-    (next : a.val + 1 < F.length) {v : Fin (n + 1)} {positive exit : Bool} {r : Route}
-    (kind : SignedVariableSourceRoute F v positive exit r) :
-    Disjoint (support (clauseBridge a.val)) (support r) := by
+private theorem SignedVariableSourceRoute.eastOfClauseWall {F : Formula n}
+    {v : Fin (n + 1)} {positive exit : Bool} {r : Route}
+    (kind : SignedVariableSourceRoute F v positive exit r) (ne : r ≠ hostReturn F) :
+    EastOfClauseWall r := by
   cases kind with
   | complement =>
-    exact clauseBridge_disjoint_bounded a.val (complementStationRoute_valid F v positive false).2.2
+    exact eastOfClauseWall_of_bounds (complementStationRoute_valid F v positive false).2.2
   | fan lane _ _ =>
-    exact clauseBridge_disjoint_bounded a.val
-      (fun _ => stationFanLinkRoute_point_bounds F lane false)
+    exact eastOfClauseWall_of_bounds (fun _ => stationFanLinkRoute_point_bounds F lane false)
   | rail _ =>
-    exact clauseBridge_disjoint_bounded a.val (fun _ => emptyStationRoute_point_bounds F
+    exact eastOfClauseWall_of_bounds (fun _ => emptyStationRoute_point_bounds F
       ⟨2 * v.val + (!positive).toNat, by have := v.isLt; cases positive <;> simp <;> omega⟩)
   | bridge after =>
     have rank : 2 * v.val + (!positive).toNat < 2 * n + 1 := by
       cases positive
       · simpa using after
       · simpa using Nat.le_of_lt_succ v.isLt
-    exact clauseBridge_disjoint_bounded a.val (fun _ => variableBridge_point_bounds F ⟨_, rank⟩)
-  | returnArc _ _ =>
-    refine Set.disjoint_left.mpr fun p hp hq => ?_
-    obtain ⟨_, point, _⟩ :=
-      (ClauseSourceRoute.bridge (F := F) (c := a) next).hostReturn_contact hq hp
-    have low := (clauseBridge_support hp).2.1
-    rw [point] at low
-    norm_num [realPoint] at low
-    linarith [Nat.cast_nonneg (α := ℝ) a.val]
+    exact eastOfClauseWall_of_bounds (fun _ => variableBridge_point_bounds F ⟨_, rank⟩)
+  | returnArc _ _ => exact (ne rfl).elim
+
+private theorem ComplementTileSourceRoute.eastOfClauseWall {F : Formula n} {v : Fin (n + 1)}
+    {u : Fin (Numbering.added (complementPatch F v).instruction)} {r : Route}
+    (kind : ComplementTileSourceRoute F v u r) : EastOfClauseWall r := by
+  cases kind with
+  | internal _ _ arc => exact arc.eastOfClauseWall (variableComplement_fits F v)
+  | station positive =>
+    exact eastOfClauseWall_of_bounds (complementStationRoute_valid F v positive true).2.2
 
 private abbrev ConnectorContact (t r : Route) (p : ℝ × ℝ) : Prop :=
   ∃ q : Point, p = realPoint q ∧ (r.head? = some q ∨ r.getLast? = some q) ∧
@@ -185,8 +195,8 @@ private theorem clauseBridge_clauseSource_contact {F : Formula n} (a : Fin F.len
       · have atEntry : p = realPoint (-1, laneHeight (3 * (a.val + 1)) false) := by
           simpa only [hc, row, Nat.add_zero] using point
         exact ⟨_, atEntry, Or.inl (by simp [clauseArm, hc, row]), Or.inr rfl⟩
-    · exact (Set.disjoint_left.mp (clauseBridge_disjoint_tileArc a.val (placedTile_fits F j i)
-        ((columnPatch F j i).entryArc port)) hp stub).elim
+    · have east := ((columnPatch F j i).entryArc port).eastOfClauseWall (placedTile_fits F j i)
+      exact (Set.disjoint_left.mp (clauseBridge_disjoint_east a.val east) hp stub).elim
 
 private theorem clauseBridge_columnSource_contact {F : Formula n} (a : ℕ)
     {j : Fin (columns F)} {i : Fin (column F j).length}
@@ -197,7 +207,8 @@ private theorem clauseBridge_columnSource_contact {F : Formula n} (a : ℕ)
   have tile := placedTile_fits F j i
   cases kind with
   | internal _ _ arc =>
-    exact (Set.disjoint_left.mp (clauseBridge_disjoint_tileArc a tile arc) hp hq).elim
+    exact (Set.disjoint_left.mp
+      (clauseBridge_disjoint_east a (arc.eastOfClauseWall tile)) hp hq).elim
   | clause port _ c literal _ _ _ trace =>
     rw [trace] at hq
     rcases hq with arm | stub
@@ -206,13 +217,15 @@ private theorem clauseBridge_columnSource_contact {F : Formula n} (a : ℕ)
           simpa only [hc, row] using point
         exact ⟨_, atExit, Or.inr (by simp [clauseArm, List.getLast?_append, hc, row]), Or.inl rfl⟩
       · cases bad
-    · exact (Set.disjoint_left.mp (clauseBridge_disjoint_tileArc a tile
-        ((columnPatch F j i).exitArc port)) hp stub).elim
+    · exact (Set.disjoint_left.mp (clauseBridge_disjoint_east a
+        (((columnPatch F j i).exitArc port).eastOfClauseWall tile)) hp stub).elim
   | relay port lane k east _ _ trace =>
     rw [trace] at hq
-    exact (hq.elim (Set.disjoint_left.mp (clauseBridge_disjoint_relayArm a k.val _ _ (!east)) hp)
-      (Set.disjoint_left.mp (clauseBridge_disjoint_tileArc a tile
-        ((columnPatch F j i).exitArc port)) hp)).elim
+    exact (hq.elim
+      (Set.disjoint_left.mp
+        (clauseBridge_disjoint_east a (relayArm_eastOfClauseWall k.val _ _ (!east))) hp)
+      (Set.disjoint_left.mp (clauseBridge_disjoint_east a
+        (((columnPatch F j i).exitArc port).eastOfClauseWall tile)) hp)).elim
 
 /-- The inter-clause bridge can meet another classified route only at a shared endpoint. -/
 theorem GridSourceRoute.clauseBridge_contact {F : Formula n} (a : Fin F.length)
@@ -224,20 +237,26 @@ theorem GridSourceRoute.clauseBridge_contact {F : Formula n} (a : Fin F.length)
   cases kind with
   | clause _ _ route => exact clauseBridge_clauseSource_contact a next route distinct hp hq
   | relay _ _ route =>
-    exact (Set.disjoint_left.mp (clauseBridge_relaySource_disjoint a.val route) hp hq).elim
+    exact (Set.disjoint_left.mp
+      (clauseBridge_disjoint_east a.val route.eastOfClauseWall) hp hq).elim
   | station _ _ _ route =>
-    exact (Set.disjoint_left.mp (clauseBridge_stationSource_disjoint a next route) hp hq).elim
+    by_cases same : r = hostReturn F
+    · subst r
+      obtain ⟨_, point, _⟩ :=
+        (ClauseSourceRoute.bridge (F := F) (c := a) next).hostReturn_contact hq hp
+      have low := (clauseBridge_support hp).2.1
+      rw [point] at low
+      norm_num [realPoint] at low
+      linarith [Nat.cast_nonneg (α := ℝ) a.val]
+    · exact (Set.disjoint_left.mp
+        (clauseBridge_disjoint_east a.val (route.eastOfClauseWall same)) hp hq).elim
   | column _ _ _ _ _ _ route => exact clauseBridge_columnSource_contact a.val route hp hq
   | fan _ _ _ _ _ route =>
-    exact (Set.disjoint_left.mp (clauseBridge_fanSource_disjoint a.val route) hp hq).elim
-  | complement v _ _ _ _ route =>
-    cases route with
-    | internal _ _ arc =>
-      exact (Set.disjoint_left.mp (clauseBridge_disjoint_tileArc a.val
-        (variableComplement_fits F v) arc) hp hq).elim
-    | station positive =>
-      exact (Set.disjoint_left.mp (clauseBridge_disjoint_bounded a.val
-        (complementStationRoute_valid F v positive true).2.2) hp hq).elim
+    exact (Set.disjoint_left.mp
+      (clauseBridge_disjoint_east a.val route.eastOfClauseWall) hp hq).elim
+  | complement _ _ _ _ _ route =>
+    exact (Set.disjoint_left.mp
+      (clauseBridge_disjoint_east a.val route.eastOfClauseWall) hp hq).elim
 
 -- The third upper arm and the next first lower arm meet opposite ends of a bridge.
 private example :
@@ -497,5 +516,158 @@ private example :
   ⟨⟨Or.inl ⟨_, List.mem_cons_self, rfl⟩, Or.inl ⟨_, List.mem_cons_self, rfl⟩⟩,
     ⟨Or.inl ⟨_, List.mem_of_getLast? (clauseTurn_endpoints 0).2, rfl⟩,
       Or.inl ⟨_, List.mem_cons_of_mem _ List.mem_cons_self, rfl⟩⟩⟩
+
+private theorem capRoute_disjoint_east (c : ℕ) (i : Fin ThreeOr.capGraph.edges.length)
+    {r : Route} (east : EastOfClauseWall r) :
+    Disjoint (support (sourceRoute ThreeOr.capGraph (placedClause c) i.val).reverse)
+      (support r) := by
+  obtain ⟨_, listed, trace⟩ := capRoute_supporting_route c i
+  exact Set.disjoint_left.mpr fun p hp hq => by
+    have west := (placedClause_band c listed (trace ▸ hp)).1.2
+    have hx : 0 ≤ p.1 := east hq
+    linarith
+
+private theorem capRoute_capRoute_contact (a c : ℕ) (i j : Fin ThreeOr.capGraph.edges.length)
+    (ne : a ≠ c ∨ i ≠ j) {p : ℝ × ℝ}
+    (hp : p ∈ support (sourceRoute ThreeOr.capGraph (placedClause a) i.val).reverse)
+    (hq : p ∈ support (sourceRoute ThreeOr.capGraph (placedClause c) j.val).reverse) :
+    ConnectorContact (sourceRoute ThreeOr.capGraph (placedClause a) i.val).reverse
+      (sourceRoute ThreeOr.capGraph (placedClause c) j.val).reverse p := by
+  by_cases hc : a = c
+  · subst c
+    have apart : i.val ≠ j.val := fun same => ne.elim (fun h => h rfl) (fun h => h (Fin.ext same))
+    have planar := placedClause_planar a
+    obtain ⟨_, ⟨start, finish⟩, trace⟩ := sourceRoute_reverse_spec planar i.isLt
+    obtain ⟨_, ⟨start', finish'⟩, trace'⟩ := sourceRoute_reverse_spec planar j.isLt
+    obtain ⟨k, _, atI, atJ, eq⟩ := planar.contacts i.val i.isLt j.val j.isLt apart p
+      (trace ▸ hp) (trace' ▸ hq)
+    refine ⟨_, eq, atJ.imp (fun h => ?_) (fun h => ?_), atI.imp (fun h => ?_) (fun h => ?_)⟩
+    · rwa [h]
+    · rwa [h]
+    · rwa [h]
+    · rwa [h]
+  · obtain ⟨_, inA, traceA⟩ := capRoute_supporting_route a i
+    obtain ⟨_, inC, traceC⟩ := capRoute_supporting_route c j
+    have bandA := (placedClause_band a inA (traceA ▸ hp)).2
+    have bandC := (placedClause_band c inC (traceC ▸ hq)).2
+    exfalso
+    rcases lt_or_gt_of_ne hc with lt | gt
+    · cast_linarith only [Nat.succ_le_of_lt lt, bandA.2, bandC.1]
+    · cast_linarith only [Nat.succ_le_of_lt gt, bandA.1, bandC.2]
+
+private theorem capRoute_arm_contact (a c : ℕ) (i : Fin ThreeOr.capGraph.edges.length)
+    (literal : Fin 3) (upper : Bool) {p : ℝ × ℝ}
+    (hp : p ∈ support (sourceRoute ThreeOr.capGraph (placedClause a) i.val).reverse)
+    (hq : p ∈ support (clauseArm c literal upper)) :
+    let q : Point := (-1, laneHeight (3 * c + literal.val) upper)
+    let r := (sourceRoute ThreeOr.capGraph (placedClause a) i.val).reverse
+    p = realPoint q ∧ (r.head? = some q ∨ r.getLast? = some q) := by
+  obtain ⟨_, listed, trace⟩ := capRoute_supporting_route a i
+  obtain ⟨hc, point⟩ := clauseArm_cap_contact literal upper listed (trace ▸ hp) hq
+  subst c
+  exact ⟨point, capRoute_contact_at_arm a i literal upper (point ▸ hp)⟩
+
+private theorem capRoute_clauseSource_contact {F : Formula n} (a : Fin F.length)
+    (i : Fin ThreeOr.capGraph.edges.length) {c : Fin F.length} {u : Fin 24} {r : Route}
+    (kind : ClauseSourceRoute F c u r)
+    (ne : r ≠ (sourceRoute ThreeOr.capGraph (placedClause a.val) i.val).reverse)
+    {p : ℝ × ℝ} (hp : p ∈ support (sourceRoute ThreeOr.capGraph (placedClause a.val) i.val).reverse)
+    (hq : p ∈ support r) :
+    ConnectorContact (sourceRoute ThreeOr.capGraph (placedClause a.val) i.val).reverse r p := by
+  cases kind with
+  | cap _ j _ =>
+    have apart : a.val ≠ c.val ∨ i ≠ j := by
+      by_contra! same
+      exact ne (by rw [same.1, same.2])
+    exact capRoute_capRoute_contact a.val c.val i j apart hp hq
+  | bridge next =>
+    obtain ⟨q, point, first, last⟩ := clauseBridge_capRoute_contact c.val a.val i hq hp
+    exact ⟨q, point, last, first⟩
+  | turn final =>
+    obtain ⟨q, point, first, last⟩ := clauseTurn_capRoute_contact c.val a.val i hq hp
+    exact ⟨q, point, last, first⟩
+  | arm literal j _ k _ _ port _ trace =>
+    rw [trace] at hq
+    rcases hq with arm | stub
+    · obtain ⟨point, ends⟩ := capRoute_arm_contact a.val c.val i literal false hp arm
+      exact ⟨_, point, Or.inl rfl, ends⟩
+    · have east := ((columnPatch F j k).entryArc port).eastOfClauseWall (placedTile_fits F j k)
+      exact (Set.disjoint_left.mp (capRoute_disjoint_east a.val i east) hp stub).elim
+
+private theorem capRoute_columnSource_contact {F : Formula n} (a : Fin F.length)
+    (i : Fin ThreeOr.capGraph.edges.length) {j : Fin (columns F)} {k : Fin (column F j).length}
+    {u : Fin (Numbering.added (columnPatch F j k).instruction)} {r : Route}
+    (kind : ColumnTileSourceRoute F j k u r) {p : ℝ × ℝ}
+    (hp : p ∈ support (sourceRoute ThreeOr.capGraph (placedClause a.val) i.val).reverse)
+    (hq : p ∈ support r) :
+    ConnectorContact (sourceRoute ThreeOr.capGraph (placedClause a.val) i.val).reverse r p := by
+  have apart {x y : ℕ} (arc : (columnPatch F j k).Arc x y) :=
+    capRoute_disjoint_east a.val i (arc.eastOfClauseWall (placedTile_fits F j k))
+  cases kind with
+  | internal _ _ arc => exact (Set.disjoint_left.mp (apart arc) hp hq).elim
+  | clause port _ c literal _ _ _ trace =>
+    rw [trace] at hq
+    rcases hq with arm | stub
+    · obtain ⟨point, ends⟩ := capRoute_arm_contact a.val c.val i literal true hp arm
+      exact ⟨_, point, Or.inr (by simp [clauseArm, List.getLast?_append]), ends⟩
+    · exact (Set.disjoint_left.mp (apart ((columnPatch F j k).exitArc port)) hp stub).elim
+  | relay port lane k' east _ _ trace =>
+    rw [trace] at hq
+    exact (hq.elim
+      (Set.disjoint_left.mp (capRoute_disjoint_east a.val i
+        (relayArm_eastOfClauseWall k'.val _ _ (!east))) hp)
+      (Set.disjoint_left.mp (apart ((columnPatch F j k).exitArc port)) hp)).elim
+
+/-- A route in a clause cap can meet any different classified layout route only at
+an endpoint of both routes. -/
+theorem GridSourceRoute.clauseCap_contact {F : Formula n} (a : Fin F.length)
+    (i : Fin ThreeOr.capGraph.edges.length) {u : ℕ} {r : Route} (kind : GridSourceRoute F u r) :
+    let t := (sourceRoute ThreeOr.capGraph (placedClause a.val) i.val).reverse
+    r ≠ t → ∀ {p : ℝ × ℝ}, p ∈ support t → p ∈ support r →
+      ∃ q : Point, p = realPoint q ∧ (r.head? = some q ∨ r.getLast? = some q) ∧
+        (t.head? = some q ∨ t.getLast? = some q) := by
+  intro t ne p hp hq
+  cases kind with
+  | clause _ _ route => exact capRoute_clauseSource_contact a i route ne hp hq
+  | column _ _ _ _ _ _ route => exact capRoute_columnSource_contact a i route hp hq
+  | relay _ _ route =>
+    exact (Set.disjoint_left.mp (capRoute_disjoint_east a.val i route.eastOfClauseWall) hp hq).elim
+  | fan _ _ _ _ _ route =>
+    exact (Set.disjoint_left.mp (capRoute_disjoint_east a.val i route.eastOfClauseWall) hp hq).elim
+  | complement _ _ _ _ _ route =>
+    exact (Set.disjoint_left.mp (capRoute_disjoint_east a.val i route.eastOfClauseWall) hp hq).elim
+  | station _ _ _ route =>
+    by_cases same : r = hostReturn F
+    · subst r
+      have mem := (placedClause_planar a.val).endpointsDeclared _ (List.getElem_mem i.isLt)
+      have bound : ThreeOr.capGraph.edges[i.val].1 < 24 := by
+        simpa only [ThreeOr.capGraph_vertices, List.mem_range] using mem.1
+      let src : Fin 24 := ⟨_, bound⟩
+      have cap : ClauseSourceRoute F a src t := .cap src i rfl
+      obtain ⟨finish, point, ends⟩ := cap.hostReturn_contact hq hp
+      exact ⟨_, point, Or.inr finish, ends⟩
+    · exact (Set.disjoint_left.mp
+        (capRoute_disjoint_east a.val i (route.eastOfClauseWall same)) hp hq).elim
+
+-- The first cap arc and the first lower arm both contain the pin at (-1, 8).
+private example :
+    let r := (sourceRoute ThreeOr.capGraph (placedClause 0) 0).reverse
+    realPoint (-1, 8) ∈ support r ∩ support (clauseArm 0 0 false) ∧
+      r.head? = some (-1, 8) := by
+  intro r
+  have edge : ThreeOr.capGraph.edges[0]? = some (0, 2) := by
+    rw [ThreeOr.capGraph_edges]
+    decide +kernel
+  obtain ⟨hi, he⟩ := List.getElem?_eq_some_iff.mp edge
+  have planar := placedClause_planar 0
+  have start := (sourceRoute_reverse_spec planar hi).2.1.1
+  have position : (placedClause 0).positions[0]? = some (-1, 8) := by
+    simp [placedClause, Graph.OrthogonalDrawing.translate, ThreeOr.capDrawing_entry]
+  change r.head? = _ at start
+  rw [he, Graph.drawingPosition, ThreeOr.capGraph_vertices] at start
+  change r.head? = some ((placedClause 0).positions.getD 0 (0, 0)) at start
+  rw [List.getD_eq_getElem?_getD, position] at start
+  refine ⟨⟨Or.inl ⟨_, List.mem_of_head? start, rfl⟩, ?_⟩, start⟩
+  exact Or.inl ⟨_, List.mem_cons_self, rfl⟩
 
 end Cslib.Complexity.Plesnik.Layout

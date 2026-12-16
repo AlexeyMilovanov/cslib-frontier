@@ -571,26 +571,21 @@ theorem clauseCapRoute_draws_arc (F : Formula n) (c : Fin F.length)
   rw [position u, position v]
   exact ⟨mem_directedGraph_clause_cap_arc F c arc, orthogonal, simple, start, finish, trace⟩
 
-private theorem gridVertexPositions_clause_pin (F : Formula n) (c : Fin F.length)
-    (literal : Fin 3) (exit : Bool) :
-    let source := Numbering.branchNumber (m := F.length) (r := (relayNames F).length) (n := n)
-      (.literal c literal)
-    (gridVertexPositions F)[source + exit.toNat]? = (clauseArm c.val literal exit).head? := by
-  let k := (ThreeOr.site literal).val + exit.toNat
+private theorem clauseArm_label_lt (literal : Fin 3) (upper : Bool) :
+    (ThreeOr.site literal).val + upper.toNat < 24 := by
   have bound : ∀ i, (ThreeOr.site i).val < 23 := by decide
-  have hk : k < 24 := by
-    have h := bound literal
-    have bit : exit.toNat ≤ 1 := by cases exit <;> decide
-    dsimp only [k]
-    omega
-  change (gridVertexPositions F)[24 * c.val + (ThreeOr.site literal).val + exit.toNat]? = _
-  rw [Nat.add_assoc]
-  refine (gridVertexPositions_clause F c ⟨k, hk⟩).trans ?_
-  change (placedClause c.val).positions[k]? = _
-  rw [drawing_getElem?_eq_drawingPosition (placedClause_planar c.val) ThreeOr.capGraph_vertices hk]
+  have h := bound literal
+  have bit : upper.toNat ≤ 1 := by cases upper <;> decide
+  omega
+
+private theorem placedClause_arm_position (c : ℕ) (literal : Fin 3) (exit : Bool) :
+    ThreeOr.capGraph.drawingPosition (placedClause c) ((ThreeOr.site literal).val + exit.toNat) =
+      (-1, (laneHeight (3 * c + literal.val) exit : ℤ)) := by
+  let k := (ThreeOr.site literal).val + exit.toNat
+  change ThreeOr.capGraph.drawingPosition (placedClause c) k = _
   have vertex : k ∈ ThreeOr.capGraph.vertices := by
     rw [ThreeOr.capGraph_vertices, List.mem_range]
-    exact hk
+    exact clauseArm_label_lt literal exit
   rw [placedClause, ThreeOr.capDrawing_planar.1.drawingPosition_translate _ vertex]
   have pin : ThreeOr.capGraph.drawingPosition ThreeOr.capDrawing k =
       ThreeOr.capPin literal exit := by
@@ -599,7 +594,22 @@ private theorem gridVertexPositions_clause_pin (F : Formula n) (c : Fin F.length
     · exact ThreeOr.capPin_position literal true
   rw [pin]
   cases exit <;>
-    simp [ThreeOr.capPin, clauseArm, laneHeight, Prod.mk_add_mk] <;> omega
+    simp [ThreeOr.capPin, laneHeight, Prod.mk_add_mk] <;> omega
+
+private theorem gridVertexPositions_clause_pin (F : Formula n) (c : Fin F.length)
+    (literal : Fin 3) (exit : Bool) :
+    let source := Numbering.branchNumber (m := F.length) (r := (relayNames F).length) (n := n)
+      (.literal c literal)
+    (gridVertexPositions F)[source + exit.toNat]? = (clauseArm c.val literal exit).head? := by
+  let k := (ThreeOr.site literal).val + exit.toNat
+  have hk : k < 24 := clauseArm_label_lt literal exit
+  change (gridVertexPositions F)[24 * c.val + (ThreeOr.site literal).val + exit.toNat]? = _
+  rw [Nat.add_assoc]
+  refine (gridVertexPositions_clause F c ⟨k, hk⟩).trans ?_
+  change (placedClause c.val).positions[k]? = _
+  rw [drawing_getElem?_eq_drawingPosition (placedClause_planar c.val) ThreeOr.capGraph_vertices hk]
+  rw [placedClause_arm_position]
+  rfl
 
 private theorem patch_port_avoids_of_unique {V : Type} [DecidableEq V]
     (before after : List (Patch V)) (op : Patch V) (port : Fin op.portCount)
@@ -1583,18 +1593,13 @@ private theorem clauseTerminal_position (F : Formula n) (c : Fin F.length) (exit
   · exact (gridVertexPositions_clause F c 0).trans (placedClause_terminal_lookup c.val false)
   · exact (gridVertexPositions_clause F c 17).trans (placedClause_terminal_lookup c.val true)
 
-/-- A cap route containing a cap's entry or exit meets it at an oriented endpoint. -/
-theorem capRoute_contact_at_terminal (c : ℕ) (i : Fin ThreeOr.capGraph.edges.length) (exit : Bool) :
+private theorem capRoute_contact_at_vertex (c : ℕ) (i : Fin ThreeOr.capGraph.edges.length)
+    {label : ℕ} {a : Point} (hlabel : label < 24)
+    (pos : ThreeOr.capGraph.drawingPosition (placedClause c) label = a) :
     let r := (Graph.OrthogonalDrawing.sourceRoute ThreeOr.capGraph (placedClause c) i.val).reverse
-    let a : Point := (-1, laneHeight (3 * c + (if exit then 2 else 0)) exit)
     realPoint a ∈ support r → r.head? = some a ∨ r.getLast? = some a := by
-  intro r a hit
-  let label := if exit then 17 else 0
-  have hlabel : label < 24 := by cases exit <;> decide
+  intro r hit
   have planar := placedClause_planar c
-  have pos : ThreeOr.capGraph.drawingPosition (placedClause c) label = a :=
-    Option.some.inj ((drawing_getElem?_eq_drawingPosition planar
-      ThreeOr.capGraph_vertices hlabel).symm.trans (placedClause_terminal_lookup c exit))
   obtain ⟨_, ⟨start, finish⟩, trace⟩ :=
     Graph.OrthogonalDrawing.sourceRoute_reverse_spec planar i.isLt
   have mem : label ∈ ThreeOr.capGraph.vertices := by
@@ -1605,6 +1610,28 @@ theorem capRoute_contact_at_terminal (c : ℕ) (i : Fin ThreeOr.capGraph.edges.l
     rwa [← e, pos] at start
   · intro e
     rwa [← e, pos] at finish
+
+/-- A route containing its cap's entry or exit meets it at an endpoint of the oriented route. -/
+theorem capRoute_contact_at_terminal (c : ℕ) (i : Fin ThreeOr.capGraph.edges.length) (exit : Bool) :
+    let r := (Graph.OrthogonalDrawing.sourceRoute ThreeOr.capGraph (placedClause c) i.val).reverse
+    let a : Point := (-1, laneHeight (3 * c + (if exit then 2 else 0)) exit)
+    realPoint a ∈ support r → r.head? = some a ∨ r.getLast? = some a := by
+  intro r a hit
+  let label := if exit then 17 else 0
+  have hlabel : label < 24 := by cases exit <;> decide
+  have pos : ThreeOr.capGraph.drawingPosition (placedClause c) label = a :=
+    Option.some.inj ((drawing_getElem?_eq_drawingPosition (placedClause_planar c)
+      ThreeOr.capGraph_vertices hlabel).symm.trans (placedClause_terminal_lookup c exit))
+  exact capRoute_contact_at_vertex c i hlabel pos hit
+
+/-- A cap route containing a literal pin meets it at an endpoint of the oriented route. -/
+theorem capRoute_contact_at_arm (c : ℕ) (i : Fin ThreeOr.capGraph.edges.length)
+    (literal : Fin 3) (upper : Bool) :
+    let r := (Graph.OrthogonalDrawing.sourceRoute ThreeOr.capGraph (placedClause c) i.val).reverse
+    let a : Point := (-1, laneHeight (3 * c + literal.val) upper)
+    realPoint a ∈ support r → r.head? = some a ∨ r.getLast? = some a :=
+  capRoute_contact_at_vertex c i (clauseArm_label_lt literal upper)
+    (placedClause_arm_position c literal upper)
 
 /-- The connector between adjacent clause caps draws the basic exit arc of the
 earlier clause in the numbered graph. -/
@@ -2828,9 +2855,10 @@ private example :
 
 private def connectorFixture : Formula 1 := [fun _ => (0, true)]
 
--- The alternate arc stays in the cap, while the bypass leaves through a relay tile.
+-- The alternate arc appears once in the cap, while the bypass leaves through a relay tile.
 private example :
-    (0, 1) ∉ ThreeOr.capGraph.edges ∧ (0, 2) ∈ (directedGraph connectorFixture).edges := by
+    (0, 1) ∉ ThreeOr.capGraph.edges ∧ (0, 2) ∈ (directedGraph connectorFixture).edges ∧
+      (directedGraph connectorFixture).edges.countP (· == (0, 2)) = 1 := by
   let c : Fin connectorFixture.length := ⟨0, by decide⟩
   have first : ThreeOr.capGraph.edges[0]? = some (0, 2) := by
     rw [ThreeOr.capGraph_edges]
@@ -2839,9 +2867,11 @@ private example :
   have draws := (clauseCapRoute_draws_arc connectorFixture c ⟨0, hi⟩).1
   dsimp only at draws
   rw [he] at draws
-  refine ⟨?_, draws⟩
-  rw [ThreeOr.capGraph_edges]
-  decide +kernel
+  refine ⟨?_, draws, ?_⟩
+  · rw [ThreeOr.capGraph_edges]
+    decide +kernel
+  · exact directedGraph_count_clause_cap_arc connectorFixture c
+      (u := 0) (v := 2) (by decide +kernel)
 
 -- Repeated literals have distinct clause pins and each has both boundary arcs.
 private example (literal : Fin 3) (exit : Bool) :
