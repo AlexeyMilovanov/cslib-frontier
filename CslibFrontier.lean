@@ -2993,6 +2993,7 @@ public import CslibFrontier.Computability.Distributed.OrientedCycle.LCL.Flexible
 public import CslibFrontier.Crypto.Computational.Encryption.EncryptThenMAC
 public import CslibFrontier.Logics.SecondOrder.Horn.Ordered
 public import CslibFrontier.Computability.WordRAM.Realization.Witness
+public import CslibFrontier.Crypto.Computational.BBSPlusSig.Concrete
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Routines
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.PairBound.CertData5
 public import CslibFrontier.Computability.QueryComplexity.Quantum.ValueAdversary
