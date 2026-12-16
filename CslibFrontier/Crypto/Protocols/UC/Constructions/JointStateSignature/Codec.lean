@@ -124,12 +124,14 @@ private theorem splitSessionTag_eq (w : List Bool) :
       rw [splitSessionTag, ih, leadingOnes_cons_true]
       by_cases h : leadingOnes w < w.length <;> simp [h]
 
-private def tagIndex (m : ℕ) [NeZero m] (w : List Bool) : Option (Fin m) :=
+/-- Session index decoded from a prefix-tagged message `w`, returning `none` if untagged. -/
+def tagIndex (m : ℕ) [NeZero m] (w : List Bool) : Option (Fin m) :=
   if (w.any fun b => !b) && decide (leadingOnes w < m) then
     some ⟨leadingOnes w % m, Nat.mod_lt _ (NeZero.pos m)⟩
   else none
 
-private theorem untagSession_map_fst (m : ℕ) [NeZero m] (w : List Bool) :
+/-- Decoding only the session index of `untagSession` equals `tagIndex`. -/
+theorem untagSession_map_fst (m : ℕ) [NeZero m] (w : List Bool) :
     (untagSession (m := m) w).map Prod.fst = tagIndex m w := by
   have hany : (w.any fun b => !b) = decide (leadingOnes w < w.length) := by
     rw [Bool.eq_iff_iff]
@@ -152,8 +154,9 @@ private theorem computable_leadingOnes : ComputableInPolyTime leadingOnes encBit
   ComputableInPolyTime.findIdxWithInput (xs := fun w : List Bool => w) (pred := fun _ b => !b)
     ComputableInPolyTime.bitsToList (by fun_prop)
 
+/-- Polynomial-time computability of `tagIndex`. -/
 @[local fun_prop]
-private theorem computable_tagIndex {α : Type} {encIn : α ↪ List Bool} (m : ℕ) [NeZero m]
+theorem computable_tagIndex {α : Type} {encIn : α ↪ List Bool} (m : ℕ) [NeZero m]
     {w : α → List Bool} (hw : ComputableInPolyTime w encIn encBits) :
     ComputableInPolyTime (fun a => tagIndex m (w a)) encIn
       (encSilentOption (encFinEnum (Fin m))) := by

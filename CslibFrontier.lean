@@ -6573,6 +6573,7 @@ public import CslibFrontier.DataStructure.PackedLane
 public import CslibFrontier.Computability.Circuit.Arithmetic.EvaluationTime
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RecordRectangle
 public import CslibFrontier.Computability.Complexity.FineGrained.ContractionHardCore
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Composed.Concrete
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.Stationary
 public import CslibFrontier.Algorithms.WordRAM.DFS.Programs
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.FourierMotzkin
@@ -17438,6 +17439,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.Redu
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.MarkWork
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.StateCode
 public import CslibFrontier.Computability.PolyTime.GreedySlotScore.SlotStep
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Composed.Converse
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Cell
 public import CslibFrontier.Computability.Complexity.Classes.WPP.Lowness
 public import CslibFrontier.Foundations.BooleanAnalysis.SmallSetExpansion

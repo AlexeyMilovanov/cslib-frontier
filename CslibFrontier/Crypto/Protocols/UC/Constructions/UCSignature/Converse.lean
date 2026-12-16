@@ -321,11 +321,12 @@ private theorem idealEnvStep_inl
   uc_norm [IdealFunctionality.toProtocol, fsig, StateT.run]
 
 /-- Phase 1–2 invariant of `fsig` at `C = ∅`. -/
-private def IdealLogInv (log : List (List Bool)) (fs : SigState) : Prop :=
+@[expose] def IdealLogInv (log : List (List Bool)) (fs : SigState) : Prop :=
   fs.signerCorrupt = false ∧ (∀ m, fs.pendingSign = some m → m ∈ log) ∧
     (∀ p ∈ fs.signedPairs, p.2 ∈ log) ∧ fs.pendingVerify = none
 
-private theorem idealLogInv_onBackdoor (log : List (List Bool)) (q : SigBackQ) (fs : SigState)
+/-- `IdealLogInv` is preserved by every backdoor query on `fsig`. -/
+theorem idealLogInv_onBackdoor (log : List (List Bool)) (q : SigBackQ) (fs : SigState)
     (h : IdealLogInv log fs) : IdealLogInv log (fsigOnBackdoor q fs).2 := by
   obtain ⟨hc, hpend, hpairs, hvp⟩ := h
   cases q with
@@ -343,13 +344,14 @@ private theorem idealLogInv_onBackdoor (log : List (List Bool)) (q : SigBackQ) (
   | deliverVerify ok => simp only [fsigOnBackdoor, hvp]; exact ⟨hc, hpend, hpairs, hvp⟩
 
 /-- Phase 3 invariant of `fsig` at `C = ∅` while verifying an unqueried message `msg` under `pk`. -/
-private def IdealVerifyInv (pk msg : List Bool) (fs : SigState) : Prop :=
+@[expose] def IdealVerifyInv (pk msg : List Bool) (fs : SigState) : Prop :=
   fs.signerCorrupt = false ∧ fs.vk = some pk ∧ hasSignedMsg fs.signedPairs msg = false ∧
     fs.pendingSign ≠ some msg ∧
     (∀ pk' m' s', fs.pendingVerify = some (pk', m', s') → pk' = pk ∧ m' = msg) ∧
     fs.verifyOut ≠ some true
 
-private theorem idealVerifyInv_onBackdoor (pk msg : List Bool) (q : SigBackQ) (fs : SigState)
+/-- `IdealVerifyInv` is preserved by every backdoor query on `fsig`. -/
+theorem idealVerifyInv_onBackdoor (pk msg : List Bool) (q : SigBackQ) (fs : SigState)
     (h : IdealVerifyInv pk msg fs) : IdealVerifyInv pk msg (fsigOnBackdoor q fs).2 := by
   obtain ⟨hc, hvk, hns, hps, hvp, hvo⟩ := h
   cases q with
