@@ -7,13 +7,12 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
-public import CslibFrontier.Tactic.FailureNote
-public import CslibFrontier.Tactic.CertificatePreparation
-public meta import Lean.Elab.Tactic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Sum
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
+public meta import CslibFrontier.Tactic.CertificatePreparation
+public meta import CslibFrontier.Tactic.FailureNote
+public meta import Lean.Elab.Tactic
 
 /-!
 # Composing explicit workspace certificates
@@ -47,9 +46,9 @@ unified by unfolding both: without this, matching `encProd ?e₁ ?e₂` against 
 evaluates the enumeration of `A × B` until `maximum recursion depth`, and nested pair encodings
 fail exponentially slowly. Nor does it unfold `decide`, which would evaluate the decision
 procedure of a condition that a rule does not match. Side conditions are first tried with
-reducible unfolding and then with the usual unfolding, except between the length of a word and an
-arithmetic expression, where the comparison can evaluate the encodings under the length.
-Without this exception, a context-form body ran out of heartbeats when trying to copy the input.
+reducible unfolding and then with default unfolding while keeping primitive encodings folded (and
+skipping comparisons between a word length and an arithmetic expression), so comparing an encoded
+input's length against a named budget never evaluates the encodings.
 
 Conditions built from `∧`, `∨` and `≤`, and equalities through the canonical finite encoding
 (`budget_decideAnd`, `budget_decideOr`, `budget_natLe`, `budget_decideEq_encFinite`), are tried
@@ -122,10 +121,10 @@ private def parseSpaceGoal? (target : Expr) : Option SpaceGoal := do
     budget := args[5]!
   }
 
-/-- Try closing a `BigOLe` side-condition goal by reflexivity or a local hypothesis after
-restoring standard unfolding, while skipping comparisons between a word length and an arithmetic
-expression. -/
-private def tryDischargeWithoutGuard (goal : MVarId) : MetaM Bool :=
+/-- Try closing a `BigOLe` side-condition goal by reflexivity or a local hypothesis under default
+unfolding while keeping primitive encodings folded and skipping comparisons between a word length
+and an arithmetic expression. -/
+private def tryDischargeWithGuard (goal : MVarId) : MetaM Bool :=
   goal.withContext do
     let s' ← saveState
     let target ← goal.getType
@@ -159,9 +158,10 @@ private def tryDischargeWithoutGuard (goal : MVarId) : MetaM Bool :=
 sum of terms by a sum that contains them. Internal to `space`.
 
 The first attempts unfold reducible definitions only. A hypothesis or reflexivity is then tried
-with the usual unfolding, except between a length and an arithmetic expression: a budget in
-context form, such as `fun p => (encR p.1).length + S p.2`, is not the length of the encoded
-input, and deciding that by unfolding both sides evaluates the encodings. -/
+with default unfolding while keeping primitive encodings folded (and skipping comparisons between
+a length and an arithmetic expression): a budget in context form, such as
+`fun p => (encR p.1).length + S p.2`, or a non-reducible named budget is not structurally the
+length of the encoded input, and deciding that by unfolding primitive encodings can blow up. -/
 syntax (name := spaceDischarge) "space_discharge" : tactic
 
 elab_rules : tactic
@@ -175,10 +175,9 @@ elab_rules : tactic
       evalTactic cheap
     catch _ =>
       s.restore
-      Cslib.Tactic.withoutEncodingGuard do
-        let done ← tryDischargeWithoutGuard (← getMainGoal)
-        unless done do throwError "space_discharge: no hypothesis proves the side condition"
-        replaceMainGoal []
+      let done ← tryDischargeWithGuard (← getMainGoal)
+      unless done do throwError "space_discharge: no hypothesis proves the side condition"
+      replaceMainGoal []
 
 /-- Rules that `space` adds as local hypotheses, which `fun_prop` tries after the registered rules,
 when a first search without them fails. Registered, each would be tried, and fail, on every

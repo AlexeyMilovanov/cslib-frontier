@@ -364,3 +364,35 @@ example : ComputableInSpace (fun n : ℕ => n + 1) encNat encNat
   space [ComputableInSpace]
 
 end SpaceTacticCasesAndSlices
+
+section SpaceTacticEncodingGuardRegressions
+
+private def namedFinProdBudget (p : Fin 64 × Fin 64) : ℕ :=
+  (encFinEnum (Fin 64 × Fin 64) p).length + 1
+
+private def bigODef {α : Type*} (u v : α → ℕ) : Prop := u ≼ v
+
+private theorem encFinProd_le_namedFinProdBudget :
+    (fun p : Fin 64 × Fin 64 => (encFinEnum (Fin 64 × Fin 64) p).length) ≼ namedFinProdBudget :=
+  ⟨1, fun _ => by dsimp only [namedFinProdBudget]; omega⟩
+
+-- Regression: comparing a compound primitive encoding's length against a non-reducible named
+-- budget must keep primitive encodings folded during the side-condition fallback (on `main`
+-- without the guard, `BigOLe.refl` unfolds `encFinEnum (Fin 64 × Fin 64)` until
+-- `maximum recursion depth has been reached`).
+example : ComputableInSpace (fun p : Fin 64 × Fin 64 => p)
+    (encFinEnum (Fin 64 × Fin 64)) (encFinEnum (Fin 64 × Fin 64)) namedFinProdBudget := by
+  have _h : bigODef (fun p => (encFinEnum (Fin 64 × Fin 64) p).length) namedFinProdBudget :=
+    encFinProd_le_namedFinProdBudget
+  space
+
+-- Positive check: non-primitive encoding aliases still unfold under the guard during the
+-- default-transparency fallback.
+private def encPairAlias : (ℕ × Bool) ↪ List Bool := encProd encNat encBool
+private def pairAliasBudget (p : ℕ × Bool) : ℕ := (encPairAlias p).length
+
+example : ComputableInSpace (fun p : ℕ × Bool => (p.2, p.1 + 1))
+    (encProd encNat encBool) (encProd encBool encNat) pairAliasBudget := by
+  space
+
+end SpaceTacticEncodingGuardRegressions
