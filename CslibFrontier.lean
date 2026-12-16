@@ -13727,6 +13727,7 @@ public import CslibFrontier.Computability.Communication.RandomizedEquality.Priva
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.PrivateCoinCollapse.Completeness
 public import CslibFrontier.Probability.MarkovChain.StochasticStability
 public import CslibFrontier.GameTheory.Mechanism.OptimalAuction
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochTrySaltCommitProg
 public import CslibFrontier.Probability.LampChart.Coding
 public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Decoding
 public import CslibFrontier.Logics.Propositional.CSP.Edge.Selected

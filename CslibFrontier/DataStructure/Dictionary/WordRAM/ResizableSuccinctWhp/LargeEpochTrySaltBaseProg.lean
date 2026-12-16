@@ -40,6 +40,13 @@ and a closed non-vacuity witness.
   `RealizesBounded .exact`, and `FastEpochInvGen` preservation on all hash seeds for
   `startTrySaltProg`.
 
+## Implementation notes
+
+* `setScalarMeta`, `writeMeta_scalar_step`, `fastWriteMeta_client_ok`, `tryRoleProg`,
+  `tryRoleProg_ft`, and `realizesBounded_tryRole` are exported so sibling candidate salt-search
+  modules (`LargeEpochTrySaltCommitProg`) can clear try-salt metadata and rotate bucket slice
+  roles without duplicating scalar-write or role-rotation helpers.
+
 ## References
 
 * [M. A. Bender, M. Farach-Colton, J. Kuszmaul, and W. Kuszmaul, *Modern Hashing Made Simple*,
@@ -168,7 +175,9 @@ end TrySaltFrameCtx
 
 /-! ## Section 2: Candidate Salt Search (`advanceTrySaltProg`, `startTrySaltProg`) -/
 
-private def setScalarMeta (fm : FastEpochMeta) (off val : ℕ) : FastEpochMeta :=
+/-- Pure `FastEpochMeta` update corresponding to scalar try-salt metadata offset
+`off ∈ {2, 6, 7, 8, 9}`. -/
+@[expose] def setScalarMeta (fm : FastEpochMeta) (off val : ℕ) : FastEpochMeta :=
   if off = 2 then { fm with tryIns := val }
   else if off = 6 then { fm with tryAct := val }
   else if off = 7 then { fm with tryBkt := val }
@@ -176,7 +185,9 @@ private def setScalarMeta (fm : FastEpochMeta) (off val : ℕ) : FastEpochMeta :
   else if off = 9 then { fm with tryPos := val }
   else fm
 
-private theorem writeMeta_scalar_step {fl : FastEpochLayout} {w off val : ℕ} {s : Memory.State}
+/-- `Memory.FramedTriple` step for writing scalar try-salt metadata offset
+`off ∈ {2, 6, 7, 8, 9}` via `fastWriteMetaProg` (`cost ≤ 2`, `S = {fl.metaBase + off}`). -/
+theorem writeMeta_scalar_step {fl : FastEpochLayout} {w off val : ℕ} {s : Memory.State}
     (hr : FastLayoutReady w fl s) (hwf : Memory.WellFormed w s)
     (hoff : off = 2 ∨ off = 6 ∨ off = 7 ∨ off = 8 ∨ off = 9) (hval : Fits w val) :
     Memory.FramedTriple w s (fastWriteMetaProg ((fl.pBase, off), val)) 2 {fl.metaBase + off}
@@ -234,7 +245,9 @@ private theorem writeMeta_scalar_step {fl : FastEpochLayout} {w off val : ℕ} {
     simp only [hsc, hupd 5 (by decide), hupd 12 (by decide), hupd 13 (by decide),
       hupd 14 (by decide), hupd 15 (by decide), ↓reduceIte, Nat.reduceEqDiff]
 
-private theorem fastWriteMeta_client_ok {fl : FastEpochLayout} {w off val : ℕ} {s : Memory.State}
+/-- Single scalar metadata write via `fastWriteMetaProg` preserves `Memory.WellFormed` and
+`FastLayoutReady`. -/
+theorem fastWriteMeta_client_ok {fl : FastEpochLayout} {w off val : ℕ} {s : Memory.State}
     (hr : FastLayoutReady w fl s) (hwf : Memory.WellFormed w s)
     (hoff : 2 ≤ off ∧ off < 10) (hval : Fits w val) :
     Memory.WellFormed w ((Memory.spec 0).clientState s (fastWriteMetaProg ((fl.pBase, off), val))) ∧
@@ -326,15 +339,19 @@ private theorem realizesBounded_nextSalt :
     have hpow6 : 64 ≤ 2 ^ w := (by decide : 64 = 2 ^ 6) ▸ Nat.pow_le_pow_right (by decide) hw6
     fits
 
-private def tryRoleProg (r : ℕ) : Memory.Prog ℕ :=
+/-- Candidate salt-search B+-tree slice role rotation corresponding to `tryRoleOf` (`cost = 0`,
+`S = ∅`). -/
+def tryRoleProg (r : ℕ) : Memory.Prog ℕ :=
   if r = 0 then pure 2 else if r = 1 then pure 0 else pure 1
 
-private theorem tryRoleProg_ft {w r : ℕ} {s : Memory.State} :
+/-- Pure `Memory.FramedTriple` specification for `tryRoleProg` (`cost = 0`, `S = ∅`). -/
+theorem tryRoleProg_ft {w r : ℕ} {s : Memory.State} :
     Memory.FramedTriple w s (tryRoleProg r) 0 ∅ fun res t => res = tryRoleOf r ∧ t = s := by
   unfold tryRoleProg tryRoleOf
   split_ifs <;> exact Memory.FramedTriple.pure ⟨rfl, rfl⟩
 
-private theorem realizesBounded_tryRole :
+/-- Parameter-free `RealizesBounded .exact` certificate for `tryRoleProg` (`¬ReadsWidth`). -/
+theorem realizesBounded_tryRole :
     RealizesBounded .exact tryRoleProg (WordEncoding.encode (α := ℕ))
       (WordEncoding.encode (α := ℕ)) (fun w _ _ => 2 < 2 ^ w) (fun _ _ => 0) := by
   realize

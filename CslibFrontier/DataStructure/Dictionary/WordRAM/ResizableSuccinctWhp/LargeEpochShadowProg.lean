@@ -355,11 +355,11 @@ private theorem shadow_tail_write_ft {fl : FastEpochLayout} {w b shPos cnt shRol
   by_cases hadv : shPos + 1 < cnt
   · rw [ite_eq_left ⟨hadv, hcnt⟩]
     exact (Memory.FramedTriple.bind_same (c₂ := 10)
-      ((writeBktLane_shadow_step hr₁ hwf₁ hb ⟨by decide, by decide⟩ hins).mono le_rfl
-        fun _ s₂ ⟨hwf₂, hfr₂, hr₂, hsl₂, hfm₂⟩ =>
-          (writeBktLane_shadow_step hr₂ hwf₂ hb ⟨by decide, by decide⟩
+      ((writeBktLane_step hr₁ hwf₁ hb (Or.inr ⟨by decide, by decide⟩) hins).mono le_rfl
+        fun _ s₂ ⟨hwf₂, hfr₂, hr₂, hsl₂, _, hfm₂⟩ =>
+          (writeBktLane_step hr₂ hwf₂ hb (Or.inr ⟨by decide, by decide⟩)
             (by omega : shPos + 2 ≤ fl.N)).mono le_rfl
-            fun _ t ⟨hwf₃, hfr₃, hr₃, hsl₃, hfm₃⟩ => by
+            fun _ t ⟨hwf₃, hfr₃, hr₃, hsl₃, _, hfm₃⟩ => by
               simp only [setBktLaneMeta, Nat.reduceEqDiff, ↓reduceIte] at hfm₂ hfm₃
               exact ⟨hwf₃, hfr₃.trans hfr₂, hr₃,
                 fun slot hs hm => (hsl₃ slot hs (by omega)).trans (hsl₂ slot hs (by omega)),

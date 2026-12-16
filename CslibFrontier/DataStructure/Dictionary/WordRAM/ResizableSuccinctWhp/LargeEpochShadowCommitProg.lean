@@ -19,7 +19,7 @@ Word-RAM realization layer ([BenderFarachColtonKuszmaulKuszmaul2024], Sections 4
 `b` (`curRole b := shRole`, `curIns b := shIns`, `shadowIns b := 0`, `shadowCode b := 0`) with a
 `Memory.FramedTriple` spec (`cost ≤ 42`, `S = fl.mp.bktMetaReg`), a parameter-free
 `RealizesBounded .exact` certificate (`¬ReadsWidth`), cross-region preservation bridges
-(`shadow_tiers_preserve`, `shadow_owned_mem_bounds`, `writeBktLane_shadow_step`,
+(`shadow_tiers_preserve`, `shadow_owned_mem_bounds`, `writeBktLane_step`,
 `shadowScalarsPres_of_bktUpd`), and the `FastEpochInvGen.of_commitShadow` preservation theorem on
 **100%** of hash seeds.
 
@@ -42,7 +42,7 @@ Word-RAM realization layer ([BenderFarachColtonKuszmaulKuszmaul2024], Sections 4
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.shadow_tiers_preserve`,
   `shadow_owned_mem_bounds`, `shadow_owned_mem_tryBound`, `extractFastMeta_congr_bt`,
   `shadow_frame_preserves`, `shadow_cur_old_preserves`, `shadow_bt_complete_preserves`,
-  `writeBktLane_shadow_step`: cross-region frame, metadata-congruence, and bucket-lane step bridges
+  `writeBktLane_step`: cross-region frame, metadata-congruence, and bucket-lane step bridges
   shared with deamortized shadow compaction and candidate salt-search transitions.
 
 ## Implementation notes
@@ -98,10 +98,12 @@ private theorem fpHash_congr_salt {c U N s₁ s₂ : ℕ} {θ_fp : FpSeed c U N}
   subst hs
   rfl
 
-/-- Pure `FastEpochMeta` update corresponding to writing packed bucket lane `lane ∈ 12..15`
-(`curRole`, `curIns`, `shadowIns`, and the `else` branch for `lane = 15`, `shadowCode`). -/
+/-- Pure `FastEpochMeta` update corresponding to writing packed bucket lane `lane ∈ {5, 12..15}`
+(`bktSalt`, `curRole`, `curIns`, `shadowIns`, and the `else` branch for `lane = 15`,
+`shadowCode`). -/
 @[expose] def setBktLaneMeta (fm : FastEpochMeta) (b lane val : ℕ) : FastEpochMeta :=
-  if lane = 12 then { fm with curRole := Function.update fm.curRole b val }
+  if lane = 5 then { fm with bktSalt := Function.update fm.bktSalt b val }
+  else if lane = 12 then { fm with curRole := Function.update fm.curRole b val }
   else if lane = 13 then { fm with curIns := Function.update fm.curIns b val }
   else if lane = 14 then { fm with shadowIns := Function.update fm.shadowIns b val }
   else { fm with shadowCode := Function.update fm.shadowCode b val }
@@ -109,7 +111,7 @@ private theorem fpHash_congr_salt {c U N s₁ s₂ : ℕ} {θ_fp : FpSeed c U N}
 private theorem extractFastMeta_writeBktMeta {fl : FastEpochLayout} {b lane val : ℕ}
     {mem : ℕ → ℕ} (hw : 0 < fl.w) (hb : b < numBucketsWhp fl.N)
     (h32 : 32 ≤ offBktMeta fl.c fl.w fl.N)
-    (hlane : 12 ≤ lane ∧ lane < 16) (hval : val < 2 ^ globalPtrBits fl.N) :
+    (hlane : lane = 5 ∨ (12 ≤ lane ∧ lane < 16)) (hval : val < 2 ^ globalPtrBits fl.N) :
     let m' := writePacked (fl.metaBase + offBktMeta fl.c fl.w fl.N) (globalPtrBits fl.N) fl.w
       mem (16 * b + lane) val
     (∀ slot < 16 * numBucketsWhp fl.N, slot ≠ 16 * b + lane →
@@ -154,7 +156,8 @@ private theorem extractFastMeta_writeBktMeta {fl : FastEpochLayout} {b lane val 
         exact hne (x0 := x) (l0' := l0) (by omega)
       · simp only [hx, ↓reduceIte]
   refine ⟨fun _ _ hne => readPacked_writePacked_of_ne hw mem hne val, ?_⟩
-  rcases (by omega : lane = 12 ∨ lane = 13 ∨ lane = 14 ∨ lane = 15) with rfl | rfl | rfl | rfl
+  rcases (by omega : lane = 5 ∨ lane = 12 ∨ lane = 13 ∨ lane = 14 ∨ lane = 15) with
+    rfl | rfl | rfl | rfl | rfl
   all_goals
     unfold extractFastMeta setBktLaneMeta
     simp only [hsc 2 (by decide), hsc 3 (by decide), hsc 4 (by decide), hsc 5 (by decide),
@@ -163,11 +166,13 @@ private theorem extractFastMeta_writeBktMeta {fl : FastEpochLayout} {b lane val 
       hupd 13 (Or.inr ⟨by decide, by decide⟩), hupd 14 (Or.inr ⟨by decide, by decide⟩),
       hupd 15 (Or.inr ⟨by decide, by decide⟩), ↓reduceIte, Nat.reduceEqDiff]
 
-/-- `Memory.FramedTriple` step for writing shadow-related bucket lane `12 ≤ lane < 16` via
-`fastWriteBktLaneProg`, returning the exact `extractFastMeta` update and preserved slots. -/
-theorem writeBktLane_shadow_step {fl : FastEpochLayout} {w b lane val : ℕ}
+/-- `Memory.FramedTriple` step for writing packed bucket lane `lane ∈ {5, 12..15}` via
+`fastWriteBktLaneProg`, returning the exact `extractFastMeta` update, preserved slots, and
+all-slice B+-tree `MemRep` preservation. -/
+theorem writeBktLane_step {fl : FastEpochLayout} {w b lane val : ℕ}
     {s : Memory.State} (hr : FastLayoutReady w fl s) (hwf : Memory.WellFormed w s)
-    (hb : b < numBucketsWhp fl.N) (hlane : 12 ≤ lane ∧ lane < 16) (hval : val ≤ fl.N) :
+    (hb : b < numBucketsWhp fl.N) (hlane : lane = 5 ∨ (12 ≤ lane ∧ lane < 16))
+    (hval : val ≤ fl.N) :
     Memory.FramedTriple w s (fastWriteBktLaneProg ⟨fl.pBase, b, lane, val⟩) 10
       fl.mp.bktMetaReg fun _ t =>
         Memory.WellFormed w t ∧ t.frontier = s.frontier ∧ FastLayoutReady w fl t ∧
@@ -176,16 +181,21 @@ theorem writeBktLane_shadow_step {fl : FastEpochLayout} {w b lane val : ℕ}
             slot =
             readPacked (fl.metaBase + offBktMeta fl.c fl.w fl.N) (globalPtrBits fl.N) fl.w s.mem
               slot) ∧
+        (∀ b' < numBucketsWhp fl.N, ∀ role' < 3, ∀ sl₂,
+          (fl.btL.toSliceRef b' role').MemRep fl.btL.nSlice sl₂ s.mem →
+          (fl.btL.toSliceRef b' role').MemRep fl.btL.nSlice sl₂ t.mem) ∧
         extractFastMeta fl t.mem = setBktLaneMeta (extractFastMeta fl s.mem) b lane val := by
   have hw : 0 < fl.w := hr.1.w_eq ▸ hr.1.io_valid.hw
   have h32 : 32 ≤ offBktMeta fl.c fl.w fl.N := by wram_omega
   have hlt : val < 2 ^ globalPtrBits fl.N :=
     lt_of_le_of_lt hval (lt_of_lt_of_le (Nat.lt_succ_self fl.N)
       (Nat.le_pow_clog Nat.one_lt_two (fl.N + 1)))
-  exact (fastWriteBktLaneProg_framedTriple hr hwf rfl hb (Or.inr hlane) hval).mono le_rfl
+  exact (fastWriteBktLaneProg_framedTriple hr hwf rfl hb hlane hval).mono le_rfl
     fun _ t ⟨_, ht, hwt, hrt⟩ =>
       let he := extractFastMeta_writeBktMeta (mem := s.mem) hw hb h32 hlane hlt
-      ⟨hwt, ht ▸ rfl, hrt, ht ▸ he.1, ht ▸ he.2⟩
+      ⟨hwt, ht ▸ rfl, hrt, ht ▸ he.1,
+        fun b' hb' r' hr' sl₂ hp => ht ▸ writeBktLane_preserves_btree hr hb hb' hr' hlane hp,
+        ht ▸ he.2⟩
 
 /-- Address-range localization for writes inside `(fl.btL.toSliceRef b shRole).ownedSet ∪
 fl.mp.bktMetaReg`. -/
@@ -500,16 +510,16 @@ private theorem fastCommitShadowBody_framedTriple {fl : FastEpochLayout} {w : �
   unfold fastCommitShadowBody
   rw [hp]
   refine Memory.FramedTriple.bind_same (c₂ := 30)
-    ((writeBktLane_shadow_step hr hwf hb ⟨by decide, by decide⟩ hrole).mono le_rfl
-      fun _ s₁ ⟨hwf₁, hfr₁, hr₁, hsl₁, hfm₁⟩ => ?_)
+    ((writeBktLane_step hr hwf hb (Or.inr ⟨by decide, by decide⟩) hrole).mono le_rfl
+      fun _ s₁ ⟨hwf₁, hfr₁, hr₁, hsl₁, _, hfm₁⟩ => ?_)
   refine Memory.FramedTriple.bind_same (c₂ := 20)
-    ((writeBktLane_shadow_step hr₁ hwf₁ hb ⟨by decide, by decide⟩ hins).mono le_rfl
-      fun _ s₂ ⟨hwf₂, hfr₂, hr₂, hsl₂, hfm₂⟩ => ?_)
+    ((writeBktLane_step hr₁ hwf₁ hb (Or.inr ⟨by decide, by decide⟩) hins).mono le_rfl
+      fun _ s₂ ⟨hwf₂, hfr₂, hr₂, hsl₂, _, hfm₂⟩ => ?_)
   refine Memory.FramedTriple.bind_same (c₂ := 10)
-    ((writeBktLane_shadow_step hr₂ hwf₂ hb ⟨by decide, by decide⟩ (Nat.zero_le _)).mono le_rfl
-      fun _ s₃ ⟨hwf₃, hfr₃, hr₃, hsl₃, hfm₃⟩ => ?_)
-  exact (writeBktLane_shadow_step hr₃ hwf₃ hb ⟨by decide, by decide⟩ (Nat.zero_le _)).mono le_rfl
-    fun _ t ⟨hwf₄, hfr₄, hr₄, hsl₄, hfm₄⟩ => by
+    ((writeBktLane_step hr₂ hwf₂ hb (Or.inr ⟨by decide, by decide⟩) (Nat.zero_le _)).mono le_rfl
+      fun _ s₃ ⟨hwf₃, hfr₃, hr₃, hsl₃, _, hfm₃⟩ => ?_)
+  exact (writeBktLane_step hr₃ hwf₃ hb (Or.inr ⟨by decide, by decide⟩) (Nat.zero_le _)).mono le_rfl
+    fun _ t ⟨hwf₄, hfr₄, hr₄, hsl₄, _, hfm₄⟩ => by
       simp only [setBktLaneMeta, ↓reduceIte, Nat.reduceEqDiff] at hfm₁ hfm₂ hfm₃ hfm₄
       exact ⟨hwf₄, hfr₄.trans (hfr₃.trans (hfr₂.trans hfr₁)), hr₄,
         by rw [hfm₄, hfm₃, hfm₂, hfm₁], fun slot hs h12 h13 h14 h15 =>
