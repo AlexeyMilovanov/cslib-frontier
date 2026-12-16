@@ -5926,7 +5926,9 @@ register_result "randomized-marking-paging" where
     |s₀| ≤ k over any [DecidableEq α] page type. Local adaptations relative to \
     arXiv:cs/0205038v1 Section 3: allows arbitrary page types α, initializes from any |s₀| ≤ k \
     via non-evicting warmup while |cache| < k, and bounds clean requests by 2 * OPT directly \
-    against arbitrary (not necessarily lazy) valid offline schedules."
+    against arbitrary demand-paging offline schedules, which may evict several pages on a \
+    miss. Offline schedules that prefetch, charged per page loaded, reduce to these by \
+    Paging.exists_validSchedule_scheduleCost_le."
 
 
 register_result "quantum-weighted-adversaries" where
