@@ -7857,7 +7857,8 @@ register_result "dh-anonymous-key-exchange-iff-cdh" where
     hA = x·g and hB = y·g, and output x·hB and y·hA. Correctness and honest-party efficiency \
     are proved on the same protocol in KeyExchange.lean (dhKeyExchangeProb_correct and \
     isPPTOn_dhExecutionProb). AnonKESecure (Attack Game 10.1 and Definition 10.1, p. 400, \
-    called 'secure against an eavesdropper' in the book) requires every uniform strict PPT \
+    called 'secure against an eavesdropper' in the book) admits a PPT guesser (for example, \
+    returning the public Alice share) and requires every uniform strict PPT \
     KeyGuesser reading (1^n, transcript) to guess Alice's key with negligible probability; \
     F.CDH setup is Attack Game 10.5 and Definition 10.7 (pp. 409–410, asymptotic form with \
     Section 10.5.2, pp. 413–414). advantage_anonKEGame_dhKeyExchangeProb_cdhGame_le bounds \

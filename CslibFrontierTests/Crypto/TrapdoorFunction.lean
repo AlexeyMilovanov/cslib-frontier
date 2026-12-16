@@ -37,8 +37,8 @@ Checks for `CslibFrontier/Crypto/Computational/TrapdoorFunction.lean` and
   is definitionally `RSAInverter`.
 * `not_oneWay_idScheme`: the identity scheme on `Bool` is `Correct` and fails
   `TrapdoorFunction.OneWay` (and `KeyExchange.AnonKESecure` for its key exchange).
-* `oneWay_hidingScheme`: the hiding scheme on `Fin (2 ^ k)` (`PK = SK = ℕ`, `Y _ = Unit`) satisfies
-  `TrapdoorFunction.OneWay` even though `Correct` fails; without `Correct`, `anonKEGame` and
+* `not_oneWay_hidingScheme`: guessing the sampled input is hard for a constant map, yet it
+  fails `TrapdoorFunction.OneWay` because it is incorrect. Its games `anonKEGame` and
   `owGame` disagree and `(keyExchange hidingScheme)` fails `AnonKESecure`.
 * `RSAPublicKey` shows why `domain_nonempty` quantifies over secret keys rather than all public
   keys.
@@ -115,7 +115,7 @@ theorem not_oneWay_idScheme :
     ¬ TrapdoorFunction.OneWay (fun _ => idScheme) encUnit (fun _ => encBool)
       (fun _ => encBool) := by
   intro h
-  have hneg := h idInverter isPPT_idInverter
+  have hneg := h.2.2 idInverter isPPT_idInverter
   simp only [owGame_idScheme, Game.succProbability, PMF.pure_apply, ite_true,
     ENNReal.toNNReal_one] at hneg
   exact not_negligible_const one_ne_zero hneg
@@ -127,7 +127,7 @@ example :
     ((TrapdoorFunction.keyExchange_anonKESecure_iff_oneWay (fun _ => idScheme_correct)
       encUnit (fun _ => encBool) (fun _ => encBool)).mp h)
 
-/-! ### Satisfying instance and necessity of `Correct`: the hiding scheme -/
+/-! ### Necessity of `Correct`: the hiding scheme -/
 
 private noncomputable def hidingScheme (n : ℕ) :
     TrapdoorFunction ℕ ℕ (fun k => Fin (2 ^ k)) (fun _ => Unit) where
@@ -152,15 +152,11 @@ private theorem succProbability_owGame_hidingScheme (n : ℕ)
   rw [show ((2 ^ n : ℕ) : ℝ≥0∞) = (((2 : ℝ≥0) ^ n : ℝ≥0) : ℝ≥0∞) by push_cast; rfl,
     ← ENNReal.coe_inv (pow_ne_zero n two_ne_zero), ENNReal.toNNReal_coe]
 
-theorem oneWay_hidingScheme :
-    TrapdoorFunction.OneWay hidingScheme encNat (fun _ => Fin.valEmbedding.trans encNat)
+theorem not_oneWay_hidingScheme :
+    ¬ TrapdoorFunction.OneWay hidingScheme encNat (fun _ => Fin.valEmbedding.trans encNat)
       (fun _ => encUnit) := by
-  intro inverter _
-  simp only [succProbability_owGame_hidingScheme]
-  exact negligible_inv_two_pow
-
-example : ¬ (hidingScheme 1).Correct := by
-  intro h
+  intro hsec
+  have h := hsec.1 1
   have h1 := h 1 (by simp [hidingScheme]) ⟨1, by decide⟩
   exact absurd (congrArg Fin.val h1) (by decide)
 
@@ -186,7 +182,7 @@ example :
   rw [anonKEGame_hidingScheme_zeroHidingGuesser, succProbability_owGame_hidingScheme] at hprob
   norm_num [Game.succProbability] at hprob
 
-/-- Without `Correct`, `OneWay` does not imply `AnonKESecure` for `keyExchange`: `zeroHidingGuesser`
+/-- The hiding scheme fails `AnonKESecure` as well. `zeroHidingGuesser`
 guesses Alice's constant-`0` output key with probability `1`. -/
 example :
     ¬ (TrapdoorFunction.keyExchange hidingScheme).AnonKESecure
@@ -199,12 +195,23 @@ example :
     refine (ComputableInPolyTime.const (encNat 0)).isPPTOn.congr fun input => ?_
     simp only [zeroHidingGuesser, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map]
     rfl
-  have hneg := h zeroHidingGuesser hPPT
+  have hneg := h.2 zeroHidingGuesser hPPT
   simp only [anonKEGame_hidingScheme_zeroHidingGuesser, Game.succProbability, PMF.pure_apply,
     ite_true, ENNReal.toNNReal_one] at hneg
   exact not_negligible_const one_ne_zero hneg
 
 /-! ### Why `domain_nonempty` quantifies over secret keys -/
+
+-- An unreachable key with a possible challenge and no typed answer cannot yield security.
+example {PK SK : Type} {X Y : PK → Type} [∀ pk, Fintype (X pk)] [∀ pk, DecidableEq (X pk)]
+    (T : ℕ → TrapdoorFunction PK SK X Y) (encPK : PK ↪ List Bool)
+    (encX : (pk : PK) → X pk ↪ List Bool) (encY : (pk : PK) → Y pk ↪ List Bool)
+    (pk : PK) (y : Y pk) (empty : IsEmpty (X pk)) :
+    ¬ TrapdoorFunction.OneWay T encPK encX encY := by
+  rintro ⟨_, ⟨I, _⟩, _⟩
+  obtain ⟨x, _⟩ := (ProbComp.eval (I 0 pk y)).support_nonempty
+  exact empty.false x
+
 
 example : ¬ ∀ pk : RSAPublicKey, Nonempty (Fin pk.N) :=
   fun h => (h ⟨0, 3⟩).elim Fin.elim0

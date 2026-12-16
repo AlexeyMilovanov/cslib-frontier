@@ -282,6 +282,7 @@ theorem anonKESecure_of_succWithin {F : PrimeOrderGroupFamily}
     (h : Game.SuccWithin protocol.anonKEGame F.WithinDHKeyGuessPolyTime ε)
     (hneg : ∀ b : PolyControlBudget, Negligible fun n => ε n b) :
     protocol.AnonKESecure F.encDHTranscript F.encDHKey := by
+  refine ⟨F.exists_ppt_dhKeyGuesser, ?_⟩
   intro adversary hadv
   obtain ⟨r, hr⟩ := KeyGuesser.IsPPT.exists_withinDHKeyGuessPolyTime hadv
   exact negligible_of_le (hneg r) fun n => h n r adversary (hr n)
