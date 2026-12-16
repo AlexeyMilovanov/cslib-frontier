@@ -3880,6 +3880,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Tally
 public import CslibFrontier.MachineLearning.PACLearning.Realizable
 public import CslibFrontier.Computability.Circuit.Boolean.Hierarchy
 public import CslibFrontier.Logics.FirstOrder.EhrenfeuchtFraisse.DefinedGraph
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.BitString
 public import CslibFrontier.Computability.Circuit.Arithmetic.SumROABPPit.Concentration
 public import CslibFrontier.Probability.MarkovChain.MixingLowerBound
 public import CslibFrontier.Crypto.Protocols.MPC.InputConsistency
