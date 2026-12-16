@@ -84,6 +84,7 @@ circuit-family `ProtocolFamily.SemiHonestSecure` with PPT simulator certificatio
 * `Cslib.Crypto.Protocols.MPC.DDHOTComposedGuessInput`,
   `Cslib.Crypto.Protocols.MPC.encDDHOTComposedGuessInput`,
   `Cslib.Crypto.Protocols.MPC.OTBoolStepsPolyTime`,
+  `Cslib.Crypto.Protocols.MPC.Schedule.FiniteMessages`,
   `Cslib.Crypto.Protocols.MPC.GMWOT14Coins`,
   `Cslib.Crypto.Protocols.MPC.GMWOT12CoinsWith`,
   `Cslib.Crypto.Protocols.MPC.gmwOT12MessageEncodings`,
@@ -97,8 +98,12 @@ circuit-family `ProtocolFamily.SemiHonestSecure` with PPT simulator certificatio
 * `Cslib.Crypto.Protocols.MPC.allReflOracleRounds_replicate_refl`,
   `Cslib.Crypto.Protocols.MPC.allReflOracleRounds_compose`,
   `Cslib.Crypto.Protocols.MPC.nthOracleSubCoalition_of_allReflOracleRounds`,
-  `Cslib.Crypto.Protocols.MPC.receiverOracleRounds_of_allReflOracleRounds`:
+  `Cslib.Crypto.Protocols.MPC.receiverOracleRounds_of_allReflOracleRounds`,
+  `Cslib.Crypto.Protocols.MPC.senderOracleRounds_of_allReflOracleRounds`:
   reflexive-oracle schedule tracking for 2-party protocols.
+* `Cslib.Crypto.Protocols.MPC.finiteMessages_seqBatchOTSchedule`,
+  `Cslib.Crypto.Protocols.MPC.otBoolStepsPolyTime_of_finite`:
+  reusable finite-message and polynomial-time witnesses for `otSpec Bool` step machines.
 * `Cslib.Crypto.Protocols.MPC.advantage_bind_compose_ddhOTProb_le`,
   `Cslib.Crypto.Protocols.MPC.advantage_bind_compose_ddhOTProb_refl_le_add`,
   `Cslib.Crypto.Protocols.MPC.advantage_bind_compose_ddhOTProb_refl_le`: general setup-averaged
@@ -286,6 +291,20 @@ theorem receiverOracleRounds_of_allReflOracleRounds {G : Type} {sc : Schedule 2 
   ext j
   simp only [receiverOracleRounds, Finset.mem_filter, Finset.mem_range]
   by_cases hI : I = {1}
+  · simp [hI, nthOracleSubCoalition_of_allReflOracleRounds hrefl]
+  · simp only [hI, ↓reduceIte, Finset.notMem_empty, iff_false, not_and]
+    intro hj
+    rw [nthOracleSubCoalition_of_allReflOracleRounds hrefl, ite_eq_left hj]
+    exact fun h => hI (Option.some.inj h)
+
+/-- Under `AllReflOracleRounds`, `senderOracleRounds I sc` is `Finset.range sc.oracleRounds` when
+`I = {0}` and `∅` otherwise. -/
+theorem senderOracleRounds_of_allReflOracleRounds {G : Type} {sc : Schedule 2 (otSpec G)}
+    (hrefl : AllReflOracleRounds sc) (I : Finset (Fin 2)) :
+    senderOracleRounds I sc = if I = {0} then Finset.range sc.oracleRounds else ∅ := by
+  ext j
+  simp only [senderOracleRounds, Finset.mem_filter, Finset.mem_range]
+  by_cases hI : I = {0}
   · simp [hI, nthOracleSubCoalition_of_allReflOracleRounds hrefl]
   · simp only [hI, ↓reduceIte, Finset.notMem_empty, iff_false, not_and]
     intro hj
@@ -859,10 +878,17 @@ to state, output, and outer message encodings. -/
         encOut er next
 
 /-- Every point-to-point message type in `sc` is finite. -/
-private def Schedule.FiniteMessages {m : ℕ} {spec : MultiOracleSpec} : Schedule m spec → Prop
+@[expose] def Schedule.FiniteMessages {m : ℕ} {spec : MultiOracleSpec} : Schedule m spec → Prop
   | [] => True
   | .message _ _ Msg :: rest => Finite Msg ∧ Schedule.FiniteMessages rest
   | .oracle _ _ :: rest => Schedule.FiniteMessages rest
+
+/-- Every `seqBatchOTSchedule t M` has no message rounds and hence satisfies `FiniteMessages`. -/
+theorem finiteMessages_seqBatchOTSchedule (t : ℕ) (M : Type) :
+    (seqBatchOTSchedule t M).FiniteMessages := by
+  induction t with
+  | zero => trivial
+  | succ _ ih => exact ih
 
 private theorem finite_roundMessageReceived {m : ℕ} {spec : MultiOracleSpec} {s r : Fin m}
     {Msg : Type} [Finite Msg] (i : Fin m) :
@@ -878,7 +904,9 @@ private theorem finite_roundOracleBoolReceived {m : ℕ} (parties : Fin 2 ↪ Fi
     · change Finite Bool; infer_instance
   exact Pi.finite
 
-private theorem otBoolStepsPolyTime_of_finite {m : ℕ} {sc₀ : Schedule m (otSpec Bool)}
+/-- Any `Steps` over an `otSpec Bool` schedule with finite states and finite message types
+satisfies `OTBoolStepsPolyTime` via `ComputableInPolyTime.of_finite`. -/
+theorem otBoolStepsPolyTime_of_finite {m : ℕ} {sc₀ : Schedule m (otSpec Bool)}
     {State Out : Fin m → Type} (encState : (i : Fin m) → State i ↪ List Bool)
     (encOut : (i : Fin m) → Out i ↪ List Bool) (encMsg : sc₀.OuterMessageEncodings)
     (steps : Steps State Out sc₀) (hSt : ∀ i, Finite (State i)) (hMsg : sc₀.FiniteMessages) :
@@ -2625,8 +2653,6 @@ private theorem finiteMessages_gmwOT12Schedule (m n k : ℕ)
       exact finiteMessages_append (finiteMessages_mapMsg id (fun _ => coord.1) (List.finRange m)) ih
   have hpairs : ∀ L : List (OrderedPair m), (pairsSchedule L).FiniteMessages := by
     intro L; induction L with | nil => trivial | cons _ _ ih => exact ih
-  have hseq : ∀ t, (seqBatchOTSchedule t Bool).FiniteMessages := by
-    intro t; induction t with | zero => trivial | succ _ ih => exact ih
   exact finiteMessages_compose
     (finiteMessages_compose
       (finiteMessages_compose
@@ -2635,7 +2661,7 @@ private theorem finiteMessages_gmwOT12Schedule (m n k : ℕ)
           (finiteMessages_append (hprog C.program) (hout (GMWCircuit.outCoords m k))))
         (fun _ => hpairs (orderedPairs m)))
       (fun _ => trivial))
-    (fun _ => hseq 3)
+    (fun _ => finiteMessages_seqBatchOTSchedule 3 Bool)
 
 private noncomputable abbrev gmwOT14CoinsEnc (m n k : ℕ)
     (C : Circuit Boolean.signature (m * n) (m * k)) (i : Fin m) :
