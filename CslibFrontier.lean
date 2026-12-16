@@ -17871,6 +17871,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignatur
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.Concrete
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.DecisionSpace
 public import CslibFrontier.Foundations.Combinatorics.Partition.AndrewsFinite
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CutCurve
 public import CslibFrontier.Crypto.Primitives.Garbling.BMR16
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RadixSort
 public import CslibFrontier.Logics.BooleanClone.Affine
