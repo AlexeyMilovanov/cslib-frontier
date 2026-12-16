@@ -11,8 +11,8 @@ import CslibFrontier.Computability.Complexity.Reduction.Levin
 import CslibFrontier.Computability.Interactive.StatementMap
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Crypto.Computational.Encryption.Authenticated
-import CslibFrontier.Crypto.Computational.LWE.Basic
 import CslibFrontier.Crypto.Computational.LWE.Nonuniform
+import CslibFrontier.Crypto.Computational.LWE.QuantumWord
 import CslibFrontier.Crypto.Computational.OneWay
 import CslibFrontier.Crypto.Computational.SchnorrProtocol
 import CslibFrontier.Crypto.Negligible.Basic
@@ -47,7 +47,8 @@ candidate.
   typed simulator and every acceptance-error function `δ`.
 * **Decision LWE.** With no secret coordinates and zero noise, a real sample is the zero residue,
   while a uniform residue modulo `2` is zero half of the time. Testing whether the first bit is
-  `false` has advantage `1 / 2`.
+  `false` has advantage `1 / 2`. The classical implication gives the same counterexample
+  to strict-QPT word security with classical advice.
 * **Symmetric IND-CCA.** No symmetric cipher without ciphertext expansion is `INDCCA`: the two
   encryption queries of `detCPAAdversary`, sent through the CCA oracle's encryption channel, have
   advantage `1` (`not_indcca_of_ciphertext_length_eq`). Sending the plaintext is such a cipher.
@@ -282,6 +283,11 @@ theorem not_decisionLWE_zeroNoise :
 theorem not_nonuniformDecisionLWE_zeroNoise :
     ¬ NonuniformDecisionLWE (fun _ => 0) (fun _ => 1) (fun _ => 1) zeroNoise := fun h =>
   not_decisionLWE_zeroNoise h.toDecisionLWE
+
+/-- The same zero-noise instance fails against strict-QPT tests with classical advice. -/
+theorem not_nonuniformQPTDecisionLWE_zeroNoise :
+    ¬ NonuniformQPTDecisionLWE (fun _ => 0) (fun _ => 1) (fun _ => 1) zeroNoise :=
+  fun h => not_decisionLWE_zeroNoise h.toDecisionLWE
 
 /-! ### Symmetric IND-CCA -/
 

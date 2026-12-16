@@ -8269,6 +8269,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Computational
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.RouteSupports
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.Trigonometric.Bounds
 public import CslibFrontier.Foundations.Probability.Gaussian.Measure
+public import CslibFrontier.Crypto.Computational.LWE.QuantumWord
 public import CslibFrontier.Computability.WangTile.Robinson.Reduction
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.GraphSubstitution
 public import CslibFrontier.Computability.PCP.Approximation.LabelCover.Smooth
