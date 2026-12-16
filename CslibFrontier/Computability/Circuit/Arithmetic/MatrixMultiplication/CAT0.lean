@@ -28,6 +28,11 @@ semiperimeter inequality. For two compatible triangles with the same pairwise di
 and positive denominator, the largest ratio of shared-bit prices is `omega K / 2`.
 Thus a ratio of at least `9/8` would give a `9/4` circuit lower bound.
 A discrepancy is possible precisely when `2 < omega K`.
+
+Even noisy measurements admit a sharp bound. For relative error at most `η < 1` on every
+distance, the possible measured perimeters per unit price lie between `2 (1 - η)` and
+`omega K (1 + η)`. Both extremes admit the same observed distance matrix after rescaling
+one triangle. This gives the optimal uniform relative error in `isLeast_trianglePriceErrors`.
 -/
 
 public section
@@ -92,39 +97,59 @@ Their ambient complete CAT(0) spectral spaces can differ. The denominator must b
       (∀ i j, dist (z i) (z j) = dist (w i) (w j)) ∧ 0 < T.delta (Finset.univ.image w) ∧
       S.delta (Finset.univ.image z) / T.delta (Finset.univ.image w) = r}
 
+/-- Realize the two extremal prices, with the cheaper triangle scaled by any factor
+in `(0, 1]`. The scaling happens before realization, by taking a power of the point. -/
+private theorem extremal_triangles (K : Type) [Field K] {c : ℝ} (hc : 0 < c) (hc1 : c ≤ 1) :
+    ∃ (X : Type) (_ : MetricSpace X) (_ : CompleteCAT0Space X) (_ : DecidableEq X)
+      (S : SpectralSpace K X) (z : Fin 3 → X)
+      (Y : Type) (_ : MetricSpace Y) (_ : CompleteCAT0Space Y) (_ : DecidableEq Y)
+      (T : SpectralSpace K Y) (w : Fin 3 → Y),
+      (∀ i j, dist (w i) (w j) = c * dist (z i) (z j)) ∧
+      S.delta (Finset.univ.image z) = 1 ∧ T.delta (Finset.univ.image w) = c * (2 / omega K) := by
+  obtain ⟨F, hF⟩ := (isGreatest_perimeter K).1
+  have hω : 0 < omega K := by linarith [two_le_omega K]
+  have hs : 0 < 2 / omega K := by positivity
+  have hs1 : 2 / omega K ≤ 1 := (div_le_one hω).mpr (two_le_omega K)
+  let H := F.toSpectralPoint.rpow _ hs hs1
+  have hp : H.wireExponent 0 2 + H.wireExponent 0 1 + H.wireExponent 1 2 = 2 := by
+    simp only [H, SpectralPoint.wireExponent_rpow, ← mul_add, hF, div_mul_cancel₀ _ hω.ne']
+  obtain ⟨G, hg, h02, h01, h12⟩ := SpectralPoint.exists_of_perimeter_two K
+    (H.wireExponent_le_one _ _) (H.wireExponent_le_one _ _) (H.wireExponent_le_one _ _) hp
+  obtain ⟨X, m, hX, e, S, z, hd, hS⟩ := realize_triangle G
+  obtain ⟨Y, d, hY, f, T, w, hd', hT⟩ := realize_triangle (H.rpow c hc hc1)
+  rw [hg, Nat.cast_ofNat, Real.logb_self_eq_one (by norm_num)] at hS
+  have hu : F.toSpectralPoint (unit K (Fin 3) 2) = 2 := by
+    rw [F.toSpectralPoint_apply, F.map_unit]
+    simp
+  unfold H at hT
+  rw [SpectralPoint.rpow_apply, SpectralPoint.rpow_apply, hu,
+    Real.logb_rpow_eq_mul_logb_of_pos (by positivity),
+    Real.logb_rpow_eq_mul_logb_of_pos (by norm_num),
+    Real.logb_self_eq_one (by norm_num), mul_one] at hT
+  refine ⟨X, m, hX, e, S, z, Y, d, hY, f, T, w, ?_, hS, hT⟩
+  intro i j
+  rw [hd, hd', SpectralPoint.wireExponent_rpow]
+  congr 1
+  fin_cases i <;> fin_cases j <;>
+    simp [G.wireExponent_self, H.wireExponent_self, G.wireExponent_comm 2 0,
+      G.wireExponent_comm 2 1, G.wireExponent_comm 1 0, H.wireExponent_comm 2 0,
+      H.wireExponent_comm 2 1, H.wireExponent_comm 1 0, h02, h01, h12]
+
 /-- Among pairs of triples with matching distances, the maximum price ratio is half
 the matrix multiplication exponent. The maximizing pair uses a point of maximum perimeter
-and a second point on the
-perimeter-two face. The statement does not assume a numerical lower bound on the exponent. -/
+and a second point on the perimeter-two face.
+The statement does not assume a numerical lower bound on the exponent. -/
 theorem isGreatest_trianglePriceRatios (K : Type) [Field K] :
     IsGreatest (trianglePriceRatios K) (omega K / 2) := by
   constructor
-  · obtain ⟨F, hF⟩ := (isGreatest_perimeter K).1
+  · obtain ⟨X, m, hX, e, S, z, Y, d, hY, f, T, w, hd, hS, hT⟩ :=
+      extremal_triangles K zero_lt_one le_rfl
     have hω : 0 < omega K := by linarith [two_le_omega K]
-    have hs : 0 < 2 / omega K := by positivity
-    have hs1 : 2 / omega K ≤ 1 := (div_le_one hω).mpr (two_le_omega K)
-    let H := F.toSpectralPoint.rpow _ hs hs1
-    have hp : H.wireExponent 0 2 + H.wireExponent 0 1 + H.wireExponent 1 2 = 2 := by
-      simp only [H, SpectralPoint.wireExponent_rpow, ← mul_add, hF, div_mul_cancel₀ _ hω.ne']
-    obtain ⟨G, hg, h02, h01, h12⟩ := SpectralPoint.exists_of_perimeter_two K
-      (H.wireExponent_le_one _ _) (H.wireExponent_le_one _ _) (H.wireExponent_le_one _ _) hp
-    obtain ⟨X, m, hX, e, S, z, hd, hS⟩ := realize_triangle G
-    obtain ⟨Y, d, hY, f, T, w, hd', hT⟩ := realize_triangle H
-    rw [hg, Nat.cast_ofNat, Real.logb_self_eq_one (by norm_num)] at hS
-    have hu : F.toSpectralPoint (unit K (Fin 3) 2) = 2 := by
-      rw [F.toSpectralPoint_apply, F.map_unit]
-      simp
-    unfold H at hT
-    rw [SpectralPoint.rpow_apply, hu, Real.logb_rpow_eq_mul_logb_of_pos (by norm_num),
-      Real.logb_self_eq_one (by norm_num), mul_one] at hT
-    refine ⟨X, m, hX, e, S, z, Y, d, hY, f, T, w, ?_, hT.symm ▸ hs, ?_⟩
-    · intro i j
-      rw [hd, hd']
-      fin_cases i <;> fin_cases j <;>
-        simp [G.wireExponent_self, H.wireExponent_self, G.wireExponent_comm 2 0,
-          G.wireExponent_comm 2 1, G.wireExponent_comm 1 0, H.wireExponent_comm 2 0,
-          H.wireExponent_comm 2 1, H.wireExponent_comm 1 0, h02, h01, h12]
-    · rw [hS, hT, one_div, inv_div]
+    refine ⟨X, m, hX, e, S, z, Y, d, hY, f, T, w, ?_, ?_, ?_⟩
+    · exact fun i j => by simpa using (hd i j).symm
+    · rw [hT]
+      positivity
+    · rw [hS, hT, one_mul, one_div, inv_div]
   · rintro _ ⟨X, m, hX, e, S, z, Y, d, hY, f, T, w, hd, ht, rfl⟩
     have h := S.two_mul_delta_le_perimeter z
     rw [hd, hd, hd] at h
@@ -140,5 +165,60 @@ theorem nonscalarMulCost_bound_iff_exists_price_ratio (K : Type) [Field K] (r : 
   rw [← le_omega_iff_forall_nonscalarMulCost]
   obtain ⟨h, hu⟩ := isGreatest_trianglePriceRatios K
   exact ⟨fun hr => ⟨_, h, by linarith⟩, fun ⟨_, ht, hr⟩ => by linarith [hu ht]⟩
+
+/-- Achievable uniform relative errors for estimating the shared-bit price from a matrix of
+wire distances measured to relative error `η`. One function must work on all triples in all
+complete CAT(0) spectral spaces over `K`. Measurements may vary independently, and zero
+distances and prices require exact zero. -/
+@[expose] def trianglePriceErrors (K : Type) [Field K] (η : ℝ) : Set ℝ :=
+  {ε | ∃ estimate : (Fin 3 → Fin 3 → ℝ) → ℝ,
+    ∀ (X : Type) (_ : MetricSpace X) (_ : CompleteCAT0Space X) (_ : DecidableEq X)
+      (S : SpectralSpace K X) (z : Fin 3 → X) (D : Fin 3 → Fin 3 → ℝ),
+      (∀ i j, |D i j - dist (z i) (z j)| ≤ η * dist (z i) (z j)) →
+      |estimate D - S.delta (Finset.univ.image z)| ≤ ε * S.delta (Finset.univ.image z)}
+
+/-- The optimal relative error is attained by dividing the measured perimeter by the
+midpoint of its two extremal rates. This is an original deduction. At `omega K = 9/4`,
+the optimal error is `(1 + 17η) / (17 + η)`. Exact distances give error `1/17`. -/
+theorem isLeast_trianglePriceErrors (K : Type) [Field K] {η : ℝ} (hη : 0 ≤ η) (hη1 : η < 1) :
+    IsLeast (trianglePriceErrors K η)
+      (((1 + η) * omega K - 2 * (1 - η)) / ((1 + η) * omega K + 2 * (1 - η))) := by
+  have ha : 0 < 1 - η := sub_pos.mpr hη1
+  have hb : 0 < 1 + η := by positivity
+  have hω : 0 < omega K := by linarith [two_le_omega K]
+  have hden : 0 < (1 + η) * omega K + 2 * (1 - η) := by positivity
+  constructor
+  · refine ⟨fun D => 2 * (D 0 2 + D 0 1 + D 1 2) / ((1 + η) * omega K + 2 * (1 - η)), ?_⟩
+    intro X _ _ _ S z D hD
+    have h₁ := abs_le.mp (hD 0 2)
+    have h₂ := abs_le.mp (hD 0 1)
+    have h₃ := abs_le.mp (hD 1 2)
+    rw [abs_le]
+    constructor
+    · field_simp
+      linarith only [h₁.1, h₂.1, h₃.1, mul_le_mul_of_nonneg_left
+        (S.two_mul_delta_le_perimeter z) ha.le]
+    · field_simp
+      linarith only [h₁.2, h₂.2, h₃.2, mul_le_mul_of_nonneg_left
+        (perimeter_le_omega_mul_delta S z) hb.le]
+  · rintro ε ⟨estimate, good⟩
+    obtain ⟨X, m, hX, e, S, z, Y, d, hY, f, T, w, hd, hS, hT⟩ :=
+      extremal_triangles K (div_pos ha hb) ((div_le_one hb).mpr (by linarith))
+    -- One observation underestimates every edge of the first triangle and
+    -- overestimates every edge of the second.
+    let D := fun i j => (1 - η) * dist (z i) (z j)
+    have lo := good X m hX e S z D fun i j => by
+      simp [D, sub_mul, abs_of_nonneg (mul_nonneg hη dist_nonneg)]
+    have hi := good Y d hY f T w D fun i j => by
+      have h : D i j = (1 + η) * dist (w i) (w j) := by
+        rw [hd, ← mul_assoc, mul_div_cancel₀ _ hb.ne']
+      rw [h, add_mul, one_mul, add_sub_cancel_left, abs_of_nonneg (mul_nonneg hη dist_nonneg)]
+    rw [hS, mul_one] at lo
+    have h : 1 - ε ≤ (1 + ε) * T.delta (Finset.univ.image w) := by
+      linarith only [(abs_le.mp lo).1, (abs_le.mp hi).2]
+    rw [hT] at h
+    rw [div_le_iff₀ hden]
+    field_simp at h
+    linarith only [h]
 
 end Cslib.Circuits.Arithmetic.MatrixMultiplication
