@@ -7,7 +7,7 @@ Authors: Peter Rindal
 module
 -- upstream: local-only (test)
 
-import CslibFrontier.Crypto.Protocols.UC.Quantum.ComputationalComposition
+import CslibFrontier.Crypto.Protocols.UC.Quantum.ComputationalDummyCertificate
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Reply
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Classical
@@ -20,7 +20,6 @@ import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Wrappers
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.HybridWrap
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Finite
-import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Execution
 import CslibFrontier.Crypto.Protocols.UC.Quantum.Parallel
 import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.Circuit
 import CslibFrontierTests.Crypto.UCPPT
@@ -570,7 +569,7 @@ private noncomputable abbrev storeFamily :=
   Family.ofProtocol coinPartyPort ctrl coinStore.toProtocol
 private abbrev dummy : ExecAdversary 2 Bool (List Bool) Unit Unit
     (RoutedNetQ 2 Bool Unit) (RoutedNetR (List Bool) Unit) :=
-  dummyAdversary 2 _ _
+  Cslib.Crypto.Protocols.UC.dummyAdversary 2 _ _
 private abbrev auxReader : Environment 2 Bool (List Bool)
     (RoutedNetQ 2 Bool Unit) (RoutedNetR (List Bool) Unit) :=
   fun _ z => pure (z.headD false)
@@ -988,6 +987,32 @@ example :
   exact ⟨Profile.Eligible.attach (A := attacker) (w := w) (w' := w)
     attacker_eligible.importBounded controller hr ⟨m, hg⟩ p hp, m, _,
     hg.compOfImportedBound hr hg p hp, m.compOfImportedBound_codec m hr hg p hp⟩
+
+-- The input-reading tester remains admissible when it runs the forwarding adversary.
+example (C : Corruptions 1) :
+    (Profile.all (B := dummyBoundary w) w).Tests (dummyAdversary w) C
+      (absorbAdversary w C attacker reader) :=
+  ⟨(reader_admitted C).absorb attacker_eligible attacker_eligible.2.1
+    (.const (.net partyBit)) (ComputableInPolyTime.const 0) C, trivial⟩
+
+-- The lifting rule supplies a simulator for every eligible adversary from one forwarder.
+example (X : Family boundaryBit networkBit) :
+    EmulatesOn (Profile.importBounded w) (Profile.importBounded w) X X := by
+  have norm : w.words.UniformNormalization := .const (.net routedBit)
+  have card : HasLendCard 1 w.words w.card := ComputableInPolyTime.const 0
+  obtain ⟨m, hg, _⟩ := exists_forwardCertificate (lend := w.lend) norm card
+  refine EmulatesOn.of_dummy (D := dummyAdversary w) (w := w) (w' := w)
+    ?_ (dummyAdversary_replyBounded w norm) ⟨m, hg⟩ (.const (.net partyBit))
+    (ComputableInPolyTime.const 0) 1 ?_
+  · exact ⟨Profile.eligible_all_dummy w norm card,
+      fun _ _ hz => hz, fun _ _ _ => Close.of_eval_eq fun _ _ => rfl⟩
+  · intro k C x s
+    rw [Polynomial.eval_one]
+    exact OracleComp.IsCostBounded.liftBind_iff.mpr ⟨le_rfl, fun _ => .pure _ _⟩
+
+example : ¬ ImportedBound (dummyAdversary w 0 0 ∅) 0 := by
+  intro h
+  exact Nat.not_succ_le_zero 0 (OracleComp.IsCostBounded.liftBind_iff.mp (h (.inr true) ())).1
 
 end Computational
 
