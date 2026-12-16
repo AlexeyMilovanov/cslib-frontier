@@ -121,9 +121,9 @@ private theorem bivCoeff_mul_11 {K : Type*} [CommSemiring K] (P Q : Biv K) :
 /-- Bivariate inputs `(s • A, t • B)` to an `n × n` matrix multiplication circuit. -/
 private noncomputable def bivMatInputs {K : Type*} [CommSemiring K] {n : ℕ}
     (A B : Fin n × Fin n → K) : Fin (n * n + n * n) → Biv K :=
-  Fin.append
-    (fun i => Polynomial.C (Polynomial.C (A (finProdFinEquiv.symm i))) * Polynomial.X)
-    (fun j => Polynomial.C (Polynomial.C (B (finProdFinEquiv.symm j)) * Polynomial.X))
+  matrixInputs (Biv K)
+    (Matrix.of fun i j => Polynomial.C (Polynomial.C (A (i, j))) * Polynomial.X)
+    (Matrix.of fun i j => Polynomial.C (Polynomial.C (B (i, j)) * Polynomial.X))
 
 private theorem trace_gate_op {K : Type*} [CommSemiring K] {m p : ℕ}
     (C : Circuit (arithSignature K) m p) (I : Interpretation (arithSignature K) (Biv K))
@@ -137,16 +137,6 @@ private theorem trace_gate_op {K : Type*} [CommSemiring K] {m p : ℕ}
   rcases C.program.lines k with ⟨op', wires⟩
   rintro rfl
   rfl
-
-private theorem sum_add_mul {ι K : Type*} [Fintype ι] [CommSemiring K] (f g v : ι → K) :
-    ∑ x, (f + g) x * v x = (∑ x, f x * v x) + ∑ x, g x * v x := by
-  simp only [Pi.add_apply, add_mul, Finset.sum_add_distrib]
-
-private theorem sum_linComb_mul {ι K : Type*} [Fintype ι] [CommSemiring K]
-    (a b : K) (f g v : ι → K) :
-    ∑ x, (a • g + b • f) x * v x = a * (∑ x, g x * v x) + b * (∑ x, f x * v x) := by
-  simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul, add_mul, mul_assoc,
-    Finset.sum_add_distrib, ← Finset.mul_sum]
 
 private theorem trace_biv_const {K : Type*} [CommSemiring K] {n g : ℕ}
     (p : Program (arithSignature K) (n * n + n * n) g) (A B : Fin n × Fin n → K)
@@ -162,18 +152,19 @@ private theorem trace_biv_const {K : Type*} [CommSemiring K] {n g : ℕ}
   rw [← hd, MvPolynomial.eval₂_C] at e
   exact e.symm
 
-/-- The `(1, 1)` component of every wire is a linear combination of the same
-`2 * C.nonscalarMulCost` bilinear products. The induction also tracks the constant and
-linear components. -/
+open scoped Matrix in
+/-- The `(1, 1)` component of each wire is a linear combination of the same
+`2 * C.nonscalarMulCost` bilinear products. The encoder matrices are shared by all wires,
+and each wire has its own decoder row. -/
 private theorem exists_biv_wire_decomp {K : Type*} [CommSemiring K] {n : ℕ}
     (C : Circuit (arithSignature K) (n * n + n * n) (n * n)) :
-    ∃ (α β : Fin (2 * C.nonscalarMulCost) → Fin n × Fin n → K),
+    ∃ α β : Matrix (Fin (2 * C.nonscalarMulCost)) (Fin n × Fin n) K,
       ∀ w : Wire (n * n + n * n) C.size,
         ∃ γ : Fin (2 * C.nonscalarMulCost) → K, ∀ A B : Fin n × Fin n → K,
           bivCoeff 1 1 (C.program.trace
             (arithInterpretationWith K (Polynomial.C ∘ Polynomial.C))
             (bivMatInputs A B) w) =
-              ∑ ν, γ ν * ((∑ x, α ν x * A x) * (∑ y, β ν y * B y)) := by
+              γ ⬝ᵥ (Tensor.unit _).bil (α *ᵥ A) (β *ᵥ B) := by
   classical
   set I := arithInterpretationWith K (Polynomial.C ∘ Polynomial.C : K → Biv K)
   have hI_add (v) : I .add v = v 0 + v 1 := rfl
@@ -182,16 +173,16 @@ private theorem exists_biv_wire_decomp {K : Type*} [CommSemiring K] {n : ℕ}
   have hlin : ∀ w : Wire (n * n + n * n) C.size,
       (∃ c₀ : K, ∀ A B, bivCoeff 0 0 (C.program.trace I (bivMatInputs A B) w) = c₀) ∧
       (∃ fA : Fin n × Fin n → K, ∀ A B,
-        bivCoeff 1 0 (C.program.trace I (bivMatInputs A B) w) = ∑ x, fA x * A x) ∧
+        bivCoeff 1 0 (C.program.trace I (bivMatInputs A B) w) = fA ⬝ᵥ A) ∧
       (∃ fB : Fin n × Fin n → K, ∀ A B,
-        bivCoeff 0 1 (C.program.trace I (bivMatInputs A B) w) = ∑ y, fB y * B y) := by
+        bivCoeff 0 1 (C.program.trace I (bivMatInputs A B) w) = fB ⬝ᵥ B) := by
     refine C.program.wire_induction ?_ ?_
     · refine Fin.addCases (fun i => ?_) (fun j => ?_)
       · refine ⟨⟨0, fun A B => ?_⟩, ⟨Pi.single (finProdFinEquiv.symm i) 1, fun A B => ?_⟩,
-          ⟨0, fun A B => ?_⟩⟩ <;> simp [Program.trace, bivMatInputs, bivCoeff, Pi.single_apply]
+          ⟨0, fun A B => ?_⟩⟩ <;> simp [Program.trace, bivMatInputs, matrixInputs, entry, bivCoeff]
       · refine ⟨⟨0, fun A B => ?_⟩, ⟨0, fun A B => ?_⟩,
           ⟨Pi.single (finProdFinEquiv.symm j) 1, fun A B => ?_⟩⟩ <;>
-          simp [Program.trace, bivMatInputs, bivCoeff, Pi.single_apply, -Fin.natAdd_eq_addNat]
+          simp [Program.trace, bivMatInputs, matrixInputs, entry, bivCoeff, -Fin.natAdd_eq_addNat]
     · intro k ih
       rcases hop : (C.program.lines k).op with _ | _ | c
       · obtain ⟨⟨c0, hc0⟩, ⟨fA0, hfA0⟩, ⟨fB0, hfB0⟩⟩ :=
@@ -201,9 +192,9 @@ private theorem exists_biv_wire_decomp {K : Type*} [CommSemiring K] {n : ℕ}
         exact ⟨⟨c0 + c1, fun A B => by
             rw [trace_gate_op C I _ k hop, hI_add, bivCoeff_add, hc0, hc1]⟩,
           ⟨fA0 + fA1, fun A B => by
-            rw [trace_gate_op C I _ k hop, hI_add, bivCoeff_add, hfA0, hfA1, sum_add_mul]⟩,
+            rw [trace_gate_op C I _ k hop, hI_add, bivCoeff_add, hfA0, hfA1, add_dotProduct]⟩,
           ⟨fB0 + fB1, fun A B => by
-            rw [trace_gate_op C I _ k hop, hI_add, bivCoeff_add, hfB0, hfB1, sum_add_mul]⟩⟩
+            rw [trace_gate_op C I _ k hop, hI_add, bivCoeff_add, hfB0, hfB1, add_dotProduct]⟩⟩
       · obtain ⟨⟨c0, hc0⟩, ⟨fA0, hfA0⟩, ⟨fB0, hfB0⟩⟩ :=
           ih (Fin.cast (congrArg (ArithOp.arity K) hop.symm) 0)
         obtain ⟨⟨c1, hc1⟩, ⟨fA1, hfA1⟩, ⟨fB1, hfB1⟩⟩ :=
@@ -211,18 +202,19 @@ private theorem exists_biv_wire_decomp {K : Type*} [CommSemiring K] {n : ℕ}
         exact ⟨⟨c0 * c1, fun A B => by
             rw [trace_gate_op C I _ k hop, hI_mul, bivCoeff_mul_00, hc0, hc1]⟩,
           ⟨c0 • fA1 + c1 • fA0, fun A B => by
-            rw [trace_gate_op C I _ k hop, hI_mul, bivCoeff_mul_10, hc0, hc1,
-              hfA0, hfA1, sum_linComb_mul, mul_comm c1]⟩,
+            simp [trace_gate_op C I _ k hop, hI_mul, bivCoeff_mul_10, hc0, hc1,
+              hfA0, hfA1, mul_comm c1]⟩,
           ⟨c0 • fB1 + c1 • fB0, fun A B => by
-            rw [trace_gate_op C I _ k hop, hI_mul, bivCoeff_mul_01, hc0, hc1,
-              hfB0, hfB1, sum_linComb_mul, mul_comm c1]⟩⟩
+            simp [trace_gate_op C I _ k hop, hI_mul, bivCoeff_mul_01, hc0, hc1,
+              hfB0, hfB1, mul_comm c1]⟩⟩
       · obtain ⟨h00, h10, h01, -⟩ := bivCoeff_const c
         exact ⟨⟨c, fun A B => by rw [trace_gate_op C I _ k hop, hI_const, h00]⟩,
           ⟨0, fun A B => by simp [trace_gate_op C I _ k hop, hI_const, h10]⟩,
           ⟨0, fun A B => by simp [trace_gate_op C I _ k hop, hI_const, h01]⟩⟩
-  choose c₀ hc₀ using fun w => (hlin w).1
-  choose fA hfA using fun w => (hlin w).2.1
-  choose fB hfB using fun w => (hlin w).2.2
+  choose hc hA hB using hlin
+  choose c₀ hc₀ using hc
+  choose fA hfA using hA
+  choose fB hfB using hB
   let MulGate := {k : Fin C.size // C.program.IsNonscalarMulGate k}
   set m := C.nonscalarMulCost
   have hcard_mul : Fintype.card MulGate = m := by
@@ -232,23 +224,19 @@ private theorem exists_biv_wire_decomp {K : Type*} [CommSemiring K] {n : ℕ}
     Fintype.equivFinOfCardEq (by rw [Fintype.card_prod, Fintype.card_fin, hcard_mul])
   let mulWire (g : MulGate) (i : Fin 2) : Wire (n * n + n * n) C.size :=
     (C.program.lines g.val).mulWire g.property.choose i
-  let α (ν : Fin (2 * m)) : Fin n × Fin n → K :=
+  let α : Matrix (Fin (2 * m)) (Fin n × Fin n) K := Matrix.of fun ν =>
     fA (mulWire (e.symm ν).2 (e.symm ν).1)
-  let β (ν : Fin (2 * m)) : Fin n × Fin n → K :=
+  let β : Matrix (Fin (2 * m)) (Fin n × Fin n) K := Matrix.of fun ν =>
     fB (mulWire (e.symm ν).2 (if (e.symm ν).1 = 0 then 1 else 0))
-  refine ⟨α, β, fun w => ?_⟩
-  refine C.program.wire_induction
-    (P := fun w => ∃ γ : Fin (2 * m) → K, ∀ A B : Fin n × Fin n → K,
-      bivCoeff 1 1 (C.program.trace I (bivMatInputs A B) w) =
-        ∑ ν, γ ν * ((∑ x, α ν x * A x) * (∑ y, β ν y * B y))) ?_ ?_ w
+  refine ⟨α, β, C.program.wire_induction ?_ ?_⟩
   · refine Fin.addCases (fun i => ⟨0, fun A B => ?_⟩) (fun j => ⟨0, fun A B => ?_⟩) <;>
-      simp [Program.trace, bivMatInputs, bivCoeff, -Fin.natAdd_eq_addNat]
+      simp [Program.trace, bivMatInputs, matrixInputs, entry, bivCoeff, -Fin.natAdd_eq_addNat]
   · intro k ih
     rcases hop : (C.program.lines k).op with _ | _ | c
     · obtain ⟨γ0, hγ0⟩ := ih (Fin.cast (congrArg (ArithOp.arity K) hop.symm) 0)
       obtain ⟨γ1, hγ1⟩ := ih (Fin.cast (congrArg (ArithOp.arity K) hop.symm) 1)
       exact ⟨γ0 + γ1, fun A B => by
-        rw [trace_gate_op C I _ k hop, hI_add, bivCoeff_add, hγ0, hγ1, sum_add_mul]⟩
+        rw [trace_gate_op C I _ k hop, hI_add, bivCoeff_add, hγ0, hγ1, add_dotProduct]⟩
     · obtain ⟨γ0, hγ0⟩ := ih (Fin.cast (congrArg (ArithOp.arity K) hop.symm) 0)
       obtain ⟨γ1, hγ1⟩ := ih (Fin.cast (congrArg (ArithOp.arity K) hop.symm) 1)
       by_cases hns : C.program.IsNonscalarMulGate k
@@ -264,23 +252,23 @@ private theorem exists_biv_wire_decomp {K : Type*} [CommSemiring K] {n : ℕ}
         · refine ⟨d • γ1, fun A B => ?_⟩
           rw [trace_gate_op C I _ k hop, hI_mul, trace_biv_const _ _ _ _ hd, bivCoeff_mul_11,
             hγ1]
-          simp [bivCoeff, Finset.mul_sum, mul_assoc]
+          simp [bivCoeff]
         · refine ⟨d • γ0, fun A B => ?_⟩
           rw [trace_gate_op C I _ k hop, hI_mul, trace_biv_const _ _ _ _ hd, mul_comm,
             bivCoeff_mul_11, hγ0]
-          simp [bivCoeff, Finset.mul_sum, mul_assoc]
+          simp [bivCoeff]
       let g : MulGate := ⟨k, hns⟩
       refine ⟨c₀ (mulWire g 0) • γ1 + c₀ (mulWire g 1) • γ0 +
         Pi.single (e (0, g)) 1 + Pi.single (e (1, g)) 1, fun A B => ?_⟩
       rw [trace_gate_op C I _ k hop, hI_mul, bivCoeff_mul_11,
-        hc₀, hc₀, hfA, hfB, hfA, hfB, hγ0, hγ1, sum_add_mul, sum_add_mul, sum_linComb_mul]
-      simp only [Pi.single_apply, ite_mul, one_mul, zero_mul,
-        Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte, α, β, e.symm_apply_apply,
+        hc₀, hc₀, hfA, hfB, hfA, hfB, hγ0, hγ1]
+      simp only [add_dotProduct, smul_dotProduct, smul_eq_mul, single_one_dotProduct,
+        bil_unit, Matrix.mulVec, α, β, Matrix.of_apply, e.symm_apply_apply, ↓reduceIte,
         show (1 : Fin 2) ≠ 0 by decide]
-      dsimp only [mulWire, Line.mulWire, g]
-      ring
-    · exact ⟨0, fun A B => by
-        simp [trace_gate_op C I _ k hop, hI_const, (bivCoeff_const c).2.2.2]⟩
+      rw [mul_comm _ (c₀ _), mul_comm (fB _ ⬝ᵥ B)]
+      rfl
+    · obtain ⟨-, -, -, h11⟩ := bivCoeff_const c
+      exact ⟨0, fun A B => by simp [trace_gate_op C I _ k hop, hI_const, h11]⟩
 
 /-- **Strassen `(1, 1)` bi-homogeneous rank extraction (nonscalar count).** Over any
 commutative semiring `K`, an arithmetic circuit computing
@@ -289,34 +277,22 @@ yields a bilinear algorithm of rank at most `2 * m` for `Tensor.mm n n n`. -/
 theorem rank_mm_two_mul_nonscalarMulCost {K : Type*} [CommSemiring K] {n : ℕ}
     {C : Circuit (arithSignature K) (n * n + n * n) (n * n)} (hC : ComputesMatMul K C) :
     Rank (2 * C.nonscalarMulCost) (mm n n n : Tensor K _ _ _) := by
-  set m := C.nonscalarMulCost
   obtain ⟨α, β, hwire⟩ := exists_biv_wire_decomp C
   choose γ hγ using fun c : Fin n × Fin n => hwire (C.outputs (finProdFinEquiv c))
-  let Mα : Matrix (Fin (2 * m)) (Fin n × Fin n) K := Matrix.of α
-  let Mβ : Matrix (Fin (2 * m)) (Fin n × Fin n) K := Matrix.of β
-  let Mγ : Matrix (Fin n × Fin n) (Fin (2 * m)) K := Matrix.of γ
-  refine ⟨Mα, Mβ, Mγ, Tensor.ext_of_bil fun A B => ?_⟩
+  refine ⟨α, β, Matrix.of γ, Tensor.ext_of_bil fun A B => ?_⟩
   funext c
   rw [bil_restrict, bil_mm]
-  simp only [bil_unit, Matrix.mulVec, dotProduct, Mα, Mβ, Mγ, Matrix.of_apply]
-  rw [← hγ c A B]
+  refine (hγ c A B).symm.trans ?_
   set P : Biv K := C.eval (arithInterpretationWith K (Polynomial.C ∘ Polynomial.C))
     (bivMatInputs A B) (finProdFinEquiv c)
   change bivCoeff 1 1 P = ∑ j, A (c.1, j) * B (j, c.2)
   set val : K := ∑ j, A (c.1, j) * B (j, c.2)
   -- the inputs `(s • A, t • B)` are matrices over the `K`-algebra `K[t][s]`
-  have hin : bivMatInputs A B = matrixInputs (Biv K)
-      (Matrix.of fun i j => Polynomial.C (Polynomial.C (A (i, j))) * Polynomial.X)
-      (Matrix.of fun i j => Polynomial.C (Polynomial.C (B (i, j)) * Polynomial.X)) := by
-    funext idx
-    refine Fin.addCases (fun i => ?_) (fun j => ?_) idx
-    · simp only [bivMatInputs, matrixInputs, Fin.append_left, entry, Matrix.of_apply, Prod.mk.eta]
-    · simp only [bivMatInputs, matrixInputs, Fin.append_right, entry, Matrix.of_apply, Prod.mk.eta]
   have hmap : (Polynomial.C ∘ Polynomial.C : K → Biv K) = algebraMap K (Biv K) :=
     funext fun k => by simp [Polynomial.algebraMap_apply]
   have hP : P = Polynomial.C (Polynomial.C val * Polynomial.X) * Polynomial.X := by
     dsimp only [P]
-    rw [hin, hmap, hC.eval_algebra]
+    rw [bivMatInputs, hmap, hC.eval_algebra]
     simp only [entry, Equiv.symm_apply_apply, Matrix.mul_apply, Matrix.of_apply, val, map_sum,
       Finset.sum_mul]
     refine Finset.sum_congr rfl fun j _ => ?_
