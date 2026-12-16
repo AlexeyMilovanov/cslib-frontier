@@ -484,7 +484,7 @@ theorem bmOTMaliciousBothMessages_succWithin_of_cdh
       (bmOTMaliciousBothMessagesGame F setup)
       (WithinBMMaliciousControl F.toPrimeOrderGroupFamily)
       fun n B =>
-        ε n (DecodablePrimeOrderGroupFamily.wordToTypedControlProfile kW sW cW dW
+        ε n (keepPrepPostControlProfile kW sW cW dW
           (twoStageWrapperControlProfile kR sR cR dR B)) + 6 / 2 ^ n := by
   obtain ⟨kW, sW, cW, dW, hcW, hdW, hword⟩ :=
     DecodablePrimeOrderGroupFamily.wordCDH_succWithin_of_cdh F setup hCDH
@@ -538,7 +538,7 @@ theorem bmOTMaliciousBothMessages_succWithinUpTo_of_cdh
       (WithinBMMaliciousControlUpTo F.toPrimeOrderGroupFamily
         (fun k => gluePoly cR dR (gluePoly cW dW (maxLen k)))
         (fun k tMax => stageGuessControlLen cR dR tMax (gluePoly cW dW (maxLen k))))
-      fun n B => ε n (DecodablePrimeOrderGroupFamily.wordToTypedControlBudget kW sW cW dW
+      fun n B => ε n (keepPrepPostControlBudget kW sW cW dW
         (twoStageWrapperControlBudget kR sR cR dR B (gluePoly cW dW (maxLen n))) (maxLen n)) +
         6 / 2 ^ n := by
   obtain ⟨kW, sW, cW, dW, hcW, hdW, hwordMap⟩ :=
@@ -547,10 +547,10 @@ theorem bmOTMaliciousBothMessages_succWithinUpTo_of_cdh
       (fun n b A => WithinControlProfileUpTo F.toPrimeOrderGroupFamily.encWordCDHInput encBits
         (fun k => gluePoly cW dW (maxLen k)) n b fun x => A x.1 x.2)
       (fun n b => ε n
-        (DecodablePrimeOrderGroupFamily.wordToTypedControlBudget kW sW cW dW b (maxLen n))) := by
+        (keepPrepPostControlBudget kW sW cW dW b (maxLen n))) := by
     simpa using Game.SuccWithin.of_reduction hCDH
       F.wordToTypedCDHAdversary
-      (fun n b => DecodablePrimeOrderGroupFamily.wordToTypedControlBudget kW sW cW dW b (maxLen n))
+      (fun n b => keepPrepPostControlBudget kW sW cW dW b (maxLen n))
       (fun _ _ => 1) (fun _ _ => 0)
       (fun n b A hA => DecodablePrimeOrderGroupFamily.withinCDHControlUpTo_wordToTypedCDHAdversary
         (hwordMap n · A) hA)
@@ -596,7 +596,7 @@ theorem bmOTMaliciousBothMessagesSecure_of_cdhControlWithin
   obtain ⟨kW, sW, cW, dW, _, _, hword⟩ :=
     DecodablePrimeOrderGroupFamily.wordCDH_succWithin_of_cdh F setup hCDH
   exact bmOTMaliciousBothMessagesSecure_of_wordCDHControlWithin F setup hword
-    fun b hb => hneg _ (DecodablePrimeOrderGroupFamily.polynomiallyBounded_wordToTypedSteps hb)
+    fun b hb => hneg _ (polynomiallyBounded_keepPrepPostSteps hb)
 
 /-! ### Non-vacuity and fixed-group refutation witnesses -/
 

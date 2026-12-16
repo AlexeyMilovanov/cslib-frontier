@@ -972,8 +972,8 @@ example :
   obtain ⟨kGlue, sGlue, c, dGlue, _, _, hmap⟩ :=
     primeFields.exists_withinControlProfile_dlChameleonToDLAdversary
   refine ⟨fun h => ?_, fun h => ?_, fun h => ?_,
-    B, dlChameleonToDLControlProfile kGlue sGlue c dGlue B,
-    hB, polynomiallyBounded_dlChameleonToDLSteps hB, hwB, fun n => hmap n B p7InputCollider (hwB n)⟩
+    B, keepPrepPostControlProfile kGlue sGlue c dGlue B,
+    hB, polynomiallyBounded_keepPrepPostSteps hB, hwB, fun n => hmap n B p7InputCollider (hwB n)⟩
   · have he := congrArg (fun q => (Cslib.ProbComp.eval q) ⟨[], [], [true], [false, true]⟩) h
     simp [p7InputCollider] at he
   · have he := congrArg (fun q => (Cslib.ProbComp.eval q) ⟨[], [], [true], []⟩) h
