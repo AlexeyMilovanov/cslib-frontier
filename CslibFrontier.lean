@@ -6353,6 +6353,7 @@ public import CslibFrontier.Computability.MCSP.PartialNP
 public import CslibFrontier.Crypto.Protocols.MPC.EmptyCoalitionConcrete
 public import CslibFrontier.Computability.Complexity.Classes.BQP.Sampling.Resources
 public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.ZModTwoSubspace
+public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.GridClauseContacts
 public import CslibFrontier.Algorithms.Lean.MaxCut.GoemansWilliamson
 public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Concrete
 public import CslibFrontier.Computability.MCSP.Magnification

@@ -1556,28 +1556,55 @@ private theorem mem_directedGraph_clauseExit (F : Formula n) (c : Fin F.length) 
   exact mem_directedGraph_odd_base_slot F src (by change (24 * c.val + 17) % 2 = 1; omega)
     enabled dest
 
-private theorem clauseTerminal_position (F : Formula n) (c : Fin F.length) (exit : Bool) :
-    (gridVertexPositions F)[24 * c.val + (if exit then 17 else 0)]? =
-      some (-1, (laneHeight (3 * c.val + (if exit then 2 else 0)) exit : ℤ)) := by
+private theorem placedClause_terminal_lookup (c : ℕ) (exit : Bool) :
+    (placedClause c).positions[if exit then 17 else 0]? =
+      some (-1, (laneHeight (3 * c + (if exit then 2 else 0)) exit : ℤ)) := by
   cases exit
-  · refine (gridVertexPositions_clause F c 0).trans ?_
-    change (placedClause c.val).positions[0]? = some (-1, (laneHeight (3 * c.val) false : ℤ))
+  · simp only [Bool.false_eq_true, ite_false]
     rw [placedClause, Graph.OrthogonalDrawing.translate, List.getElem?_map,
       ThreeOr.capDrawing_entry]
-    change some (-1, 8 + 60 * (c.val : ℤ)) = _
+    change some (-1, 8 + 60 * (c : ℤ)) = _
     congr 2
     simp only [laneHeight, Bool.false_eq_true, ite_false]
     push_cast
     omega
-  · refine (gridVertexPositions_clause F c 17).trans ?_
-    change (placedClause c.val).positions[17]? = some (-1, (laneHeight (3 * c.val + 2) true : ℤ))
-    rw [placedClause, Graph.OrthogonalDrawing.translate, List.getElem?_map,
-      ThreeOr.capDrawing_exit]
-    change some (-1, 51 + 60 * (c.val : ℤ)) = _
+  · simp only [ite_true]
+    rw [placedClause, Graph.OrthogonalDrawing.translate, List.getElem?_map, ThreeOr.capDrawing_exit]
+    change some (-1, 51 + 60 * (c : ℤ)) = _
     congr 2
     simp only [laneHeight, ite_true]
     push_cast
     omega
+
+private theorem clauseTerminal_position (F : Formula n) (c : Fin F.length) (exit : Bool) :
+    (gridVertexPositions F)[24 * c.val + (if exit then 17 else 0)]? =
+      some (-1, (laneHeight (3 * c.val + (if exit then 2 else 0)) exit : ℤ)) := by
+  cases exit
+  · exact (gridVertexPositions_clause F c 0).trans (placedClause_terminal_lookup c.val false)
+  · exact (gridVertexPositions_clause F c 17).trans (placedClause_terminal_lookup c.val true)
+
+/-- A cap route containing a cap's entry or exit meets it at an oriented endpoint. -/
+theorem capRoute_contact_at_terminal (c : ℕ) (i : Fin ThreeOr.capGraph.edges.length) (exit : Bool) :
+    let r := (Graph.OrthogonalDrawing.sourceRoute ThreeOr.capGraph (placedClause c) i.val).reverse
+    let a : Point := (-1, laneHeight (3 * c + (if exit then 2 else 0)) exit)
+    realPoint a ∈ support r → r.head? = some a ∨ r.getLast? = some a := by
+  intro r a hit
+  let label := if exit then 17 else 0
+  have hlabel : label < 24 := by cases exit <;> decide
+  have planar := placedClause_planar c
+  have pos : ThreeOr.capGraph.drawingPosition (placedClause c) label = a :=
+    Option.some.inj ((drawing_getElem?_eq_drawingPosition planar
+      ThreeOr.capGraph_vertices hlabel).symm.trans (placedClause_terminal_lookup c exit))
+  obtain ⟨_, ⟨start, finish⟩, trace⟩ :=
+    Graph.OrthogonalDrawing.sourceRoute_reverse_spec planar i.isLt
+  have mem : label ∈ ThreeOr.capGraph.vertices := by
+    rwa [ThreeOr.capGraph_vertices, List.mem_range]
+  have incident := planar.avoidsVertices i.val i.isLt label mem (trace ▸ pos.symm ▸ hit)
+  refine incident.imp ?_ ?_
+  · intro e
+    rwa [← e, pos] at start
+  · intro e
+    rwa [← e, pos] at finish
 
 /-- The connector between adjacent clause caps draws the basic exit arc of the
 earlier clause in the numbered graph. -/
