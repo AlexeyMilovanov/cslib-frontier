@@ -2090,13 +2090,13 @@ Christian Borgs, Michael Brautbar, Jennifer Chayes and Brendan Lucier.
 Checked the [v5 PDF](https://arxiv.org/pdf/1212.0884v5) on 2026-12-14 UTC (18 pages, SHA-256 `9b4b7c5a16fe5bec00f1f1c5f8008446a8e0c46998d9db9fffb945725bda1e5a`).
 See [§2, pp. 4–5](https://arxiv.org/pdf/1212.0884v5#page=5) for the independent live edges and [§3, p. 6](https://arxiv.org/pdf/1212.0884v5#page=7) for the uniform root, Algorithm 1 and Observation 3.2.
 [ReverseReachability.lean](../CslibFrontier/GameTheory/Network/ReverseReachability.lean) relates expected influence to reverse reachability and analyzes the deterministic `BuildSeedSet` step on indexed samples.
-[ReverseTrials.lean](../CslibFrontier/GameTheory/Network/ReverseTrials.lean) proves the product law for a fixed number $J$ of online reverse searches.
+[ReverseInfluenceSampling/Trials.lean](../CslibFrontier/GameTheory/Network/ReverseInfluenceSampling/Trials.lean) proves the product law for a fixed number $J$ of online reverse searches.
 Each row must contain all predecessors without duplicates.
 Extra candidates have activation probability zero.
 Each search draws a fresh uniform root and fresh edge replies.
 The implementation pads each empty row with a slot whose trial always fails and redirects failed trials to the current vertex.
 This preserves the visited set but can change the number of slots inspected.
-[ReverseFixedSample.lean](../CslibFrontier/GameTheory/Network/ReverseFixedSample.lean) gives an original fixed-sample analysis.
+[ReverseInfluenceSampling/FixedSample.lean](../CslibFrontier/GameTheory/Network/ReverseInfluenceSampling/FixedSample.lean) gives an original fixed-sample analysis.
 Fix an independent cascade model $IC$ on $n=|V|$ vertices, $1\le k\le n$ and $\epsilon>0$.
 The feasible family $\mathcal F_k=\{S\subseteq V : |S|\le k\}$ has $L=\sum_{i=0}^k\binom{n}{i}$ members, including the empty set.
 Write $\sigma_{IC}(S)$ for expected influence and $\mathrm{OPT}=\max_{S\in\mathcal F_k}\sigma_{IC}(S)$.
@@ -2113,15 +2113,14 @@ For a failure probability bound $0<\beta<1$, choosing $J\ge 20n\log(2L/\beta)/(\
 The sample size condition implies $J>0$ in this range of $\beta$.
 The Lean guarantee also allows $\beta\ge1$, where the probability lower bound is nonpositive.
 For $\epsilon\ge1-1/e$, the influence comparison holds deterministically by nonnegativity and greedy still selects $k$ vertices.
-[ReverseReachabilityCost.lean](../CslibFrontier/GameTheory/Network/ReverseReachabilityCost.lean) charges one slot per external edge query.
+[ReverseInfluenceSampling/ReachabilityCost.lean](../CslibFrontier/GameTheory/Network/ReverseInfluenceSampling/ReachabilityCost.lean) charges one slot per external edge query.
 Write $d_v$ for the length of the padded incoming row of $v$ and $m_{\rm slot}=\sum_v d_v$.
 The transcript grows by $W(R)=\sum_{v\in R}d_v$ for a search from empty marks with result $R$.
 The singleton hit identity gives $\mathrm{AVG}=\mathbb E[W(R)]=\sum_{v\in V}d_v\sigma_{IC}(\{v\})/n$ without a seed budget.
 Exact rows give $d_v=\max(1,\deg^-(v))$.
 Extra candidates increase the charge whenever they lengthen the padded row.
 Adapting [§3, Claim 3.3, p. 7](https://arxiv.org/pdf/1212.0884v5#page=8) for $k\ge1$ gives $1\le\mathrm{AVG}=\mathbb E[W]\le m_{\rm slot}\mathrm{OPT}/n$.
-[ReverseSampling.lean](../CslibFrontier/GameTheory/Network/ReverseSampling.lean) keeps the first sample that brings cumulative cost to or above the positive integer budget $B$.
-The Lean argument `R` denotes the budget $B$.
+[ReverseInfluenceSampling/Sampling.lean](../CslibFrontier/GameTheory/Network/ReverseInfluenceSampling/Sampling.lean) keeps the first sample that brings cumulative cost to or above the positive integer budget $B$.
 Each search costs at least one slot, so $B$ draws suffice and the final cost is less than $B+m_{\rm slot}$.
 We extend the stopping rule to $B=0$ by taking the empty prefix.
 The stopping index can reveal information about hits.
@@ -2135,7 +2134,21 @@ For $n\ge1$, $0\le k\le n$, $\epsilon>0$ and $B\ge2048m_{\rm slot} k\epsilon^{-2
 For $k=0$ or $k=n$, cardinality determines the output.
 For $\epsilon\ge1-1/e$, nonnegativity suffices for the influence comparison.
 This is an original slot-budget approximation step toward [§3, Theorem 3.1, p. 6](https://arxiv.org/pdf/1212.0884v5#page=7).
-The theorem's machine runtime and full graph-size guarantee remain open.
+
+[The Word-RAM implementation](../CslibFrontier/Algorithms/WordRAM/ReverseInfluenceSampling.lean) connects the same online law to the clocked program in `risRun_law`.
+For the graph-size bound, each incoming list before padding consists of exactly the predecessors of its vertex, each once in arbitrary order.
+With $m=\max(n,|E|)$, the padded rows have $m_{\rm slot}\le |E|+n\le 2m$ slots.
+For $n\ge2$, $1\le k\le n$ and $0<\epsilon<1/2$, set $B=\lceil4096mk\epsilon^{-2}\log n\rceil$.
+At any word width $w$ with $128B<2^w$, `reverseInfluenceSampling_spec` proves that every supported execution returns exactly $k$ seeds in $B<T_{\rm run}\le416B$ instructions and that the same output meets the influence guarantee with probability at least $3/5$.
+The constants come from this implementation.
+It scans all $n$ candidates in each of the $k$ rounds and charges each deleted sample once through its incidence lists.
+The clock starts with the padded CSR and budget supplied as input.
+The [randomized machine](../CslibFrontier/Computability/WordRAM/Randomized/Bernoulli.lean) charges one instruction for a uniform root and one for each independent trial at an indexed real bias.
+The bound excludes CSR construction, budget computation and simulation of these random operations from fair bits.
+Decoding the final score array is external to the clock.
+Each failed padding slot preserves the law of one sample but can change the stopping index and the output law.
+The [result entry](../CslibFrontierResults/Entries/ReverseInfluenceSampling.lean) records the padded implementation of Theorem 3.1.
+For every clock, `Bernoulli.eval_bounded_init` preserves the word bound from a fitting input.
 
 <a id="borodin1977"></a>
 ## borodin1977

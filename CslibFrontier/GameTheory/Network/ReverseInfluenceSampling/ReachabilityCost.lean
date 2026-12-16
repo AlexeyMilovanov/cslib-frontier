@@ -7,8 +7,8 @@ Authors: Joonion Bae
 module
 -- upstream: candidate
 
-public import CslibFrontier.GameTheory.Network.ReverseTrials
-import CslibFrontier.GameTheory.Network.ReverseFixedSample
+public import CslibFrontier.GameTheory.Network.ReverseInfluenceSampling.Trials
+import CslibFrontier.GameTheory.Network.ReverseInfluenceSampling.FixedSample
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -18,6 +18,10 @@ A visited vertex contributes the length of its padded incoming row. A row can in
 nonedges, so its length need not be the padded indegree. The expectation bound adapts
 the singleton argument of [BorgsBrautbarChayesLucier2016], arXiv:1212.0884v5, §3,
 Claim 3.3, p. 7, to this representation.
+
+## Main definitions
+
+* `rrCost` sums the padded row lengths over a visited set.
 
 ## Main results
 
@@ -51,23 +55,23 @@ open Cslib.OracleComp Cslib.Algorithms.Lean in
 This holds for every supported run, even when the answers are stateful. In particular,
 starting with empty marks and log, the final log length is the charge used by RIS. -/
 theorem length_transcript_rrVisit {V σ : Type} [DecidableEq V] (incoming : V → List V)
-    (oracle : V × V → StateT σ PMF Bool) (k : ℕ) (u : V) (s : DFS.State V)
+    (oracle : V × V → StateT σ PMF Bool) (depth : ℕ) (u : V) (s : DFS.State V)
     {a b : σ} {l r : Transcript (fun _ : V × V => Bool)} {t : DFS.State V}
-    (h : (t, b, r) ∈ ((interpret (withTranscript oracle) (rrVisit incoming k u s)).run
+    (h : (t, b, r) ∈ ((interpret (withTranscript oracle) (rrVisit incoming depth u s)).run
       (a, l)).support) :
     r.length + rrCost incoming s.visited = l.length + rrCost incoming t.visited := by
-  induction k generalizing u s a b l r t with
+  induction depth generalizing u s a b l r t with
   | zero =>
     supp_cases h [rrVisit, run_interpret_pure]
     rfl
-  | succ k ih =>
+  | succ depth ih =>
     by_cases hu : u ∈ s.visited
     · supp_cases h [rrVisit, hu, run_interpret_pure]
       rfl
     have row (xs : List V) (p q : DFS.State V) (x y : σ)
         (i j : Transcript (fun _ : V × V => Bool))
         (hr : (q, y, j) ∈ ((interpret (withTranscript oracle)
-          (xs.foldlM (rrScanStep (rrVisit incoming k) u) p)).run (x, i)).support) :
+          (xs.foldlM (rrScanStep (rrVisit incoming depth) u) p)).run (x, i)).support) :
         j.length + rrCost incoming p.visited =
           i.length + rrCost incoming q.visited + xs.length := by
       induction xs generalizing p x i with

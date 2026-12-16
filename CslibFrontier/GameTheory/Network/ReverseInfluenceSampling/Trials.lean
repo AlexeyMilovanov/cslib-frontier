@@ -7,7 +7,7 @@ Authors: Joonion Bae
 module
 -- upstream: candidate
 
-public import CslibFrontier.GameTheory.Network.ReverseExploration
+public import CslibFrontier.GameTheory.Network.ReverseInfluenceSampling.Exploration
 public import CslibFrontier.Languages.Probabilistic.Oracle
 public import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
@@ -54,20 +54,21 @@ As in `DFS.visit`, the fuel bounds the depth, while siblings use the same depth 
 @[expose] def rrVisit : ℕ → V → DFS.State V →
     OracleComp (fun _ : V × V => Bool) (DFS.State V)
   | 0, _, s => pure s
-  | k + 1, u, s => do
+  | depth + 1, u, s => do
     if u ∈ s.visited then return s
-    let t ← (rrRow incoming u).foldlM (rrScanStep (rrVisit k) u)
+    let t ← (rrRow incoming u).foldlM (rrScanStep (rrVisit depth) u)
       ⟨insert u s.visited, s.finished⟩
     return ⟨t.visited, u :: t.finished⟩
 
 /-- With answers fixed by a graph, the online program reproduces the visited set
 and the finishing order, including on inputs with empty incoming lists. -/
-theorem evalPure_rrVisit (H : Digraph V) [DecidableRel H.Adj] (k : ℕ) (u : V) (s : DFS.State V) :
-    evalPure (fun e => decide (H.Adj e.1 e.2)) (rrVisit incoming k u s) =
-      DFS.visit (rrAdj incoming H) k u s := by
-  induction k generalizing u s with
+theorem evalPure_rrVisit (H : Digraph V) [DecidableRel H.Adj]
+    (depth : ℕ) (u : V) (s : DFS.State V) :
+    evalPure (fun e => decide (H.Adj e.1 e.2)) (rrVisit incoming depth u s) =
+      DFS.visit (rrAdj incoming H) depth u s := by
+  induction depth generalizing u s with
   | zero => rfl
-  | succ k ih =>
+  | succ depth ih =>
     by_cases hu : u ∈ s.visited
     · simp [rrVisit, DFS.visit, hu]
     · simp [rrVisit, rrScanStep, DFS.visit, hu, rrAdj, List.foldl_map, ih]
@@ -75,17 +76,17 @@ theorem evalPure_rrVisit (H : Digraph V) [DecidableRel H.Adj] (k : ℕ) (u : V) 
 /- A unit budget is held for the target edge until its row is opened. While that row
 is active, the budget is held by its unscanned suffix instead of a recursive child.
 The continuation can also spend a reserve for rows higher up the recursion stack. -/
-private theorem visit_budget (hn : ∀ v, (incoming v).Nodup) (e : V × V) (k : ℕ)
+private theorem visit_budget (hn : ∀ v, (incoming v).Nodup) (e : V × V) (depth : ℕ)
     (u : V) (s : DFS.State V) (reserve : ℕ)
     (f : DFS.State V → OracleComp (fun _ : V × V => Bool) (DFS.State V))
     (hf : ∀ t, s.visited ⊆ t.visited →
       IsCostBounded (fun j => if j = e then 1 else 0) (f t)
         ((if e.2 ∈ t.visited then 0 else 1) + reserve)) :
-    IsCostBounded (fun j => if j = e then 1 else 0) (rrVisit incoming k u s >>= f)
+    IsCostBounded (fun j => if j = e then 1 else 0) (rrVisit incoming depth u s >>= f)
       ((if e.2 ∈ s.visited then 0 else 1) + reserve) := by
-  induction k generalizing u s reserve f with
+  induction depth generalizing u s reserve f with
   | zero => simpa [rrVisit] using hf s (Finset.Subset.refl _)
-  | succ k ih =>
+  | succ depth ih =>
     by_cases hu : u ∈ s.visited
     · simpa [rrVisit, hu] using hf s (Finset.Subset.refl _)
     let finish (t : DFS.State V) := f ⟨t.visited, u :: t.finished⟩
@@ -93,7 +94,7 @@ private theorem visit_budget (hn : ∀ v, (incoming v).Nodup) (e : V × V) (k : 
     have row (l : List V) (hl : l.Nodup) (t : DFS.State V)
         (ht : insert u s.visited ⊆ t.visited) :
         IsCostBounded (fun j => if j = e then 1 else 0)
-          (l.foldlM (rrScanStep (rrVisit incoming k) u) t >>= finish)
+          (l.foldlM (rrScanStep (rrVisit incoming depth) u) t >>= finish)
           ((if e.2 ∈ t.visited then 0 else 1) + (pending l + reserve)) := by
       induction l generalizing t with
       | nil =>
@@ -127,9 +128,9 @@ private theorem visit_budget (hn : ∀ v, (incoming v).Nodup) (e : V × V) (k : 
 
 /-- No edge key is read twice, even on paths of probability zero. -/
 theorem isCostBounded_rrVisit (hn : ∀ v, (incoming v).Nodup) (e : V × V)
-    (k : ℕ) (u : V) (s : DFS.State V) :
-    IsCostBounded (fun j => if j = e then 1 else 0) (rrVisit incoming k u s) 1 := by
-  have h := visit_budget incoming hn e k u s 0 pure (fun t _ => .pure t _)
+    (depth : ℕ) (u : V) (s : DFS.State V) :
+    IsCostBounded (fun j => if j = e then 1 else 0) (rrVisit incoming depth u s) 1 := by
+  have h := visit_budget incoming hn e depth u s 0 pure (fun t _ => .pure t _)
   rw [bind_pure] at h
   exact h.mono (by split <;> omega)
 

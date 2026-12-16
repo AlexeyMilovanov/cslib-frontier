@@ -90,21 +90,21 @@ end ReverseReachability
 
 /-! ## Deterministic coverage on indexed samples -/
 
-variable {ι : Type*} [Fintype ι] (R : ι → Finset V)
+variable {ι : Type*} [Fintype ι] (samples : ι → Finset V)
 
 /-- The degree of `v` after deleting all samples hit by `S` in `BuildSeedSet`. -/
 @[expose] def rrResidualDegree (S : Finset V) (v : V) : ℕ :=
-  #{i | v ∈ R i ∧ Disjoint S (R i)}
+  #{i | v ∈ samples i ∧ Disjoint S (samples i)}
 
 open scoped Classical in
 /-- Unit-weight coverage on sample indices. Taking `ι = Fin J` models a sequence of
 `J` samples. Only the implementation needs to decide equality of indices. -/
 noncomputable def rrCoverage : Finset V → ℝ :=
-  weightedCoverage (fun v => univ.filter fun i => v ∈ R i) (fun _ => 1)
+  weightedCoverage (fun v => univ.filter fun i => v ∈ samples i) (fun _ => 1)
 
 /-- Every hit counts once per index, even when several samples are equal. -/
 theorem rrCoverage_eq_card_filter (S : Finset V) :
-    rrCoverage R S = (#{i | (S ∩ R i).Nonempty} : ℝ) := by
+    rrCoverage samples S = (#{i | (S ∩ samples i).Nonempty} : ℝ) := by
   classical
   unfold rrCoverage
   simp only [weightedCoverage, sum_const, nsmul_eq_mul, mul_one, Nat.cast_inj]
@@ -114,10 +114,10 @@ theorem rrCoverage_eq_card_filter (S : Finset V) :
 
 /-- Deleting the samples already hit by the seeds leaves exactly the new hits of `v`. -/
 theorem marginalGain_rrCoverage (S : Finset V) (v : V) :
-    marginalGain (rrCoverage R) S v = rrResidualDegree R S v := by
+    marginalGain (rrCoverage samples) S v = rrResidualDegree samples S v := by
   classical
-  let A (v : V) := univ.filter fun i => v ∈ R i
-  have h : A v \ S.biUnion A = univ.filter (fun i => v ∈ R i ∧ Disjoint S (R i)) := by
+  let A (v : V) := univ.filter fun i => v ∈ samples i
+  have h : A v \ S.biUnion A = univ.filter (fun i => v ∈ samples i ∧ Disjoint S (samples i)) := by
     ext i
     simp [A, disjoint_left]
   rw [marginalGain, sub_eq_iff_eq_add, rrResidualDegree, ← h]
@@ -129,15 +129,15 @@ theorem marginalGain_rrCoverage (S : Finset V) (v : V) :
 even when all degrees are zero. When `xs` contains every vertex, this is a valid
 `BuildSeedSet` choice ([BorgsBrautbarChayesLucier2016], Algorithm 1, p. 6). -/
 theorem submodularGreedy_rrCoverage_succ (xs : List V) {k : ℕ} (hk : k < xs.toFinset.card) :
-    let S := submodularGreedy (rrCoverage R) xs k
-    ∃ v ∈ xs, v ∉ S ∧ submodularGreedy (rrCoverage R) xs (k + 1) = insert v S ∧
-      ∀ w ∈ xs, w ∉ S → rrResidualDegree R S w ≤ rrResidualDegree R S v := by
+    let S := submodularGreedy (rrCoverage samples) xs k
+    ∃ v ∈ xs, v ∉ S ∧ submodularGreedy (rrCoverage samples) xs (k + 1) = insert v S ∧
+      ∀ w ∈ xs, w ∉ S → rrResidualDegree samples S w ≤ rrResidualDegree samples S v := by
   intro S
   rw [submodularGreedy_succ]
-  rcases submodularGreedyStep_eq_or (rrCoverage R) xs.eraseDups S with
+  rcases submodularGreedyStep_eq_or (rrCoverage samples) xs.eraseDups S with
     ⟨hall, -⟩ | ⟨v, hv, hvS, heq⟩
   · obtain ⟨w, hw, hwS⟩ := exists_mem_notMem_of_card_lt_card
-      ((card_submodularGreedy_le (rrCoverage R) xs k).trans_lt hk)
+      ((card_submodularGreedy_le (rrCoverage samples) xs k).trans_lt hk)
     exact (hwS (hall w (List.mem_eraseDups.mpr (List.mem_toFinset.mp hw)))).elim
   refine ⟨v, List.mem_eraseDups.mp hv, hvS, heq, fun w hw hwS => ?_⟩
   rw [← Nat.cast_le (α := ℝ), ← marginalGain_rrCoverage, ← marginalGain_rrCoverage]
@@ -150,9 +150,9 @@ set has size `k` and covers at least `1 - 1/e` times as many sample indices as a
 feasible competitor. This comparison concerns the supplied samples alone. -/
 theorem submodularGreedy_rrCoverage_spec [Fintype V] {xs : List V} (hxs : xs.toFinset = univ)
     {k : ℕ} (hk : k ≤ Fintype.card V) :
-    let S := submodularGreedy (rrCoverage R) xs k
+    let S := submodularGreedy (rrCoverage samples) xs k
     S.card = k ∧ ∀ T : Finset V, T.card ≤ k →
-      (1 - Real.exp (-1)) * rrCoverage R T ≤ rrCoverage R S := by
+      (1 - Real.exp (-1)) * rrCoverage samples T ≤ rrCoverage samples S := by
   classical
   refine ⟨?_, fun T hT => ?_⟩
   · rw [card_submodularGreedy_eq_min, hxs, card_univ, min_eq_left hk]

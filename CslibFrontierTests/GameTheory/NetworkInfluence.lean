@@ -8,8 +8,8 @@ module
 -- upstream: local-only (test driver)
 
 public import CslibFrontier.GameTheory.Network.InfluenceMaximization
-import CslibFrontier.GameTheory.Network.ReverseFixedSample
-import CslibFrontier.GameTheory.Network.ReverseInfluenceSampling
+import CslibFrontier.GameTheory.Network.ReverseInfluenceSampling.FixedSample
+import CslibFrontier.Algorithms.WordRAM.ReverseInfluenceSampling
 import CslibFrontier.Probability.PMF.ToReal
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.FinCases
@@ -49,6 +49,7 @@ and `CslibFrontier.GameTheory.Network.ReverseInfluenceSampling`.
    The fixed-sample tests cover selection bias, a seed that fails the approximation bound
    and the success probability. Budget tests check conditional hit probabilities,
    extra slots, exhausted candidate lists and the effect of repeated samples.
+8. **Clocked RIS** checks the decoded output law and a nontrivial approximation on two vertices.
 -/
 
 public section
@@ -376,41 +377,46 @@ private noncomputable def oneEdgeIC (p : Set.Icc (0 : ℝ) 1) :
   edgeProb_le_one _ _ := by split <;> simp [p.property.2]
   edgeProb_eq_zero_of_not_adj u v h := ite_eq_right_iff.mpr fun huv => (h huv).elim
 
--- On false → true, the two singleton hit probabilities are (1 + p) / 2 and 1 / 2.
-private theorem oneEdge_rr_hit (p : Set.Icc (0 : ℝ) 1) (s : Bool) :
-    ((oneEdgeIC p).rrLaw.toOuterMeasure {R | ({s} ∩ R).Nonempty}).toReal =
-      (if s then 1 else 1 + (p : ℝ)) / 2 := by
+-- For a two-vertex graph with the single arc a → b, only the empty graph
+-- and the original graph can have positive live-graph weight.
+private theorem singleArc_hit {V : Type} [Fintype V] [DecidableEq V] [Nonempty V]
+    {G : Digraph V} (ic : IndependentCascadeModel G)
+    (a b : V) (hne : a ≠ b) (all : ∀ v, v = a ∨ v = b)
+    (edge : ∀ u v, G.Adj u v ↔ u = a ∧ v = b) (s : V) :
+    Fintype.card V * (ic.rrLaw.toOuterMeasure {R | ({s} ∩ R).Nonempty}).toReal =
+      if s = b then 1 else 1 + ic.edgeProb a b := by
   classical
-  have edge (u v) : oneEdge.Adj u v ↔ u = false ∧ v = true := by simp [oneEdge]
   have hbot : liveReachable ⊥ {s} = {s} := by
     ext u
     simp only [mem_liveReachable, Finset.mem_singleton, exists_eq_left]
     exact Relation.reflTransGen_iff_eq fun _ => id
-  have hedge : liveReachable oneEdge {s} = if s then {true} else Finset.univ := by
-    have : IsTrans Bool oneEdge.Adj := ⟨by decide⟩
+  have hedge : liveReachable G {s} = if s = b then {b} else {a, b} := by
+    have : IsTrans V G.Adj := ⟨by simp only [edge]; grind⟩
     ext u
     simp only [mem_liveReachable, Finset.mem_singleton, exists_eq_left,
       Relation.reflTransGen_eq_reflGen, Relation.reflGen_iff, edge]
-    cases s <;> cases u <;> decide
-  have h := (oneEdgeIC p).influence_eq_card_mul_rr_hit {s}
-  rw [Fintype.card_bool, Nat.cast_ofNat] at h
-  rw [eq_div_iff (by norm_num : (2 : ℝ) ≠ 0), mul_comm, ← h,
-    IndependentCascadeModel.influence_eq_sum_liveGraphWeight,
-    ← Finset.sum_subset (Finset.subset_univ ({oneEdge, ⊥} : Finset (Digraph Bool))) ?_]
-  · have hne : oneEdge ≠ ⊥ := by
-      intro e
-      have he := edge false true
-      simp [e] at he
-    rw [Finset.sum_pair hne, hbot, hedge]
-    cases s <;> norm_num [liveGraphWeight, Fintype.prod_prod_type, Fintype.prod_bool,
-      oneEdgeIC, oneEdge]
+    rcases all s with rfl | rfl <;> simp [hne, hne.symm]
+  have weight (H : Digraph V) (hh : H ≤ G) :
+      liveGraphWeight ic H = if H.Adj a b then ic.edgeProb a b else 1 - ic.edgeProb a b := by
+    unfold liveGraphWeight
+    rw [Finset.prod_eq_single (a, b)]
+    · rintro ⟨u,v⟩ _ h
+      have no : ¬ G.Adj u v := fun e => h (Prod.ext ((edge u v).mp e).1 ((edge u v).mp e).2)
+      simp [show ¬ H.Adj u v from fun e => no (hh e), ic.edgeProb_eq_zero_of_not_adj u v no]
+    · simp
+  have hab := (edge a b).mpr ⟨rfl, rfl⟩
+  rw [← ic.influence_eq_card_mul_rr_hit, IndependentCascadeModel.influence_eq_sum_liveGraphWeight,
+    ← Finset.sum_subset (Finset.subset_univ ({G, ⊥} : Finset (Digraph V))) ?_]
+  · have hg : G ≠ ⊥ := fun e => by simp [e] at hab
+    rw [Finset.sum_pair hg, hbot, hedge, weight G le_rfl, weight ⊥ bot_le]
+    split_ifs <;> simp_all
     ring
   · intro H _ hH
     rw [liveGraphWeight_eq_zero_of_not_le, zero_mul]
     intro hle
     apply hH
     simp only [Finset.mem_insert, Finset.mem_singleton]
-    by_cases he : H.Adj false true
+    by_cases he : H.Adj a b
     · left
       refine le_antisymm hle fun u v huv => ?_
       obtain ⟨rfl, rfl⟩ := (edge u v).mp huv
@@ -419,6 +425,15 @@ private theorem oneEdge_rr_hit (p : Set.Icc (0 : ℝ) 1) (s : Bool) :
       refine eq_bot_iff.mpr fun u v huv => ?_
       obtain ⟨rfl, rfl⟩ := (edge u v).mp (hle huv)
       exact he huv
+
+private theorem oneEdge_rr_hit (p : Set.Icc (0 : ℝ) 1) (s : Bool) :
+    ((oneEdgeIC p).rrLaw.toOuterMeasure {R | ({s} ∩ R).Nonempty}).toReal =
+      (if s then 1 else 1 + (p : ℝ)) / 2 := by
+  have h := singleArc_hit (oneEdgeIC p) false true (by decide) (by decide)
+    (by intro u v; simp [oneEdge]) s
+  rw [Fintype.card_bool, Nat.cast_ofNat] at h
+  rw [eq_div_iff (by norm_num : (2 : ℝ) ≠ 0), mul_comm, h]
+  rfl
 
 -- With no live edge, each singleton has influence one. Selecting the root
 -- on a single draw gives empirical influence two for either possible root.
@@ -486,18 +501,18 @@ example (extra : Bool) {J : ℕ} (hJ : 10833 ≤ J) :
 
 -- A second candidate in the target row is a nonedge. It increases the charge even
 -- though the search law stays the same. With ε = 1/10, round 614400 log 2 up.
-example {R : ℕ} (hR : 425870 ≤ R) :
+example {B : ℕ} (hB : 425870 ≤ B) :
     let ic := oneEdgeIC ⟨1, by norm_num⟩
     let incoming (v : Bool) := if v then [false, true] else []
     3 / 5 ≤ ((Cslib.OracleComp.evalWith ic.rrHandler
-      (reverseInfluenceSampling incoming R 1 [true, false])).toOuterMeasure {{false}}).toReal := by
+      (reverseInfluenceSampling incoming B 1 [true, false])).toOuterMeasure {{false}}).toReal := by
   intro ic incoming
   have h := ic.reverseInfluenceSampling_approx incoming (by decide) (by decide)
-    (xs := [true, false]) (by decide) (k := 1) (by decide) (R := R)
+    (xs := [true, false]) (by decide) (k := 1) (by decide) (B := B)
     (ε := 1 / 10) (by norm_num) (by
       rw [show rrCost incoming Finset.univ = 3 by decide, Fintype.card_bool]
       norm_num
-      have hr : (425870 : ℝ) ≤ R := by exact_mod_cast hR
+      have hr : (425870 : ℝ) ≤ B := by exact_mod_cast hB
       linarith [Real.log_two_lt_d9])
   exact h.trans (Cslib.Probability.PMF.toOuterMeasure_toReal_mono _ source_of_approx)
 
@@ -509,7 +524,7 @@ example {G : Digraph Unit} [DecidableRel G.Adj] (ic : IndependentCascadeModel G)
         {Finset.univ}).toReal := by
   have h := ic.reverseInfluenceSampling_approx (fun _ => [()])
     (by intro v w _; simp) (by simp) (xs := [()]) (by decide) (k := 1) (by decide)
-    (ε := 1 / 2) (by norm_num) (R := 0) (by simp)
+    (ε := 1 / 2) (by norm_num) (B := 0) (by simp)
   refine h.trans (Cslib.Probability.PMF.toOuterMeasure_toReal_mono _ ?_)
   intro S hS
   exact S.eq_univ_of_card (by simpa using hS.1)
@@ -522,7 +537,7 @@ example :
   intro ic incoming
   have h := ic.reverseInfluenceSampling_approx incoming (by decide) (by decide)
     (xs := [true, false]) (by decide) (k := 0) (by decide)
-    (ε := 1) (by norm_num) (R := 0) (by simp)
+    (ε := 1) (by norm_num) (B := 0) (by simp)
   exact h.trans (Cslib.Probability.PMF.toOuterMeasure_toReal_mono _
     (fun _ hS => Finset.card_eq_zero.mp hS.1))
 
@@ -623,5 +638,125 @@ example :
   rw [h₁, h₂, h₃]
   simp only [f, rrCoverage_eq_card_filter, marginalGain_rrCoverage]
   norm_cast
+
+/-! ## 8. Clocked reverse influence sampling on a single arc -/
+
+open Cslib.Algorithms.WordRAM Cslib.WordRAM Cslib.Probability MeasureTheory
+
+private abbrev arc (a b : Fin 2) := Digraph.mk' fun u v => decide (u = a ∧ v = b)
+
+private noncomputable def arcIC (a b : Fin 2) (p : Set.Icc (0 : ℝ) 1) :
+    IndependentCascadeModel (arc a b) where
+  edgeProb u v := if u = a ∧ v = b then p else 0
+  edgeProb_nonneg _ _ := by split <;> simp [p.property.1]
+  edgeProb_le_one _ _ := by split <;> simp [p.property.2]
+  edgeProb_eq_zero_of_not_adj u v h := ite_eq_right (by simpa [arc] using h)
+
+-- A single retained sample selects 0 exactly when it contains 0, including a tie.
+private theorem firstSeed (cost : Finset (Fin 2) → ℕ) (ω : Fin 1 → Finset (Fin 2))
+    (hne : (ω 0).Nonempty) :
+    rrSeeds cost 1 1 (List.finRange 2) ω = if 0 ∈ ω 0 then {0} else {1} := by
+  have hp : rrPrefix cost 1 ω = {0} := by
+    ext i
+    fin_cases i
+    simp [rrPrefix]
+  have hc (S : Finset (Fin 2)) :
+      rrCoverage (fun i : ↥(rrPrefix cost 1 ω) => ω i) S =
+        if (S ∩ ω 0).Nonempty then 1 else 0 := by
+    rw [rrCoverage_subtype, hp, Finset.sum_singleton]
+  have h : 0 ∈ ω 0 ∨ 1 ∈ ω 0 := by
+    obtain ⟨v, hv⟩ := hne
+    fin_cases v <;> simp_all
+  rw [rrSeeds, show List.finRange 2 = [0, 1] by decide]
+  by_cases h0 : 0 ∈ ω 0 <;> by_cases h1 : 1 ∈ ω 0 <;>
+    norm_num [submodularGreedy, submodularGreedyLoop, submodularGreedyStep, scanCandidates,
+      show ([0, 1] : List (Fin 2)).eraseDups = [0, 1] by decide, hc, Finset.Nonempty,
+      h0, h1]
+  tauto
+
+-- With 0 → 1 of bias 1/2, root 0 and a successful trial from root 1 both select 0.
+example :
+    let ic := arcIC 0 1 ⟨1 / 2, by norm_num⟩
+    let rows : Fin 2 → List (Fin 2) := ![[], [0]]
+    let out := (risRun ic rows 1 1 8 606).map (Bernoulli.Simulates.readOutput (risSeeds 2))
+    (out.toOuterMeasure {some {0}}).toReal = 3 / 4 ∧
+      (out.toOuterMeasure {some {1}}).toReal = 1 / 4 := by
+  intro ic rows out
+  let : MeasurableSpace (Finset (Fin 2)) := ⊤
+  let : MeasurableSingletonClass (Finset (Fin 2)) := ⟨fun _ => trivial⟩
+  have law := (risRun_law ic (incoming := rows) (B := 1) (k := 1) (ticks := 606)
+    (w := 8) (by decide) (by decide) (by decide)).2
+  rw [ic.evalWith_reverseInfluenceSampling rows (by decide) (by decide)] at law
+  let P := Measure.pi (fun _ : Fin 1 => ic.rrLaw.toMeasure)
+  let hit := {ω : Fin 1 → Finset (Fin 2) | 0 ∈ ω 0}
+  have prob : P.real hit = 3 / 4 := by
+    let E := {Z : Finset (Fin 2) | ({0} ∩ Z).Nonempty}
+    have h := (measurePreserving_eval (fun _ : Fin 1 => ic.rrLaw.toMeasure) 0).measure_preimage
+      (Set.toFinite E).measurableSet.nullMeasurableSet
+    have hw := ic.rrLaw.toMeasure_apply_eq_toOuterMeasure_apply (Set.toFinite E).measurableSet
+    have eq := congrArg ENNReal.toReal (h.trans hw)
+    have hh := singleArc_hit ic 0 1 (by decide) (by decide) (by decide) 0
+    norm_num [P, hit, measureReal_def, E, Set.preimage, Finset.Nonempty, ic, arcIC] at eq hh ⊢
+    linarith
+  have ha : ∀ᵐ ω ∂P, (ω 0).Nonempty :=
+    (measurePreserving_eval _ 0).quasiMeasurePreserving.ae ic.ae_rrLaw_nonempty
+  have event (v : Fin 2) : (out.toOuterMeasure {some {v}}).toReal =
+      P.real {ω | (if 0 ∈ ω 0 then (0 : Fin 2) else 1) = v} := by
+    unfold out
+    rw [law, PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_map_apply,
+      ← PMF.toMeasure_apply_eq_toOuterMeasure_apply _ (Set.toFinite _).measurableSet,
+      PMF.toMeasure_pi]
+    apply measureReal_congr
+    filter_upwards [ha] with ω hω
+    simp only [Set.mem_preimage, Set.mem_singleton_iff, Option.some.injEq,
+      firstSeed _ ω hω]
+    split <;> simp
+  rw [event, event]
+  have hc : P.real hitᶜ = 1 / 4 := by
+    rw [measureReal_compl (Set.toFinite _).measurableSet, probReal_univ, prob]
+    norm_num
+  rw [show hitᶜ = {ω | 0 ∉ ω 0} by ext; simp [hit]] at hc
+  simpa [hit] using And.intro prob hc
+
+-- The reverse arc makes the sink win ties. Its influence is too small for ε = 1/10.
+example :
+    let ic := arcIC 1 0 ⟨1, by norm_num⟩
+    let rows : Fin 2 → List (Fin 2) := ![[1], []]
+    let B := ⌈819200 * Real.log 2⌉₊
+    (∀ t, ∀ c ∈ (risRun ic rows 1 B 27 t).support, c.Bounded 27) ∧
+    3 / 5 ≤ ((risRun ic rows 1 B 27 (416 * B)).toOuterMeasure
+      {c | ∃ e y, c = .halted e y ∧ risSeeds 2 e y = {1}}).toReal := by
+  intro ic rows B
+  have h := reverseInfluenceSampling_spec ic (incoming := rows) (k := 1) (ε := 1 / 10)
+    (by decide) (by decide) (by decide) (by decide) (by decide) (by norm_num) (by norm_num)
+  have hm : risEdgeCount (arc 1 0) = 2 := by
+    have h0 : (arc 1 0).inNeighbors 0 = {1} := by ext; simp [arc]
+    have h1 : (arc 1 0).inNeighbors 1 = ∅ := by ext; simp [arc]
+    simp [risEdgeCount, Fin.sum_univ_two, ← Digraph.card_inNeighbors, h0, h1]
+  have hb : Fits 27 (128 * B) := by
+    have bound : B ≤ 819200 := Nat.ceil_le.mpr (by
+      norm_num; linarith [Real.log_two_lt_d9])
+    unfold Fits
+    omega
+  have he : 4096 * ((risEdgeCount (arc 1 0) : ℝ) * 1 * 100 *
+      Real.log 2) = 819200 * Real.log 2 := by rw [hm]; norm_num; ring
+  dsimp only at h
+  norm_num only [Nat.cast_ofNat, Nat.cast_one] at h
+  rw [he] at h
+  refine ⟨fun t c hc => Bernoulli.eval_bounded_init (h.2.2 27 hb).1 hc, ?_⟩
+  refine (h.2.2 27 hb).2.2.2.trans (PMF.toOuterMeasure_toReal_mono _ ?_)
+  rintro c ⟨e, y, rfl, hs, hgood⟩
+  refine ⟨e, y, rfl, ?_⟩
+  obtain ⟨v, hv⟩ := Finset.card_eq_one.mp hs
+  rw [hv] at hgood ⊢
+  fin_cases v
+  · have hi (v : Fin 2) : ic.influence {v} = if v = 0 then 1 else 2 := by
+      rw [ic.influence_eq_card_mul_rr_hit, singleArc_hit ic 1 0 (by decide) (by decide)
+        (by decide)]
+      norm_num [ic, arcIC]
+    have hh := hgood {1} (by decide)
+    norm_num [hi] at hh
+    linarith [Real.exp_neg_one_lt_d9]
+  · rfl
 
 end CslibFrontierTests.GameTheory.NetworkInfluence
