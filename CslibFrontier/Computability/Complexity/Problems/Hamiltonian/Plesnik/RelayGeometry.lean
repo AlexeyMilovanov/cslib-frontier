@@ -1009,6 +1009,16 @@ theorem clauseTurn_valid (last : ℕ) :
   · norm_num
   · omega
 
+/-- The upper turn starts at the final cap exit and ends at the first relay entry. -/
+theorem clauseTurn_endpoints (c : ℕ) :
+    (clauseTurn c).head? = some (-1, (laneHeight (3 * c + 2) true : ℤ)) ∧
+      (clauseTurn c).getLast? = some (relayPoint 0 (3 * c + 2) true) := by
+  have h : (laneHeight (3 * c + 2) true : ℤ) = 60 * (c : ℤ) + 51 := by
+    simp only [laneHeight, ite_true]
+    push_cast
+    omega
+  simp [clauseTurn, relayPoint, h]
+
 /-- The turn from the last clause to the first column lies in the corridor above that clause. -/
 theorem clauseTurn_support {last : ℕ} {p : ℝ × ℝ}
     (hp : p ∈ support (clauseTurn last)) :
@@ -1031,6 +1041,13 @@ theorem clauseTurn_support {last : ℕ} {p : ℝ × ℝ}
   · exact Or.inr (Or.inr (by
       simpa [Orthogonal.segment, realPoint] using (mem_horizontal.mp hpe).1))
   · exact Or.inr (Or.inl (by simpa [Orthogonal.segment, realPoint] using (mem_vertical.mp hpe).1))
+
+/-- An earlier inter-clause bridge stays below the last clause's turn. -/
+theorem clauseBridge_disjoint_turn {a c : ℕ} (earlier : a < c) :
+    Disjoint (support (clauseBridge a)) (support (clauseTurn c)) :=
+  Set.disjoint_left.mpr fun _ hp hq =>
+    by cast_linarith only [Nat.succ_le_of_lt earlier, (clauseBridge_support hp).2.2,
+      (clauseTurn_support hq).2.2.1]
 
 /-- The transfer above the last clause misses every relay tile. -/
 theorem clauseTurn_disjoint_tile (F : Formula n)

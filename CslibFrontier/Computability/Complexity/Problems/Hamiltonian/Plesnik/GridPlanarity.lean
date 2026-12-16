@@ -22,8 +22,8 @@ import Mathlib.Data.List.GetD
 
 The concrete route families rule out singleton routes. The exact endpoint lookups and
 nonzero outdegrees reduce certification of the drawing to its pairwise route contacts.
-The closing route, lower transfer for a nonempty formula, and inter-clause bridges occur
-at unique indices and already have the required contacts.
+The closing route, inter-clause bridges, and transfers between the clause, relay and
+variable regions occur at unique indices and already have the required contacts.
 
 ## Main results
 
@@ -32,6 +32,8 @@ at unique indices and already have the required contacts.
 * `gridDrawing_existsUnique_relayToStations`: the lower transfer also occurs exactly once
   when the formula has a clause.
 * `gridDrawing_existsUnique_clauseBridge`: each inter-clause bridge occurs exactly once.
+* `gridDrawing_existsUnique_clauseTurn`: the turn to the first relay occurs exactly once
+  when the formula has a clause.
 * `gridDrawing_planar_of_routeContacts`: endpoint contacts of the remaining listed route pairs
   suffice for a planar orthogonal drawing of the numbered graph.
 -/
@@ -448,9 +450,9 @@ private theorem capGraph_source_ne_exit {e : ℕ × ℕ} (mem : e ∈ ThreeOr.ca
   rw [← eq]
   exact fun hu => h.1 (Fin.ext hu)
 
-private theorem GridSourceRoute.eq_clauseBridge_of_source {F : Formula n}
-    (a : Fin F.length) (next : a.val + 1 < F.length) {r : Route}
-    (kind : GridSourceRoute F (24 * a.val + 17) r) : r = clauseBridge a.val := by
+private theorem GridSourceRoute.eq_clauseConnector_of_source {F : Formula n}
+    (a : Fin F.length) {r : Route} (kind : GridSourceRoute F (24 * a.val + 17) r) :
+    r = if a.val + 1 < F.length then clauseBridge a.val else clauseTurn a.val := by
   generalize label : 24 * a.val + 17 = u at kind
   have ha := a.isLt
   cases kind with
@@ -462,8 +464,8 @@ private theorem GridSourceRoute.eq_clauseBridge_of_source {F : Formula n}
     cases route with
     | cap _ k source =>
       exact (capGraph_source_ne_exit (List.getElem_mem k.isLt) (source.trans exit)).elim
-    | bridge _ => rfl
-    | turn last => omega
+    | bridge next => rw [ite_eq_left next]
+    | turn last => rw [ite_eq_right (by omega)]
     | arm literal _ _ _ _ _ _ _ _ =>
       have ne : ∀ l : Fin 3, (ThreeOr.site l).val ≠ 17 := by decide
       exact (ne literal exit).elim
@@ -482,13 +484,24 @@ theorem gridDrawing_existsUnique_clauseBridge (F : Formula n) (a : Fin F.length)
     ∃! i : Fin (directedGraph F).edges.length,
       (gridDrawing F).routes.getD i.val [] = clauseBridge a.val :=
   gridDrawing_existsUnique_of_source_count F (directedGraph_count_clauseExit F a)
-    fun _ kind => kind.eq_clauseBridge_of_source a next
+    fun _ kind => (kind.eq_clauseConnector_of_source a).trans (ite_eq_left next)
+
+/-- The upper transfer from the final clause occurs at one listed edge index if a clause exists. -/
+theorem gridDrawing_existsUnique_clauseTurn (F : Formula n) (nonempty : F ≠ []) :
+    ∃! i : Fin (directedGraph F).edges.length,
+      (gridDrawing F).routes.getD i.val [] = clauseTurn (F.length - 1) := by
+  have pos := List.length_pos_iff.mpr nonempty
+  let a : Fin F.length := ⟨F.length - 1, by omega⟩
+  have last : a.val + 1 = F.length := Nat.sub_add_cancel pos
+  exact gridDrawing_existsUnique_of_source_count F (directedGraph_count_clauseExit F a)
+    fun _ kind => (kind.eq_clauseConnector_of_source a).trans (ite_eq_right (by omega))
 
 private inductive CheckedConnector (F : Formula n) : Route → Prop
   | closing : CheckedConnector F (hostReturn F)
   | transfer (nonempty : F ≠ []) : CheckedConnector F (relayToStations F)
   | clause (a : Fin F.length) (next : a.val + 1 < F.length) :
       CheckedConnector F (clauseBridge a.val)
+  | clauseTurn (nonempty : F ≠ []) : CheckedConnector F (Layout.clauseTurn (F.length - 1))
 
 private theorem CheckedConnector.existsUnique {F : Formula n} {r : Route}
     (connector : CheckedConnector F r) :
@@ -497,6 +510,7 @@ private theorem CheckedConnector.existsUnique {F : Formula n} {r : Route}
   | closing => exact gridDrawing_existsUnique_hostReturn F
   | transfer nonempty => exact gridDrawing_existsUnique_relayToStations F nonempty
   | clause a next => exact gridDrawing_existsUnique_clauseBridge F a next
+  | clauseTurn nonempty => exact gridDrawing_existsUnique_clauseTurn F nonempty
 
 private abbrev SharedRouteEndpoint (r s : Route) (p : ℝ × ℝ) : Prop :=
   ∃ a : Point, p = realPoint a ∧ (r.head? = some a ∨ r.getLast? = some a) ∧
@@ -512,6 +526,9 @@ private theorem CheckedConnector.contact {F : Formula n} {t : Route}
     have present : F.isEmpty = false := by cases F <;> simp_all
     exact kind.relayToStations_contact present ne hp hq
   | clause a next => exact kind.clauseBridge_contact a next ne hp hq
+  | clauseTurn nonempty =>
+    have pos := List.length_pos_iff.mpr nonempty
+    exact kind.clauseTurn_contact ⟨F.length - 1, by omega⟩ (Nat.sub_add_cancel pos) ne hp hq
 
 private theorem gridDrawing_contact_or_remaining (F : Formula n)
     {i j : Fin (directedGraph F).edges.length} (ne : i ≠ j) {p : ℝ × ℝ}
@@ -528,14 +545,13 @@ private theorem gridDrawing_contact_or_remaining (F : Formula n)
     obtain ⟨a, point, hs, he⟩ := hr.contact (gridDrawing_route F j.isLt).2.2.2.2 apart hp hq
     exact ⟨a, point, he, hs⟩
   · by_cases hs : CheckedConnector F s
-    · obtain ⟨_, _, unique⟩ := hs.existsUnique
-      have apart : r ≠ s := fun eq => ne ((unique i eq).trans (unique j rfl).symm)
+    · have apart : r ≠ s := fun eq => hr (eq.symm ▸ hs)
       exact hs.contact (gridDrawing_route F i.isLt).2.2.2.2 apart hq hp
     · exact other hr hs
 
 /-- A planar drawing follows from endpoint contacts for the remaining distinct route
-pairs. The closing route, lower transfer used for a nonempty formula, and inter-clause
-bridges already have the required contacts. The outgoing edges then give vertex avoidance. -/
+pairs. The closing route, inter-clause bridges, and the two transfers used for nonempty
+formulas already have the required contacts. Outgoing edges then give vertex avoidance. -/
 theorem gridDrawing_planar_of_routeContacts (F : Formula n)
     (routeContacts : ∀ i < (directedGraph F).edges.length,
       ∀ j < (directedGraph F).edges.length, i ≠ j →
@@ -545,6 +561,7 @@ theorem gridDrawing_planar_of_routeContacts (F : Formula n)
       (F ≠ [] → r ≠ relayToStations F) → (F ≠ [] → s ≠ relayToStations F) →
       (∀ a : Fin F.length, a.val + 1 < F.length → r ≠ clauseBridge a.val) →
       (∀ a : Fin F.length, a.val + 1 < F.length → s ≠ clauseBridge a.val) →
+      (F ≠ [] → r ≠ clauseTurn (F.length - 1)) → (F ≠ [] → s ≠ clauseTurn (F.length - 1)) →
       ∀ p ∈ support r, p ∈ support s → ∃ a : Point,
         p = realPoint a ∧ (r.head? = some a ∨ r.getLast? = some a) ∧
           (s.head? = some a ∨ s.getLast? = some a)) :
@@ -576,7 +593,9 @@ theorem gridDrawing_planar_of_routeContacts (F : Formula n)
         (fun present eq => hr (eq.symm ▸ .transfer present))
         (fun present eq => hs (eq.symm ▸ .transfer present))
         (fun a next eq => hr (eq.symm ▸ .clause a next))
-        (fun a next eq => hs (eq.symm ▸ .clause a next)) p hp hq
+        (fun a next eq => hs (eq.symm ▸ .clause a next))
+        (fun present eq => hr (eq.symm ▸ .clauseTurn present))
+        (fun present eq => hs (eq.symm ▸ .clauseTurn present)) p hp hq
     obtain ⟨a, rfl, hr, hs⟩ := atEnds
     obtain ⟨u, hu, ends, atA⟩ := endpoint hi hr
     obtain ⟨v, hv, ends', atA'⟩ := endpoint hj hs

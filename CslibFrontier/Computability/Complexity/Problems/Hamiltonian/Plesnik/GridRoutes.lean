@@ -2004,16 +2004,8 @@ theorem clauseTurn_draws_arc (F : Formula n) (nonempty : F ≠ []) :
   have last : c.val + 1 = F.length := by change F.length - 1 + 1 = F.length; omega
   have arc := mem_directedGraph_clauseExit F c
   rw [last] at arc
-  have portHeight : (laneHeight (3 * c.val + 2) true : ℤ) = 60 * (c.val : ℤ) + 51 := by
-    simp only [laneHeight, ite_true]
-    push_cast
-    omega
-  refine ⟨arc, ?_, ?_⟩
-  · have h := clauseTerminal_position F c true
-    change (gridVertexPositions F)[24 * c.val + 17]? =
-      some (-1, (laneHeight (3 * c.val + 2) true : ℤ)) at h
-    change (gridVertexPositions F)[24 * c.val + 17]? = some (-1, 60 * (c.val : ℤ) + 51)
-    rw [h, portHeight]
+  obtain ⟨start, finish⟩ := clauseTurn_endpoints c.val
+  refine ⟨arc, (clauseTerminal_position F c true).trans start.symm, ?_⟩
   · have station := relayId_atLane F j lane
     change (relayId F j (orderAt F 1)[lane.val]).val =
       0 * (3 * F.length) + (if 0 % 2 = 0 then 3 * F.length - 1 - lane.val else lane.val)
@@ -2028,14 +2020,11 @@ theorem clauseTurn_draws_arc (F : Formula n) (nonempty : F ≠ []) :
       2 * (relayId F j (orderAt F 1)[lane.val]).val + 0]? =
       some (relayPoint 0 lane.val true) at h
     simp only [idx, Nat.mul_zero, Nat.add_zero] at h
-    change (gridVertexPositions F)[24 * F.length]? = some (46, 60 * (c.val : ℤ) + 51)
-    rw [h]
     have row : lane.val = 3 * c.val + 2 := by
       change 3 * F.length - 1 = 3 * (F.length - 1) + 2
       omega
-    rw [row]
-    change some (46, (laneHeight (3 * c.val + 2) true : ℤ)) = _
-    rw [portHeight]
+    rw [row] at h
+    exact h.trans finish.symm
 
 /-- The layout routes out of a clause, indexed by the source vertex inside its cap. -/
 inductive ClauseSourceRoute (F : Formula n) (c : Fin F.length) : Fin 24 → Route → Prop
