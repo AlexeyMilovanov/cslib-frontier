@@ -3946,6 +3946,7 @@ public import CslibFrontier.Crypto.Primitives.Garbling.Arithmetic.BitComposition
 public import CslibFrontier.Crypto.Computational.GGM.Concrete
 public import CslibFrontier.Computability.Probabilistic.CoinTape.Bounds
 public import CslibFrontier.Foundations.Data.Rat.Approximation
+public import CslibFrontier.Logics.Propositional.CNF.SelectorResidual
 public import CslibFrontier.Crypto.Computational.LWE.Module.ControlUpTo
 public import CslibFrontier.Computability.WordRAM.FourRussians.TableBuildPrefix
 public import CslibFrontier.Foundations.Data.Code.MacWilliamsGleasonAndMDS.SelfDual
