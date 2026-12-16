@@ -45,8 +45,9 @@ committed-bit bank of every corrupted party):
 * `Cslib.Crypto.Protocols.UC.AGMWSimState`, `AGMWIdealNetSpec`, `agmwSimStepBackdoor`,
   `agmwSetBankOpened`, `agmwSimCommit`, `agmwSimProveAnd`, `agmwCorruptVote`,
   `agmwSimStartWireBody`, `agmwSimNet`, `authGMW2Sim`: straight-line simulator and its helpers.
-* `Cslib.Crypto.Protocols.UC.AGMWRealState`, `AGMWIdealState`: shared real and ideal state
-  abbreviations.
+* `Cslib.Crypto.Protocols.UC.AGMWRealState`, `AGMWIdealState`, `AGMWMulPubEq`: shared real/ideal
+  state abbreviations and the public-equivalence predicate for `HComMulState` (bank-wise
+  `HComState.PubEq`).
 
 ## Main results
 
@@ -699,6 +700,48 @@ theorem closeEval_authGMW2Real_subNet_of_ne_empty (cap : ℕ → ℕ) (κ : ℕ)
     dsimp only [routedPure]
     rw [agmw_stepBackdoor_eq_sim_of_ne_empty bq hm hC, ProbComp.eval_pure, PMF.pure_map]
     rfl
+
+/-! ### Shared `HComMulState` public-equivalence lemmas -/
+
+/-- Two `HComMulState`s agree on all public metadata, commitment occupancy, openings, AND-proof
+slots, and multiplication-slot metadata. -/
+structure AGMWMulPubEq (s₁ s₂ : HComMulState) : Prop where
+  /-- Equal static corruption sets. -/
+  corrupt_eq : s₁.corrupt = s₂.corrupt
+  /-- Public equivalence of both directional banks. -/
+  bank_eq : ∀ i, HComState.PubEq (agmwBank s₁ i) (agmwBank s₂ i)
+  /-- Equal AND-proof slot tables. -/
+  and_eq : s₁.hcomAnd.andSlots = s₂.hcomAnd.andSlots
+  /-- Equal multiplication requests. -/
+  mul_req : ∀ mId, (s₁.mulSlots mId).req = (s₂.mulSlots mId).req
+  /-- Equal multiplication computed flags. -/
+  mul_isSome : ∀ mId, (s₁.mulSlots mId).shares.isSome = (s₂.mulSlots mId).shares.isSome
+  /-- Equal `outCommitted` flags. -/
+  mul_out : ∀ mId, (s₁.mulSlots mId).outCommitted = (s₂.mulSlots mId).outCommitted
+  /-- Equal `delivered` flags. -/
+  mul_deliv : ∀ mId, (s₁.mulSlots mId).delivered = (s₂.mulSlots mId).delivered
+  /-- Equal `aborted` flags. -/
+  mul_abort : ∀ mId, (s₁.mulSlots mId).aborted = (s₂.mulSlots mId).aborted
+
+/-- Two `AGMWMulPubEq`-equivalent states have equal slot capacities. -/
+theorem AGMWMulPubEq.cap_eq {s₁ s₂ : HComMulState} (h : AGMWMulPubEq s₁ s₂) :
+    s₁.cap = s₂.cap := (h.bank_eq 0).cap_eq
+
+/-- Querying multiplication output preserves share presence across `AGMWMulPubEq`-equivalent
+states. -/
+theorem AGMWMulPubEq.extractMulShare_isSome {s₁ s₂ : HComMulState} (h : AGMWMulPubEq s₁ s₂)
+    (i : Fin 2) (mId : ℕ) :
+    (agmwExtractMulShare (s₁.stepInput i (.queryMul mId)).1).isSome =
+      (agmwExtractMulShare (s₂.stepInput i (.queryMul mId)).1).isSome := by
+  dsimp only [HComMulState.stepInput]
+  rw [h.cap_eq, h.mul_deliv mId, h.mul_abort mId]
+  have hs := h.mul_isSome mId
+  by_cases hlt : mId < s₂.cap <;> simp only [hlt, ↓reduceIte]
+  by_cases hd : (s₂.mulSlots mId).delivered i = true <;> simp only [hd, ↓reduceIte]
+  · rcases h1 : (s₁.mulSlots mId).shares with _ | ⟨_, _⟩ <;>
+      rcases h2 : (s₂.mulSlots mId).shares with _ | ⟨_, _⟩ <;>
+      simp_all [agmwExtractMulShare]
+  · by_cases ha : (s₂.mulSlots mId).aborted i = true <;> simp [ha]
 
 /-! ### Both-corrupt exact simulation (`0 ∈ C ∧ 1 ∈ C`) -/
 
