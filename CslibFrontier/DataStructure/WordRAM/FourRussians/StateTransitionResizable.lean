@@ -58,9 +58,8 @@ Internal subroutine wrappers (`wrapInitParams`, `wrapInitParams_castAdd`, `wrapR
 `lifted_encode_matches`, `lifted_frontier_le`, `lifted_proj_noninput_eq`, `lifted_rep_supported`,
 `unshifted_rep_of_embed`, `reloc_rep_of_emb`, `mixed_resiz_bank_ok`,
 `mixed_resiz_init_pref`, `liftedDetImpl`, `unshiftedDet_step_exec`,
-`relocZeroDet_step_exec`) are exported so downstream elimination modules
-(`StateTransitionResizableRand`, `StateTransitionFriendly`) share the exact same prefix and
-parameter infrastructure.
+`relocZeroDet_step_exec`) remain exported; `StateTransitionResizableRand` reuses the shared prefix
+and parameter helpers.
 -/
 
 public section

@@ -90,6 +90,8 @@ original library infrastructure.
 family stay private. `wrapDSCode_init_not_readsWidth`, `wrapDSCode_op_not_readsWidth`, and the
 exposed `tableBankDSSim` provide its external interface for
 `FourRussians.AddressSpace.StateTransitionFriendly` and downstream `DSSim` lifters.
+`exists_mixed_ctx`, `mixed_loads_init_params`, and `initParams_triple_fits` are exported for
+`FourRussians.AddressSpace.ObliviousReduce`.
 -/
 
 public section
@@ -758,7 +760,10 @@ with `L.B.cap Lc' Lf = L.B.cap Lc Lf`. -/
 
 /-! ## Mixed `(Lc, Lf)` elimination theorems -/
 
-private theorem exists_mixed_ctx (rm : ResizeMode) (F : MixedOpFamily) {ε : ℝ} (hε : 0 < ε) :
+/-- Package `exists_mixed_lower` with `wrap_overhead_bounds` for the 8-step (or 6-step when no
+sub-table is compatible) `loadInitParamsCode` prefix and 3-word `[Lc, Lf, w]` `.input` suffix in
+resize mode `rm`. -/
+theorem exists_mixed_ctx (rm : ResizeMode) (F : MixedOpFamily) {ε : ℝ} (hε : 0 < ε) :
     ∃ (qTab nScr K₀ aMax cMax w₀ : ℕ) (L : MixedSubLower F qTab nScr K₀ aMax w₀)
       (mScr C_bd wMin : ℕ) (_ : L.B.buildScr ≤ mScr) (_ : nScr ≤ mScr),
       (∀ Lc Lf, 1 + tableLen rm L.B Lc Lf ≤ 1 + (hdrW qTab + L.B.extraWords Lc Lf) ∧
@@ -784,7 +789,10 @@ private theorem exists_mixed_ctx (rm : ResizeMode) (F : MixedOpFamily) {ε : ℝ
       cases decide (∃ t, L.B.isCompat t = true) <;>
         simp only [reduceCtorEq, ↓reduceIte, wrapInitTime] <;> omega)).trans htm⟩
 
-private theorem mixed_loads_init_params {rm : ResizeMode}
+/-- Build the `LoadsInitParams` witness for `loadInitParamsCode` on a trailing `[Lc, Lf, w]` suffix
+without assuming `Fits w Lc`: when some sub-table is compatible, `Fits w Lc` follows from `hfit₂`,
+and otherwise `loadLc = false` leaves `subLcReg = 0` with identical `B.cap` entries. -/
+theorem mixed_loads_init_params {rm : ResizeMode}
     {qTab r_ds mScr w stateWidth outW Lc Lf initFr initPk outL : ℕ} (B : BankSpec qTab)
     {initIn : WordRAM.AddressSpace}
     (hLf_le : Lf ≤ w) (hfit_in : Fits w (initIn.frontier + 3))
@@ -793,7 +801,8 @@ private theorem mixed_loads_init_params {rm : ResizeMode}
     let loadLc := decide (∃ t : Fin qTab, B.isCompat t = true)
     ∃ Lc', B.cap Lc' Lf = B.cap Lc Lf ∧
       LoadsInitParams (rm := rm) w Lc' Lf (if loadLc then 8 else 6)
-        (loadInitParamsCode (σ := Sig rm) ThreeAddressSpacePort.input r_ds qTab mScr loadLc)
+        (loadInitParamsCode (σ := ThreeAddressSpaceSig (.readWrite rm))
+          ThreeAddressSpacePort.input r_ds qTab mScr loadLc)
         (callStore (zeroAddressSpace stateWidth
           (wrapInitFrontier rm (1 + tableLen rm B Lc Lf) initFr))
           (appendWords initIn [Lc, Lf, w]) outW outL) := by
@@ -810,7 +819,9 @@ private theorem mixed_loads_init_params {rm : ResizeMode}
     have hlt : Lc < 2 ^ (Lc + 1) := (Nat.lt_succ_self Lc).trans Nat.lt_two_pow_self
     cases rm <;> dsimp only [wrapInitPeak, tableLen, BankSpec.extraWords] at hfit₂ <;> fits
 
-private theorem initParams_triple_fits {w wid Lc Lf : ℕ}
+/-- Every entry of the trailing parameter triple `[Lc, Lf, w]` fits in `wid` bits when `Lf ≤ w` and
+both `Lc` and `w` fit in `wid` bits. -/
+theorem initParams_triple_fits {w wid Lc Lf : ℕ}
     (hLf_le : Lf ≤ w) (hLc_in : Fits wid Lc) (hw_in : Fits wid w) :
     ∀ v ∈ [Lc, Lf, w], Fits wid v := by
   intro v hv

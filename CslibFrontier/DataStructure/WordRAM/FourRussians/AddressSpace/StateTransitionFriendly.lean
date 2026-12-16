@@ -58,6 +58,12 @@ All results are original library infrastructure.
   full-word (`L = w`) friendly elimination for deterministic and randomized `StateTransitionImpl`.
 * `Cslib.DataStructure.WordRAM.FourRussians.AddressSpace.popcountStack`: end-to-end `.full`
   `Basis.standard` realization of `popcountStackSpec`.
+
+## Implementation notes
+
+`loadFullWordParamsCode` (kept non-exposed), `loadFullWordParamsCode_loads`, and `exists_fw_ctx` are
+exported so `FourRussians.AddressSpace.ObliviousReduce` shares the full-word parameter-loading
+prefix and lowering context.
 -/
 
 public section
@@ -171,11 +177,15 @@ theorem elimFriendly_space_randStateTransition (F : MixedOpFamily) {rm : ResizeM
       exact ⟨bound_of_logWidth hδ hL h0.1, bound_of_logWidth hδ hL h0.2⟩,
     fun C hsw haw hw_in hfit => helim C hsw haw (fits_zero _) hw_in hfit⟩
 
-private def loadFullWordParamsCode (rm : ResizeMode) (r_ds qTab mScr : ℕ) :
+/-- Register-only 3-step prefix loading `(0, w, w)` into `(subLcReg, subLfReg, subWReg)` by lifting
+`initFullWordParamsCode` via `Code.ofCodeRegOnly`. -/
+def loadFullWordParamsCode (rm : ResizeMode) (r_ds qTab mScr : ℕ) :
     Code (ThreeAddressSpaceSig (.readWrite rm)) .standard (r_ds + subAuxCount qTab mScr) :=
   Code.ofCodeRegOnly (initFullWordParamsCode r_ds qTab mScr)
 
-private theorem loadFullWordParamsCode_loads {rm : ResizeMode} {r_ds qTab mScr w : ℕ}
+/-- `loadFullWordParamsCode` satisfies `LoadsInitParams w 0 w 3` from any initial three-port store,
+including when `.state` has frontier `0`. -/
+theorem loadFullWordParamsCode_loads {rm : ResizeMode} {r_ds qTab mScr w : ℕ}
     (st : AddressSpaceStore ThreeAddressSpacePort) :
     LoadsInitParams w 0 w 3 (loadFullWordParamsCode rm r_ds qTab mScr) st := by
   obtain ⟨y₀, hy₀, _, hlc, hlf, hw, hp⟩ :=
@@ -197,7 +207,9 @@ private theorem loadFullWordParamsCode_loads {rm : ResizeMode} {r_ds qTab mScr w
     (Fin.ne_of_val_ne (Nat.ne_of_lt (Nat.lt_add_right 1 i.isLt)))
     (Fin.ne_of_val_ne (Nat.ne_of_lt (Nat.lt_add_right 3 i.isLt)))
 
-private theorem exists_fw_ctx (rm : ResizeMode) (F : MixedOpFamily)
+/-- Package `exists_fw_lower` with `wrap_overhead_bounds` for the 3-step `loadFullWordParamsCode`
+prefix and empty `.input` suffix in resize mode `rm`. -/
+theorem exists_fw_ctx (rm : ResizeMode) (F : MixedOpFamily)
     (hfull : ∀ j, FullWordFriendly (F.friendly j)) (Cw : ℕ) {δ : ℝ} (hδ : 0 < δ) :
     ∃ (qTab nScr K₀ w₀ : ℕ) (L : MixedSubLower F qTab nScr K₀ 1 w₀)
       (mScr C_bd wMin : ℕ) (_ : L.B.buildScr ≤ mScr) (_ : nScr ≤ mScr),
@@ -910,35 +922,6 @@ private def popCellImpl (rm : ResizeMode) {w stateWidth Lc L : ℕ}
     ⟨y.addressSpaces, v.bitIndices.length, v.bitIndices.length, 6, toHaltsPeak hex, rfl, hdec,
       hrep', le_rfl⟩
 
-private theorem exists_fits_sqrt {wMin C_bd slack : ℕ} {extra : ℕ → ℕ}
-    (hbd : ∀ {w M : ℕ}, w ≤ logWidth 1 M →
-      (extra w : ℝ) ≤ (C_bd : ℝ) * (max M 1 : ℝ) ^ (1 / 2 : ℝ)) :
-    ∃ w, max 4 wMin ≤ w ∧ Fits w (extra w + slack) := by
-  let k := max 4 wMin + C_bd + slack + 1
-  let w := 2 * k
-  have hw_log : w ≤ logWidth 1 (2 ^ w) := by
-    simp [logWidth, Nat.log_pow (by decide : 1 < 2)]
-  have hrpow : (max ((2 ^ w : ℕ) : ℝ) 1) ^ (1 / 2 : ℝ) = ((2 ^ k : ℕ) : ℝ) := by
-    have h1 : (1 : ℝ) ≤ ((2 ^ w : ℕ) : ℝ) := by exact_mod_cast Nat.one_le_two_pow
-    rw [max_eq_left h1, Nat.cast_pow, Nat.cast_ofNat, ← Real.rpow_natCast (2 : ℝ) w,
-      ← Real.rpow_mul (by norm_num : (0 : ℝ) ≤ 2)]
-    have hexp : (w : ℝ) * (1 / 2 : ℝ) = (k : ℝ) := by
-      simp only [w, Nat.cast_mul, Nat.cast_ofNat]
-      ring
-    rw [hexp, Real.rpow_natCast, Nat.cast_pow, Nat.cast_ofNat]
-  have hex_nat : extra w ≤ C_bd * 2 ^ k := by
-    have h := hbd hw_log
-    rw [hrpow, ← Nat.cast_mul] at h
-    exact_mod_cast h
-  have hk_lt : k < 2 ^ k := Nat.lt_two_pow_self
-  have hlt : extra w + slack < 2 ^ k * 2 ^ k := by
-    have h1 : (C_bd + 1) * 2 ^ k ≤ 2 ^ k * 2 ^ k :=
-      Nat.mul_le_mul_right _ (by omega)
-    have h2 : slack < 2 ^ k := by omega
-    nlinarith
-  have hpow : 2 ^ w = 2 ^ k * 2 ^ k := by rw [← pow_add, ← two_mul]
-  exact ⟨w, by omega, show extra w + slack < 2 ^ w by rwa [hpow]⟩
-
 -- `elimMixed_stateTransition` and `elimMixed_randStateTransition` on `.fixed` (`Lc = 1, Lf = 4`),
 -- `w < stateWidth = w + 2`, nonempty `initInput`, `initFrontier = 1`, `¬ReadsWidth`, and live runs.
 private example :
@@ -1083,8 +1066,7 @@ private example :
       tr.ops = [.push 11, .query, .pop, .query] := by
   obtain ⟨r, wm, _, Cbd, len, ex, _, P, hlen, hlog, hst⟩ :=
     popcountStack 1 (δ := 1 / 2) (by norm_num)
-  obtain ⟨w, hw, hfit⟩ := exists_fits_sqrt (wMin := wm) (C_bd := Cbd) (slack := 2)
-    (fun h => (hlog h).1)
+  obtain ⟨w, hw, hfit⟩ := exists_fits_sqrt (max 4 wm) 2 (fun h => (hlog h).1)
   obtain ⟨C, _, hpk, _, hipk, _⟩ := hst ((le_max_right 4 wm).trans hw)
   have h11 : Fits w 11 := Fits.mono (by decide : Fits 4 11) ((le_max_left 4 wm).trans hw)
   have hle := hlen w
@@ -1130,8 +1112,7 @@ private example :
     elimFriendly_fullWord_randStateTransition popcountFamily
       (Fin.forall_fin_one.mpr popcountBitOp_fullWordFriendly) popcountStackRaw 1 (δ := 1 / 2)
       (by norm_num)
-  obtain ⟨w, hw, hfit⟩ := exists_fits_sqrt (wMin := wm) (C_bd := Cbd) (slack := 2)
-    (fun h => (hlog h).1)
+  obtain ⟨w, hw, hfit⟩ := exists_fits_sqrt (max 4 wm) 2 (fun h => (hlog h).1)
   obtain ⟨C, _, _, _, _, _, hpk, _, hipk, _⟩ :=
     hel (popcountStackRawImpl (w := w) (by omega)).toRandomized (fun _ => le_rfl)
       ((le_max_right 4 wm).trans hw)

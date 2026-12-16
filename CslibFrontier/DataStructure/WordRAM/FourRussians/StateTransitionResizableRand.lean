@@ -57,9 +57,9 @@ K_init * extra Lc Lf` (`K_init = 9`).
 
 ## Implementation notes
 
-`liftedRandImpl`, `rand_step_bridge`, `unshiftedRand_step_exec`, and `relocZeroRand_step_exec` are
-exported so downstream elimination modules (`StateTransitionFriendly`) share the exact same
-randomized step lifting without duplicating step-compilation proofs.
+`liftedRandImpl`, `rand_step_bridge`, `unshiftedRand_step_exec`, and `relocZeroRand_step_exec`
+remain exported as randomized step-lifting helpers (with `rand_step_bridge` supporting
+`@[expose] noncomputable def liftedRandImpl`).
 -/
 
 public section
