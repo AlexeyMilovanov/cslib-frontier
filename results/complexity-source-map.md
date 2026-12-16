@@ -13,6 +13,11 @@ The [results registry](README.md) records individual source checks.
 
 ## Matrix multiplication
 
+The [optional comparison](../comparisons/MatrixExponent/README.md) imports the pinned OpenAI
+proof and derives the exact square exponent, tagged-permutation hardness over finite fields
+and the unrestricted Boolean circuit bound for element distinctness on Frontier's definitions.
+The following progress report concerns the native development without that import.
+
 OpenAI's [Lean proof](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/lean/OAI/LinearAlgebra/SpectralBooks/ExactExponent.lean) contains
 `square_exponent`, `dual_exponent` and `rectangular_exponent`. Its
 [scope statement](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/lean/docs/107.md) specifies formal polynomial identities over every field.
