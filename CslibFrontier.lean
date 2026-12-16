@@ -9653,6 +9653,7 @@ public import CslibFrontier.Foundations.Analysis.Calculus.LipschitzDeriv
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Truth
 public import CslibFrontier.Probability.PairwiseIndependentHash.Toeplitz
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Charpoly.EvalDeterminant
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeOccurrenceClaim
 public import CslibFrontier.Foundations.Data.Code.MacWilliamsGleasonAndMDS
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.CircuitImbalance
 public import CslibFrontier.Algorithms.Lean.Query.Select.Defs
