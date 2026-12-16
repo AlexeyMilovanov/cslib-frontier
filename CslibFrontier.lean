@@ -2110,6 +2110,7 @@ public import CslibFrontier.Computability.WordRAM.Realization.RandomCost
 public import CslibFrontier.Logics.Propositional.Resolution.TreeLikePigeonhole
 public import CslibFrontier.Foundations.Data.Matrix.Permanent.TwoEntrySelector
 public import CslibFrontier.Crypto.Protocols.Labrador.RingLs18
+public import CslibFrontier.Foundations.RingTheory.LaurentSeries.PlaceBranch
 public import CslibFrontier.Computability.WordRAM.Trace.AdjacentCircuit
 public import CslibFrontier.Foundations.Data.Nat.Bitwise.SwarOnes
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CornerFaces
