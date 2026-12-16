@@ -111,6 +111,27 @@ theorem PlacedPatch.Arc.incident_of_vertex_mem_support
   have ends := tile.planar.avoidsVertices i.val i.isLt w hw (support_eq ▸ h)
   rwa [edge] at ends
 
+/-- A supported template vertex gives both the incident label and the oriented endpoint. -/
+theorem PlacedPatch.Arc.contact_at_vertex {tile : PlacedPatch V} {u v w : ℕ}
+    (arc : tile.Arc u v) (hw : w ∈ (patchTemplateGraph tile.instruction).vertices) {q : Point}
+    (pos : (patchTemplateGraph tile.instruction).drawingPosition tile.drawing w = q)
+    (hit : realPoint q ∈ support arc.route) :
+    (w = u ∨ w = v) ∧ (arc.route.head? = some q ∨ arc.route.getLast? = some q) := by
+  have incident := arc.incident_of_vertex_mem_support hw (pos.symm ▸ hit)
+  refine ⟨incident, ?_⟩
+  rcases incident with rfl | rfl
+  · exact Or.inl (arc.start.trans (congrArg some pos))
+  · exact Or.inr (arc.finish.trans (congrArg some pos))
+
+/-- A common disjointness bound for the listed local routes applies to their oriented arcs. -/
+theorem PlacedPatch.Arc.disjoint_of_supporting_routes {tile : PlacedPatch V} {u v : ℕ}
+    (arc : tile.Arc u v) {S : Set (ℝ × ℝ)}
+    (apart : ∀ s ∈ tile.drawing.routes, Disjoint S (support s)) :
+    Disjoint S (support arc.route) := by
+  obtain ⟨s, hs, trace⟩ := arc.supporting_route
+  rw [trace]
+  exact apart s hs
+
 private theorem PlacedPatch.Arc.avoids {tile : PlacedPatch V} {u v w : ℕ}
     (arc : tile.Arc u v) (hw : w ∈ (patchTemplateGraph tile.instruction).vertices)
     (hu : w ≠ u) (hv : w ≠ v) :

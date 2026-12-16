@@ -17198,6 +17198,7 @@ public import CslibFrontier.Probability.BitString.AffineHash.Word
 public import CslibFrontier.Computability.Circuit.Boolean.Majority
 public import CslibFrontier.Algorithms.Lean.Query.Matroid.IndepQuery
 public import CslibFrontier.Foundations.Order.AntitoneSwap
+public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.GridTransferContacts
 public import CslibFrontier.Crypto.Primitives.PRP.Finite
 public import CslibFrontier.Computability.Circuit.Boolean.IntegerMultWireLB.RadixConstruction
 public import CslibFrontier.Computability.WordRAM.OfTuring

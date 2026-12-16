@@ -110,9 +110,8 @@ private theorem hostReturn_disjoint_tileArc (F : Formula n) (hF : F.isEmpty = fa
     {V : Type} {tile : PlacedPatch V} {w h : ℕ} (fit : Graph.drawingFits tile.drawing w h)
     (height : h ≤ 60 * F.length + 40 * n) {u v : ℕ} (arc : tile.Arc u v) :
     Disjoint (support (hostReturn F)) (support arc.route) := by
-  obtain ⟨s, hs, trace⟩ := arc.supporting_route
-  rw [trace]
-  exact hostReturn_disjoint_bounded F hF height (fit.2 s hs)
+  exact arc.disjoint_of_supporting_routes fun s hs =>
+    hostReturn_disjoint_bounded F hF height (fit.2 s hs)
 
 private theorem clauseArm_hostReturn_contact (F : Formula n) (hF : F.isEmpty = false)
     (c : Fin F.length) (literal : Fin 3) {p : ℝ × ℝ}
@@ -310,15 +309,7 @@ private theorem complementArc_hostReturn_contact (F : Formula n) (v : Fin (n + 1
       change k ∈ ExclusiveOr.slabGraph.vertices
       rw [ExclusiveOr.slabGraph_vertices, List.mem_range]
       omega
-    have hit : p = realPoint (ExclusiveOr.slabGraph.drawingPosition (variableComplement F v) k) :=
-      atA.trans (congrArg realPoint pos).symm
-    have supportMem : realPoint (ExclusiveOr.slabGraph.drawingPosition (variableComplement F v) k) ∈
-        support arc.route := hit ▸ hq
-    have ends := arc.incident_of_vertex_mem_support mem supportMem
-    refine ⟨ends, ?_⟩
-    rcases ends with rfl | rfl
-    · exact Or.inl (arc.start.trans (congrArg some pos))
-    · exact Or.inr (arc.finish.trans (congrArg some pos))
+    exact arc.contact_at_vertex mem pos (atA ▸ hq)
   rcases hostReturn_complement_contact F v hr hp (trace ▸ hq) with ⟨last, atA⟩ | ⟨empty, first, atA⟩
   · have pos := complementTerminal F v false true
     rw [last] at pos

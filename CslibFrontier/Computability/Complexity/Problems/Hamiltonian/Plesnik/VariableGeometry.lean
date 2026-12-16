@@ -1295,6 +1295,16 @@ private theorem fanLeft_eq (F : Formula n) :
     (fanLeft F : ℝ) = 47 * ((lastCol F).val : ℝ) + 46 := by
   simp [fanLeft, relayPoint]
 
+/-- For a nonempty formula, the lower transfer lies strictly to the right of the
+clause caps and the turn into the first relay column. -/
+theorem relayToStations_disjoint_of_west (F : Formula n) (hF : 0 < F.length)
+    {r : Route} (west : ∀ p ∈ support r, p.1 ≤ 46) :
+    Disjoint (support (relayToStations F)) (support r) := by
+  refine Set.disjoint_left.mpr fun p hp hq => ?_
+  have hx := (relayToStations_support F hp).1.1
+  rw [fanLeft_eq, lastCol_val] at hx
+  cast_linarith only [hx, west p hq, hF]
+
 /-- The lower transfer uses the corridor to the right of all relay tiles. -/
 theorem relayToStations_disjoint_tile (F : Formula n) (j : Fin (columns F))
     (i : Fin (column F j).length) {r : Route} (hr : r ∈ (placedTile F j i).routes) :
@@ -1303,10 +1313,7 @@ theorem relayToStations_disjoint_tile (F : Formula n) (j : Fin (columns F))
   have hx := (relayToStations_support F hp).1.1
   have ht := (placedTile_support_bounds F j i hr hq).1.2
   have hj : (j.val : ℝ) ≤ (lastCol F).val := by
-    exact_mod_cast (show j.val ≤ (lastCol F).val by
-      have h := j.isLt
-      simp only [lastCol]
-      omega)
+    exact_mod_cast column_le_lastCol F j
   rw [fanLeft_eq] at hx
   linarith
 
@@ -1438,6 +1445,60 @@ theorem relayToStations_complement_contact (F : Formula n) (v : Fin (n + 1))
   have hv : v.val = 0 := by omega
   rw [rank] at hleft
   exact ⟨hv, Prod.ext (le_antisymm hx hleft) hheight⟩
+
+/-- A bare station rail meets the transfer only at the first station's entry. -/
+theorem relayToStations_emptyStation_contact (F : Formula n) (rank : ℕ)
+    {p : ℝ × ℝ} (hp : p ∈ support (relayToStations F))
+    (hq : p ∈ support (emptyStationRoute F rank)) :
+    rank = 0 ∧ p = realPoint (variableRailPoint F 0 false) := by
+  obtain ⟨hx, hlo, _⟩ := emptyStationRoute_support F rank hq
+  obtain ⟨rfl, hy⟩ := firstStation_of_low F rank hlo (relayToStations_support F hp).2.1.2
+  exact ⟨rfl, Prod.ext hx hy⟩
+
+private theorem relayToStations_lt_station_exit (F : Formula n) (rank : ℕ)
+    {p : ℝ × ℝ} (hp : p ∈ support (relayToStations F)) :
+    p.2 < ((variableRailPoint F rank true).2 : ℝ) := by
+  have htop := (relayToStations_support F hp).2.1.2
+  have h₀ : (variableRailPoint F 0 false).2 = 8 := by
+    simp [variableRailPoint, variableBaseHeight_zero]
+  have h₁ := station_entry_mono F (Nat.zero_le rank)
+  have h₂ := (variableRailPoint_order F rank).1
+  cast_linarith only [htop, h₀, h₁, h₂]
+
+/-- The inter-station bridges start above the lower transfer. -/
+theorem relayToStations_disjoint_variableBridge (F : Formula n) (rank : ℕ) :
+    Disjoint (support (relayToStations F)) (support (variableBridge F rank)) :=
+  Set.disjoint_left.mpr fun _ hp hq =>
+    (relayToStations_lt_station_exit F rank hp).not_ge (variableBridge_support F rank hq).2.1
+
+private theorem relayToStations_lt_fanHeight (F : Formula n) (lane : Fin (grouped F).length)
+    (upper : Bool) {p : ℝ × ℝ} (hp : p ∈ support (relayToStations F)) :
+    p.2 < (fanHeight F lane upper : ℝ) := by
+  have lo : (variableRailPoint F (laneRank F lane) false).2 < (fanHeight F lane upper : ℤ) :=
+    (fanHeight_between_station_ends F lane upper).1
+  have low := (variableRailPoint_height F (laneRank F lane) false
+    ((bucketRank_lt (target F (grouped F)[lane.val])).le.trans (Nat.le_succ _))).1
+  have hi := (relayToStations_support F hp).2.1.2
+  cast_linarith only [lo, low, hi]
+
+/-- The lower transfer is below every link between successive fan tiles. -/
+theorem relayToStations_disjoint_fanRail (F : Formula n) {a b : Fin (grouped F).length}
+    (hab : a < b) : Disjoint (support (relayToStations F)) (support (fanRail F a b)) :=
+  Set.disjoint_left.mpr fun _ hp hq =>
+    (relayToStations_lt_fanHeight F a true hp).not_ge (fanRail_support F a b hab hq).2.1
+
+/-- A station's fan connector can meet the transfer only at the first station's entry. -/
+theorem relayToStations_stationFan_contact (F : Formula n) (lane : Fin (grouped F).length)
+    (exit : Bool) {p : ℝ × ℝ} (hp : p ∈ support (relayToStations F))
+    (hq : p ∈ support (stationFanConnector F lane exit)) :
+    exit = false ∧ bucketRank (target F (grouped F)[lane.val]) = 0 ∧
+      p = realPoint (variableRailPoint F 0 false) := by
+  obtain ⟨hx, hlo, _⟩ := stationFanConnector_support F lane exit hq
+  cases exit
+  · change ((variableRailPoint F (laneRank F lane) false).2 : ℝ) ≤ p.2 at hlo
+    obtain ⟨rank, hy⟩ := firstStation_of_low F _ hlo (relayToStations_support F hp).2.1.2
+    exact ⟨rfl, rank, Prod.ext (by simpa [realPoint, variableRailPoint] using hx) hy⟩
+  · exact ((relayToStations_lt_fanHeight F lane true hp).not_ge hlo).elim
 
 private def outsideTurn (rail top entry : ℤ) : Route :=
   [(rail, top), (rail, top + 1), (-6, top + 1), (-6, -2), (entry, -2), (entry, 8)]
