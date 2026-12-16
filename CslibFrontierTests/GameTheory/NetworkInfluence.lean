@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.GameTheory.Network.InfluenceMaximization
 import CslibFrontier.GameTheory.Network.ReverseInfluenceSampling.FixedSample
+import CslibFrontier.GameTheory.Network.TriggeringModel.Cascade
+import CslibFrontier.GameTheory.Network.TriggeringModel.Instances
 import CslibFrontier.Algorithms.WordRAM.ReverseInfluenceSampling
 import CslibFrontier.Probability.PMF.ToReal
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -49,6 +51,7 @@ and `CslibFrontier.GameTheory.Network.ReverseInfluenceSampling`.
    The fixed-sample tests cover selection bias, a seed that fails the approximation bound
    and the success probability. Budget tests check conditional hit probabilities,
    extra slots, exhausted candidate lists and the effect of repeated samples.
+7. **Triggering sets** checks dependent incoming edges and the role of self-loops.
 8. **Clocked RIS** checks the decoded output law and a nontrivial approximation on two vertices.
 -/
 
@@ -638,6 +641,90 @@ example :
   rw [h₁, h₂, h₃]
   simp only [f, rrCoverage_eq_card_filter, marginalGain_rrCoverage]
   norm_cast
+
+/-! ## 7. Triggering sets -/
+
+section Triggering
+
+open Cslib.Probability Finset
+
+-- IC can miss both seeds. The LT weights exhaust the available mass.
+private example :
+    ((veeIC.toTriggeringModel.trigger 2).toOuterMeasure
+      {r | Disjoint ({0, 1} : Finset (Fin 3)) r.val}).toReal = 1 / 3 ∧
+    ((veeLinear.toTriggeringModel.trigger 2).toOuterMeasure
+      {r | Disjoint ({0, 1} : Finset (Fin 3)) r.val}).toReal = 0 := by
+  rw [veeIC.prob_disjoint_trigger, veeLinear.prob_disjoint_trigger]
+  norm_num [veeIC, veeLinear]
+
+-- Both incoming edges are live together or absent together, each with probability 1/2.
+private noncomputable def paired : TriggeringModel veeDigraph where
+  trigger v := (PMF.uniformOfFintype Bool).map fun b =>
+    if h : v = 2 ∧ b = true then
+      ⟨{0, 1}, by intro u hu; simpa [veeDigraph, h.1] using hu⟩
+    else ⟨∅, by simp⟩
+
+private example : paired.activeSetProb {0, 1} {0, 1} = 1 / 2 := by
+  let B : Finset (Fin 3) := {0, 1}
+  let H := TriggeringModel.graph (G := veeDigraph)
+  have he : H ⁻¹' {g | liveReachable g B = B} =
+      (fun x => x 2) ⁻¹' {r : TriggeringModel.Reply veeDigraph 2 | r.val = ∅} := by
+    ext x
+    change liveReachable (H x) B = B ↔ (x 2).val = ∅
+    constructor
+    · intro h
+      refine eq_empty_of_forall_notMem fun u hu => ?_
+      have hB : u ∈ B := by simpa [B, veeDigraph] using (x 2).property u hu
+      have hv : (2 : Fin 3) ∈ liveReachable (H x) B :=
+        mem_liveReachable.mpr ⟨u, hB, .single hu⟩
+      rw [h] at hv
+      exact (by decide : (2 : Fin 3) ∉ ({0, 1} : Finset (Fin 3))) hv
+    · intro hx
+      refine liveReachable_eq_self_of_closed fun u _ v huv => ?_
+      have hv : v = 2 := by
+        exact (of_decide_eq_true (show decide ((u = 0 ∨ u = 1) ∧ v = 2) = true from
+          (x v).property u huv)).2
+      subst v
+      change u ∈ (x 2).val at huv
+      simp [hx] at huv
+  rw [TriggeringModel.activeSetProb, TriggeringModel.liveGraphLaw, PMF.toOuterMeasure_map_apply]
+  change ((PMF.pi paired.trigger).toOuterMeasure (H ⁻¹' {g | liveReachable g B = B})).toReal = _
+  rw [he, ← PMF.toOuterMeasure_map_apply, PMF.pi_map_eval, paired, PMF.toOuterMeasure_map_apply,
+    PMF.toOuterMeasure_apply, tsum_fintype, Fintype.sum_bool]
+  norm_num [Set.indicator, PMF.uniformOfFintype_apply]
+
+-- Self-loops can change local avoidance probabilities without changing any final set.
+private abbrev loops : Digraph Unit := Digraph.mk' fun _ _ => true
+
+private noncomputable def never : IndependentCascadeModel loops where
+  edgeProb _ _ := 0
+  edgeProb_nonneg _ _ := le_rfl
+  edgeProb_le_one _ _ := zero_le_one
+  edgeProb_eq_zero_of_not_adj _ _ _ := rfl
+
+private noncomputable def selfTrigger : TriggeringModel loops where
+  trigger v := PMF.pure ⟨{v}, by simp [loops]⟩
+
+private example :
+    (∀ S A, selfTrigger.activeSetProb S A =
+      never.toCascadeModel.activeSetProb (CascadeModel.defaultNextEdge loops) S A) ∧
+    ((selfTrigger.trigger ()).toOuterMeasure {r | Disjoint ({()} : Finset Unit) r.val}).toReal ≠
+      never.toCascadeModel.survivalProb () {()} := by
+  constructor
+  · intro S A
+    apply selfTrigger.activeSetProb_eq_of_survival _ _ CascadeModel.validNextEdge_defaultNextEdge
+    intro v X hv _
+    have he : X = ∅ := Finset.eq_empty_of_forall_notMem fun u hu =>
+      hv (Subsingleton.elim u v ▸ hu)
+    rw [he, CascadeModel.survivalProb_empty]
+    rw [selfTrigger, PMF.toOuterMeasure_pure_apply]
+    simp
+  · rw [show ({()} : Finset Unit) = insert () ∅ from rfl,
+      never.toCascadeModel.survivalProb_insert () (notMem_empty _), CascadeModel.survivalProb_empty]
+    rw [selfTrigger, PMF.toOuterMeasure_pure_apply]
+    simp [never]
+
+end Triggering
 
 /-! ## 8. Clocked reverse influence sampling on a single arc -/
 

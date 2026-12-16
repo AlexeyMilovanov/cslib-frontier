@@ -8,12 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.Lean.DFS.Basic
+public import CslibFrontier.GameTheory.Network.EdgeTrials
 public import CslibFrontier.GameTheory.Network.ReverseReachability
 public import CslibFrontier.Languages.Probabilistic.Oracle.EvalPure
 public import CslibFrontier.Languages.Probabilistic.QueryCount
-public import CslibFrontier.Probability.PMF.Coin
 import CslibFrontier.Languages.Probabilistic.Oracle.ReadOnce
-import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
 # Reverse exploration on incoming adjacency lists
@@ -26,7 +25,6 @@ one dummy self-loop. These choices preserve the visited set but can change the s
 ## Main definitions
 
 * `rrAdj` preserves the order of incoming lists in a single-root DFS.
-* `IndependentCascadeModel.edgeBias` and `edgeTrial` supply the bias and law of a slot.
 
 ## Main results
 
@@ -88,16 +86,6 @@ theorem visited_dfs_rrAdj {H : Digraph V} [DecidableRel H.Adj]
 
 namespace IndependentCascadeModel
 
-/-- Activation probability of the directed edge from `u` to `v`, as a Bernoulli bias. -/
-@[expose] def edgeBias {W : Type*} {D : Digraph W} (model : IndependentCascadeModel D)
-    (u v : W) : Set.Icc (0 : ℝ) 1 :=
-  ⟨model.edgeProb u v, model.edgeProb_nonneg u v, model.edgeProb_le_one u v⟩
-
-/-- Law of the reply to an ordered edge query, shared by the DFS and its simulation. -/
-@[expose] noncomputable def edgeTrial {W : Type*} {D : Digraph W}
-    (model : IndependentCascadeModel D) (e : W × W) : PMF Bool :=
-  PMF.coin (model.edgeBias e.1 e.2)
-
 open scoped Classical in
 /-- Adaptive edge trials have the same output law as first drawing an entire live graph,
 provided every ordered pair is queried at most once on each path. No assumption on the
@@ -109,24 +97,9 @@ theorem evalWith_edgeTrials {W α : Type} [Fintype W] [DecidableEq W] {D : Digra
     (PMF.ofRealWeights ⟨liveGraphWeight_nonneg model, model.sum_liveGraphWeight⟩).map
       fun H => OracleComp.evalPure (fun e => decide (H.Adj e.1 e.2)) prog := by
   classical
-  let graph (t : W × W → Bool) : Digraph W := ⟨fun u v => t (u, v) = true⟩
-  have hinj : Function.Injective graph := by
-    intro t t' ht
-    funext ⟨u, v⟩
-    have he := congrArg (fun H : Digraph W => H.Adj u v) ht
-    simpa [graph] using he
-  have hlaw : (PMF.pi model.edgeTrial).map graph =
-      PMF.ofRealWeights ⟨liveGraphWeight_nonneg model, model.sum_liveGraphWeight⟩ := by
-    ext H
-    let t (e : W × W) := decide (H.Adj e.1 e.2)
-    have he : H = graph t := by ext u v; simp [graph, t]
-    rw [he, PMF.map_apply_of_injective _ hinj]
-    ennreal_to_real
-    rw [PMF.pi_apply, ENNReal.toReal_prod, PMF.ofRealWeights_toReal, liveGraphWeight]
-    exact Finset.prod_congr rfl fun e _ => by
-      simp [edgeTrial, edgeBias, graph, PMF.coin_apply_toReal]
-  rw [OracleComp.evalWith_eq_pi_map_of_isCostBounded _ _ h, ← hlaw, PMF.map_comp]
-  simp [Function.comp_def, graph]
+  rw [OracleComp.evalWith_eq_pi_map_of_isCostBounded _ _ h,
+    ← model.map_edgeTrial_eq_liveGraphLaw, PMF.map_comp]
+  simp [Function.comp_def]
 
 end IndependentCascadeModel
 

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Combinatorics.Digraph.Branching
 public import CslibFrontier.GameTheory.Network.InfluenceMaximization
 public import CslibFrontier.Probability.PMF.Simplex
+public import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.UniformBridge
 
@@ -61,6 +62,20 @@ theorem mem_liveReachable_iff_inter_reverse_nonempty {H : Digraph V} {S : Finset
   exact exists_congr fun s => and_congr_right fun _ =>
     (Relation.reflTransGen_swap (r := H.Adj) (a := u) (b := s)).symm
 
+/-- The expected reachable count for any random graph is the vertex count times
+the chance of hitting a reverse reachable set from an independent uniform root. -/
+theorem expect_card_liveReachable_eq_card_mul_rr_hit [Nonempty V]
+    (μ : PMF (Digraph V)) (S : Finset V) :
+    PMF.expect μ (fun H => ((liveReachable H S).card : ℝ)) =
+      Fintype.card V * ((μ.bind fun H =>
+        (PMF.uniformOfFintype V).map (liveReachableFrom H.reverse)).toOuterMeasure
+          {R | (S ∩ R).Nonempty}).toReal := by
+  rw [PMF.expect, PMF.toOuterMeasure_bind_toReal, mul_sum]
+  refine sum_congr rfl fun H _ => ?_
+  rw [PMF.toOuterMeasure_map_apply, mul_left_comm, Set.preimage_ofPred_eq,
+    ← PMF.card_filter_univ_eq_card_mul_toOuterMeasure_uniformOfFintype]
+  simp only [← mem_liveReachable_iff_inter_reverse_nonempty, filter_mem_eq_inter, univ_inter]
+
 namespace IndependentCascadeModel
 
 variable [Nonempty V] {G : Digraph V} (IC : IndependentCascadeModel G)
@@ -78,11 +93,9 @@ formula identifies the paper's expected forward reachability count with `IC.infl
 theorem influence_eq_card_mul_rr_hit [DecidableRel G.Adj] (S : Finset V) :
     IC.influence S =
       Fintype.card V * (IC.rrLaw.toOuterMeasure {R | (S ∩ R).Nonempty}).toReal := by
-  rw [IC.influence_eq_sum_liveGraphWeight, rrLaw, PMF.toOuterMeasure_bind_toReal, mul_sum]
-  refine sum_congr rfl fun H _ => ?_
-  rw [PMF.ofRealWeights_toReal, PMF.toOuterMeasure_map_apply, mul_left_comm,
-    Set.preimage_ofPred_eq, ← PMF.card_filter_univ_eq_card_mul_toOuterMeasure_uniformOfFintype]
-  simp only [← mem_liveReachable_iff_inter_reverse_nonempty, filter_mem_eq_inter, univ_inter]
+  rw [IC.influence_eq_sum_liveGraphWeight, IndependentCascadeModel.rrLaw,
+    ← expect_card_liveReachable_eq_card_mul_rr_hit]
+  simp only [PMF.expect, PMF.ofRealWeights_toReal]
 
 end IndependentCascadeModel
 
