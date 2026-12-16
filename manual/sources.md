@@ -1531,6 +1531,14 @@ McGraw-Hill, New York, 1968 (bibliography key `Berlekamp1968`).
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal section or theorem locators are claimed.
 Cited alongside [massey1969](#massey1969) in [`KrylovWiedemann.lean`](../CslibFrontier/Algorithms/WordRAM/SparseLinearAlgebra/KrylovWiedemann.lean) for the Berlekamp–Massey minimal linear recurrence algorithm over finite fields.
 
+<a id="bertonidaemenpeetersvanassche2008"></a>
+## bertonidaemenpeetersvanassche2008
+
+Guido Bertoni, Joan Daemen, Michaël Peeters, and Gilles Van Assche.
+"On the Indifferentiability of the Sponge Construction."
+*Advances in Cryptology – EUROCRYPT 2008*, Lecture Notes in Computer Science 4965, pp. 181–197, Springer, 2008 (bibliography key `BertoniDaemenPeetersVanAssche2008`). https://doi.org/10.1007/978-3-540-78967-3_11 . Bibliographic metadata as in `references.bib`; the primary PDF was not inspected locally in this pass, so internal theorem, section, and page locators are not attributed here and no `CslibFrontierResults/` entry is registered yet.
+Cited in [Sponge.lean](../CslibFrontier/Crypto/Primitives/Hash/Sponge.lean), [SpongeSecurity.lean](../CslibFrontier/Crypto/Primitives/Hash/SpongeSecurity.lean), [Indifferentiability.lean](../CslibFrontier/Crypto/Primitives/Hash/Indifferentiability.lean), [SpongeBasic.lean](../CslibFrontier/Crypto/Primitives/Hash/Indifferentiability/SpongeBasic.lean), [SpongeSim.lean](../CslibFrontier/Crypto/Primitives/Hash/Indifferentiability/SpongeSim.lean), [SpongeInv.lean](../CslibFrontier/Crypto/Primitives/Hash/Indifferentiability/SpongeInv.lean), and [Indifferentiability/Sponge.lean](../CslibFrontier/Crypto/Primitives/Hash/Indifferentiability/Sponge.lean) for the sponge construction, `pad10*` padding, and the random-transformation / random-permutation indifferentiability bounds.
+
 <a id="bermangaray1989"></a>
 ## bermangaray1989
 
@@ -3293,7 +3301,7 @@ Graham Cormode, S. Muthukrishnan.
 Jean-Sébastien Coron, Yevgeniy Dodis, Cécile Malinaud, and Prashant Puniya.
 "Merkle-Damgård Revisited: How to Construct a Hash Function."
 *Advances in Cryptology – CRYPTO 2005*, LNCS 3621, pp. 430–448, Springer, 2005 (bibliography key `CoronDodisMalinaudPuniya2005`). https://doi.org/10.1007/11535218_26 . Bibliographic metadata and DOI verified via Crossref and OpenAlex (`W1939171670`) on 2026-12-10 UTC; the primary PDF was not inspected locally on disk in this pass, so internal theorem, section, and page locators are not attributed here and no `CslibFrontierResults/` entry is registered yet.
-Cited in [PlainMD.lean](../CslibFrontier/Crypto/Primitives/Hash/Indifferentiability/PlainMD.lean), [PrefixFreeMDBasic.lean](../CslibFrontier/Crypto/Primitives/Hash/Indifferentiability/PrefixFreeMDBasic.lean), [PrefixFreeMDSim.lean](../CslibFrontier/Crypto/Primitives/Hash/Indifferentiability/PrefixFreeMDSim.lean), and [PrefixFreeMD.lean](../CslibFrontier/Crypto/Primitives/Hash/Indifferentiability/PrefixFreeMD.lean) for the plain Merkle–Damgård length-extension distinguisher lower bound and the tree-tracking prefix-free Merkle–Damgård indifferentiability upper bound.
+Cited in [PlainMD.lean](../CslibFrontier/Crypto/Primitives/Hash/Indifferentiability/PlainMD.lean), [PrefixFreeMDBasic.lean](../CslibFrontier/Crypto/Primitives/Hash/Indifferentiability/PrefixFreeMDBasic.lean), [PrefixFreeMDSim.lean](../CslibFrontier/Crypto/Primitives/Hash/Indifferentiability/PrefixFreeMDSim.lean), [PrefixFreeMD.lean](../CslibFrontier/Crypto/Primitives/Hash/Indifferentiability/PrefixFreeMD.lean), and [Indifferentiability.lean](../CslibFrontier/Crypto/Primitives/Hash/Indifferentiability.lean) for the plain Merkle–Damgård length-extension distinguisher lower bound and the tree-tracking prefix-free Merkle–Damgård indifferentiability upper bound.
 
 <a id="correaschulzstiermoses04"></a>
 ## correaschulzstiermoses04
@@ -7972,7 +7980,7 @@ Cited in [AlmostEntropicCone.lean](../CslibFrontier/Probability/AlmostEntropicCo
 Ueli Maurer, Renato Renner, and Clemens Holenstein.
 "Indifferentiability, Impossibility Results on Reductions, and Applications to the Random Oracle Methodology."
 *Theory of Cryptography*, LNCS 2951, pp. 21–39, Springer, 2004 (bibliography key `MaurerRennerHolenstein2004`). https://doi.org/10.1007/978-3-540-24638-1_2 . Bibliographic metadata and DOI verified via Crossref and OpenAlex (`W1689385595`) on 2026-12-10 UTC; the primary PDF was not inspected locally on disk in this pass, so internal theorem, section, and page locators are not attributed here and no `CslibFrontierResults/` entry is registered yet.
-Cited in [Basic.lean](../CslibFrontier/Crypto/Primitives/Hash/Indifferentiability/Basic.lean) for the indifferentiability framework.
+Cited in [Basic.lean](../CslibFrontier/Crypto/Primitives/Hash/Indifferentiability/Basic.lean) and [Indifferentiability.lean](../CslibFrontier/Crypto/Primitives/Hash/Indifferentiability.lean) for the indifferentiability framework.
 
 <a id="may52"></a>
 ## may52
