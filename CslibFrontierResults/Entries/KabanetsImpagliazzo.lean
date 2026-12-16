@@ -80,11 +80,20 @@ register_result "kabanets-impagliazzo" where
     PITInP, coRP encBits ⊆ NP encBits, or BPP encBits = P encBits (with coRP encBits ⊆ P \
     encBits giving PITInP via PITInP_of_coRP_subset_P), either NEXP ⊄ PPoly or permFamily ℤ \
     lacks integer circuits of subexponential bit size (HasSubexpBitSizeIntCircuits, strengthening \
-    ¬ HasPolyBitSizeIntCircuits via HasPolyBitSizeIntCircuits.subexp). Unrestricted VP ℤ \
-    (without constant bit-length bounds), AlgP/poly with division (AroraBarak07 Theorems 16.21 \
-    and 16.23, Remark 16.22, and Lemma 16.25; KabanetsImpagliazzo2004 rational circuits with \
-    division, Theorem 4.1 and Remark 4.4), and a word-returning PWithFunctionOracle integer \
-    permanent oracle are not bridged here (IntVerification models bit-graph queries under \
-    IntPIT ∈ NP and NP ∩ coNP rather than a verified AroraBarak07 endpoint). Cited AroraBarak07 \
+    ¬ HasPolyBitSizeIntCircuits via HasPolyBitSizeIntCircuits.subexp). The registered theorems \
+    above do not bridge unrestricted VP ℤ (without constant bit-length bounds); separate \
+    unregistered restricted-model intermediate steps in KabanetsImpagliazzo.Unrestricted and \
+    PIT.ModPIT cover division-free unrestricted-constant VP ℤ and \
+    PolynomialFamily.HasSubexpSizeCircuits from large-prime ModPIT, coRP ⊆ NSUBEXP, coRP ⊆ NP, \
+    and BPP = P (registering those steps and removing or demoting the three weaker coRP/BPP \
+    corollaries listed above are deferred under #16470 until an independent source check). \
+    Unrestricted VP ℤ from IntPIT/PIT alone, unrestricted-constant VPDiv ℚ / AlgP/poly with \
+    division (encoded-bit-size rational division lives in KabanetsImpagliazzo.Division; \
+    AroraBarak07 Theorems 16.21 and 16.23, Remark 16.22, and Lemma 16.25; \
+    KabanetsImpagliazzo2004 rational circuits with division, Theorem 4.1 and Remark 4.4), \
+    unrestricted-VP ℤ IntPermanent, \
+    and a word-returning PWithFunctionOracle integer permanent oracle remain open (IntVerification \
+    models bit-graph queries under IntPIT ∈ NP and bounded bit size in NP ∩ coNP rather than a \
+    verified AroraBarak07 endpoint). Cited AroraBarak07 \
     (2007-01-08 web draft) and KabanetsImpagliazzo2004 notes are kept distinct from \
     AroraBarak09 (2009 edition); all theorem and locator entries remain unverified offline."

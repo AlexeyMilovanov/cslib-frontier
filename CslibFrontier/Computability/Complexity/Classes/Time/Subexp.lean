@@ -55,6 +55,8 @@ yields the basic closure rules for `NSUBEXP` mirroring those for `NP`:
 
 ## Main results
 
+* `Cslib.Complexity.eventually_mul_ceil_rpow_add_le_ceil_rpow`: affine bounds on `⌈n ^ α⌉₊` are
+  eventually dominated by `⌈n ^ ε⌉₊` for `α < ε` and `0 < ε`.
 * `Cslib.Complexity.mem_NSUBEXP_of_guard`: guarded `NSUBEXP` membership.
 * `Cslib.Complexity.PolyTimeCTTReducible.mem_NSUBEXP` and
   `Cslib.Complexity.PolyTimeReducible.mem_NSUBEXP`: `NSUBEXP` is closed under polynomial-time
@@ -78,7 +80,9 @@ private theorem mul_two_pow_le (k e : ℕ) : k * 2 ^ e ≤ 2 ^ (e + k) := calc
   k * 2 ^ e ≤ 2 ^ k * 2 ^ e := Nat.mul_le_mul_right _ Nat.lt_two_pow_self.le
   _ = 2 ^ (e + k) := by rw [← pow_add, add_comm]
 
-private theorem eventually_mul_ceil_rpow_add_le_ceil_rpow
+/-- For `α < ε` with `0 < ε`, any affine multiple `M * ⌈n ^ α⌉₊ + K` is eventually at most
+`⌈n ^ ε⌉₊`. -/
+theorem eventually_mul_ceil_rpow_add_le_ceil_rpow
     {α ε : ℝ} (hαε : α < ε) (hε : 0 < ε) (M K : ℕ) :
     ∀ᶠ n : ℕ in atTop, M * ⌈(n : ℝ) ^ α⌉₊ + K ≤ ⌈(n : ℝ) ^ ε⌉₊ := by
   filter_upwards [tendsto_natCast_atTop_atTop.eventually
