@@ -13839,6 +13839,7 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Comparability
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Dealing.Theorem
 public import CslibFrontier.Probability.MarkovChain.Mixing
 public import CslibFrontier.Computability.WordRAM.DescriptionCopy
+public import CslibFrontier.Computability.WordRAM.Trace.JobIssuance
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.SelectorNetwork.Cells
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.StreamFold
 public import CslibFrontier.Foundations.Probability.EfronStein
