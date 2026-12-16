@@ -1894,6 +1894,7 @@ public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndFor
 public import CslibFrontier.Crypto.Primitives.PRG.CtrDrbg.Basic
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.Output
 public import CslibFrontier.Tactic.RealLog
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.Constructions.CoinTossing.Certificates
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTPSecureChannel.Invariant
 public import CslibFrontier.Computability.BlumComplexity.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Sort
@@ -14746,6 +14747,7 @@ public import CslibFrontier.GameTheory.Cooperative.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.SqrtLog.Budget
 public import CslibFrontier.Languages.Probabilistic.Oracle.CoinFixing
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.MapRange
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.Constructions.CoinTossing
 public import CslibFrontier.DataStructure.Stack.Spec
 public import CslibFrontier.Foundations.Combinatorics.ReplacementDesignBridge
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.CounterBounds
@@ -15411,6 +15413,7 @@ public import CslibFrontier.Algorithms.Lean.GreedyColoring
 public import CslibFrontier.Languages.Probabilistic.Simulation
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.Partition.OuterEmit
 public import CslibFrontier.Foundations.Computability.ThueRewriting
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.ClassicalReplacement
 public import CslibFrontier.Computability.Communication.PaturiSimon
 public import CslibFrontier.Foundations.GroupTheory.Perm.Counting
 public import CslibFrontier.Algorithms.WordRAM.Hungarian.Extend
