@@ -5615,6 +5615,7 @@ public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.CycleBlock
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Basic
 public import CslibFrontier.Algorithms.WordRAM.PushRelabel.Internal
 public import CslibFrontier.DataStructure.BPlusTree.Comparisons.Query
+public import CslibFrontier.Crypto.Computational.Encryption.Authenticated.Concrete
 public import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.BasicProg
 public import CslibFrontier.Algorithms.WordRAM.MatroidIntersection.Augment
 public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.QuasiPoly.AlmostEverywhere
