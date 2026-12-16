@@ -16266,6 +16266,7 @@ public import CslibFrontier.Foundations.Combinatorics.Threshold.ParkPham
 public import CslibFrontier.MachineLearning.PACLearning.AgnosticFiniteClass
 public import CslibFrontier.Foundations.Combinatorics.Multidigraph.Connectivity
 public import CslibFrontier.Algorithms.WordRAM.ReverseInfluenceSampling.Build
+public import CslibFrontier.Foundations.Probability.Gaussian.SmoothingFiltrationClosure
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.ListOption
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockTrace
 public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.EasyWitnessLemma

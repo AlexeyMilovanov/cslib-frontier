@@ -141,16 +141,6 @@ private theorem eq_smul_of_mem_span_singleton {x w : E} (hx : x ≠ 0)
   have hx2 : ‖x‖ ^ 2 ≠ 0 := pow_ne_zero 2 (norm_ne_zero_iff.2 hx)
   rw [real_inner_smul_left, real_inner_self_eq_norm_sq, mul_div_cancel_right₀ c hx2]
 
-/-- The integer lattice `ℤ ⊂ ℝ` lies in its own dual. -/
-private theorem intLatticeReal_le_dualSubmodule :
-    intLatticeReal ≤ LinearMap.BilinForm.dualSubmodule (innerₗ ℝ) intLatticeReal := by
-  intro a ha
-  rw [LinearMap.BilinForm.mem_dualSubmodule]
-  intro b hb
-  obtain ⟨m, rfl⟩ := (mem_intLatticeReal_iff a).1 ha
-  obtain ⟨n, rfl⟩ := (mem_intLatticeReal_iff b).1 hb
-  exact Submodule.mem_one.2 ⟨m * n, by simp [mul_comm]⟩
-
 /-- Below the smoothing parameter of `ℤ`, the integer theta sum `∑ₖ exp(-π t² k²)` is at most
 `1 + ε`. -/
 private theorem tsum_gaussianWeight_int_le {ε t : ℝ} (hε : 0 < ε)
@@ -164,7 +154,7 @@ private theorem tsum_gaussianWeight_int_le {ε t : ℝ} (hε : 0 < ε)
     rw [gaussianMass, ← intLatticeRealEquiv.toEquiv.tsum_eq]
     simp
   rw [hZ]
-  linarith [gaussianMass_mono_submodule intLatticeReal_le_dualSubmodule (one_div_pos.2 htpos)]
+  linarith [gaussianMass_mono_submodule dualSubmodule_intLatticeReal.ge (one_div_pos.2 htpos)]
 
 /-- A line `ℤ ∙ x` is smooth at every width `s ≥ η_ε(ℤ) · ‖x‖`. -/
 theorem isSmooth_span_singleton {ε s : ℝ} (hε : 0 < ε) {x : E} (hx : x ≠ 0)
