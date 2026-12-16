@@ -270,7 +270,9 @@ instance : WordEncoding BucketCntEnv := ⟨5, encBucketCntEnv⟩
   e.cntBitOff + e.numBuckets * e.cntBits ≤ totalBits ∧
   e.streamBase + packedWords totalBits 1 w ≤ s.frontier
 
-private theorem BucketCntValid.step_bounds {w totalBits b : ℕ} {e : BucketCntEnv}
+/-- Per-bucket bit-offset, frontier, and word-width bounds derived from `BucketCntValid` for
+`b < e.numBuckets`. -/
+theorem BucketCntValid.step_bounds {w totalBits b : ℕ} {e : BucketCntEnv}
     {s : Memory.State} (hv : BucketCntValid w totalBits e s) (hb_lt : b < e.numBuckets) :
     e.w = w ∧ 0 < w ∧ e.cntBits ≤ w ∧
     e.cntBitOff + b * e.cntBits < totalBits ∧
