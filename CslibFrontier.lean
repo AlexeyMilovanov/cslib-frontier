@@ -12059,6 +12059,7 @@ public import CslibFrontier.MachineLearning.UniformLearning.KushilevitzMansour.G
 public import CslibFrontier.Computability.LocallyDecodable.LinearTwoQuery
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.DfsProbe
 public import CslibFrontier.Foundations.Quantum.Algebra.Braiding
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootStorage.Insert
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.LinearNondeterministicTime.LazyDiagonal
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.SectorTransport
 public import CslibFrontier.GameTheory.Polymatrix.Basic
