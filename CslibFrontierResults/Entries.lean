@@ -5063,8 +5063,8 @@ register_result "chaitin-incompleteness" where
     an additive constant worse than every partial recursive decoder. Formal systems are r.e. \
     predicates on Primcodable sentences with a computable reading of n <= C(x), and soundness \
     is a hypothesis. The quantitative bound is C(encode e) + c for a code e semi-deciding the \
-    collection. Prefix-free complexity, Chaitin's Omega and logic-level theories are not \
-    formalized."
+    collection. That some true statement is missing is proved for infinite types. Prefix-free \
+    complexity, Chaitin's Omega and logic-level theories are not formalized."
 
 register_result "goldreich-kolmogorov-universal" where
   title := "Kolmogorov complexity with respect to a universal machine"
