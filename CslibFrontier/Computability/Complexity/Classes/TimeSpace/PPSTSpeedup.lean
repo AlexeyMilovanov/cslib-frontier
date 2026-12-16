@@ -25,6 +25,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Tape
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Window
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Finite
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Pi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
@@ -454,21 +455,6 @@ private theorem localIntervalStepData_shift_iff {k : ℕ} {State : Type}
 
 private instance : Nonempty OutputSummary := ⟨.empty⟩
 
-private noncomputable def decoderPi {Index Value : Type} [Fintype Index] {enc : Value ↪ List Bool}
-    (D : Decoder enc) : Decoder (encPi (Index := Index) enc) where
-  decode w i := D.decode ((frames w).getD (Fintype.equivFin Index i).val [])
-  decode_enc f := by
-    funext i
-    rw [encPi_apply, frames_encList, List.getD_eq_getElem?_getD, List.getElem?_map,
-      List.getElem?_ofFn]
-    simp only [(Fintype.equivFin Index i).isLt, ↓reduceDIte, Fin.eta, Equiv.symm_apply_apply,
-      Option.map_some, Option.getD_some, D.decode_enc]
-  computable := by
-    refine (ComputableInPolyTime.pi fun i => D.computableInPolyTime.comp
-      ((ComputableInPolyTime.listGetD (encA := encBits) []).comp
-        (computableInPolyTime_frames.prod
-          (ComputableInPolyTime.const (Fintype.equivFin Index i).val)))).exists_degree
-
 /-- Leaving view of a single HPV epoch: its control record and its `k` 3-block work-tape
 windows (each a list of `3 * b` optional Boolean cells). -/
 private structure EpochView (k : ℕ) (State : Type) where
@@ -492,11 +478,11 @@ private noncomputable def decoderEpochView (k : ℕ) (State : Type) [Finite Stat
   let Dctrl : Decoder (encControlData (k := k) (State := State)) :=
     Decoder.map
       (Decoder.pair (Decoder.finite (Option State))
-        (Decoder.pair (decoderPi Decoder.unary) (Decoder.finite OutputSummary)))
+        (Decoder.pair (Decoder.pi Decoder.unary) (Decoder.finite OutputSummary)))
       (fun p => ⟨p.1, p.2.1, p.2.2⟩) (fun c => (c.state, (c.offsets, c.track)))
       (fun _ => rfl) (fun _ => rfl)
   let Dwin : Decoder (encPi (Index := Fin k) (encList (encOption encBool))) :=
-    decoderPi (Decoder.list (Decoder.option Decoder.bool))
+    Decoder.pi (Decoder.list (Decoder.option Decoder.bool))
   Decoder.map (Decoder.pair Dctrl Dwin) (fun p => ⟨p.1, p.2⟩) (fun v => (v.ctrl, v.win))
     (fun _ => rfl) (fun _ => rfl)
 

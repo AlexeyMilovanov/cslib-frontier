@@ -1925,6 +1925,7 @@ public import CslibFrontier.Algorithms.WordRAM.MaxCut
 public import CslibFrontier.Crypto.Computational.ZeroKnowledge.Amplification
 public import CslibFrontier.Computability.WordRAM.OutputLowerBound
 public import CslibFrontier.Foundations.Algebra.Homological.ReesEquations
+public import CslibFrontier.Crypto.Protocols.MPC.Composition.HybridPPT.WordMachinery
 public import CslibFrontier.Foundations.Data.BitString.Circulant
 public import CslibFrontier.Computability.WordRAM.Randomized.Turing.Degree.Iterate
 public import CslibFrontier.Computability.Complexity.Classes.EXPSPACE.CircuitLowerBound
@@ -5278,6 +5279,7 @@ public import CslibFrontier.Foundations.GroupTheory.SL2Basic
 public import CslibFrontier.Computability.Circuit.Boolean.NCCollapse
 public import CslibFrontier.Computability.Complexity.Classes.Time.QuantitativeReduction
 public import CslibFrontier.Computability.Circuit.Boolean.Lupanov.FormulaAsymptotics
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Pi
 public import CslibFrontier.Computability.Circuit.Probabilistic
 public import CslibFrontier.Computability.Automata.MPDA.SeparationAutomaton
 public import CslibFrontier.Crypto.Protocols.FAEST.Conversion
@@ -10341,6 +10343,7 @@ public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.Geome
 public import CslibFrontier.Computability.Probabilistic.Oracle.QueryBounds
 public import CslibFrontier.Crypto.Game.Hop
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.ExtremalPSDKkt
+public import CslibFrontier.Crypto.Protocols.MPC.Composition.HybridPPT
 public import CslibFrontier.Computability.Probabilistic.PPT.Capture
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.WordRAMTISP.FlatSnap
 public import CslibFrontier.Computability.CostedIR.WordRAM.Compile.Core
@@ -17170,6 +17173,7 @@ public import CslibFrontier.Foundations.NumberTheory.ExecDesignPrime
 public import CslibFrontier.Computability.Circuit.Arithmetic.Determinant
 public import CslibFrontier.Computability.Circuit.Monotone.STConnectivityUpperBound
 public import CslibFrontier.GameTheory.Bimatrix.LemkeHowson
+public import CslibFrontier.Crypto.Protocols.MPC.Composition.HybridPPT.System
 public import CslibFrontier.Crypto.Protocols.BCS.Interactive
 public import CslibFrontier.Crypto.Primitives.AuthCodes.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.SimBounds
