@@ -5906,6 +5906,7 @@ public import CslibFrontier.Computability.Circuit.Encoding.FamilyLookup
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold.ChenTellBootstrapping
 public import CslibFrontier.Probability.JohnsonLindenstrauss.Modular
 public import CslibFrontier.Computability.Distributed.ByzantineQuorum.PBFT.Liveness
+public import CslibFrontier.Crypto.Computational.KeyExchange.RandomOracle.BMFailBound
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.MultiSession
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.BlockDiagonal
 public import CslibFrontier.Foundations.Data.BitString.Weight.ZeroExtend

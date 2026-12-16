@@ -140,7 +140,7 @@ abbrev partyStep (P : ROMKeyAgreement Query Digest Msg Key) (party : Bool) :
       ProbOracleComp (ROSpec Query Digest) (Msg × P.partyState b))
     party P.aliceStep P.bobStep
 
-private theorem partyStep_bounded (P : ROMKeyAgreement Query Digest Msg Key)
+theorem partyStep_bounded (P : ROMKeyAgreement Query Digest Msg Key)
     (party : Bool) (r : Fin P.rounds) (s : P.partyState party) (pref : List Msg)
     (hsp : P.speaker r = party) :
     (P.partyStep party r s pref).IsQueryBounded (P.stepBound r) := by
