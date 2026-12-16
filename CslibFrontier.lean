@@ -14978,6 +14978,7 @@ public import CslibFrontier.Crypto.Computational.MAC.RandomNonce
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.Path
 public import CslibFrontier.Computability.Languages.GraphGrammars.Examples
 public import CslibFrontier.Foundations.Geometry.CAT0.Completion
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkExteriorPlacement
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Packed.Concrete
 public import CslibFrontier.Computability.WordRAM.Multiword.Sub
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ProductLine
