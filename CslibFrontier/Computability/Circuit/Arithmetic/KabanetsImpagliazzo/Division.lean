@@ -99,8 +99,12 @@ from `IntPIT`, without needing modular PIT):
   unrestricted-constant `VPDiv ℚ` (where a single constant denominator could be divisible by all
   primes of polynomial bit length, tracked in #16470 / #891), though
   `HasPolyBitSizeRatDivCircuits.mem_VP` embeds bounded-degree families into `VP ℚ` via
-  `VPDiv_eq_VP`, and `HasPolyBitSizeIntCircuits` / `HasSubexpBitSizeIntCircuits` embed with at
-  most a factor-`3` encoding blowup.
+  `VPDiv_eq_VP`, `HasPolyBitSizeIntCircuits` / `HasSubexpBitSizeIntCircuits` embed with at
+  most a factor-`3` encoding blowup, and `hasPolyBitSizeRatDivCircuits_iff_signType` /
+  `hasSubexpBitSizeRatDivCircuits_iff_signType` equate encoded bit size with circuit size over
+  constants `{0, 1, -1}` (`SignType`) together with polynomially / subexponentially many inputs
+  (so combining them with `kabanets_impagliazzo_ratDiv_of_*` directly rules out polynomial /
+  subexponential-size `arithDivSignature SignType` permanent circuits).
 * **Division validity and 0/1 permanent oracle (#16470, #891).** Every division gate of a circuit
   (including any unreachable gate) must have a formally nonzero denominator
   (`Circuit.IsDivisionValid`). The verification theorems target
@@ -118,9 +122,14 @@ from `IntPIT`, without needing modular PIT):
 
 ## Main results
 
-* `Cslib.Circuits.Arithmetic.PolynomialFamily.HasPolyBitSizeRatDivCircuits.subexp`,
-  `Cslib.Circuits.Arithmetic.PolynomialFamily.HasPolyBitSizeRatDivCircuits.mem_VP`: inclusion in
-  subexponential bit size and (under a polynomial degree bound, via `VPDiv_eq_VP`) in `VP ℚ`.
+* `PolynomialFamily.HasPolyBitSizeRatDivCircuits.polynomiallyBounded_vars`,
+  `PolynomialFamily.HasPolyBitSizeRatDivCircuits.subexp`,
+  `PolynomialFamily.HasPolyBitSizeRatDivCircuits.mem_VP`: variable width bound, inclusion in
+  subexponential bit size, and (under polynomial degree, via `VPDiv_eq_VP`) `VP ℚ` membership.
+* `Cslib.Circuits.Arithmetic.PolynomialFamily.hasPolyBitSizeRatDivCircuits_iff_signType`,
+  `Cslib.Circuits.Arithmetic.PolynomialFamily.hasSubexpBitSizeRatDivCircuits_iff_signType`:
+  encoded polynomial/subexponential bit size with division equals polynomial/subexponential gate
+  count with constants `{0, 1, -1}` (`SignType`).
 * `Cslib.Circuits.Arithmetic.PolynomialFamily.HasPolyBitSizeIntCircuits.toRatDiv`,
   `Cslib.Circuits.Arithmetic.PolynomialFamily.HasSubexpBitSizeIntCircuits.toRatDiv`: division-free
   integer circuits embed into rational circuits with division (factor-`3` encoding length).
@@ -145,7 +154,9 @@ from `IntPIT`, without needing modular PIT):
   `Cslib.Circuits.Arithmetic.kabanets_impagliazzo_ratDiv_of_coRP_subset_NP`,
   `Cslib.Circuits.Arithmetic.kabanets_impagliazzo_ratDiv_of_BPP_eq_P`: intermediate
   encoded-bit-size disjunction steps yielding
-  `NEXP ⊄ P/poly ∨ ¬ (permFamily ℚ).HasSubexpBitSizeRatDivCircuits`.
+  `NEXP ⊄ P/poly ∨ ¬ (permFamily ℚ).HasSubexpBitSizeRatDivCircuits` (combining these with
+  `hasPolyBitSizeRatDivCircuits_iff_signType` / `hasSubexpBitSizeRatDivCircuits_iff_signType`
+  rules out `{0, 1, -1}`-constant division circuits for `permFamily ℚ`).
 
 ## References
 
@@ -251,6 +262,13 @@ division-valid rational arithmetic circuits with division whose binary encoding
       algebraMap (MvPolynomial (Fin (f.vars n)) ℚ)
         (FractionRing (MvPolynomial (Fin (f.vars n)) ℚ)) (f.poly n)
 
+/-- A family of polynomial encoded bit size with division has polynomially many variables: the
+encoding writes the input count in unary. -/
+theorem HasPolyBitSizeRatDivCircuits.polynomiallyBounded_vars {f : PolynomialFamily ℚ}
+    (h : f.HasPolyBitSizeRatDivCircuits) : PolynomiallyBounded f.vars :=
+  let ⟨c, hc, _⟩ := h
+  hc.mono_of_le fun n => Circuit.le_length_encCircuit _ ⟨f.vars n, c n⟩
+
 /-- Polynomial bit size with division implies subexponential bit size with division. -/
 theorem HasPolyBitSizeRatDivCircuits.subexp {f : PolynomialFamily ℚ}
     (h : f.HasPolyBitSizeRatDivCircuits) : f.HasSubexpBitSizeRatDivCircuits :=
@@ -265,10 +283,9 @@ theorem HasPolyBitSizeRatDivCircuits.mem_VP {f : PolynomialFamily ℚ}
     (h : f.HasPolyBitSizeRatDivCircuits)
     (hdeg : PolynomiallyBounded fun n => (f.poly n).totalDegree) : f ∈ VP ℚ := by
   rw [← VPDiv_eq_VP ℚ]
+  have hvars := h.polynomiallyBounded_vars
   obtain ⟨c, hb, hv, hp⟩ := h
-  exact ⟨⟨hb.mono_of_le fun n =>
-      Circuit.le_length_encCircuit (σ := arithDivSignature ℚ) (ArithDivOp.encoding encRat)
-        (⟨f.vars n, c n⟩ : Σ m, Circuit (arithDivSignature ℚ) m 1), hdeg⟩,
+  exact ⟨⟨hvars, hdeg⟩,
     c, hb.mono_of_le fun n =>
       Circuit.size_le_length_encCircuit (σ := arithDivSignature ℚ) (ArithDivOp.encoding encRat)
         (⟨f.vars n, c n⟩ : Σ m, Circuit (arithDivSignature ℚ) m 1), hv, hp⟩
@@ -294,6 +311,24 @@ theorem HasPolyBitSizeIntCircuits.toRatDiv {f : PolynomialFamily ℤ}
     fun n => Circuit.isDivisionValid_mapOp_ofArith _,
     fun n => by rw [rationalFunction_intToRatDiv, hp n]⟩
 
+private theorem eventually_three_mul_le_two_pow_ceil_rpow {f g : ℕ → ℕ}
+    (hg : ∀ ε : ℝ, 0 < ε → ∀ᶠ n : ℕ in atTop, g n ≤ 2 ^ ⌈(n : ℝ) ^ ε⌉₊)
+    (hf : ∀ n, f n ≤ 3 * g n) :
+    ∀ ε : ℝ, 0 < ε → ∀ᶠ n : ℕ in atTop, f n ≤ 2 ^ ⌈(n : ℝ) ^ ε⌉₊ := by
+  intro ε hε
+  filter_upwards [hg (ε / 2) (half_pos hε),
+    tendsto_natCast_atTop_atTop.eventually
+      (Real.eventually_mul_rpow_add_le_rpow (half_lt_self hε) hε 1 3)] with n hn hexp
+  have h1 : f n ≤ 2 ^ (⌈(n : ℝ) ^ (ε / 2)⌉₊ + 2) := by
+    have hle := (hf n).trans (Nat.mul_le_mul_left 3 hn)
+    rw [pow_add]
+    omega
+  refine h1.trans (Nat.pow_le_pow_right two_pos ?_)
+  have hceil : (⌈(n : ℝ) ^ (ε / 2)⌉₊ : ℝ) ≤ (n : ℝ) ^ (ε / 2) + 1 :=
+    (Nat.ceil_lt_add_one (Real.rpow_nonneg n.cast_nonneg _)).le
+  exact_mod_cast (by cast_linarith [Nat.le_ceil ((n : ℝ) ^ ε)] :
+    ((⌈(n : ℝ) ^ (ε / 2)⌉₊ + 2 : ℕ) : ℝ) ≤ (⌈(n : ℝ) ^ ε⌉₊ : ℝ))
+
 /-- Division-free integer circuits of subexponential bit size embed as rational circuits with
 division of subexponential bit size. -/
 theorem HasSubexpBitSizeIntCircuits.toRatDiv {f : PolynomialFamily ℤ}
@@ -301,22 +336,80 @@ theorem HasSubexpBitSizeIntCircuits.toRatDiv {f : PolynomialFamily ℤ}
     ({ vars := f.vars, poly := fun n => MvPolynomial.map (Int.castRingHom ℚ) (f.poly n) } :
       PolynomialFamily ℚ).HasSubexpBitSizeRatDivCircuits := by
   obtain ⟨c, hb, hp⟩ := h
-  refine ⟨fun n => intToRatDiv (c n), fun ε hε => ?_,
+  refine ⟨fun n => intToRatDiv (c n),
+    eventually_three_mul_le_two_pow_ceil_rpow hb (fun n => length_encRatDiv_intToRatDiv_le (c n)),
     fun n => Circuit.isDivisionValid_mapOp_ofArith _,
     fun n => by rw [rationalFunction_intToRatDiv, hp n]⟩
-  filter_upwards [hb (ε / 2) (half_pos hε),
-    tendsto_natCast_atTop_atTop.eventually
-      (Real.eventually_mul_rpow_add_le_rpow (half_lt_self hε) hε 1 3)] with n hn hexp
-  have h1 : (encRatDivArithCircuit 1 ⟨f.vars n, intToRatDiv (c n)⟩).length ≤
-      2 ^ (⌈(n : ℝ) ^ (ε / 2)⌉₊ + 2) := by
-    have hle := (length_encRatDiv_intToRatDiv_le (c n)).trans (Nat.mul_le_mul_left 3 hn)
-    rw [pow_add]; omega
-  refine h1.trans (Nat.pow_le_pow_right two_pos ?_)
-  have hceil : (⌈(n : ℝ) ^ (ε / 2)⌉₊ : ℝ) ≤ (n : ℝ) ^ (ε / 2) + 1 :=
-    (Nat.ceil_lt_add_one (Real.rpow_nonneg n.cast_nonneg _)).le
-  have hcast : ((⌈(n : ℝ) ^ (ε / 2)⌉₊ + 2 : ℕ) : ℝ) ≤ (⌈(n : ℝ) ^ ε⌉₊ : ℝ) := by
+
+/-- **Polynomial encoded bit size with division is polynomial size over `{0, 1, -1}`.**
+A rational polynomial family has division-valid rational circuits with division of polynomially
+bounded encoded length iff it has polynomially many variables and polynomial-size division-valid
+circuits over `arithDivSignature SignType`, cast into `ℚ`. -/
+theorem hasPolyBitSizeRatDivCircuits_iff_signType {f : PolynomialFamily ℚ} :
+    f.HasPolyBitSizeRatDivCircuits ↔ PolynomiallyBounded f.vars ∧
+      ∃ c : ∀ n, Circuit (arithDivSignature SignType) (f.vars n) 1,
+        PolynomiallyBounded (fun n => (c n).size) ∧
+        (∀ n, ((c n).mapOp (ArithDivOp.map ((↑) : SignType → ℚ))).IsDivisionValid) ∧
+        ∀ n, ((c n).mapOp (ArithDivOp.map ((↑) : SignType → ℚ))).rationalFunction 0 =
+          algebraMap (MvPolynomial (Fin (f.vars n)) ℚ)
+            (FractionRing (MvPolynomial (Fin (f.vars n)) ℚ)) (f.poly n) := by
+  constructor
+  · intro h
+    have hvars := h.polynomiallyBounded_vars
+    obtain ⟨c, hc, hv, hpoly⟩ := h
+    choose d hdv hd_rat hd_sz using fun n => Circuit.exists_signRatDivCircuit (c n) (hv n)
+    exact ⟨hvars, d, (show PolynomiallyBounded fun n =>
+        3 * (encRatDivArithCircuit 1 ⟨f.vars n, c n⟩).length by fun_prop).mono_of_le hd_sz,
+      hdv, fun n => (hd_rat n).trans (hpoly n)⟩
+  · rintro ⟨_, d, hd, hdv, hpoly⟩
+    refine ⟨fun n => (d n).mapOp (ArithDivOp.map ((↑) : SignType → ℚ)), ?_, hdv, hpoly⟩
+    exact (show PolynomiallyBounded fun n => 128 * (f.vars n + (d n).size + 1) ^ 2 by
+      fun_prop).mono_of_le fun n => Circuit.length_encRatDiv_mapOp_sign_le (d n)
+
+/-- **Subexponential encoded bit size with division is subexponential size over `{0, 1, -1}`.**
+A rational polynomial family has division-valid rational circuits with division of encoded length
+`2 ^ n ^ o(1)` iff its input width is `2 ^ n ^ o(1)` and it is computed by division-valid
+circuits of gate count `2 ^ n ^ o(1)` over `arithDivSignature SignType`, cast into `ℚ`. -/
+theorem hasSubexpBitSizeRatDivCircuits_iff_signType {f : PolynomialFamily ℚ} :
+    f.HasSubexpBitSizeRatDivCircuits ↔
+      (∀ ε : ℝ, 0 < ε → ∀ᶠ n : ℕ in atTop, f.vars n ≤ 2 ^ ⌈(n : ℝ) ^ ε⌉₊) ∧
+      ∃ c : ∀ n, Circuit (arithDivSignature SignType) (f.vars n) 1,
+        (∀ ε : ℝ, 0 < ε → ∀ᶠ n : ℕ in atTop, (c n).size ≤ 2 ^ ⌈(n : ℝ) ^ ε⌉₊) ∧
+        (∀ n, ((c n).mapOp (ArithDivOp.map ((↑) : SignType → ℚ))).IsDivisionValid) ∧
+        ∀ n, ((c n).mapOp (ArithDivOp.map ((↑) : SignType → ℚ))).rationalFunction 0 =
+          algebraMap (MvPolynomial (Fin (f.vars n)) ℚ)
+            (FractionRing (MvPolynomial (Fin (f.vars n)) ℚ)) (f.poly n) := by
+  constructor
+  · rintro ⟨c, hb, hv, hpoly⟩
+    choose d hdv hd_rat hd_sz using fun n => Circuit.exists_signRatDivCircuit (c n) (hv n)
+    exact ⟨fun ε hε => (hb ε hε).mono fun n hn => (Circuit.le_length_encCircuit _ _).trans hn,
+      d, eventually_three_mul_le_two_pow_ceil_rpow hb hd_sz, hdv,
+      fun n => (hd_rat n).trans (hpoly n)⟩
+  · rintro ⟨hvars, d, hd, hdv, hpoly⟩
+    refine ⟨fun n => (d n).mapOp (ArithDivOp.map ((↑) : SignType → ℚ)), fun ε hε => ?_,
+      hdv, hpoly⟩
+    filter_upwards [hvars (ε / 3) (by positivity), hd (ε / 3) (by positivity),
+      tendsto_natCast_atTop_atTop.eventually
+        (Real.eventually_mul_rpow_add_le_rpow (by linarith : ε / 3 < ε) hε 2 13)]
+      with n hvn hdn hexp
+    set E := ⌈(n : ℝ) ^ (ε / 3)⌉₊
+    have hsum : f.vars n + (d n).size + 1 ≤ 2 ^ (E + 2) := by
+      have h1 : 1 ≤ 2 ^ E := Nat.one_le_two_pow
+      rw [pow_add]
+      omega
+    have h1 : (encRatDivArithCircuit 1
+        ⟨f.vars n, (d n).mapOp (ArithDivOp.map ((↑) : SignType → ℚ))⟩).length ≤
+        2 ^ (2 * E + 11) := by
+      have hq := (Circuit.length_encRatDiv_mapOp_sign_le (d n)).trans
+        (Nat.mul_le_mul_left 128 (Nat.pow_le_pow_left hsum 2))
+      rw [show 128 * (2 ^ (E + 2)) ^ 2 = 2 ^ (2 * E + 11) by
+        rw [show (128 : ℕ) = 2 ^ 7 by decide, ← pow_mul, ← pow_add]
+        congr 1
+        ring] at hq
+      exact hq
+    have hceil := (Nat.ceil_lt_add_one (Real.rpow_nonneg n.cast_nonneg (ε / 3))).le
+    refine h1.trans (Nat.pow_le_pow_right two_pos (Nat.cast_le (α := ℝ).mp ?_))
     cast_linarith [Nat.le_ceil ((n : ℝ) ^ ε)]
-  exact_mod_cast hcast
 
 end PolynomialFamily
 
