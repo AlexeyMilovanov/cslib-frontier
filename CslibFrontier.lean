@@ -9371,6 +9371,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Nond
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Nondeterministic
 public import CslibFrontier.Crypto.Computational.FuzzyExtractor.Basic
 public import CslibFrontier.Computability.Circuit.Linear.ToeplitzPadding
+public import CslibFrontier.Crypto.Computational.Pseudoentropy.Boosting.Concrete
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.Parameters
 public import CslibFrontier.Computability.Circuit.Rational.QuantumMatrices
 public import CslibFrontier.Computability.GenericRAM.SparseMemory.FromList
