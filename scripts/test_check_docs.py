@@ -946,6 +946,30 @@ class CheckGuideLinksTests(unittest.TestCase):
             "Guide links to a missing documentation anchor: Mathlib/Data/Finset/Defs.html#Finset.Renamed",
         )
 
+    def test_guide_links_follow_moved_mathlib_declarations(self):
+        url = check_docs.MATHLIB_DOCS_URL
+        targets = {
+            "pages": {"Mathlib/Logic/Equiv/Defs.html", "Batteries/Logic/Equiv.html"},
+            "anchors": {
+                "Mathlib/Logic/Equiv/Defs.html": {"Equiv"},
+                "Batteries/Logic/Equiv.html": {"Equiv.Perm"},
+            },
+            "declarations": {"Equiv.Perm": ("Batteries/Logic/Equiv.html", "Equiv.Perm")},
+        }
+        page = self.guide / "index.html"
+        page.write_text(
+            f'<a href="{url}Mathlib/Logic/Equiv/Defs.html#Equiv.Perm">moved</a>'
+            f'<a href="{url}Mathlib/Logic/Equiv/Defs.html#Equiv">kept</a>'
+            f'<a href="{url}Mathlib/Logic/Equiv/Defs.html#Equiv.Gone">missing</a>'
+        )
+        self.assertEqual(check_docs.rewrite_guide_dependency_links(self.guide, targets), 1)
+        self.assertEqual(
+            page.read_text(),
+            f'<a href="{url}Batteries/Logic/Equiv.html#Equiv.Perm">moved</a>'
+            f'<a href="{url}Mathlib/Logic/Equiv/Defs.html#Equiv">kept</a>'
+            f'<a href="{url}Mathlib/Logic/Equiv/Defs.html#Equiv.Gone">missing</a>',
+        )
+
     def test_missing_guide(self):
         (self.guide).rmdir()
         with self.assertRaises(ValueError) as error:

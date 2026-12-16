@@ -930,6 +930,44 @@ def rewrite_external_dependency_links(docs, index, external_pages):
     return kept_pages
 
 
+def rewrite_guide_dependency_links(guide_dir, external_targets):
+    """Follow declarations that the published Mathlib documentation has moved to another page.
+
+    The guide links each dependency declaration to its module in the pinned Mathlib. The published
+    documentation follows Mathlib `master`, which can move the declaration to another module. A
+    link whose anchor that page lacks is pointed at the declaration's published page. Returns the
+    number of rewritten links.
+    """
+    pattern = re.compile(r'href="' + re.escape(MATHLIB_DOCS_URL) + r'([^"]*)"')
+    rewritten = 0
+
+    def replace(match):
+        nonlocal rewritten
+        path_part, query, fragment = split_href_target(html.unescape(match.group(1)))
+        norm = normalize_doc_relpath(unquote(path_part))
+        anchor = unquote(fragment) if fragment else None
+        if (
+            not anchor
+            or not is_external_doc_relpath(norm)
+            or (norm, anchor) in KERNEL_RECURSOR_ANCHORS
+            or anchor in external_targets["anchors"].get(norm, ())
+            or anchor not in external_targets["declarations"]
+        ):
+            return match.group(0)
+        target_norm, target_fragment = external_targets["declarations"][anchor]
+        rewritten += 1
+        query_suffix = f"?{query}" if query is not None else ""
+        target = f"{MATHLIB_DOCS_URL}{target_norm}{query_suffix}#{target_fragment}"
+        return f'href="{html.escape(target, quote=True)}"'
+
+    for page in sorted(guide_dir.rglob("*.html")):
+        text = page.read_text()
+        updated = pattern.sub(replace, text)
+        if updated != text:
+            page.write_text(updated)
+    return rewritten
+
+
 def remove_empty_parents(path, stop):
     parent = path.parent
     while parent != stop and parent.exists():
@@ -1261,6 +1299,12 @@ def trim_output():
     if kept_pages:
         print(f"Kept {len(kept_pages)} dependency pages that the published Mathlib "
               f"documentation lacks: {', '.join(sorted(kept_pages))}")
+
+    guide_dir = ROOT / "guide/.lake/build/site/html-multi"
+    if guide_dir.is_dir():
+        moved = rewrite_guide_dependency_links(guide_dir, load_external_targets(docs))
+        if moved:
+            print(f"Pointed {moved} guide links at moved Mathlib declarations.")
 
     for rel_page in sorted(pruned_pages - kept_pages):
         page = docs / rel_page
