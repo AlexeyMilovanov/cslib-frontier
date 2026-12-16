@@ -1103,7 +1103,7 @@ private def toyPRF {nIn nOut s : ℕ} {τ : Circuit.Topology nIn nOut s} (n : �
     let kIdx : Fin 2 := ⟨(idx.val + arg.val) % 2, Nat.mod_lt _ (by decide)⟩
     key kIdx + gBit + cBit + aBit + tBit
 
-/-- Non-zero wire seeds varying across parties, wires, and colours. -/
+/-- Toy wire seeds varying across parties, wires, and colours. -/
 private def toySeeds (n nIn s : ℕ) : BMR90WireSeeds n 2 nIn s :=
   fun p idx =>
     let (i, w, c) := p

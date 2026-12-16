@@ -834,10 +834,10 @@ theorem guessingAdvantage_guessBit_ccaOneTimeGame_le (E : SymmetricCipher) (ctBo
   guessingAdvantage_guessBit_le_of_advantage_le
     ((advantage_ccaOneTimeGame_le_two_mul E ctBound Qd adversary n hq hctBound).trans_eq (by ring))
 
-/-- **Bit-guessing 1AE $\Rightarrow$ 1CCA bound with factor `2 * Qd`**: the one-time counterpart of
-`guessingAdvantage_guessBit_ccaGame_le_two_mul` ([BonehShoup2023], Section 9.2.3, Theorem 9.1,
-equation (9.4) for one-time security, printed p. 364), eliminating the `dyadicSize 0 = 2` constant
-term when `Qd n = 0` via `advantage_ccaOneTimeGame_le_sum`. -/
+/-- One-time bit-guessing variant of [BonehShoup2023], Section 9.2.3, Theorem 9.1,
+equation (9.4), printed p. 364. For positive query budgets, dyadic sampling gives the factor
+`2 * Qd n` in place of the book's `Qd n`, as in `guessingAdvantage_guessBit_ccaGame_le_two_mul`.
+For `Qd n = 0`, the empty sums in `advantage_ccaOneTimeGame_le_sum` give zero integrity loss. -/
 theorem guessingAdvantage_guessBit_ccaOneTimeGame_le_two_mul (E : SymmetricCipher)
     (ctBound Qd : ℕ → ℕ) (adversary : CCAAdversary) (n : ℕ)
     (hq : IsDecryptionQueryBounded (adversary n []) (Qd n))

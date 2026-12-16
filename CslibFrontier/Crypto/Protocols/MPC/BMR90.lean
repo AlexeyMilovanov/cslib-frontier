@@ -27,11 +27,12 @@ construction [BeaverMicaliRogaway1990], extending Yao's garbled-circuit framewor
 Each party `i : Fin n` holds wire seed pairs `k (i, w, false), k (i, w, true) : BMR90Key κ`
 (`Fin κ → ZMod 2`) and a mask share `mask i w : Bool` for each wire `w` of a circuit
 `C : Circuit σ nIn nOut`. With total mask `Λ w = ∑ i, mask i w`, each gate table row
-`r : Garbling.Row C.topology` encrypts the output super-key `j ↦ k (j, .gate r.1, χ)` and
-external output bit `χ` under the sum of all `n` parties' keyed-function evaluations keyed at
-`k (i, C.topology.wires r.1 arg, r.2 arg)` (the keys for row `r`'s colours `r.2`; only the
-active row uses the active keys) and tagged with the argument slot `⟨r, arg⟩`
-(`Garbling.Slot C.topology`) and target party or signal slot.
+`r : Garbling.Row C.topology` adds a mask to the output super-key `j ↦ k (j, .gate r.1, χ)`
+and external output bit `χ`. The mask sums keyed-function evaluations over parties and
+argument slots. Each evaluation uses the seed `k (i, C.topology.wires r.1 arg, r.2 arg)`
+and the slot `⟨r, arg⟩` together with a target party or signal slot. The active row selects
+the active colour at every argument. Other rows may share some of those colours, and seeds
+need not be distinct. For a gate with no arguments the mask is zero.
 
 ## Scope and model boundary
 
@@ -53,8 +54,9 @@ active row uses the active keys) and tagged with the argument slot `⟨r, arg⟩
   `bmr90_garbleRow_eval_keyPoly`, `bmr90_garbleRow_eval_signalPoly`)**: expresses every garbled
   row bit of a `Boolean.signature` circuit as an explicit polynomial over `ZMod 2` of total degree
   at most `3` (`≤ 2` for the signal bit) in parties' locally computable values `(mask, k, F(k))`,
-  independent of circuit depth; interactive BGW realization over characteristic-2 extension fields
-  is tracked in #13567.
+  independent of circuit depth. The degree counts precomputed `F(k)` bits as variables and
+  need not hold after expanding them in the raw seed bits. Interactive BGW realization over
+  characteristic-2 extension fields is tracked in #13567.
 
 ## Main definitions
 

@@ -27,17 +27,17 @@ import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
-# Query-Bounded Concrete Bounds and Sharpness for Authenticated Encryption
+# Authenticated Encryption Bounds and Linear Dependence on Decryption Queries
 
-Provides sharp query-bounded (`AEWithinQueries` and `Game.WithinQueries`) transfers, an
-unconditional non-vacuous one-time AE sharpness witness, and concrete malleability and
+Provides query-bounded (`AEWithinQueries` and `Game.WithinQueries`) transfers, a one-time
+AE example showing linear dependence on decryption queries, and concrete malleability and
 missing-integrity separations complementing
 `CslibFrontier/Crypto/Computational/Encryption/Authenticated/`:
 
 * **Query-bounded concrete transfers (`AEWithinQueries` / `Game.WithinQueries`):** reuses
   `Cslib.Crypto.AEWithinQueries` (`Authenticated.Reductions`) and
   `SymmetricCipher.advantage_ccaGame_le_sum` / `SymmetricCipher.advantage_ccaOneTimeGame_le_sum`
-  (`Authenticated.AEImpliesCCA`) to derive sharp `εCPA n r.1 + 2 * r.2 * εCI n r.1` transfers
+  (`Authenticated.AEImpliesCCA`) to derive the upper bound `εCPA n r.1 + 2 * r.2 * εCI n r.1`
   (`cca_indistinguishableWithin_queries_of_ae`, `cca_withinQueries_of_ae`,
   `ccaOneTime_indistinguishableWithin_queries_of_oneTimeAE`, avoiding `dyadicSize` overhead).
   Because `AEWithinQueries` and `Game.WithinQueries` charge `0` for private samples and impose
@@ -50,12 +50,13 @@ missing-integrity separations complementing
   one-time pad encryption authenticated with a strongly universal linear-hash affine tag
   (`A * c ⊕ B`) has **exact `0`** one-time CPA advantage (`otpLinearHashCipher_oneTimeCPA_zero`)
   and `≤ 2 ^ (-tagLen n)` one-time ciphertext integrity (`otpLinearHashCipher_oneTimeCI_le`)
-  against unbounded adversaries, yielding non-vacuous `AEWithinQueries` `1CCA` security whenever
-  `2 * qd < 2 ^ tagLen n`, asymptotic `OneTimeAuthenticatedEncryption` (while failing multi-query
-  `INDCPA`), and an original/folklore `(1, qd)`-query attack (`tagGuessCCAAdv`, query-bounded only
+  against unbounded adversaries. The resulting `1CCA` bound is below one whenever
+  `2 * qd < 2 ^ tagLen n`. If `2 ^ (-tagLen n)` is negligible, the cipher satisfies asymptotic
+  `OneTimeAuthenticatedEncryption` and hence `OneTimeINDCCA`. Multi-query `INDCPA` fails for every
+  tag length. An original/folklore `(1, qd)`-query attack (`tagGuessCCAAdv`, query-bounded only
   with no `IsOraclePPT` certificate since `BitString.enumList (tagLen n)` builds all
-  `2 ^ tagLen n` tags) achieving exact advantage `qd / 2 ^ tagLen n` for `1 ≤ n` and
-  `qd ≤ 2 ^ tagLen n`.
+  `2 ^ tagLen n` tags) achieves exact advantage `qd / 2 ^ tagLen n` for `1 ≤ n` and
+  `qd ≤ 2 ^ tagLen n`. This matches the upper bound up to a factor of two.
 * **Malleability and missing-integrity separations:** `AEWithinQueries n (1, 1)` certification for
   `maulCCAAdversary`, exact `= 1` CCA refutations via `Game.IndistinguishableWithin.not_of_lt`,
   `OneTimeINDCPA ∧ ¬ OneTimeINDCCA` on the zero-tag case `otpLinearHashCipher (fun _ => 0) _`,
@@ -74,8 +75,8 @@ missing-integrity separations complementing
 
 * `Cslib.Crypto.cca_indistinguishableWithin_queries_of_ae`,
   `Cslib.Crypto.cca_withinQueries_of_ae`,
-  `Cslib.Crypto.ccaOneTime_indistinguishableWithin_queries_of_oneTimeAE`: sharp
-  `εCPA n r.1 + 2 * r.2 * εCI n r.1` concrete query-bounded transfers.
+  `Cslib.Crypto.ccaOneTime_indistinguishableWithin_queries_of_oneTimeAE`: concrete upper bounds
+  `εCPA n r.1 + 2 * r.2 * εCI n r.1` for separate query budgets, also specialized to a total budget.
 * `Cslib.Crypto.otpLinearHashCipher_oneTimeCPA_zero`,
   `Cslib.Crypto.otpLinearHashCipher_oneTimeINDCPA`,
   `Cslib.Crypto.otpLinearHashCipher_oneTimeCI_le`,
@@ -109,7 +110,7 @@ namespace Cslib.Crypto
 open Probability Turing.MultiTapeTM
 open scoped NNReal ENNReal
 
-/-! ### Section 1: Sharp Query-Bounded Concrete Transfers (`AEWithinQueries`, `WithinQueries`) -/
+/-! ### Section 1: Query-Bounded Concrete Transfers (`AEWithinQueries`, `WithinQueries`) -/
 
 section ConcreteQueryTransfers
 
@@ -192,11 +193,10 @@ theorem cca_withinQueries_of_ae (E : SymmetricCipher) {εCPA εCI : ℕ → ℕ 
   (cca_indistinguishableWithin_queries_of_ae E hCPA hCI).of_within
     (fun _ q => (q, q)) (fun _ _ _ hq => aeWithinQueries_of_withinQueries hq)
 
-/-- **Sharp concrete `1AE ⇒ 1CCA` query-bounded transfer (`AEWithinQueries`):**
-an information-theoretic `(ε1CPA, ε1CI)` one-time AE cipher achieves `AEWithinQueries` 1CCA
-indistinguishability with exact sharp linear error `ε1CPA n r.1 + 2 * r.2 * ε1CI n r.1` (proved
-directly from `SymmetricCipher.advantage_ccaOneTimeGame_le_sum` without `dyadicSize`
-overhead). -/
+/-- For an information-theoretic `(ε1CPA, ε1CI)` one-time AE cipher, the `1CCA` advantage under
+`AEWithinQueries` is at most `ε1CPA n r.1 + 2 * r.2 * ε1CI n r.1`. Summing directly over
+decryption queries avoids the `dyadicSize` overhead. The tag-guessing example below shows
+that the linear dependence on `r.2` is necessary, leaving the optimal constant open. -/
 theorem ccaOneTime_indistinguishableWithin_queries_of_oneTimeAE (E : SymmetricCipher)
     {ε1CPA ε1CI : ℕ → ℕ → ℝ≥0}
     (h1CPA : Game.IndistinguishableWithin
@@ -613,9 +613,9 @@ theorem oneTimeAuthenticatedEncryption_otpLinearHashCipher (tagLen : ℕ → ℕ
    SymmetricCipher.OneTimeCiphertextIntegrity.of_negligible fun adv _ => by
      negligible using fun n => otpLinearHashCipher_oneTimeCI_le tagLen htag adv n⟩
 
-/-- `otpLinearHashCipher` fails multi-query `INDCPA` (`1AE ∧ 1CCA ∧ ¬ INDCPA`): `encrypt` is
-deterministic (`pure _`), so two encryption queries break CPA via
-`SymmetricCipher.not_indcpa_of_deterministic`. -/
+/-- Two encryption queries break multi-query `INDCPA` for every tag length because encryption
+is deterministic. When `((2 : ℝ≥0) ^ tagLen n)⁻¹` is negligible, this separates `1AE` and
+`1CCA` from multi-query `INDCPA`. Zero-length tags fail even `1CCA`. -/
 theorem not_indcpa_otpLinearHashCipher (tagLen : ℕ → ℕ)
     (htag : ComputableInPolyTime tagLen encUnary encUnary) :
     ¬ (otpLinearHashCipher tagLen htag).INDCPA :=

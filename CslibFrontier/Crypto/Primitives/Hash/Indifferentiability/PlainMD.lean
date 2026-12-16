@@ -29,8 +29,9 @@ compression oracle `H × B → H`, and proves the non-indifferentiability lower 
 
 The explicit distinguisher `mdIndiffLenExtDistinguisher` samples a **uniformly random** first
 block `m₁ ← U_B`, queries `h₁ ← H([m₁])`, `h₂ ← P(h₁, m₂)`, `h₂' ← H([m₁, m₂])`, and outputs
-`decide (h₂ = h₂')`. Sampling `m₁` uniformly prevents any simulator from hardcoding `m₁`, yielding
-the universal lower bound `1 - qS / |B| - 1 / |H|` against every `qS`-query simulator.
+`decide (h₂ = h₂')`. Each fixed guess for `m₁` succeeds with probability `1 / |B|`, which is one
+for a singleton block space. The lower bound against every `qS`-query simulator is
+`1 - qS / |B| - 1 / |H|`.
 
 ## Scope
 
@@ -38,8 +39,9 @@ the universal lower bound `1 - qS / |B| - 1 / |H|` against every `qS`-query simu
   without length strengthening or padding; padding/prefix-free encodings are treated separately in
   `CslibFrontier.Crypto.Primitives.Hash.Indifferentiability.PrefixFreeMD`.
 * **Information-theoretic / query-bounded model:** `le_indiffAdvantage_mdIter` is an
-  **unregistered query-bounded step** (not the full cited endpoint theorem; informative when
-  `qS < |B|` and trivially satisfied when `qS ≥ |B|` or `|H| = 1`). It holds unconditionally for
+  **unregistered query-bounded step** toward the cited endpoint theorem. The bound is positive
+  exactly when `qS / |B| + 1 / |H| < 1`. For example, when `|B| = |H| = 2` and `qS = 1`, the
+  bound is zero even though `qS < |B|`. The inequality holds unconditionally for
   every simulator `S` making at most `qS` ideal `F`-queries on its initial call `(h₁, m₂)` from
   `S.init` (`∀ h₁, ProbOracleComp.IsQueryBounded (S.sim (h₁, m₂) S.init) qS`, covering
   `S.QueryBounded qS` as well as stateful simulators whose per-call queries depend on history size),
@@ -115,7 +117,7 @@ theorem interpret_mdIter_pure {H B : Type} (f : H × B → H) (iv : H) (bs : Lis
 /-- Randomized length-extension distinguisher for unpadded Merkle–Damgård (`noncomputable`, with
 no machine runtime bound — only query/cost bounds): samples `m₁ ← U_B` uniformly at random,
 queries `h₁ ← H([m₁])`, `h₂ ← P(h₁, m₂)`, `h₂' ← H([m₁, m₂])`, and outputs `decide (h₂ = h₂')`.
-Sampling `m₁` uniformly prevents any simulator from hardcoding `m₁`. -/
+Each fixed block equals the uniform sample `m₁` with probability `1 / |B|`. -/
 @[expose] noncomputable def mdIndiffLenExtDistinguisher {H B : Type}
     [Fintype B] [Nonempty B] [DecidableEq H] (m₂ : B) :
     ProbOracleComp (IndiffSpec (List B) H (H × B) H) Bool := do
@@ -481,8 +483,8 @@ distinguishing lower bound for unpadded block-level Merkle–Damgård (`mdIter`)
 `mdIndiffLenExtDistinguisher m₂` (which is `noncomputable` and carries no machine runtime bound,
 only query/cost bounds `IsQueryBounded 3` and block-cost `CostBounded _ 4`), every simulator `S`
 making at most `qS` ideal queries on its initial call `(h₁, m₂)` from `S.init` has distinguishing
-advantage at least `1 - qS / |B| - 1 / |H|`. This is an information-theoretic query-bounded step
-with no computational runtime bound on `S` (trivially satisfied when `qS ≥ |B|` or `|H| = 1`). -/
+advantage at least `1 - qS / |B| - 1 / |H|`. This lower bound is positive exactly when
+`qS / |B| + 1 / |H| < 1`. There is no computational runtime bound on `S`. -/
 theorem le_indiffAdvantage_mdIter {H B : Type} [Fintype H] [Nonempty H] [DecidableEq H]
     [Fintype B] [Nonempty B] [DecidableEq B] (iv : H) (m₂ : B)
     (S : IndiffSimulator (List B) H (H × B) H) (qS : ℕ)

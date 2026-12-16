@@ -440,9 +440,9 @@ theorem oneTimeINDCPAQueries_encryptThenMAC (E : SymmetricCipher) (M : MACScheme
     fun _ _ _ hq => isQueryBounded_etmToOneTimeCPAAdversary M _ _ _ hq
 
 /-- Query-bounded IND-CCA transfer for `encryptThenMAC` ([BonehShoup2023], Theorem 9.2 and
-Theorem 9.1 eq. (9.3)) over time-unbounded `Game.WithinQueries` adversaries, achieving the tight
-`2 * q` MAC loss `ε_cpa n q + 2 * q * ε_mac n q` via `ccaToCIAtIndexAdversary` (without the
-factor-of-`2` `dyadicSize` loss of `ccaToCIHiddenBitAdversary`). -/
+Theorem 9.1 eq. (9.3)) over time-unbounded `Game.WithinQueries` adversaries. The advantage is
+at most `ε_cpa n q + 2 * q * ε_mac n q`. Summing over `ccaToCIAtIndexAdversary` avoids the
+`dyadicSize` overhead of `ccaToCIHiddenBitAdversary`. -/
 theorem indccaQueries_encryptThenMAC (E : SymmetricCipher) (M : MACScheme)
     (hctLen : ∀ n, E.CiphertextLength n (M.msgLen n))
     {ε_cpa ε_mac : ℕ → ℕ → ℝ≥0}
