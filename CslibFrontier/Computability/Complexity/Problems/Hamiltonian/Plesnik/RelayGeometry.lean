@@ -238,7 +238,8 @@ theorem placedTile_planar (F : Formula n) (j : Fin (columns F))
     Graph.IsPlanarOrthogonalDrawing ((column F j)[i.val].tileGraph) (placedTile F j i) :=
   ((column F j)[i.val].tile_planar (j.val % 2 == 0)).translate (pieceOrigin F j i.val)
 
-private theorem translatedTile_bounds (F : Formula n) (j : Fin (columns F))
+/-- The listed vertices and route points occupy the placed tile's column and lane band. -/
+theorem placedTile_point_bounds (F : Formula n) (j : Fin (columns F))
     (i : Fin (column F j).length) :
     let d := placedTile F j i
     let x := 47 * j.val
@@ -288,8 +289,8 @@ theorem placedTile_fits (F : Formula n) (j : Fin (columns F))
       p.2 ≤ ((20 * columnLane F j (i.val + 1) - 1 : ℕ) : ℤ)) :
       0 ≤ p.1 ∧ p.1 ≤ ((47 * (6 * F.length + 1) : ℕ) : ℤ) ∧
       0 ≤ p.2 ∧ p.2 ≤ ((60 * F.length : ℕ) : ℤ) := by omega
-  exact ⟨fun p hp => fit ((translatedTile_bounds F j i).1 p hp),
-    fun r hr p hp => fit ((translatedTile_bounds F j i).2 r hr p hp)⟩
+  exact ⟨fun p hp => fit ((placedTile_point_bounds F j i).1 p hp),
+    fun r hr p hp => fit ((placedTile_point_bounds F j i).2 r hr p hp)⟩
 
 /-- The support of a placed tile lies in its column and its allocated lane interval. -/
 theorem placedTile_support_bounds (F : Formula n) (j : Fin (columns F))
@@ -298,7 +299,7 @@ theorem placedTile_support_bounds (F : Formula n) (j : Fin (columns F))
       Set.Icc (20 * columnLane F j i.val : ℝ) ((20 * columnLane F j (i.val + 1) - 1 : ℕ) : ℝ) := by
   apply support_subset_rectangle
   intro p hp
-  obtain ⟨hx, hx', hy, hy'⟩ := (translatedTile_bounds F j i).2 r hr p hp
+  obtain ⟨hx, hx', hy, hy'⟩ := (placedTile_point_bounds F j i).2 r hr p hp
   simp only [Set.mem_prod, Set.mem_Icc, realPoint]
   exact ⟨⟨by exact_mod_cast hx, by exact_mod_cast hx'⟩,
     ⟨by exact_mod_cast hy, by exact_mod_cast hy'⟩⟩
@@ -418,6 +419,15 @@ theorem placedTile_disjoint_of_column_lt (F : Formula n) {j k : Fin (columns F)}
   have hk := (placedTile_support_bounds F k l hs hps).1.1
   cast_linarith [show j.val < k.val from h]
 
+/-- The top of a column piece lies strictly below the bottom of any later piece. -/
+theorem columnPiece_height_separated (F : Formula n) (j : Fin (columns F))
+    {i k : Fin (column F j).length} (h : i < k) :
+    20 * columnLane F j (i.val + 1) - 1 < 20 * columnLane F j k.val := by
+  have sep := columnLane_separate F j i k h
+  have pos := before_pos ((column F j)[i.val])
+  rw [columnLane_succ]
+  omega
+
 /-- Route supports in distinct pieces of a column are disjoint. -/
 theorem placedTile_disjoint_of_lane_lt (F : Formula n) (j : Fin (columns F))
     {i k : Fin (column F j).length} (h : i < k)
@@ -426,13 +436,9 @@ theorem placedTile_disjoint_of_lane_lt (F : Formula n) (j : Fin (columns F))
   refine Set.disjoint_left.mpr fun p hpr hps => ?_
   have hi := (placedTile_support_bounds F j i hr hpr).2.2
   have hk := (placedTile_support_bounds F j k hs hps).2.1
-  have hsep := columnLane_separate F j i k h
-  have hpos := before_pos ((column F j)[i.val])
-  have hlt : 20 * columnLane F j (i.val + 1) - 1 < 20 * columnLane F j k.val := by
-    rw [columnLane_succ]
-    omega
   have hlt' : ((20 * columnLane F j (i.val + 1) - 1 : ℕ) : ℝ) <
-      (20 * columnLane F j k.val : ℝ) := by exact_mod_cast hlt
+      (20 * columnLane F j k.val : ℝ) := by
+    exact_mod_cast (columnPiece_height_separated F j h)
   exact (not_lt_of_ge (hk.trans hi)) hlt'
 
 /-- A relay vertex in the gap immediately to the right of column `j`. The Boolean chooses
@@ -482,7 +488,8 @@ private theorem relayArm_gap {j k lane : ℕ} {upper east : Bool} {p : ℝ × �
   · cases east <;> simp only [Bool.false_eq_true, ite_false, ite_true] at hl <;> cast_linarith
   · cases east <;> simp only [Bool.false_eq_true, ite_false, ite_true] at hr <;> cast_linarith
 
-private theorem laneHeight_inj {a b : ℕ} {u v : Bool}
+/-- A port height determines its lane and whether it is the upper port. -/
+theorem laneHeight_inj {a b : ℕ} {u v : Bool}
     (h : laneHeight a u = laneHeight b v) : a = b ∧ u = v := by
   cases u <;> cases v <;> simp [laneHeight] at h ⊢ <;> omega
 

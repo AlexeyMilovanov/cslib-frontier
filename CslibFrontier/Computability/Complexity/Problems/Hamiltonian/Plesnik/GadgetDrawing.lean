@@ -263,6 +263,11 @@ theorem slabDrawing_planar (down : Bool) :
     · unfold Graph.drawingFits
       decide +kernel
 
+/-- Every new slab vertex lies strictly between the two terminal walls. -/
+theorem slabDrawing_newPositions_between_walls (down : Bool) :
+    ∀ p ∈ (slabDrawing down).positions.drop 4, 0 < p.1 ∧ p.1 < 45 := by
+  cases down <;> decide +kernel
+
 /-- The source pair lies at the left and the target pair at the right, in their directed order. -/
 theorem slabDrawing_terminals (down : Bool) : (slabDrawing down).positions.take 4 =
     if down then [(0, 8), (0, 11), (45, 11), (45, 8)]
@@ -337,6 +342,14 @@ private theorem complementDrawing_map (x a b c d : ℤ) :
     complementDrawing x a b c d =
       ⟨complementTemplate.positions.map f, complementTemplate.routes.map (List.map f)⟩ := by
   simp [complementDrawing, complementTemplate, gadgetDrawing, List.map_map, Function.comp_def]
+
+/-- The new complement vertices lie strictly east of the terminal wall. -/
+theorem complementDrawing_newPositions_east (x a b c d : ℤ) {p : Point}
+    (hp : p ∈ (complementDrawing x a b c d).positions.drop 4) : x < p.1 := by
+  simp only [complementDrawing_map, ← List.map_drop] at hp
+  obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hp
+  have east : ∀ q ∈ complementTemplate.positions.drop 4, 0 < q.1 := by decide +kernel
+  exact lt_add_of_pos_right x (east q hq)
 
 private theorem complementPoint_bounds {x a b c d : ℤ} (hab : a + 2 < b) (hbc : b < c)
     (hcd : c < d) {z : Point} (hx : 0 ≤ z.1) (hx' : z.1 ≤ 8) (hy : 0 ≤ z.2) (hy' : z.2 ≤ 5) :

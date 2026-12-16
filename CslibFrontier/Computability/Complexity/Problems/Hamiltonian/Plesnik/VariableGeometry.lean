@@ -456,6 +456,25 @@ private theorem fanTile_between_variables (F : Formula n) (lane : Fin (grouped F
   simp only [variableBaseHeight, fanTileOrigin]
   omega
 
+private theorem placedFanTile_position_heights (F : Formula n) (lane : Fin (grouped F).length)
+    {p : Point} (hp : p ∈ (placedFanTile F lane).positions) :
+    (fanTileOrigin F lane).2 ≤ p.2 ∧ p.2 ≤ (fanTileOrigin F lane).2 + 19 := by
+  rw [placedFanTile, Graph.OrthogonalDrawing.translate] at hp
+  obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hp
+  have h := (ExclusiveOr.slabDrawing_planar false).2.1 q hq
+  simp only [Prod.snd_add]
+  omega
+
+/-- The positions of two fan tiles in distinct lanes are disjoint. -/
+theorem placedFanTile_positions_disjoint (F : Formula n) {a b : Fin (grouped F).length}
+    (hab : a < b) : (placedFanTile F a).positions.Disjoint (placedFanTile F b).positions := by
+  refine List.disjoint_left.mpr fun p ha hb => ?_
+  have high := (placedFanTile_position_heights F a ha).2
+  have low := (placedFanTile_position_heights F b hb).1
+  have sep : (fanTileOrigin F a).2 + 20 ≤ (fanTileOrigin F b).2 := by
+    exact_mod_cast (fanTile_separated F a b hab)
+  omega
+
 /-- A fan tile's entire support stays between the two consecutive station reserves. -/
 theorem placedFanTile_between_variables (F : Formula n) (lane : Fin (grouped F).length)
     {r : Route} (hr : r ∈ (placedFanTile F lane).routes) {p : ℝ × ℝ}
@@ -507,6 +526,19 @@ theorem variableRailPoint_bounds (F : Formula n) (rank : ℕ) (exit : Bool)
   have hx := variableRailPoint_column F rank exit
   have hy := variableRailPoint_height F rank exit hrank
   exact ⟨by omega, hx.le, by omega, hy.2⟩
+
+/-- New fan vertices lie in the fan column, strictly west of the station rail. -/
+theorem placedFanTile_newPositions_columns (F : Formula n) (lane : Fin (grouped F).length)
+    {p : Point} (hp : p ∈ (placedFanTile F lane).positions.drop 4) :
+    (288 * F.length + 47 : ℕ) ≤ p.1 ∧ p.1 < (288 * F.length + 92 : ℕ) := by
+  simp only [placedFanTile, Graph.OrthogonalDrawing.translate, ← List.map_drop] at hp
+  obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hp
+  have inside := ExclusiveOr.slabDrawing_newPositions_between_walls false q hq
+  have rail := variableRailPoint_column F 0 false
+  change fanRight F + 45 = _ at rail
+  change (288 * F.length + 47 : ℕ) ≤ q.1 + fanRight F ∧
+    q.1 + fanRight F < (288 * F.length + 92 : ℕ)
+  omega
 
 /-- The height of the final spare port, just inside the upper return corridor. -/
 theorem variableRailPoint_last_height (F : Formula n) :
@@ -756,7 +788,8 @@ private theorem station_exit_mono (F : Formula n) :
   (strictMono_nat_of_lt_succ fun i =>
     (variableRailPoint_order F i).2.trans (variableRailPoint_order F (i + 1)).1).monotone
 
-private theorem variableRailPoint_lt (F : Formula n) {a b : ℕ} (hab : a < b)
+/-- Both terminals of an earlier station lie below both terminals of a later one. -/
+theorem variableRailPoint_lt (F : Formula n) {a b : ℕ} (hab : a < b)
     (e f : Bool) : (variableRailPoint F a e).2 < (variableRailPoint F b f).2 := by
   have ha := (variableRailPoint_order F a).1.le
   have hb := (variableRailPoint_order F b).1.le
@@ -1039,6 +1072,29 @@ theorem variableComplement_terminals (F : Formula n) (v : Fin (n + 1)) :
   rw [variableComplement, ExclusiveOr.complementDrawing_terminals]
   simp only [variableRailPoint]
 
+/-- A new complement vertex lies strictly east of the variable rail. -/
+theorem variableComplement_newPositions_east (F : Formula n) (v : Fin (n + 1)) {p : Point}
+    (hp : p ∈ (variableComplement F v).positions.drop 4) :
+    (288 * F.length + 92 : ℕ) < p.1 := by
+  have h := variableRailPoint_column F 0 false
+  change fanRight F + 45 = _ at h
+  rw [← h]
+  exact ExclusiveOr.complementDrawing_newPositions_east _ _ _ _ _ hp
+
+private theorem complementStationBands_separated (F : Formula n) {u v : Fin (n + 1)}
+    (h : u < v) :
+    ((variableRailPoint F (2 * u.val + 1) true).2 : ℝ) <
+      ((variableRailPoint F (2 * v.val) false).2 : ℝ) := by
+  exact_mod_cast (variableRailPoint_lt F (show 2 * u.val + 1 < 2 * v.val by omega) true false)
+
+/-- The positions of complement tiles lie in disjoint bands for distinct variables. -/
+theorem variableComplement_positions_disjoint (F : Formula n) {u v : Fin (n + 1)}
+    (h : u < v) :
+    (variableComplement F u).positions.Disjoint (variableComplement F v).positions := by
+  refine List.disjoint_left.mpr fun p hp hq => ?_
+  exact (not_lt_of_ge ((variableComplement_position_bounds F v hq).2.1.trans
+    (variableComplement_position_bounds F u hp).2.2)) (complementStationBands_separated F h)
+
 /-- The only possible contacts on the variable rail are the four signed-station terminals. -/
 theorem variableComplement_rail_contact (F : Formula n) (v : Fin (n + 1))
     {r : Route} (hr : r ∈ (variableComplement F v).routes) {p : ℝ × ℝ}
@@ -1062,13 +1118,8 @@ theorem variableComplement_disjoint (F : Formula n) {u v : Fin (n + 1)} (huv : u
     (hs : s ∈ (variableComplement F v).routes) : Disjoint (support r) (support s) := by
   apply Set.disjoint_left.mpr
   intro p hp hq
-  have horder : (variableRailPoint F (2 * u.val + 1) true).2 <
-      (variableRailPoint F (2 * v.val) false).2 :=
-    variableRailPoint_lt F (by omega) true false
-  have hlt : ((variableRailPoint F (2 * u.val + 1) true).2 : ℝ) <
-      ((variableRailPoint F (2 * v.val) false).2 : ℝ) := by exact_mod_cast horder
   exact (not_lt_of_ge ((variableComplement_bounds F v hs hq).2.1.trans
-    (variableComplement_bounds F u hr hp).2.2)) hlt
+    (variableComplement_bounds F u hr hp).2.2)) (complementStationBands_separated F huv)
 
 /-- A bridge between adjacent signed stations can meet a complement tile only at its ends. -/
 theorem variableComplement_bridge_contact (F : Formula n) (v : Fin (n + 1)) (rank : ℕ)
