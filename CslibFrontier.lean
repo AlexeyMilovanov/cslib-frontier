@@ -17610,6 +17610,7 @@ public import CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.Salted
 public import CslibFrontier.Computability.Circuit.Arithmetic.SetMultilinearLowerBound
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Restriction
 public import CslibFrontier.Computability.Complexity.Problems.ElementDistinctness
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.NoiseAdjustment
 public import CslibFrontier.Computability.Complexity.Problems.BoundedSTCON.Membership
 public import CslibFrontier.Algorithms.WordRAM.Hungarian.Core
 public import CslibFrontier.Foundations.BooleanAnalysis.OrDegree

@@ -26,7 +26,8 @@ and `Mathlib.Analysis.Matrix.Order`.
   `Matrix.IsHermitian.re_trace_cfc`,
   `Matrix.IsHermitian.re_trace_mul_self_eq_sum_eigenvalues_sq`,
   `Matrix.IsHermitian.cfc_le_cfc_iff`, `Matrix.IsHermitian.posDef_cfc_iff`,
-  `Matrix.IsHermitian.inv_cfc`, `Matrix.IsHermitian.le_smul_one_iff_eigenvalues_le`.
+  `Matrix.IsHermitian.inv_cfc`, `Matrix.IsHermitian.le_smul_one_iff_eigenvalues_le`,
+  `Matrix.IsHermitian.smul_one_le_iff_le_eigenvalues`.
 * **Hermitian trace and Frobenius bounds:** `Matrix.IsHermitian.ofReal_re_trace`,
   `Matrix.IsHermitian.eq_zero_of_re_trace_mul_self_eq_zero`,
   `Matrix.sq_re_trace_mul_conjTranspose_le`.
@@ -229,6 +230,12 @@ theorem IsHermitian.le_smul_one_iff_eigenvalues_le (hA : A.IsHermitian) {c : ℝ
   rw [← Algebra.algebraMap_eq_smul_one, le_algebraMap_iff_spectrum_le (ha := hA.isSelfAdjoint),
     hA.spectrum_real_eq_range_eigenvalues, Set.forall_mem_range]
 
+/-- A Hermitian matrix satisfies `c • 1 ≤ A` if and only if every eigenvalue is at least `c`. -/
+theorem IsHermitian.smul_one_le_iff_le_eigenvalues (hA : A.IsHermitian) {c : ℝ} :
+    c • (1 : Matrix n n 𝕜) ≤ A ↔ ∀ i : n, c ≤ hA.eigenvalues i := by
+  rw [← Algebra.algebraMap_eq_smul_one, algebraMap_le_iff_le_spectrum (ha := hA.isSelfAdjoint),
+    hA.spectrum_real_eq_range_eigenvalues, Set.forall_mem_range]
+
 /-! ### Spectral quadratic forms and coercivity -/
 
 /-- Spectral expansion of the quadratic form `RCLike.re (star v ⬝ᵥ (cfc f A *ᵥ v))` in the
@@ -259,11 +266,9 @@ theorem PosDef.exists_pos_mul_re_dotProduct_self_le {n 𝕜 : Type*} [Fintype n]
   · let m := Finset.univ.inf' Finset.univ_nonempty hA.isHermitian.eigenvalues
     have hm : 0 < m :=
       (Finset.lt_inf'_iff Finset.univ_nonempty).mpr fun i _ => hA.eigenvalues_pos i
-    have hle : m • (1 : Matrix n n 𝕜) ≤ A := by
-      rw [← Algebra.algebraMap_eq_smul_one,
-        algebraMap_le_iff_le_spectrum (ha := hA.isHermitian.isSelfAdjoint),
-        hA.isHermitian.spectrum_real_eq_range_eigenvalues, Set.forall_mem_range]
-      exact fun i => Finset.inf'_le _ (Finset.mem_univ i)
+    have hle : m • (1 : Matrix n n 𝕜) ≤ A :=
+      hA.isHermitian.smul_one_le_iff_le_eigenvalues.mpr fun i =>
+        Finset.inf'_le _ (Finset.mem_univ i)
     refine ⟨m, hm, fun v => ?_⟩
     have hnn : 0 ≤ RCLike.re (star v ⬝ᵥ ((A - m • (1 : Matrix n n 𝕜)) *ᵥ v)) :=
       (RCLike.nonneg_iff.mp ((Matrix.le_iff.mp hle).dotProduct_mulVec_nonneg v)).1
