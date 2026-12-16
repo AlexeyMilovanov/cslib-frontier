@@ -12291,6 +12291,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Dealing.
 public import CslibFrontier.DataStructure.FusionTree.WordRAM.Packed
 public import CslibFrontier.Computability.Circuit.Boolean.LMN
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Moore
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.AutonneTakagi
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ClosedPassages.Loop
 public import CslibFrontier.MachineLearning.Replicable.Amplification
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.WeightedMarginal
