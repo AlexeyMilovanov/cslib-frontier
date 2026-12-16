@@ -3513,6 +3513,7 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.EntangledRepetition
 public import CslibFrontier.Algorithms.LinearAlgebra.StepBandCertificate
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.AdditiveSpectrum
 public import CslibFrontier.Algorithms.WordRAM.DFS
+public import CslibFrontier.Foundations.Analysis.Lattice.SiegelWeilEisenstein
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Nondeterministic
 public import CslibFrontier.GameTheory.Mechanism.Online.Basic
 public import CslibFrontier.Computability.Complexity.Problems.IndependentSet.Sparse

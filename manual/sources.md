@@ -10766,6 +10766,14 @@ Igor S. Sergeev.
 Formalized in [Code/HammingCode.lean](../CslibFrontier/Foundations/Data/Code/HammingCode.lean) (`exists_partition_minDist_three`), [Combinatorics/LovaszSteinCover.lean](../CslibFrontier/Foundations/Combinatorics/LovaszSteinCover.lean) (`exists_subset_cover_card_le_of_uniform`), [Nondeterministic/PartitionCover.lean](../CslibFrontier/Computability/Communication/Nondeterministic/PartitionCover.lean) (`IsPartitionCover`, `partitionCoverNumber`, `partitionCoverNumber_eq_iInf_nonnegRank_nat`), and [Nondeterministic/UniqueDisjointnessUpper.lean](../CslibFrontier/Computability/Communication/Nondeterministic/UniqueDisjointnessUpper.lean) (`partitionCoverNumber_uniqueDisjointnessRel_le`, `exists_partitionCoverNumber_uniqueDisjointnessRel_le_rpow`, `eventually_partitionCoverNumber_uniqueDisjointnessRel_lt`, `exists_coverNumber_uniqueDisjointnessRel_le`, `two_pow_mul_coverNumber_uniqueDisjointnessRel_le`, and `exists_poly_coverNumber_uniqueDisjointnessRel`).
 Footnote 5 on p. 5 elides parity and integer rounding in §3; the Lean proof replaces asymptotic entropy / Stirling estimates with exact integer division parameters (`x_0 = p + q - ⌊n / 2⌋`, `m_1 = ⌊n p / (p + q)⌋`, `z_0 = ⌊p q / (n - p)⌋`) and Vandermonde hypergeometric mode bounds, eliminating Case I (`β ≤ 0.1` or `α ≥ 0.9`) and establishing `rk_∨ U_n ≤ 8 (n + 1)^7 (3 / 2)^n` unconditionally for all `n`.
 
+<a id="serre1973"></a>
+## serre1973
+
+Jean-Pierre Serre.
+*A Course in Arithmetic*.
+Graduate Texts in Mathematics 7, Springer-Verlag, New York, 1973 (bibliography key `Serre1973`). https://doi.org/10.1007/978-1-4684-9884-4 . Bibliographic metadata verified via the Springer DOI record `10.1007/978-1-4684-9884-4`; the printed book was not inspected locally in this pass, so Chapter VII (modular forms, Eisenstein series `E_{2k}`, and theta series of even unimodular lattices) is cited at chapter level without attributing internal page or theorem numbers.
+Cited in [SiegelWeilEisenstein.lean](../CslibFrontier/Foundations/Analysis/Lattice/SiegelWeilEisenstein.lean) for the normalized Eisenstein Fourier coefficients `e_{4k}(m)` and the rank `8`, `16`, and `24` specializations.
+
 <a id="setty2020"></a>
 ## setty2020
 
@@ -10993,6 +11001,14 @@ Cited in [Shrikhande.lean](../CslibFrontier/Foundations/Combinatorics/SimpleGrap
 Danil Sibgatullin and Ryan Williams.
 "Space-Efficient Simulations Beyond Multitape Turing Machines."
 Electronic Colloquium on Computational Complexity, Report TR26-223, posted 2 October 2026. https://eccc.weizmann.ac.il/report/2026/223/ . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+
+<a id="siegel1935"></a>
+## siegel1935
+
+Carl Ludwig Siegel.
+"Über die analytische Theorie der quadratischen Formen."
+*Annals of Mathematics* 36(3), 527–606, 1935 (bibliography key `Siegel1935`). https://doi.org/10.2307/1968644 . Bibliographic metadata verified via the DOI record `10.2307/1968644`; the full article was not inspected locally in this pass, so internal section, theorem, and page locators are not attributed here.
+Cited in [SiegelWeilEisenstein.lean](../CslibFrontier/Foundations/Analysis/Lattice/SiegelWeilEisenstein.lean) as the classical paper-level source for the genus-average representation formula linking even unimodular lattice shell counts to Eisenstein series coefficients.
 
 <a id="siegenthaler84"></a>
 ## siegenthaler84
