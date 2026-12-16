@@ -8480,8 +8480,8 @@ The library proves both through [Nisan](#nisan07)'s argument; no theorem number 
 
 Cody D. Murray and R. Ryan Williams.
 *On the (Non) NP-Hardness of Computing Circuit Complexity*.
-Theory of Computing 13(4), 1–22, 2017. https://doi.org/10.4086/toc.2017.v013a004 . Bibliographic data comes from the repository bibliography; the paper was not inspected for this chapter.
-The Lean module documentation quotes its Theorem 1.6 (Section 1, p. 5) and Theorem 4.1 (Section 4.1, p. 13).
+Theory of Computing 13(4), 1–22, 2017. https://doi.org/10.4086/toc.2017.v013a004 . The [published paper](https://theoryofcomputing.org/articles/v013a004/v013a004.pdf) was checked on 2026-12-16 UTC.
+[HardnessConsequences.lean](../CslibFrontier/Computability/MCSP/HardnessConsequences.lean) uses Theorem 1.6 (Section 1, p. 5) for consequences of NP-hardness and Theorem 4.1 (Section 4.1, p. 13) for the collapse under reductions from sparse NP languages and `EXP ⊆ P/poly`.
 
 <a id="murty1978"></a>
 ## murty1978

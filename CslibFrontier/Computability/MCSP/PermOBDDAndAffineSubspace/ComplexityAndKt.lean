@@ -124,8 +124,7 @@ private theorem length_encNat_threshold_le (x : MCSP.Instance) :
 
 private theorem inputFits_encodeMCSPWords_width (x : MCSP.Instance) :
     InputFits (4 * (MCSP.encInstance x).length + 8) (encodeMCSPWords x) := by
-  have h2n : 2 ^ x.arity ≤ (MCSP.encInstance x).length := by
-    enc_len [MCSP.encInstance_apply, List.length_ofFn]
+  have h2n := MCSP.two_pow_le_length_encInstance x
   have hn_lt : x.arity < 2 ^ x.arity := Nat.lt_two_pow_self
   have hthr_len : (encNat x.threshold).length ≤ (MCSP.encInstance x).length :=
     length_encNat_threshold_le x
@@ -200,8 +199,7 @@ private theorem mem_P_of_mcsp_wordRAM {r : ℕ} (p : WordRAM.Program .standard r
     hcomp.turingComputableInPolyTime_of_width (encIn := MCSP.encInstance)
       WordRAM.checkedOp_polyTime hwidth
       (fun x => by
-        have h1 : 2 ^ x.arity ≤ (MCSP.encInstance x).length := by
-          enc_len [MCSP.encInstance_apply, List.length_ofFn]
+        have h1 := MCSP.two_pow_le_length_encInstance x
         have h2 : x.arity < 2 ^ x.arity := Nat.lt_two_pow_self
         dsimp only [width]
         omega)
@@ -218,7 +216,7 @@ private theorem polyBounded_obdd_three_pow (c : ℕ) :
       (fun x => c * (x.arity + 1) * 3 ^ x.arity + 256) := by
   refine PolyBounded.of_forall_le (c + 256) 3 fun x => ?_
   set L := (MCSP.encInstance x).length
-  have h2n : 2 ^ x.arity ≤ L := by enc_len [L, MCSP.encInstance_apply, List.length_ofFn]
+  have h2n := MCSP.two_pow_le_length_encInstance x
   have hn : x.arity + 1 ≤ L + 1 := by linarith [Nat.lt_two_pow_self (n := x.arity)]
   have h3n : 3 ^ x.arity ≤ (L + 1) ^ 2 := by
     have h34 : 3 ^ x.arity ≤ 4 ^ x.arity := Nat.pow_le_pow_left (by omega) x.arity
@@ -258,8 +256,7 @@ theorem affineSubspaceMCSP_mem_P : AffineSubspaceMCSP ∈ Complexity.P MCSP.encI
     (T := fun x => 36 * 2 ^ x.arity + 64) ?_
     (fun x w hw => affineSubspaceCosetCode_answers x w (by omega))
   refine PolyBounded.of_forall_le 100 1 fun x => ?_
-  have h2n : 2 ^ x.arity ≤ (MCSP.encInstance x).length := by
-    enc_len [MCSP.encInstance_apply, List.length_ofFn]
+  have h2n := MCSP.two_pow_le_length_encInstance x
   linarith [pow_one ((MCSP.encInstance x).length + 1)]
 
 /-- **`LinearJuntaDimMCSP` lies in `P`**. -/
@@ -270,7 +267,7 @@ theorem linearJuntaDimMCSP_mem_P : LinearJuntaDimMCSP ∈ Complexity.P MCSP.encI
     (fun x w hw => linearJuntaFWHTCode_answers x w (by omega))
   refine PolyBounded.of_forall_le 172 2 fun x => ?_
   set L := (MCSP.encInstance x).length
-  have h2n : 2 ^ x.arity ≤ L := by enc_len [L, MCSP.encInstance_apply, List.length_ofFn]
+  have h2n := MCSP.two_pow_le_length_encInstance x
   have hn : x.arity + 1 ≤ L + 1 := by linarith [Nat.lt_two_pow_self (n := x.arity)]
   have h1 : (x.arity + 1) * 2 ^ x.arity ≤ (L + 1) ^ 2 := by
     calc (x.arity + 1) * 2 ^ x.arity

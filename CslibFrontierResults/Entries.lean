@@ -4922,16 +4922,21 @@ register_result "murray-williams" where
       locator := "Section 1, p. 5; Section 4.1, p. 13" }
   ]
   theorems := [
-    Cslib.Complexity.EXP_eq_NEXP_of_MCSP_npHard_of_EXP_subset_PPoly,
+    Cslib.Complexity.EXP_eq_NEXP_of_sparseNP_reduces_MCSP_of_EXP_subset_PPoly,
     Cslib.Complexity.not_EXP_subset_NP_inter_PPolyOn_of_MCSP_npHard,
     Cslib.Complexity.EXP_ne_NP_inter_PPolyOn_of_MCSP_npHard,
     Cslib.Complexity.EXP_ne_ZPP_of_MCSP_npHard
   ]
-  scope := "Conditional. The hypothesis is NP-hardness of the total truth-table MCSP (binary \
-    threshold, all gates counted) under polynomial-time many-one reductions; Theorem 4.1 \
-    assumes only reductions from sparse NP languages, so the formalization is its full-NP-hard \
-    specialization. Classes are over bit strings with native multi-tape machines; \
-    EXP ≠ NP ∩ P/poly uses the library's nondeterministic time hierarchy."
+  scope := "Theorem 4.1 assumes every sparse NP language many-one reduces to MCSP in \
+    polynomial time and EXP ⊆ P/poly, and concludes EXP = NEXP. SPARSE counts words up to \
+    each length, equivalently to a polynomial bound at each length. Theorem 1.6 assumes \
+    NP-hardness of MCSP. Lean counts constant gates in addition to the paper's AND, OR and \
+    NOT gates. Input bit zero varies fastest instead of last in lexicographic order. No \
+    translation between MCSP formats is proved. Reductions output valid instances with a \
+    delimited truth table and a binary threshold, least significant bit first (empty for \
+    zero). The paper infers the table boundary from the total length and requires a leading \
+    one in the threshold. The classes use multi-tape machines. The proof of EXP ≠ NP ∩ P/poly \
+    uses the library's nondeterministic time hierarchy."
 
 register_result "anti-checker" where
   title := "Small anti-checkers for functions without small circuits"
