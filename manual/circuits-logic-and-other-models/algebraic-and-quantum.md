@@ -177,9 +177,21 @@ extracts a decomposition over any commutative semiring. Each
 [nonscalar multiplication](../../CslibFrontier/Computability/Circuit/Arithmetic/NonscalarCost.lean)
 contributes at most two products, one for each way of taking a left-linear part from one input
 and a right-linear part from the other. Scalar inputs contribute none. Over a nontrivial
-commutative ring, `omega_eq_rankExponent` identifies the exponents and
+commutative semiring, `omega_eq_rankExponent` identifies the exponents and
 `ComputesMatMul.rpow_omega_le_two_mul_nonscalarMulCost` gives
 `n^(omega K) ≤ 2 * C.nonscalarMulCost` at every size.
+
+**When can a formal circuit beat the cubic exponent?** Exactly when `1` has an additive
+inverse in the nontrivial commutative semiring (`omega_eq_three_iff`). That inverse gives
+subtraction, so Strassen’s seven bilinear products for side two suffice
+(`rank_seven_mm_two_iff`). Otherwise every decomposition of a rectangular matrix product
+needs all `p * q * r` terms (`mul_mul_le_of_rank_mm`). Even with zero divisors, multiplying
+the coefficient identities together selects one term for each of the `p * q * r` nonzero
+entries with a product that has no additive inverse. Reusing a term would let us exchange
+one leg between the two entries to get a summand of a zero entry, which has an additive inverse.
+Consequently the formal circuit needs at least `n³ / 2` nonscalar multiplications.
+This conclusion uses equality of formal polynomials. Agreement on the values of all inputs
+alone does not provide that hypothesis.
 
 **Building tensor restrictions.** A shape `X` gives a basis `X p` at each party. A
 [local program](../../CslibFrontier/Foundations/LinearAlgebra/Tensor/Party/LocalMap.lean)
@@ -217,8 +229,9 @@ of a rectangular product carry the row, inner and column indices. A common label
 supplies all three exactly when the tensor has a rank decomposition of length `m`.
 [Perimeter](../../CslibFrontier/Computability/Circuit/Arithmetic/MatrixMultiplication/Perimeter.lean)
 bounds the perimeter of any spectral point by the product of the circuit exponent and
-the shared-label exponent over a nontrivial commutative ring. Over a field, this leads to
-two further results.
+the shared-label exponent over any commutative semiring. The existence of the spectral
+point itself guarantees that the semiring is nontrivial. Over a field, this leads to two
+further results.
 
 - For a compatible `SpectralSpace`, `perimeter_le_omega_mul_delta` bounds the perimeter of
   three sites by `omega K` times their shared-bit price. This includes coincident sites.

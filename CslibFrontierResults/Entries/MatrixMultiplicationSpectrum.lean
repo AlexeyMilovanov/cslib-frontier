@@ -14,6 +14,25 @@ import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.Perim
 
 /-! # The spectrum of matrix multiplication -/
 
+register_result "matrix-multiplication-seven-products" where
+  title := "Seven bilinear products for two-by-two matrix multiplication"
+  topic := "algebraic complexity"
+  sources := [
+    { paper := Strassen1969, theorem := "Products I–VII and output formulas",
+      locator := "§2, pp. 354–355, DOI 10.1007/BF02165411" }
+  ]
+  theorems := [Cslib.Tensor.rank_seven_mm_two_iff]
+  corollaries := [Cslib.Tensor.mul_mul_le_of_rank_mm,
+    Cslib.Circuits.Arithmetic.MatrixMultiplication.omega_eq_three_iff]
+  review := .agentReviewed
+  reviewNote := "Independent Codex reviewer semiring_audit checked all seven products and \
+    four output formulas against Strassen (1969), §2, pp. 354–355."
+  scope := "Strassen supplies the construction direction with scalar blocks. Lean verifies \
+    the three linear maps over a commutative semiring where one has an additive inverse. \
+    The converse, the rectangular obstruction and the classification of exponent three \
+    for nontrivial semirings are library deductions. The exponent counts all gates in \
+    division-free formal circuits. Seven counts bilinear products alone."
+
 register_result "matrix-multiplication-rank-exponent" where
   title := "The exponent of matrix multiplication equals its rank exponent"
   topic := "algebraic complexity"
@@ -24,10 +43,11 @@ register_result "matrix-multiplication-rank-exponent" where
   theorems := [Cslib.Circuits.Arithmetic.MatrixMultiplication.omega_eq_rankExponent]
   review := .agentReviewed
   reviewNote := "Independent reviewer reviewer-codex-edemaine verified the source and model \
-    in #9136 at e0ec5226d9 on 2026-11-28. The statement and both definitions are unchanged."
+    in #9136 at e0ec5226d9 on 2026-11-28 for rings. The semiring extension keeps both \
+    definitions and supplies a separate lower bound when one has no additive inverse."
   scope := "The source uses division-free formal operations over fields and the asymptotic \
     rank bound. Lean counts all circuit gates, including constants, over any nontrivial \
-    commutative ring. It takes the rank infimum over one square format of size at least two. \
+    commutative semiring. It takes the rank infimum over one square format of size at least two. \
     The proof uses block recursion in one direction and extracts rank from formal circuits \
     in arbitrarily large formats in the other."
 
@@ -41,13 +61,14 @@ register_result "matrix-multiplication-finite-perimeter" where
   theorems := [Cslib.PartyTensor.SpectralPoint.perimeter_mul_logb_le_of_rank_mm]
   review := .agentReviewed
   reviewNote := "Independent Codex reviewer formal_cat checked the displayed inequality \
-    at 3344da5 against the Lean statement in #17330."
+    at 3344da5 against the ring statement in #17330. Codex agent semiring_audit checked the \
+    same inequality for the extension to commutative semirings."
   scope := "For positive n and a rank decomposition with r terms, the perimeter times \
     log₂ n is at most the three-way unit exponent times log₂ r. The paper starts with \
     normalized additive points over a field. AdditiveSpectralPoint.toSpectralPoint \
-    includes them in the cover-subadditive class used here. Lean allows any nontrivial \
-    commutative ring and any three sites, possibly coincident. This finite comparison \
-    concerns tensor rank and is independent of the circuit model."
+    includes them in the cover-subadditive class used here. Lean allows any commutative \
+    semiring and any three sites, possibly coincident. This finite comparison concerns \
+    tensor rank and is independent of the circuit model."
 
 register_result "matrix-multiplication-maximum-perimeter" where
   title := "The maximum perimeter of an additive spectral point is the square exponent"

@@ -35,7 +35,7 @@ the product formally (`ComputesMatMul`), its output is `s t (A * B)`, whose `(1,
 component is `A * B`. Consequently (`exists_rank_mm_le_rpow`), over any commutative semiring `K` and
 every `τ > omega K`, there exists `c > 0` such that `Tensor.mm D D D` has rank at most `c * D ^ τ`
 for every `D ≥ 1`. Together with block recursion this identifies `omega K` with the rank exponent
-`rankExponent K` over every nontrivial commutative ring (`omega_eq_rankExponent`).
+`rankExponent K` over every nontrivial commutative semiring (`omega_eq_rankExponent`).
 
 ## Main results
 
@@ -50,7 +50,7 @@ for every `D ≥ 1`. Together with block recursion this identifies `omega K` wit
   `Tensor.mm D D D` has rank `O(D ^ τ)`.
 * `Cslib.Circuits.Arithmetic.MatrixMultiplication.rankExponent`,
   `Cslib.Circuits.Arithmetic.MatrixMultiplication.omega_eq_rankExponent`: `omega K` is the rank
-  exponent over every nontrivial commutative ring.
+  exponent over every nontrivial commutative semiring.
 * `Cslib.Circuits.Arithmetic.MatrixMultiplication.rpow_omega_le_of_rank_mm` and
   `ComputesMatMul.rpow_omega_le_two_mul_nonscalarMulCost`:
   lower bounds at every side length for rank and nonscalar multiplication gates.
@@ -58,6 +58,8 @@ for every `D ≥ 1`. Together with block recursion this identifies `omega K` wit
   an exact criterion for an exponent lower bound in terms of gates at all positive sizes.
 * `Cslib.Circuits.Arithmetic.MatrixMultiplication.div_le_omega_iff_rank_pow` expresses a rational
   lower bound on the exponent as an integer inequality for every square rank decomposition.
+* `Cslib.Circuits.Arithmetic.MatrixMultiplication.omega_eq_three_iff`: the exponent is cubic
+  exactly when `1` has no additive inverse.
 * `Cslib.Circuits.Arithmetic.MatrixMultiplication.rankExponent_le_of_rank`: comparison of rank
   exponents.
 
@@ -376,7 +378,7 @@ private theorem rankExponent_set_nonempty (K : Type*) [CommSemiring K] :
 
 /-- Every exponent of a rank decomposition of `⟨v, v, v⟩`, `v ≥ 2`, is at least `2`
 (`Tensor.mul_self_le_of_rank_mm`). -/
-private theorem two_le_of_mem_rankExponent_set {K : Type*} [CommRing K] [Nontrivial K] {τ : ℝ}
+private theorem two_le_of_mem_rankExponent_set {K : Type*} [CommSemiring K] [Nontrivial K] {τ : ℝ}
     (hτ : τ ∈ {τ : ℝ | ∃ v r : ℕ, 2 ≤ v ∧ Rank r (mm v v v : Tensor K _ _ _) ∧
       (r : ℝ) ≤ (v : ℝ) ^ τ}) : 2 ≤ τ := by
   obtain ⟨v, r, hv, hr, hrτ⟩ := hτ
@@ -388,7 +390,7 @@ private theorem two_le_of_mem_rankExponent_set {K : Type*} [CommRing K] [Nontriv
 
 /-- **Strassen's characterization of the exponent** ([Bürgisser, Clausen and
 Shokrollahi][BurgisserClausenShokrollahi1997], §15.1, Proposition (15.1), p. 376): over every
-nontrivial commutative ring, the exponent of matrix multiplication by circuits is the rank
+nontrivial commutative semiring, the exponent of matrix multiplication by circuits is the rank
 exponent. Block recursion (`admissibleExponent_of_rank`) gives `omega K ≤ rankExponent K`, and the
 rank extraction on a circuit below each strict upper exponent gives the converse.
 
@@ -401,10 +403,11 @@ asymptotic bound `R(⟨h, h, h⟩) = O(h ^ τ)`. Here:
   `R(⟨v, v, v⟩) ≤ v ^ τ`. This single-format infimum equals the source's asymptotic one (tensor
   powers give one direction, a large `h` the other), but this file proves the equality with
   `omega K` for the single-format version directly;
-* the ring is any nontrivial commutative ring. The rank extraction evaluates the formal identity
-  in `K[t][s]` (`rank_mm_two_mul_size`), and the bound `2 ≤ τ` comes from the flattening bound
+* here `K` is any nontrivial commutative semiring, a library generalization. Extraction runs
+  in `K[t][s]` (`rank_mm_two_mul_size`), and the lower bound `2 ≤ τ` uses either matrix rank or
+  the sharp cubic bound when `1` has no additive inverse
   (`Tensor.mul_self_le_of_rank_mm`). -/
-theorem omega_eq_rankExponent (K : Type*) [CommRing K] [Nontrivial K] :
+theorem omega_eq_rankExponent (K : Type*) [CommSemiring K] [Nontrivial K] :
     omega K = rankExponent K := by
   have hbdd : BddBelow {τ : ℝ | ∃ v r : ℕ, 2 ≤ v ∧ Rank r (mm v v v : Tensor K _ _ _) ∧
       (r : ℝ) ≤ (v : ℝ) ^ τ} := ⟨2, fun _ hτ => two_le_of_mem_rankExponent_set hτ⟩
@@ -422,7 +425,7 @@ theorem omega_eq_rankExponent (K : Type*) [CommRing K] [Nontrivial K] :
 
 /-- A strict saving in the exponent is witnessed by a single square format of side at least two
 with a strict saving in the number of bilinear terms. -/
-theorem omega_lt_iff_exists_rank (K : Type*) [CommRing K] [Nontrivial K] {τ : ℝ} :
+theorem omega_lt_iff_exists_rank (K : Type*) [CommSemiring K] [Nontrivial K] {τ : ℝ} :
     omega K < τ ↔ ∃ n r : ℕ, 2 ≤ n ∧ Rank r (mm n n n : Tensor K _ _ _) ∧
       (r : ℝ) < (n : ℝ) ^ τ := by
   rw [omega_eq_rankExponent, rankExponent]
@@ -442,7 +445,7 @@ theorem omega_lt_iff_exists_rank (K : Type*) [CommRing K] [Nontrivial K] {τ : �
 
 /-- Every square rank decomposition pays the circuit exponent at its own side length,
 including the degenerate sides zero and one. -/
-theorem rpow_omega_le_of_rank_mm {K : Type*} [CommRing K] [Nontrivial K] {n r : ℕ}
+theorem rpow_omega_le_of_rank_mm {K : Type*} [CommSemiring K] [Nontrivial K] {n r : ℕ}
     (hr : Rank r (mm n n n : Tensor K _ _ _)) : (n : ℝ) ^ omega K ≤ r := by
   have hpos : 0 < omega K := lt_of_lt_of_le (by norm_num) (two_le_omega K)
   rcases n with _ | _ | n
@@ -454,14 +457,14 @@ theorem rpow_omega_le_of_rank_mm {K : Type*} [CommRing K] [Nontrivial K] {n r : 
 /-- A formal division-free matrix multiplication circuit at side `n` needs at least
 `n ^ omega K / 2` nonscalar multiplication gates. -/
 theorem ComputesMatMul.rpow_omega_le_two_mul_nonscalarMulCost {K : Type*}
-    [CommRing K] [Nontrivial K]
+    [CommSemiring K] [Nontrivial K]
     {n : ℕ} {C : Circuit (arithSignature K) (n * n + n * n) (n * n)} (hC : ComputesMatMul K C) :
     (n : ℝ) ^ omega K ≤ 2 * (C.nonscalarMulCost : ℝ) := by
   simpa using rpow_omega_le_of_rank_mm (rank_mm_two_mul_nonscalarMulCost hC)
 
 /-- An exponent lower bound is equivalent to a uniform finite lower bound on the
 number of nonscalar multiplications in formal division-free circuits. -/
-theorem le_omega_iff_forall_nonscalarMulCost (K : Type*) [CommRing K] [Nontrivial K] (τ : ℝ) :
+theorem le_omega_iff_forall_nonscalarMulCost (K : Type*) [CommSemiring K] [Nontrivial K] (τ : ℝ) :
     τ ≤ omega K ↔ ∀ n : ℕ, 1 ≤ n →
       ∀ C : Circuit (arithSignature K) (n * n + n * n) (n * n), ComputesMatMul K C →
         (n : ℝ) ^ τ ≤ 2 * (C.nonscalarMulCost : ℝ) := by
@@ -474,7 +477,8 @@ theorem le_omega_iff_forall_nonscalarMulCost (K : Type*) [CommRing K] [Nontrivia
 /-- A rational lower bound on the exponent is equivalent to an integer inequality for every
 square rank decomposition. At `a = 9`, `b = 4` the inequality is the per-size rank bound
 in [OpenAI][OpenAI2026MatrixExponentNineFourths], §2.4, Corollary 1.2. -/
-theorem div_le_omega_iff_rank_pow (K : Type*) [CommRing K] [Nontrivial K] (a b : ℕ) (hb : 0 < b) :
+theorem div_le_omega_iff_rank_pow (K : Type*) [CommSemiring K] [Nontrivial K] (a b : ℕ)
+    (hb : 0 < b) :
     (a : ℝ) / b ≤ omega K ↔
       ∀ n r : ℕ, 2 ≤ n → Rank r (mm n n n : Tensor K _ _ _) → n ^ a ≤ r ^ b := by
   have threshold (n r : ℕ) : (r : ℝ) < (n : ℝ) ^ ((a : ℝ) / b) ↔ r ^ b < n ^ a := by
@@ -487,9 +491,23 @@ theorem div_le_omega_iff_rank_pow (K : Type*) [CommRing K] [Nontrivial K] (a b :
   rw [← not_lt, omega_lt_iff_exists_rank]
   simp only [threshold, not_exists, not_and, not_lt]
 
+/-- Over a nontrivial commutative semiring, formal division-free matrix multiplication has
+exponent three exactly when `1` has no additive inverse. This library deduction compares
+the seven-product identity with the obstruction to any saving at any size. -/
+theorem omega_eq_three_iff (K : Type*) [CommSemiring K] [Nontrivial K] :
+    omega K = 3 ↔ ¬ IsAddUnit (1 : K) := by
+  have h : 3 ≤ omega K ↔ ∀ n r : ℕ, 2 ≤ n → Rank r (mm n n n : Tensor K _ _ _) → n ^ 3 ≤ r := by
+    simpa using div_le_omega_iff_rank_pow K 3 1 (by decide)
+  rw [le_antisymm_iff, and_iff_right (omega_le_of_admissibleExponent admissibleExponent_three), h]
+  constructor
+  · exact fun hb hu => (by decide : ¬ 2 ^ 3 ≤ 7)
+      (hb 2 7 le_rfl (rank_seven_mm_two_iff.mpr hu))
+  · intro hn n _ _ hr
+    simpa only [pow_succ n 2, sq] using mul_mul_le_of_rank_mm hn hr
+
 /-- If every rank decomposition of `⟨v, v, v⟩` over `L` gives one with as many terms over `K`,
 then the rank exponent of `K` is at most that of `L`. -/
-theorem rankExponent_le_of_rank {K L : Type*} [CommRing K] [Nontrivial K] [CommSemiring L]
+theorem rankExponent_le_of_rank {K L : Type*} [CommSemiring K] [Nontrivial K] [CommSemiring L]
     (h : ∀ v r : ℕ, Rank r (mm v v v : Tensor L _ _ _) → Rank r (mm v v v : Tensor K _ _ _)) :
     rankExponent K ≤ rankExponent L :=
   csInf_le_csInf ⟨2, fun _ hτ => two_le_of_mem_rankExponent_set hτ⟩ (rankExponent_set_nonempty L)

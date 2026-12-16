@@ -115,7 +115,7 @@ end
 
 namespace SpectralPoint
 
-variable {K : Type*} {I : Type} [CommRing K] [Nontrivial K] [Fintype I] [DecidableEq I]
+variable {K : Type*} {I : Type} [CommSemiring K] [Fintype I] [DecidableEq I]
   (F : SpectralPoint K I)
 
 /-- The value of a rectangular matrix product at a spectral point factors along its
@@ -138,6 +138,7 @@ theorem wireProduct_le_of_rank_mm (a b c : I) {p q r s : ℕ}
       (r : ℝ) ^ F.wireExponent b c ≤ (s : ℝ) ^ F.unitExponent ![a, b, c] := by
   let G := F.pull ![a, b, c]
   have H := G.monotone ((wires_le_unit_iff_rank_mm K p q r).mpr h)
+  have := F.nontrivial
   have hs := (Nat.mul_pos hp hr).trans_le (Tensor.mul_le_of_rank_mm hq h)
   rw [G.apply_matrixWires hp hq hr,
     ← G.congr (antisymmRel_push_id (unit K (Fin 3) s)), G.apply_push_unit id hs] at H
@@ -152,6 +153,7 @@ theorem perimeter_mul_logb_le_of_rank_mm (a b c : I) {n s : ℕ} (hn : 0 < n)
       F.unitExponent ![a, b, c] * Real.logb 2 s := by
   have hn' : 0 < (n : ℝ) := by exact_mod_cast hn
   have hs' : 0 < (s : ℝ) := by
+    have := F.nontrivial
     exact_mod_cast (Nat.mul_pos hn hn).trans_le (Tensor.mul_self_le_of_rank_mm h)
   rw [← Real.logb_rpow_eq_mul_logb_of_pos hn', ← Real.logb_rpow_eq_mul_logb_of_pos hs']
   apply Real.logb_le_logb_of_le (by norm_num) (Real.rpow_pos_of_pos hn' _)
