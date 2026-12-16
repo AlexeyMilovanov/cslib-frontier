@@ -17139,6 +17139,7 @@ public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Si
 public import CslibFrontier.Computability.PCP.RegularConstraintGraph
 public import CslibFrontier.Computability.CellProbe.OfWordRAM
 public import CslibFrontier.Crypto.Computational.CollisionResistant.Birthday
+public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.GridBounds
 public import CslibFrontier.Foundations.MeasureTheory.Integral.ConvolutionWindow
 public import CslibFrontier.Computability.Complexity.Problems.CSP.Horn
 public import CslibFrontier.Algorithms.Lean.Karger.MinCutCount

@@ -841,7 +841,8 @@ theorem clauseArm_valid (c : ℕ) (literal : Fin 3) (upper : Bool) :
   apply pair_valid
   simp [AxisAligned]
 
-private theorem clauseArm_support {c : ℕ} {literal : Fin 3} {upper : Bool} {p : ℝ × ℝ}
+/-- A clause arm stays at its literal port height, between the cap and the first column. -/
+theorem clauseArm_support {c : ℕ} {literal : Fin 3} {upper : Bool} {p : ℝ × ℝ}
     (hp : p ∈ support (clauseArm c literal upper)) :
     p.2 = (laneHeight (3 * c + literal.val) upper : ℝ) ∧ -1 ≤ p.1 ∧ p.1 ≤ 0 := by
   rw [clauseArm, support_pair] at hp
@@ -932,7 +933,8 @@ private theorem clauseBridge_heights (c : ℕ) :
       (laneHeight (3 * (c + 1)) false : ℝ) = 60 * (c : ℝ) + 68 := by
   constructor <;> simp [laneHeight] <;> ring
 
-private theorem clauseBridge_support {c : ℕ} {p : ℝ × ℝ} (hp : p ∈ support (clauseBridge c)) :
+/-- A clause bridge stays on the cap wall between the two adjacent port heights. -/
+theorem clauseBridge_support {c : ℕ} {p : ℝ × ℝ} (hp : p ∈ support (clauseBridge c)) :
     p.1 = -1 ∧ 60 * (c : ℝ) + 51 ≤ p.2 ∧ p.2 ≤ 60 * (c : ℝ) + 68 := by
   rw [clauseBridge, support_pair, Orthogonal.segment] at hp
   obtain ⟨hlo, hhi⟩ := clauseBridge_heights c

@@ -78,7 +78,8 @@ private def PlacedPatch.orient (tile : PlacedPatch V) (e : ℕ × ℕ)
   rw [index] at start finish
   exact ⟨_, start, finish, orthogonal, simple, i, index, trace⟩
 
-private theorem PlacedPatch.Arc.supporting_route {tile : PlacedPatch V} {u v : ℕ}
+/-- A placed arc has the continuous support of a route listed in its tile drawing. -/
+theorem PlacedPatch.Arc.supporting_route {tile : PlacedPatch V} {u v : ℕ}
     (arc : tile.Arc u v) :
     ∃ r ∈ tile.drawing.routes, support arc.route = support r := by
   obtain ⟨i, _, hs⟩ := arc.listedSupport
