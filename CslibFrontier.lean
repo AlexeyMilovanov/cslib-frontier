@@ -15347,6 +15347,7 @@ public import CslibFrontier.DataStructure.BTree.Comparisons.Range
 public import CslibFrontier.Probability.MarkovChain.CanonicalPaths
 public import CslibFrontier.Probability.IID.Birthday
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.Failures
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkingRate
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Gadgets.AndTree.Cell
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Forest.Blossom
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ExtendTapes
