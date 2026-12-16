@@ -564,6 +564,7 @@ import CslibFrontierResults.Entries.BRRY
 import CslibFrontierResults.Entries.KinserSubspaceInequality
 import CslibFrontierResults.Entries.DistributedConcurrentObjects
 import CslibFrontierResults.Entries.BaurStrassen
+import CslibFrontierResults.Entries.AdaptiveHybridsDistinguisher
 import CslibFrontierResults.Entries.QuantumRaz
 import CslibFrontierResults.Entries.NormalizedDet
 import CslibFrontierResults.Entries.CuttingPlanesCliqueColoring

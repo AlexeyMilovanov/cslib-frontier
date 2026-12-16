@@ -5110,6 +5110,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Space.UnambiguousRa
 public import CslibFrontier.Crypto.Computational.MLDSA.Basic
 public import CslibFrontier.Crypto.Primitives.PRF.KWiseIndependent
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap
+public import CslibFrontier.Crypto.Computational.LWE.AdaptiveHybrids.Distinguisher
 public import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.StateLinearCutBounds
 public import CslibFrontier.Computability.Interactive.GKR.DelegatedLine
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.Reflection
@@ -13471,6 +13472,7 @@ public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Nesting
 public import CslibFrontier.Computability.Circuit.Boolean.Razborov.RankProperty
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.GroupProgram.BaseStep
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Word
+public import CslibFrontier.Foundations.MeasureTheory.Measure.TotalVariation.Prod
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Replacement.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.ListHead
 public import CslibFrontier.DataStructure.BPlusTree.Comparisons.Range
