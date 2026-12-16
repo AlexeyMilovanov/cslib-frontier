@@ -3811,6 +3811,7 @@ public import CslibFrontier.MachineLearning.PACLearning.HausslerPacking
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Binarize
 public import CslibFrontier.Computability.Circuit.Complexity
 public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment
+public import CslibFrontier.Computability.WordRAM.AddressSpace.ExactAdditive
 public import CslibFrontier.Computability.PCP.TwoProverGame.ProjectiveAgreement
 public import CslibFrontier.Foundations.Combinatorics.Digraph.Connectivity
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.ParityComposition
@@ -5481,6 +5482,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.RedCros
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.CorruptCommitter
 public import CslibFrontier.Computability.QueryComplexity.FMBSFromSparsity
 public import CslibFrontier.Computability.Distributed.CRDT.CmRDT
+public import CslibFrontier.Computability.WordRAM.AddressSpace.Concat
 public import CslibFrontier.Computability.LogSpaceDerandomization.PairwiseIndependentHash.RowFourthMoment
 public import CslibFrontier.Crypto.Computational.GGM.Circuit
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Primal

@@ -7,6 +7,7 @@ Authors: Renfei Zhou
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.WordRAM.AddressSpace.ExactAdditive
 public import CslibFrontier.Computability.WordRAM.AddressSpace.Structured
 public import CslibFrontier.Computability.WordRAM.RegisterReduce.ExactAdditive
 import CslibFrontier.Computability.WordRAM.AddressSpace.Resize
@@ -67,7 +68,7 @@ public section
 
 namespace Cslib.WordRAM.AddressSpace.RegisterReduce
 
-open Cslib.WordRAM.RegisterReduce (exactAdditive condRegs)
+open Cslib.WordRAM.RegisterReduce (exactAdditive condRegs not_readsWidth_exactAdditive)
 
 variable {ι : Type*} {σ : AddressSpaceSig ι} {B : Basis} {r : ℕ}
 
@@ -229,14 +230,6 @@ theorem emb_bounded [DecidableEq ι] {w : ℕ} {t_park : ι} {x : Data ι r}
 
 /-! ## Gadgets and structured `r`-to-`2` compiler -/
 
-private def addOp (φ : exactAdditive.Simulates B) (d i j : Fin 2) : Op σ B 2 :=
-  let sym : exactAdditive.Op := ⟨.bin .add, List.mem_cons_self⟩
-  .alu (φ.map sym) d (fun a => ![i, j] (Fin.cast (φ.arity_map sym) a))
-
-private def subOp (φ : exactAdditive.Simulates B) (d i j : Fin 2) : Op σ B 2 :=
-  let sym : exactAdditive.Op := ⟨.bin .sub, List.mem_cons_of_mem _ List.mem_cons_self⟩
-  .alu (φ.map sym) d (fun a => ![i, j] (Fin.cast (φ.arity_map sym) a))
-
 /-- Load parked virtual register `j` from `t_park` into physical `dst` (2 ops). -/
 def loadReg (t_park : ι) (j : Fin r) (dst : Fin 2) : Code σ B 2 :=
   .seq (.op (.const dst j.val)) (.op (.load dst t_park dst))
@@ -272,7 +265,7 @@ def compileOp [DecidableEq ι] (t_park : ι) (hwp : (σ t_park).canWrite = true)
     if t = t_park then
       .seq (loadReg t_park a r0)
         (.seq (.op (.const r1 r))
-          (.seq (.op (addOp φ r0 r0 r1))
+          (.seq (.op (exactAddOp φ r0 r0 r1))
             (.seq (.op (.load r0 t r0)) (storeAndClear t_park hwp d))))
     else
       .seq (loadReg t_park a r0)
@@ -281,7 +274,7 @@ def compileOp [DecidableEq ι] (t_park : ι) (hwp : (σ t_park).canWrite = true)
     if t = t_park then
       .seq (loadReg t_park a r0)
         (.seq (.op (.const r1 r))
-          (.seq (.op (addOp φ r0 r0 r1))
+          (.seq (.op (exactAddOp φ r0 r0 r1))
             (.seq (loadReg t_park s r1)
               (.seq (.op (.store t ht r0 r1)) clearScratch))))
     else
@@ -292,7 +285,7 @@ def compileOp [DecidableEq ι] (t_park : ι) (hwp : (σ t_park).canWrite = true)
     if t = t_park then
       .seq (.op (.grow r0 t ht))
         (.seq (.op (.const r1 r))
-          (.seq (.op (subOp φ r0 r0 r1)) (storeAndClear t_park hwp d)))
+          (.seq (.op (exactSubOp φ r0 r0 r1)) (storeAndClear t_park hwp d)))
     else
       .seq (.op (.grow r0 t ht)) (storeAndClear t_park hwp d)
   | .shrink t ht => .op (.shrink t ht)
@@ -300,7 +293,7 @@ def compileOp [DecidableEq ι] (t_park : ι) (hwp : (σ t_park).canWrite = true)
     if t = t_park then
       .seq (.op (.addressSpaceLen r0 t))
         (.seq (.op (.const r1 r))
-          (.seq (.op (subOp φ r0 r0 r1)) (storeAndClear t_park hwp d)))
+          (.seq (.op (exactSubOp φ r0 r0 r1)) (storeAndClear t_park hwp d)))
     else
       .seq (.op (.addressSpaceLen r0 t)) (storeAndClear t_park hwp d)
   | .addressSpaceWidth d t =>
@@ -400,13 +393,6 @@ private theorem nrw_loadCond {t_park : ι} {c : Cond r} :
     ¬(loadCond (σ := σ) (B := B) t_park c).ReadsWidth := by
   simp [loadCond, nrw_loadReg]
 
-private theorem nrw_exactAdditive (φ : exactAdditive.Simulates B) (sym : exactAdditive.Op) :
-    ¬B.ReadsWidth (φ.map sym) := fun h => by
-  have hr := φ.readsWidth_of_map sym h
-  rcases sym with ⟨f, hf⟩
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
-  rcases hf with rfl | rfl <;> cases hr
-
 private theorem compileOp_not_readsWidth [DecidableEq ι] (t_park : ι)
     (hwp : (σ t_park).canWrite = true) (φ : exactAdditive.Simulates B) {o : Op σ B r}
     (ho : ¬o.ReadsWidth) : ¬(compileOp t_park hwp φ o).ReadsWidth := by
@@ -420,17 +406,18 @@ private theorem compileOp_not_readsWidth [DecidableEq ι] (t_park : ι)
       simp [compileOp, h0, h1, nrw_loadReg, nrw_storeAndClear, Op.ReadsWidth, hf]
   | load _ t _ =>
     by_cases ht : t = t_park
-    · simpa [compileOp, ht, addOp, nrw_loadReg, nrw_storeAndClear, Op.ReadsWidth] using
-        nrw_exactAdditive φ _
+    · simpa [compileOp, ht, exactAddOp, Op.mapSimulates, nrw_loadReg, nrw_storeAndClear,
+        Op.ReadsWidth] using not_readsWidth_exactAdditive φ _
     · simp [compileOp, ht, nrw_loadReg, nrw_storeAndClear, Op.ReadsWidth]
   | store t _ _ _ =>
     by_cases ht : t = t_park
-    · simpa [compileOp, ht, addOp, nrw_loadReg, nrw_clearScratch, Op.ReadsWidth] using
-        nrw_exactAdditive φ _
+    · simpa [compileOp, ht, exactAddOp, Op.mapSimulates, nrw_loadReg, nrw_clearScratch,
+        Op.ReadsWidth] using not_readsWidth_exactAdditive φ _
     · simp [compileOp, ht, nrw_loadReg, nrw_clearScratch, Op.ReadsWidth]
   | grow _ t _ | addressSpaceLen _ t =>
     by_cases ht : t = t_park
-    · simpa [compileOp, ht, subOp, nrw_storeAndClear, Op.ReadsWidth] using nrw_exactAdditive φ _
+    · simpa [compileOp, ht, exactSubOp, Op.mapSimulates, nrw_storeAndClear, Op.ReadsWidth] using
+        not_readsWidth_exactAdditive φ _
     · simp [compileOp, ht, nrw_storeAndClear, Op.ReadsWidth]
 
 private theorem compileAtom_not_readsWidth [DecidableEq ι] (t_park : ι)
@@ -491,23 +478,6 @@ private theorem FlatExec.toPeak {w n m : ℕ} {t_park : ι} {v0 v1 : ℕ} {x : D
         pk = shiftPeak r t_park (fun t => (x.addressSpaces t).frontier)) m :=
   h.1.mono (fun _ _ ⟨hz, hp⟩ => ⟨hz, funext fun i => (hp i).trans (embWith_frontier ..)⟩) hn
 
-private theorem eval_addOp {w : ℕ} (φ : exactAdditive.Simulates B) (d i j : Fin 2) (x : Data ι 2)
-    (hfit : Fits w (x.regs i + x.regs j)) :
-    (addOp (σ := σ) φ d i j).eval w x = some (x.set d (x.regs i + x.regs j)) :=
-  Op.eval_mapSimulates_of_some φ
-    (o := .alu (B := exactAdditive) ⟨.bin .add, List.mem_cons_self⟩ d ![i, j])
-    (Data.put_eq_some.mpr ⟨hfit, rfl⟩)
-
-private theorem eval_subOp {w : ℕ} (φ : exactAdditive.Simulates B) (d i j : Fin 2) (x : Data ι 2)
-    (hle : x.regs j ≤ x.regs i) (hfit : Fits w (x.regs i - x.regs j)) :
-    (subOp (σ := σ) φ d i j).eval w x = some (x.set d (x.regs i - x.regs j)) :=
-  Op.eval_mapSimulates_of_some φ
-    (o := .alu (B := exactAdditive) ⟨.bin .sub, List.mem_cons_of_mem _ List.mem_cons_self⟩
-      d ![i, j])
-    (by
-      change (BinOp.sub.evalExact (x.regs i) (x.regs j)).bind (x.put w d) = _
-      simp [BinOp.evalExact, hle, Data.put_eq_some, hfit])
-
 private theorem const_r0_flat {w v v0 v1 : ℕ} {t_park : ι} {x : Data ι r} (hv : Fits w v) :
     FlatExec (σ := σ) (B := B) w (.op (.const r0 v))
       (embWith t_park v0 v1 x) (embWith t_park v v1 x) 1 :=
@@ -520,15 +490,15 @@ private theorem const_r1_flat {w v v0 v1 : ℕ} {t_park : ι} {x : Data ι r} (h
 
 private theorem add_r0_flat {w v0 v1 : ℕ} {t_park : ι} {x : Data ι r}
     (φ : exactAdditive.Simulates B) (hv : Fits w (v0 + v1)) :
-    FlatExec (σ := σ) w (.op (addOp φ r0 r0 r1))
+    FlatExec (σ := σ) w (.op (exactAddOp φ r0 r0 r1))
       (embWith t_park v0 v1 x) (embWith t_park (v0 + v1) v1 x) 1 :=
-  .of_eval ((eval_addOp φ r0 r0 r1 _ hv).trans (congrArg some set_embWith_r0)) fun _ => rfl
+  .of_eval ((eval_exactAddOp φ hv).trans (congrArg some set_embWith_r0)) fun _ => rfl
 
 private theorem sub_r0_flat {w v0 v1 : ℕ} {t_park : ι} {x : Data ι r}
     (φ : exactAdditive.Simulates B) (hle : v1 ≤ v0) (hv : Fits w (v0 - v1)) :
-    FlatExec (σ := σ) w (.op (subOp φ r0 r0 r1))
+    FlatExec (σ := σ) w (.op (exactSubOp φ r0 r0 r1))
       (embWith t_park v0 v1 x) (embWith t_park (v0 - v1) v1 x) 1 :=
-  .of_eval ((eval_subOp φ r0 r0 r1 _ hle hv).trans (congrArg some set_embWith_r0)) fun _ => rfl
+  .of_eval ((eval_exactSubOp φ hle hv).trans (congrArg some set_embWith_r0)) fun _ => rfl
 
 private theorem read_park_slot {v0 v1 : ℕ} {t_park : ι} {x : Data ι r} (j : Fin r) :
     ((embWith t_park v0 v1 x).addressSpaces t_park).read? j.val = some (x.regs j) := by

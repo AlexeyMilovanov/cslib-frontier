@@ -701,7 +701,9 @@ variable {ι₁ ι₂ : Type*} [DecidableEq ι₁] [DecidableEq ι₂]
   pkPre := frontierOf s₂
   prologue := ⟨s₂, 0, le_rfl, .refl le_rfl, hrel⟩
 
-private theorem StepSimCore.lift_detReach (S : StepSimCore w₁ w₂ p₁ p₂)
+/-- Lift a `k`-step deterministic `DetReach` trace along `S` to a `k₂`-step target `DetReach` trace
+with `k ≤ k₂ ≤ S.c * k`, bounding target frontiers by `S.peakMap pk₁` and preserving `S.Rel`. -/
+theorem StepSimCore.lift_detReach (S : StepSimCore w₁ w₂ p₁ p₂)
     {pk₁ : ι₁ → ℕ} {s₁ s₁' : State ι₁ r₁} {s₂ : State ι₂ r₂} {k : ℕ}
     (h : DetReach w₁ p₁ pk₁ s₁ s₁' k) (hrel : S.Rel s₁ s₂) (hok : S.peakOk pk₁) :
     ∃ s₂' k₂, k ≤ k₂ ∧ k₂ ≤ S.c * k ∧
