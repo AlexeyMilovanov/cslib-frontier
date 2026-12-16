@@ -31,11 +31,11 @@ instances `γ d < λ₁(L)` (`GapSVP.IsCorrect`). `GapSVP.WorstCaseHard n γ` sa
 strict PPT algorithm answers correctly with probability at least `2 / 3` on every full-rank
 instance of rank `n κ` for only finitely many `κ`.
 
-The problem is `GapSVP_γ` of [AnthropicLattices2026P04], Definition 1.1(b), p. 2. The hardness
-notion is the one in the abstract, p. 1 (security holds "unless such an algorithm solves GapSVP in
-infinitely many ranks"); Corollary 1.4, p. 3, turns an IND-CPA adversary with advantage at least
-`n^{-c}` at infinitely many ranks `n` into an algorithm that solves `GapSVP` at all but finitely
-many of those ranks. It follows the conventions of `Cslib.Crypto.SIS.MR07.WorstCaseSIVPHard`.
+The problem is `GapSVP_γ` of [AnthropicLattices2026P04], Definition 1.1(b), p. 2. When
+`n κ = κ`, the frequency of success matches the abstract on p. 1. Corollary 1.4, p. 3,
+turns an IND-CPA adversary with advantage at least `n^{-c}` at infinitely many ranks `n` into
+an algorithm that solves `GapSVP` at all but finitely many of those ranks. The Lean definition
+follows the conventions of `Cslib.Crypto.SIS.MR07.WorstCaseSIVPHard`.
 
 ## Differences from the source
 
@@ -45,18 +45,22 @@ many of those ranks. It follows the conventions of `Cslib.Crypto.SIS.MR07.WorstC
   same factor, so the two problems are equivalent.
 * **Squared thresholds.** The threshold is `d = √d²` for a rational `d² > 0`, which includes every
   rational `d > 0` of the source.
-* **Approximation factor.** The source takes `γ ≥ 1`; here `γ κ` is any real. For `γ κ < 1` some
-  instances are both YES and NO instances, where no answer is correct.
-* **Security parameter.** The algorithm reads `κ` in unary alongside the basis, so it runs in time
-  polynomial in `κ` and the input length; this is the source's time bound when `n κ` grows
-  polynomially in `κ`.
+* **Approximation factor.** The source takes `γ ≥ 1`; here `γ κ` is any real. At positive rank
+  and `γ κ < 1`, the identity basis with `d² = 1` is both a YES and a NO instance. At rank zero
+  the shortest length is zero, so the YES and NO conditions cannot overlap for `0 ≤ γ κ`.
+* **Security parameter.** The source indexes instances by rank. Here the algorithm also reads
+  `κ` in unary, and the success condition counts parameters `κ`. Taking `n κ = κ` recovers the
+  source's indexing. For a general schedule, infinitely many parameters can represent a single
+  rank. A polynomial upper bound on `n κ` in terms of `κ` alone does not bound the length of
+  the unary parameter in terms of the rank.
 
 ## Main definitions
 
 * `Cslib.Crypto.GapSVPInput`, `Cslib.Crypto.GapSVPInput.enc`: structured input and encoding for
   `GapSVP`.
 * `Cslib.Crypto.GapSVP.WorstCaseHard`: worst-case hardness of `GapSVP_γ` on full-rank integer
-  bases: each uniform strict PPT algorithm succeeds at only finitely many ranks `n κ`.
+  bases. Each uniform strict PPT algorithm succeeds on all promised inputs at rank `n κ` for only
+  finitely many parameters `κ`.
 
 ## Main results
 

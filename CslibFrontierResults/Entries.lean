@@ -723,8 +723,10 @@ register_result "pcp" where
   title := "The PCP theorem"
   topic := "interactive proofs"
   sources := [
-    { paper := Dinur2007, theorem := unverified, locator := unverified },
-    { paper := AroraBarak09, theorem := unverified, locator := unverified }
+    { paper := Dinur2007, theorem := "Theorem 1.1 (NP inclusion)",
+      locator := "February 13, 2007 manuscript, Section 1, pp. 1–2" },
+    { paper := AroraBarak07, theorem := "Definition 18.1 and Theorem 18.2 (equality)",
+      locator := "January 8, 2007 web draft, standalone Chapter 18, Section 18.1, p. 18.3" }
   ]
   theorems := [
     Cslib.Complexity.NP_eq_PCP_log
@@ -732,7 +734,8 @@ register_result "pcp" where
   scope := "NP = PCP(log n, 1) for every injective instance encoding. The verifier's coin \
     count, nonadaptive proof addresses and verdict are each computable in polynomial time; it \
     uses O(log n + 1) random bits and O(1) queries, with perfect completeness and soundness at \
-    most one half. NP is the library's deterministic-verifier class. Construction constants \
+    most one half. Positions beyond the finite proof read as false. The identity encoding \
+    gives the language version. NP uses deterministic verifiers. Construction constants \
     are large."
 
 register_result "goldreich-pcp-effective-length" where
@@ -6580,9 +6583,8 @@ register_result "sigma-language-reduction-efficient-transfer" where
     need not be inherited; they are not listed."
 
 register_result "sigma-unique-responses-strong-special-soundness" where
-  title := "Schnorr's and Chaum–Pedersen's Sigma protocols have unique responses, the generic \
-    linear protocol has them exactly when its homogeneous system has only the zero solution, \
-    and unique responses with special soundness give strong special soundness"
+  title := "Unique responses for Schnorr and Chaum–Pedersen with an injective generator map, \
+    the linear system criterion for nonempty challenges, and strong special soundness"
   topic := "cryptography"
   sources := [
     { paper := BonehShoup2023, theorem := "Exercises 19.14(a)–(c) and 19.15(a)",
@@ -6607,12 +6609,15 @@ register_result "sigma-unique-responses-strong-special-soundness" where
     book's setting these hold without further condition. linearSystem_uniqueResponsesAt_iff \
     (19.14(c)): for a nonempty challenge set, the generic linear protocol (Figure 19.8 on \
     formulas (19.13)) has unique responses at a system exactly when its homogenized system has \
-    only the zero solution. Without that condition it does not have them: over Z_2, a single \
-    equation whose coefficient is the identity accepts both responses 0 and 1. The exercise \
+    only the zero solution. With no challenges, unique responses hold vacuously even for \
+    the zero map. With a challenge, the zero homogeneous equation in one variable over Z_2 \
+    admits both responses 0 and 1 for the identity commitment. The exercise \
     asks for the 'if' direction, and prints the unique solution as α_j = 1; the trivial \
     solution, in which every exponent α_j is 0, is what the theorem states. \
     schnorr_strongSpecialSoundness, in the same module, combines 19.14(a) and 19.15(a) for prime \
-    q and g ≠ 0. Exercises 19.14(d), 19.15(b) and 19.16 are not formalized."
+    q and g ≠ 0. The separate gq_uniqueResponses_of_coprime proves the fixed-group \
+    implication for 19.14(d). No RSA family or efficiency bound is claimed here. Exercises \
+    19.15(b) and 19.16 are outside this entry."
 
 register_result "chaum-pedersen-sigma-protocol" where
   title := "The Chaum–Pedersen Sigma protocol for Diffie–Hellman triples is complete and \
@@ -9708,7 +9713,7 @@ register_result "arora-barak-nonexplicit-prg" where
     with |G(z)| = S(|z|), and for every l advantage below 1/10 against every deterministic \
     De Morgan circuit with at most S(l)^3 non-input gates (uniform seed versus uniform \
     output). Only these length and indistinguishability properties are covered: \
-    polynomial-time computability of S (a condition of Definition 16.2) is not proved, and \
+    polynomial-time computability of S (Definition 16.2) remains open (#13029), and \
     G has no time bound, as the exercise allows. The printed form fails at l = 1 for every \
     epsilon > 0 and every G under the draft's ceiling convention; the witness has at most \
     four gates, at most m + 5 <= m^3 nodes when inputs and an output node are counted."
@@ -11584,8 +11589,8 @@ register_result "peterson-filter-lock-mutual-exclusion" where
     https://github.com/cslib-community/cslib-frontier/pull/7391#pullrequestreview-6010996984."
 
 register_result "dwork-lynch-stockmeyer-omission-partial-synchrony-consensus" where
-  title := "Deterministic consensus under partial synchrony with omission faults requires and \
-    suffices at 2t < N (basic round model)"
+  title := "Deterministic omission consensus under partial synchrony (basic round model, \
+    at least two values) is possible exactly when N ≤ 1 or 2t < N"
   topic := "distributed computing"
   sources := [
     { paper := DworkLynchStockmeyer1988,
@@ -11616,7 +11621,7 @@ register_result "dwork-lynch-stockmeyer-omission-partial-synchrony-consensus" wh
     (not_omissionPartialSync_weakUnanimity, healing the two-group partition after R₀, R₁, and \
     max R₀ R₁ as in Theorem 4.3, pp. 305–306, with immediate corollary \
     not_solvesOmissionPartialSync); and (3) together with ownInputProtocol for \
-    Fintype.card P ≤ 1, solvability of SolvesOmissionPartialSync t is equivalent to \
+    Fintype.card P ≤ 1, solvability for [Nontrivial V] is equivalent to \
     Fintype.card P ≤ 1 ∨ 2 * t < Fintype.card P (exists_solvesOmissionPartialSync_iff, \
     Table I, p. 291). Models the Section 3.1 basic round model directly; the real-time \
     step-group simulations for synchronous processors with eventual or unknown Δ \
@@ -11626,8 +11631,9 @@ register_result "dwork-lynch-stockmeyer-omission-partial-synchrony-consensus" wh
     https://github.com/cslib-community/cslib-frontier/pull/7394#pullrequestreview-6011300049."
 
 register_result "dwork-lynch-stockmeyer-byzantine-partial-synchrony-consensus" where
-  title := "Deterministic unauthenticated Byzantine consensus under partial synchrony requires \
-    and suffices at 3t < N (basic round model)"
+  title := "Deterministic unauthenticated Byzantine consensus under partial synchrony \
+    with correct-input validity (basic round model, at least two values) is possible \
+    exactly when N ≤ 1 or 3t < N"
   topic := "distributed computing"
   sources := [
     { paper := DworkLynchStockmeyer1988,
@@ -11647,8 +11653,9 @@ register_result "dwork-lynch-stockmeyer-byzantine-partial-synchrony-consensus" w
     rotating-coordinator view-locking protocol byzQuorumProtocol (using a two-round \
     t + 1 / n - t unauthenticated status and input-properness relay followed by n - t echo, \
     vote/lock, and commit quorums) achieves unconditional write-once irrevocability, agreement \
-    across correct processes, strong correct-input validity (∀ i ∉ F, x i = v, implying strong \
-    unanimity ∀ i, x i = v), and post-GST decision by round gst + 6 * (t + 2) \
+    across correct processes, correct-input validity, and decision by round gst + 6 * (t + 2) \
+    when GST holds. If all correct inputs equal v, any correct decision equals v. This \
+    implies the paper's strong unanimity guarantee, which assumes all inputs equal v \
     (byzQuorum_terminates_after_gst, solvesByzantinePartialSync_byzQuorumProtocol, witnessing \
     the existence half of Theorem 3.3 and Remark 1's O(t) post-GST round complexity via a \
     six-subround rotating-coordinator view-locking construction in place of Algorithm 3's \
@@ -11665,7 +11672,7 @@ register_result "dwork-lynch-stockmeyer-byzantine-partial-synchrony-consensus" w
     noted in §1.2, p. 291 (and distinct from Theorem 4.4, p. 306, which proves 2 ≤ N ≤ 3t for \
     authenticated Byzantine faults under weak unanimity via pre-GST partition delay and is not \
     formalized here); and (3) together with ownInputProtocol for Fintype.card P ≤ 1, \
-    solvability of SolvesByzantinePartialSync t is equivalent to \
+    solvability for [Nontrivial V] is equivalent to \
     Fintype.card P ≤ 1 ∨ 3 * t < Fintype.card P (exists_solvesByzantinePartialSync_iff, §1.2 \
     and Table I, p. 291). Models the Section 3.1 basic round model directly; the real-time \
     step-group simulations for synchronous processors with eventual or unknown Δ \

@@ -39,8 +39,9 @@ via independent per-vertex `LOCAL` coins (`ProbComp.sampleEach`) with zero globa
    (`uidPriorityProtocol`, `localPriorityRange`, `localUidPriorityPhase`, `localUidPriorityRun`,
    `localUidPriorityMIS`):** genuine independent-per-vertex `LOCAL` realization of two-round
    random-priority Luby. In each phase, every vertex independently draws a finite-domain uniform
-   priority in `Fin (4 |V| ^ 2 + 1)` (`O(log |V|)` local random bits per vertex per phase) via
-   `ProbComp.sampleEach`, with zero global coordination, and executes two broadcast rounds of
+   priority in `Fin (4 |V| ^ 2 + 1)` via `ProbComp.sampleEach`, given the graph size. Priorities
+   fit in `O(log |V|)` bits. The model uses exact uniform draws and leaves their implementation
+   with fair bits open. Each vertex then executes two broadcast rounds of
    `uidPriorityProtocol` comparing `(rank, uid)` lexicographically. We prove:
    * exact `2 * k`-round deterministic state simulation (`uidPriorityProtocol_state_two_mul`) and
      exact `PMF` phase iteration (`eval_localUidPriorityRun`, `eval_localUidPriorityMIS`);
@@ -67,18 +68,18 @@ via independent per-vertex `LOCAL` coins (`ProbComp.sampleEach`) with zero globa
    `LOCAL` rounds (`coinResolveProtocol`), breaking degree ties by injective node identifiers `uid`.
    (By contrast, Procedure `IN(H)` of `[AlonBabaiItai1986]`, §3, p. 570, marks vertices with
    probability `1 / d_H(v)` and resolves marked edges via randomized `d_H(u) / (d_H(u) + d_H(v))`
-   erasure.) We prove exact end-to-end program equality `localCoinPhase = coinPhase`,
-   `localCoinRun = coinRun`, and `localCoinLubyMIS = coinLubyMIS`, together with:
-   * unconditional `Invariant` preservation (`invariant_coinStep`) and independence on every support
-     trajectory (`isIndepSet_of_mem_support_localCoinLubyMIS`);
+   erasure.) We prove program equality for phases and runs (`localCoinPhase_eq_coinPhase`,
+   `localCoinRun_eq_coinRun`) and equality of output laws (`eval_localCoinLubyMIS`). We also prove:
+   * for injective `uid`, `Invariant` preservation (`invariant_coinStep`) and independence on every
+     support trajectory (`isIndepSet_of_mem_support_localCoinLubyMIS`);
    * single-phase positive progress probability `≥ 1 / (2 |V|)` strictly shrinking `s.live` on any
-     nonempty live set (`inv_two_mul_card_le_prob_live_lt`);
+     nonempty live set for arbitrary `uid` (`inv_two_mul_card_le_prob_live_lt`);
    * joining probability `≥ 1 / (4 d_H(v))` (after Lemma 7.7 of `[Wattenhofer2016]`), good-vertex
      removal probability `≥ 1 / 36` (after Lemma 7.8), good-edge density `≥ |E(H)| / 2` (after
      Lemmas 7.9–7.10 and `[AlonBabaiItai1986]` Lemma 4.4), single-phase expected edge contraction
      `≤ (71 / 72) |E(H)|` (after Theorem 7.11, `seventyTwo_mul_expect_liveEdges_coinPhase_le`), and
      `50 (c + 2) ⌈log₂ n⌉ + 1`-phase (`3 (50 (c + 2) ⌈log₂ n⌉ + 1)`-round) `1 - n ^ (-c)`
-     high-probability `MIS` convergence on nonempty graphs (`[Nonempty V]`)
+     high-probability `MIS` convergence on nonempty graphs with injective `uid`
      (`toOuterMeasure_not_maximal_localCoinLubyMIS_le_inv_pow`).
 
 Pairwise-independent PRAM derandomization (`[Luby1986]`), Alon–Babai–Itai's `1 / d_H(v)` +
@@ -117,15 +118,16 @@ expected phases via stopping times) remain open under `#7505` and `#3270`.
   `localCoinPhase_eq_coinPhase`, `eval_localCoinRun`, `eval_localCoinLubyMIS`: end-to-end
   `3`-round-per-phase independent-coin `LOCAL` simulation of degree-weighted Luby.
 * `Cslib.Distributed.LocalGraph.invariant_coinStep`, `isIndepSet_of_mem_support_coinLubyMIS`,
-  `isIndepSet_of_mem_support_localCoinLubyMIS`, `inv_two_mul_card_le_prob_live_lt`: unconditional
-  independence and positive single-phase progress for Variant B.
+  `isIndepSet_of_mem_support_localCoinLubyMIS`: independence for injective `uid` in Variant B.
+* `Cslib.Distributed.LocalGraph.inv_two_mul_card_le_prob_live_lt`: positive single-phase progress
+  on a nonempty live set for arbitrary `uid`.
 * `Cslib.Distributed.LocalGraph.one_div_four_deg_le_prob_coinJoiners`,
   `one_div_36_le_prob_removed_of_isGoodVertex`,
   `seventyTwo_mul_expect_liveEdges_coinPhase_le`,
   `toOuterMeasure_not_maximal_coinLubyMIS_le_inv_pow`,
   `toOuterMeasure_not_maximal_localCoinLubyMIS_le_inv_pow`: expected `(1 / 72) |E|` edge removal and
   `O(log n)`-round high-probability `MIS` convergence on nonempty graphs for independent-coin
-  `LOCAL` Variant B.
+  `LOCAL` Variant B with injective `uid`.
 
 ## References
 
@@ -325,7 +327,7 @@ section LocalUidPriority
 
 variable {V : Type} [Fintype V] [DecidableEq V] (G : SimpleGraph V) [DecidableRel G.Adj]
 
-/-- Finite priority domain size `4 * |V| ^ 2 + 1` (`O(log |V|)` random bits per vertex per phase),
+/-- Finite priority domain size `4 * |V| ^ 2 + 1` (`O(log |V|)` bits to store each rank),
 chosen so independent per-vertex uniform draws are collision-free with probability at least `3 / 4`.
 -/
 @[expose] def localPriorityRange (V : Type) [Fintype V] : ℕ :=
@@ -511,8 +513,8 @@ theorem eval_localUidPriorityPhase (uid : V → ℕ) (s : LubyMIS.State V) :
 
 /-- Genuine `2 * k`-round independent-coin synchronous `LOCAL` execution of random-priority Luby
 with lexicographic `(rank, uid)` tie-breaking: in each of `k` phases, every vertex independently
-draws a uniform priority in `Fin (4 |V| ^ 2 + 1)` (`O(log |V|)` local random bits per phase) via
-`ProbComp.sampleEach`, then executes `uidPriorityProtocol` for `2 * k` synchronous broadcast rounds.
+draws a uniform priority in `Fin (4 |V| ^ 2 + 1)` via `ProbComp.sampleEach`. The protocol uses
+two synchronous broadcast rounds per phase, for a total of `2 * k` rounds.
 -/
 noncomputable def localUidPriorityRun (uid : V → ℕ) (k : ℕ) : ProbComp (LubyMIS.State V) := do
   let rs ← sampleSeq (fun _ : V => (0 : Fin (localPriorityRange V)))
@@ -1162,7 +1164,7 @@ theorem eval_localCoinLubyMIS (uid : V → ℕ) (k : ℕ) :
     ProbComp.eval (localCoinLubyMIS G uid k) = ProbComp.eval (coinLubyMIS G uid k) := by
   simp only [localCoinLubyMIS, coinLubyMIS, localCoinRun_eq_coinRun]
 
-/-! #### Unconditional `Invariant` preservation and positive single-phase progress -/
+/-! #### `Invariant` preservation for injective identifiers -/
 
 /-- For injective `uid`, `coinStep` preserves `LubyMIS.Invariant G` under every mark vector
 `m : V → Bool`. -/
@@ -1176,7 +1178,7 @@ theorem invariant_coinStep {s : LubyMIS.State V} (hs : LubyMIS.Invariant G s) {u
     · exact Bool.false_ne_true ((hup v hvl hadj hp).symm.trans hvm)
     · exact Bool.false_ne_true ((hvp u hul hadj.symm hp).symm.trans hum)
 
-/-- Every reachable state of `coinRun` satisfies `LubyMIS.Invariant G`. -/
+/-- For injective `uid`, every reachable state of `coinRun` satisfies `LubyMIS.Invariant G`. -/
 theorem invariant_of_mem_support_coinRun {uid : V → ℕ} (huid : Function.Injective uid)
     {k : ℕ} {s : LubyMIS.State V} (hs : s ∈ (ProbComp.eval (coinRun G uid k)).support) :
     LubyMIS.Invariant G s :=
@@ -1187,8 +1189,8 @@ theorem invariant_of_mem_support_coinRun {uid : V → ℕ} (huid : Function.Inje
       exact invariant_coinStep G hinv huid m) s hs
 
 /-- Step towards `#7505` and `#3270` (not the cited endpoint, after [Luby][Luby1986] and Algorithm
-7.6 of [Wattenhofer][Wattenhofer2016], §7.2, p. 73): after any number of phases `k`, every support
-outcome of `coinLubyMIS G uid k` is an independent set of `G`. -/
+7.6 of [Wattenhofer][Wattenhofer2016], §7.2, p. 73): for injective `uid` and any phase count `k`,
+every support outcome of `coinLubyMIS G uid k` is an independent set of `G`. -/
 theorem isIndepSet_of_mem_support_coinLubyMIS {uid : V → ℕ} (huid : Function.Injective uid)
     {k : ℕ} {S : Finset V} (hS : S ∈ (ProbComp.eval (coinLubyMIS G uid k)).support) :
     G.IsIndepSet (S : Set V) := by
@@ -1196,8 +1198,9 @@ theorem isIndepSet_of_mem_support_coinLubyMIS {uid : V → ℕ} (huid : Function
   exact (invariant_of_mem_support_coinRun G huid hs).isIndepSet
 
 /-- Step towards `#7505` and `#3270` (not the cited endpoint, after [Luby][Luby1986] and Algorithm
-7.6 of [Wattenhofer][Wattenhofer2016], §7.2, p. 73): after `k` synchronous `3`-round `LOCAL` phases
-(`3 * k` rounds), every support outcome of `localCoinLubyMIS G uid k` is an independent set of `G`.
+7.6 of [Wattenhofer][Wattenhofer2016], §7.2, p. 73): for injective `uid`, after `k` synchronous
+`3`-round `LOCAL` phases (`3 * k` rounds), every support outcome of `localCoinLubyMIS G uid k`
+is an independent set of `G`.
 -/
 theorem isIndepSet_of_mem_support_localCoinLubyMIS {uid : V → ℕ} (huid : Function.Injective uid)
     {k : ℕ} {S : Finset V} (hS : S ∈ (ProbComp.eval (localCoinLubyMIS G uid k)).support) :
@@ -1826,7 +1829,7 @@ private theorem two_mul_71_pow_50_le_72_pow_50 : 2 * 71 ^ 50 ≤ 72 ^ 50 := by d
 /-- Step towards `#7505` and `#3270` (not the cited endpoint, after Theorem 7.11 of
 [Wattenhofer][Wattenhofer2016], §7.2, pp. 75–76, presenting [Luby][Luby1986]): since
 `2 · 71 ^ 50 ≤ 72 ^ 50`, every `50` phases at least halve the expected live edges; on a nonempty
-graph (`[Nonempty V]`), after `50 * (c + 2) * ⌈log₂ |V|⌉ + 1` phases, `coinLubyMIS` fails to
+graph with injective `uid`, after `50 * (c + 2) * ⌈log₂ |V|⌉ + 1` phases, `coinLubyMIS` fails to
 output a maximal independent set with probability at most `|V| ^ (-c)`. -/
 -- Nonemptiness excludes the vacuous `V = Empty` (`0⁻¹ = ⊤`) case; the `ℝ≥0∞` bound holds
 -- algebraically without it.
@@ -1844,7 +1847,7 @@ theorem toOuterMeasure_not_maximal_coinLubyMIS_le_inv_pow [Nonempty V] {uid : V 
 
 /-- Step towards `#7505` and `#3270` (not the cited endpoint, after Theorem 7.11 of
 [Wattenhofer][Wattenhofer2016], §7.2, pp. 75–76, presenting [Luby][Luby1986]): on a nonempty graph
-(`[Nonempty V]`), after `50 * (c + 2) * ⌈log₂ |V|⌉ + 1` synchronous `3`-round `LOCAL` phases
+with injective `uid`, after `50 * (c + 2) * ⌈log₂ |V|⌉ + 1` synchronous `3`-round `LOCAL` phases
 (`3 * (50 * (c + 2) * ⌈log₂ |V|⌉ + 1)` communication rounds), `localCoinLubyMIS` fails to output a
 maximal independent set with probability at most `|V| ^ (-c)`. -/
 theorem toOuterMeasure_not_maximal_localCoinLubyMIS_le_inv_pow [Nonempty V] {uid : V → ℕ}

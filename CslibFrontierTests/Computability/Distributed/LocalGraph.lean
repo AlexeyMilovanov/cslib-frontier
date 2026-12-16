@@ -393,6 +393,10 @@ example :
       [{ chosen := false, live := false }, { chosen := true, live := false }] := by
   decide
 
+-- With equal identifiers neither marked endpoint outranks the other, so both join.
+example : coinJoiners (completeGraph (Fin 2)) LubyMIS.init (fun _ => 0) (fun _ => true) =
+    Finset.univ := by decide
+
 -- Concrete `isGoodVertex` check and non-vacuity of Variant B probabilistic bounds on `C₃`:
 -- every vertex of `C₃` has `2` live neighbors of degree `2`, so `∑ 1 / (2 * 2) = 1 / 2 ≥ 1 / 6`.
 theorem c3_zero_isGoodVertex :

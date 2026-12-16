@@ -57,8 +57,7 @@ register_result "cuckoo-pseudoforest-and-capacitated-placement" where
     only; random-graph load thresholds and Word-RAM runtime are not claimed."
 
 register_result "simple-tabulation-kwise-and-four-tuple-dichotomy" where
-  title := "Simple tabulation hashing is exactly 3-wise independent with an XOR-rectangle \
-    4-tuple dichotomy"
+  title := "Simple tabulation hashing, 3-wise independence and the 4-tuple dichotomy"
   topic := "data structures"
   sources := [
     { paper := PatrascuThorup2012,
