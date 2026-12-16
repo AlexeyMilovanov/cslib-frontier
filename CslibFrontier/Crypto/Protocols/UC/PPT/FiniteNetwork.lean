@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.UC.PPT
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
+import CslibFrontier.Computability.Probabilistic.Sampling
+import CslibFrontier.Crypto.Protocols.UC.PortCodec
 import CslibFrontier.Tactic.PolyTime
 
 /-! # Strict-PPT certificates for finite-state network handlers
@@ -72,5 +74,40 @@ machine, including decoding arbitrary words, the imported-reply prefix bound and
   preserve _ _ _ _ hr := by
     obtain ⟨v, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hr
     exact (fits v.2).trans (Nat.le_add_left _ _)
+
+/-- Any `ProbOracleComp (netSpec Q R) α` that only samples fair bits (`unifFin 1`) and queries a
+finite-reply `WordPort Q R` lowers to a uniform strict-oracle-PPT computation on
+`WordInterface.net port`. -/
+theorem WordPort.isOraclePPTOn_lowerWith_of_fairCoins {Q R α : Type}
+    (port : WordPort Q R) [Finite R] {out : α ↪ List Bool}
+    (p : ProbOracleComp (netSpec Q R) α)
+    (hp : OracleComp.QueriesSatisfy (Sum.elim (· = 1) (fun _ => True)) p) :
+    IsOraclePPTOn (Operation := Unit) encUnary out
+      (fun limit => ProbOracleComp.lowerWith (WordInterface.net port) limit p) := by
+  have hunif : IsPPTOn encUnary (encFinite (Fin 2)) (fun _ => ProbComp.unifFin 1) :=
+    ((isPPTOn_uniform_bool encUnary).map (ComputableInPolyTime.of_finite
+      (fun b : Bool => if b then (1 : Fin 2) else 0))).congr fun _ => by
+      ext i
+      fin_cases i <;>
+        simp [ProbComp.eval_map, ProbComp.eval_unifFin, PMF.map_apply, tsum_fintype]
+  induction p with
+  | pure a =>
+    exact (port.lowerWith_pure (lim := id) (ComputableInPolyTime.const a)).congr
+      fun _ _ _ _ => rfl
+  | liftBind q cont ih =>
+    obtain ⟨hq, hcont⟩ := OracleComp.QueriesSatisfy.liftBind_iff.mp hp
+    cases q with
+    | inl n =>
+      obtain rfl : n = 1 := hq
+      have hk : IsOraclePPTOn (Operation := Unit) (encProd encUnary (encFinite (Fin 2))) out
+          fun z : ℕ × Fin 2 => ProbOracleComp.lowerWith (WordInterface.net port) z.1 (cont z.2) :=
+        IsOraclePPTOn.finite_cases (tag := Prod.snd) (ComputableInPolyTime.snd encUnary _)
+          fun b => (ih b (hcont b)).preprocess (ComputableInPolyTime.fst encUnary _)
+      exact (port.lowerWith_sampleBind (lim := id) (k := fun _ => cont) hunif hk).congr
+        fun _ _ _ _ => rfl
+    | inr req =>
+      exact (port.lowerWith_queryBind (lim := id) ComputableInPolyTime.id'
+        (ComputableInPolyTime.const req) fun r => ih r (hcont r)).congr
+        fun _ _ _ _ => rfl
 
 end Cslib.Crypto.Protocols.UC

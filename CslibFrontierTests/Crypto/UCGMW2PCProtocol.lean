@@ -10,6 +10,7 @@ module
 import CslibFrontier.Crypto.Protocols.UC.Constructions.GMW2PC.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.HelperOT
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.Concrete
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW.SimStep
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ReceiverAnd
 
 /-!
@@ -789,5 +790,49 @@ private example :
       (maliciousGMWAuthHonestEnv_isQueryBounded 2 1 1 andCircuit xTrue 0 0 [])
       (by norm_num),
     not_realizes_maliciousGMWAuth_wrongSFE andCircuit gFalse xTrue 0 hne⟩
+
+private example (C : Cslib.Circuits.Circuit Cslib.Circuits.Boolean.signature (2 * 1) (2 * 1)) :
+    let _ : Finite (BoundedAuthState 2 4) := finite_boundedAuthState 2 4
+    let _ : Nonempty (BoundedAuthState 2 4) := nonempty_boundedAuthState 2 4
+    let M := gmwCapVal 2 1 1 C
+    let _ : Finite (BoundedAuthState 2 M) := finite_boundedAuthState 2 M
+    let _ : Nonempty (BoundedAuthState 2 M) := nonempty_boundedAuthState 2 M
+    (Probability.IsPPTOn (Cslib.Encoding.encProd Cslib.Encoding.encBits Cslib.Encoding.encBits)
+      (Cslib.Encoding.encProd Cslib.Encoding.encBits Cslib.Encoding.encBits)
+      (IdealFunctionality.wordStep (authGMWPartyPort 2)
+        (WordCodec.ofDecoder (Turing.MultiTapeTM.Decoder.finite (BoundedAuthState 2 4)))
+        fun q => (fAuthGMWBounded 2 4).onInput q.1 q.2)) ∧
+    (Probability.IsPPTOn (Cslib.Encoding.encProd Cslib.Encoding.encBits Cslib.Encoding.encBits)
+      (Cslib.Encoding.encProd Cslib.Encoding.encBits Cslib.Encoding.encBits)
+      (IdealFunctionality.wordStep (authGMWBackPort 2)
+        (WordCodec.ofDecoder (Turing.MultiTapeTM.Decoder.finite (BoundedAuthState 2 4)))
+        (fAuthGMWBounded 2 4).onBackdoor)) ∧
+    (let codec := fun _ _ => WordCodec.ofDecoder (Turing.MultiTapeTM.Decoder.finite (Fin 2 → Bool))
+     let iI := WordInterface.net (authGMWPartyPort 2)
+     let iE := WordInterface.protocol (sfePartyPort 2 1 1)
+       (WordPort.ofDecoder Turing.MultiTapeTM.Decoder.unit Turing.MultiTapeTM.Decoder.unit)
+     Probability.IsOraclePPTOn
+       (Probability.encHandlerCall (encPPTParam 2) (Turing.MultiTapeTM.encFinite iE.Channel)
+         Cslib.Encoding.encBits)
+       (Cslib.Encoding.encProd Cslib.Encoding.encBits Cslib.Encoding.encBits)
+       fun x => wordHandle (maliciousGMWAuthHybrid 2 1 1 C) iI iE codec x.1 x.2.1 x.2.2) ∧
+    (let codec := fun _ _ =>
+       WordCodec.ofDecoder (Turing.MultiTapeTM.Decoder.finite (BoundedAuthState 2 M))
+     let iI := WordInterface.net (gmwAuthIdealNetPort 2 1 1)
+     let iE := WordInterface.net (gmwAuthRealNetPort 2 1 1)
+     Probability.IsOraclePPTOn
+       (Probability.encHandlerCall (encPPTParam 2) (Turing.MultiTapeTM.encFinite iE.Channel)
+         Cslib.Encoding.encBits)
+       (Cslib.Encoding.encProd Cslib.Encoding.encBits Cslib.Encoding.encBits)
+       fun x =>
+         wordHandle (maliciousGMWAuthSim 2 1 1 C) iI iE codec x.1 x.2.1 x.2.2) :=
+  let _ : Finite (BoundedAuthState 2 4) := finite_boundedAuthState 2 4
+  let _ : Nonempty (BoundedAuthState 2 4) := nonempty_boundedAuthState 2 4
+  let M := gmwCapVal 2 1 1 C
+  let _ : Finite (BoundedAuthState 2 M) := finite_boundedAuthState 2 M
+  let _ : Nonempty (BoundedAuthState 2 M) := nonempty_boundedAuthState 2 M
+  ⟨fAuthGMWBounded_onInput_isPPT 2 4, fAuthGMWBounded_onBackdoor_isPPT 2 4,
+    maliciousGMWAuthHybrid_handle_isOraclePPT 2 1 1 C,
+    maliciousGMWAuthSim_handle_isOraclePPT 2 1 1 C⟩
 
 end CslibFrontierTests.Crypto.OTCompletenessConcrete
