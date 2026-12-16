@@ -6175,6 +6175,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Complexity.FineGrained.NondeterministicSETH
 public import CslibFrontier.Foundations.Data.Code.RegularSyndrome.Concentration
 public import CslibFrontier.Computability.Communication.Lifting.Dangerous
+public import CslibFrontier.Crypto.Protocols.MPC.Yao.ShareOutput
 public import CslibFrontier.Computability.Circuit.Boolean.CodeSubstitution
 public import CslibFrontier.GameTheory.Mechanism.GreedyKnapsack
 public import CslibFrontier.MachineLearning.PACLearning.GrowthFunction
