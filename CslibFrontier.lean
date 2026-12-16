@@ -17516,6 +17516,7 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.Cy
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.WordRAMTISP.BlockQueryComp
 public import CslibFrontier.Crypto.Primitives.Garbling.Adaptive
 public import CslibFrontier.Computability.Circuit.Boolean.WitnessProjection.Binary
+public import CslibFrontier.Foundations.Combinatorics.SymmetricFunctions.WeylDimension
 public import CslibFrontier.Foundations.Combinatorics.Convexity.OrderedFieldTverbergAndZonotopeEhrhart.FourierMotzkin
 public import CslibFrontier.Computability.Circuit.Boolean.ACC0
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.Exec.MigrateCompactBack
