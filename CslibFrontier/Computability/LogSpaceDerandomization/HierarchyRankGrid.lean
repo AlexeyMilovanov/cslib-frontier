@@ -43,8 +43,10 @@ conditional-walk dependencies (which live in `HierarchyRankWalk`).
 -/
 
 public section
-namespace Matrix.HierarchyParams.H4RankEnvironment
-open Finset Cslib Cslib.Probability Matrix Matrix.HierarchyParams
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
+open Finset Cslib Cslib.Probability Matrix Cslib.LogSpaceDerandomization
+  Cslib.LogSpaceDerandomization.HierarchyParams
 open scoped BigOperators
 
 variable {P J : ℕ} [Fact P.Prime]
@@ -539,4 +541,4 @@ theorem padding_law {D : ZMod P} (hD : D ≠ 0) (suffix : List (ZMod P))
   exact congrArg dens <| filter_congr fun σ _ => iff_of_eq <| congrArg E <|
     funext₂ fun c x => congrArg (σ c).eval (CopyPadding.identifier_affine D suffix x)
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

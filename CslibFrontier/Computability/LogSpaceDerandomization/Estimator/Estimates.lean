@@ -27,10 +27,11 @@ except that a stage-zero reward reads the base reward at any positive budget.
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
 open Finset Cslib Cslib.Probability Cslib.LogSpaceEstimation Cslib.RowCompression
-  Matrix.FourthRootHierarchyParams.NormalizedRow
+  Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.NormalizedRow
 open scoped BigOperators
 
 variable {P : ℕ} {HP : FourthRootHierarchyParams 16 1 16 32 8}
@@ -402,4 +403,4 @@ theorem estimates_eq (M : ℕ) : estimates p B e₀ M =
 
 end Estimate
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

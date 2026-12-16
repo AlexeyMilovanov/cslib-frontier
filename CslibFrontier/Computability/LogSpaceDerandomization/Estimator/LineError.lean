@@ -41,7 +41,8 @@ for a retention environment. Both cases of the scale, coarse and fine, are combi
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
 open Finset Cslib Cslib.Probability Cslib.LogSpaceEstimation NormalizedMoments
 open scoped BigOperators
@@ -419,4 +420,4 @@ theorem Pays.sub_le_zero {M : ℕ} {δ : ℝ} {E : ℕ → ℝ} (hE : Pays M 0 �
     E m + E (m + 1) ≤ 4 * δ * 2 ^ (M - (m + 1)) := by
   simpa using hE.sub_le hδ hm
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

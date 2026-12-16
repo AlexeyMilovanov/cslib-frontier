@@ -32,10 +32,11 @@ and for estimates of the right shape, and every line is dominated by the entry.
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
 open Finset Cslib Cslib.Probability Cslib.LogSpaceEstimation
-  Matrix.FourthRootHierarchyParams.NormalizedRow
+  Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.NormalizedRow
 open scoped BigOperators
 
 variable {P : ℕ} [Fact P.Prime] {HP : FourthRootHierarchyParams 16 1 16 32 8}
@@ -397,4 +398,4 @@ theorem card_offset_le (E : ℕ → Estimates P HP) (S : Finset (LineIx (Fin (HP
 
 end Lines
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

@@ -40,9 +40,11 @@ use one frame of the environment, without roles or suffixes.
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
-open Finset Cslib Cslib.Probability Matrix.FourthRootHierarchyParams.NormalizedRow
+open Finset Cslib Cslib.Probability
+  Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.NormalizedRow
 open scoped BigOperators
 
 /-- The mask of exponent `k` of one frame. -/
@@ -301,4 +303,4 @@ theorem stage_succ {l : ℕ} (hsize : B.size (l + 1) ≤ P) {x y : ZMod P}
 
 end HierarchyBase
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

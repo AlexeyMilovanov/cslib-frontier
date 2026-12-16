@@ -52,8 +52,9 @@ The decision criterion directly counts Boolean votes at a fixed gap.
 
 public section
 
-open Matrix Turing.MultiTapeTM Cslib.Probability Finset Matrix.HierarchyParams
-  Matrix.HierarchyParams.H4RankEnvironment
+open Matrix Cslib.LogSpaceDerandomization Turing.MultiTapeTM Cslib.Probability Finset
+  Cslib.LogSpaceDerandomization.HierarchyParams
+  Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
 
 namespace Cslib.Complexity.PairedTimeLayerFamily
 

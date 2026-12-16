@@ -42,7 +42,8 @@ scales and budgets.
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
 open Finset Cslib Cslib.Probability Cslib.LogSpaceEstimation Cslib.RowCompression
   NormalizedMoments Cslib.RotationMap
@@ -377,4 +378,4 @@ theorem rowTable_rootDistPow_le {e g η₀ T R₀ L ζ scale τ Mass : ℝ} {K :
       _ ≤ κ * (δ * 2 ^ (M - (m + 1))) := by gcongr
       _ = _ := by ring
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

@@ -29,7 +29,8 @@ narrow tasks have few large entries where the multiplier is not zero.
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
 open Finset Cslib Cslib.Probability Cslib.LogSpaceEstimation
 open scoped BigOperators
@@ -278,4 +279,4 @@ theorem narrow_value_corr_last {τ : RowTask P HP} (h : B.Fits Hz τ.stage)
   refine (narrow_value h hv hm x z).trans ?_
   simp only [hk, RowKind.leftMatrix, Nat.sub_add_cancel HP.k_pos]
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

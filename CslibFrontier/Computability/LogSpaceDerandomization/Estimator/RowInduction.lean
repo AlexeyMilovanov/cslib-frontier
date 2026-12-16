@@ -27,10 +27,11 @@ If the invariant holds at all smaller budgets, it holds for the tables at the bu
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
 open Finset Cslib Cslib.Probability Cslib.LogSpaceEstimation Cslib.RowCompression
-  Matrix.FourthRootHierarchyParams.NormalizedRow NormalizedMoments
+  Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.NormalizedRow NormalizedMoments
 open scoped BigOperators
 
 variable (HP : FourthRootHierarchyParams 16 1 16 32 8)
@@ -480,4 +481,4 @@ theorem exists_row_step : ∃ (pad ζBits ηBits : ℕ) (C : ℝ),
           (Lγ * (2 * HP.k)) ^ 4 * payUnit p.A Cb M τ.rank τ.frame.a τ.frame.u ^ 4)) := by gcongr
     _ = _ := by ring
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

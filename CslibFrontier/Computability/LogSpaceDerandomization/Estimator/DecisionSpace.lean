@@ -45,8 +45,10 @@ evaluator is a hypothesis of this reduction.
 
 public section
 
-open Matrix Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace Cslib.Probability Finset
-  Matrix.HierarchyParams Matrix.HierarchyParams.H4RankEnvironment
+open Matrix Cslib.LogSpaceDerandomization Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
+  Cslib.Probability Finset
+  Cslib.LogSpaceDerandomization.HierarchyParams
+      Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
 
 namespace Cslib.Complexity
 

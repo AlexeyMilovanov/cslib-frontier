@@ -84,9 +84,10 @@ end AverageCaseKernelTests
 
 section StageContextTests
 
-open Finset Cslib Cslib.Probability Matrix Matrix.HierarchyParams
-open Matrix.HierarchyParams.H4RankEnvironment
-open Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
+open Finset Cslib Cslib.Probability Matrix Cslib.LogSpaceDerandomization
+  Cslib.LogSpaceDerandomization.HierarchyParams
+open Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments
 open scoped BigOperators
 attribute [local instance] Classical.propDecidable
 local instance : Fact (Nat.Prime 5) := ⟨by decide⟩
