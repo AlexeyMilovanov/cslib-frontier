@@ -38,7 +38,8 @@ a strict (`q = 0`, `cExit = 0`) single-`rand` `SubprogSim` with step-dilation fa
 `tableStepFactor qTab nScr K₀` and no per-call prologue.
 
 For initialization on any signature `σ`, `loadInitParamsCode` reads a trailing `[Lc, Lf, w]` triple
-from a chosen port `tIn` into `subLcReg`, `subLfReg`, and `subWReg` without reading the CPU word
+from a chosen port `tIn` into `subLcReg`, `subLfReg`, and `subWReg` (skipping `Lc` and leaving
+`subLcReg = 0` when `loadLc = false`) without reading the CPU word
 width. Given a writable port `tTab` with `σ tTab = .readWrite rm` and cell width `tabWidth ≥ w`,
 `buildTableCode` builds `B.bank (hdrW qTab) w Lc Lf` and its `hdrW qTab`-word environment header at
 the front of a zero-filled `tTab` (growing zeroed cells and shrinking away evaluation scratch in
@@ -71,8 +72,8 @@ infrastructure and does not formalize a cited theorem.
   `Cslib.DataStructure.WordRAM.FourRussians.AddressSpace.compileMixedCodeSubprogSim`: abstract
   block-level simulation relation and strict `SubprogSim` certificate for `compileMixedCode` (with
   entry introduction via `compileMixedCodeSubprogSim_rel_entry`).
-* `Cslib.DataStructure.WordRAM.FourRussians.AddressSpace.loadInitParamsCode`: 8-step code loading
-  `[Lc, Lf, w]` from the end of port `tIn`.
+* `Cslib.DataStructure.WordRAM.FourRussians.AddressSpace.loadInitParamsCode`: 8-step (or 6-step when
+  `loadLc = false`) code loading `[Lc, Lf, w]` from the end of port `tIn`.
 * `Cslib.DataStructure.WordRAM.FourRussians.AddressSpace.buildTableTime`,
   `Cslib.DataStructure.WordRAM.FourRussians.AddressSpace.buildTableCode`: step bound and
   `ResizeMode`-parametric table-bank builder returning `tableLen` in `subLcReg`.
@@ -721,36 +722,37 @@ private theorem decLoadPort_exec {ι : Type*} [DecidableEq ι] {σ : AddressSpac
       (fun _ _ ⟨hz, hpk⟩ => ⟨by simpa [Data.set, hmem] using hz, hpk⟩) le_rfl)
 
 /-- Load the trailing `[Lc, Lf, w]` triple from port `tIn` into `subLcReg`, `subLfReg`, and
-`subWReg` without inspecting the CPU word width or touching the `r_ds` source registers. -/
-def loadInitParamsCode {ι : Type*} {σ : AddressSpaceSig ι} (tIn : ι) (r_ds qTab mScr : ℕ) :
-    Code σ .standard (r_ds + subAuxCount qTab mScr) :=
+`subWReg` without inspecting the CPU word width or touching the `r_ds` source registers. When
+`loadLc = false`, leaves `Lc` unread and `subLcReg = 0`. -/
+def loadInitParamsCode {ι : Type*} {σ : AddressSpaceSig ι} (tIn : ι) (r_ds qTab mScr : ℕ)
+    (loadLc : Bool) : Code σ .standard (r_ds + subAuxCount qTab mScr) :=
   let rIdx := subBaseReg r_ds qTab mScr
   let rOne := subFrontierReg r_ds qTab mScr
   .seq (.op (.addressSpaceLen rIdx tIn)) <|
   .seq (.op (.const rOne 1)) <|
   .seq (decLoadPort tIn rIdx rOne (subWReg r_ds qTab mScr)) <|
   .seq (decLoadPort tIn rIdx rOne (subLfReg r_ds qTab mScr)) <|
-  decLoadPort tIn rIdx rOne (subLcReg r_ds qTab mScr)
+  if loadLc then decLoadPort tIn rIdx rOne (subLcReg r_ds qTab mScr) else .skip
 
 /-- `loadInitParamsCode` does not read the CPU word width. -/
 theorem loadInitParamsCode_not_readsWidth {ι : Type*} {σ : AddressSpaceSig ι} (tIn : ι)
-    (r_ds qTab mScr : ℕ) :
-    ¬(loadInitParamsCode (σ := σ) tIn r_ds qTab mScr).ReadsWidth := by
-  simp [loadInitParamsCode, decLoadPort, Op.ReadsWidth]
+    (r_ds qTab mScr : ℕ) (loadLc : Bool) :
+    ¬(loadInitParamsCode (σ := σ) tIn r_ds qTab mScr loadLc).ReadsWidth := by
+  cases loadLc <;> simp [loadInitParamsCode, decLoadPort, Op.ReadsWidth]
 
 /-- Execute `loadInitParamsCode` from `Data.init st` when `st tIn = appendWords inp [Lc, Lf, w]`,
-leaving all address spaces unchanged, all registers `w`-fitting, and all `r_ds` source registers
-`0`. -/
+leaving all address spaces unchanged, all registers `w`-fitting, all `r_ds` source registers `0`,
+and `subLcReg = if loadLc then Lc else 0` (requiring `Fits w Lc` only when `loadLc = true`). -/
 theorem loadInitParamsCode_execPeak {ι : Type*} [DecidableEq ι] {σ : AddressSpaceSig ι}
-    {tIn : ι} {r_ds qTab mScr w Lc Lf : ℕ}
+    {tIn : ι} {r_ds qTab mScr w Lc Lf : ℕ} {loadLc : Bool}
     {st : AddressSpaceStore ι} {inp : WordRAM.AddressSpace}
     (hin : st tIn = appendWords inp [Lc, Lf, w])
-    (hfit : Fits w (inp.frontier + 3)) (hLc : Fits w Lc) (hLf : Fits w Lf) :
+    (hfit : Fits w (inp.frontier + 3)) (hLc : loadLc = true → Fits w Lc) (hLf : Fits w Lf) :
     ∃ y : Data ι (r_ds + subAuxCount qTab mScr),
-      CodeExecPeak (σ := σ) w (loadInitParamsCode tIn r_ds qTab mScr) (Data.init st)
-        (fun z pk => z = y ∧ ∀ p, pk p = (st p).frontier) 8 ∧
+      CodeExecPeak (σ := σ) w (loadInitParamsCode tIn r_ds qTab mScr loadLc) (Data.init st)
+        (fun z pk => z = y ∧ ∀ p, pk p = (st p).frontier) (if loadLc then 8 else 6) ∧
       y.addressSpaces = st ∧ (∀ i, Fits w (y.regs i)) ∧
-      y.regs (subLcReg r_ds qTab mScr) = Lc ∧
+      y.regs (subLcReg r_ds qTab mScr) = (if loadLc then Lc else 0) ∧
       y.regs (subLfReg r_ds qTab mScr) = Lf ∧
       y.regs (subWReg r_ds qTab mScr) = w ∧
       ∀ i : Fin r_ds, y.regs (Fin.castAdd (subAuxCount qTab mScr) i) = 0 := by
@@ -766,12 +768,10 @@ theorem loadInitParamsCode_execPeak {ι : Type*} [DecidableEq ι] {σ : AddressS
   let x2 := x1.set rOne 1
   let x3 := (x2.set rIdx (n + 2)).set rW w
   let x4 := (x3.set rIdx (n + 1)).set rLf Lf
-  let x5 := (x4.set rIdx n).set rLc Lc
   have e1 : ExecSame (σ := σ) w (.op (.addressSpaceLen rIdx tIn)) (Data.init st) x1 1 := by
     simpa only [x1, Data.init, hfr] using CodeExecPeak.addressSpaceLen (σ := σ)
       (B := .standard) (x := Data.init st) (d := rIdx) (t := tIn) (by simpa [Data.init, hfr])
-  have e2 := CodeExecPeak.const (σ := σ) (B := .standard) (x := x1) (d := rOne)
-    (by fits : Fits w 1)
+  have e2 := CodeExecPeak.const (σ := σ) (B := .standard) (x := x1) (d := rOne) (by fits : Fits w 1)
   have e3 := decLoadPort_exec (σ := σ) (tIn := tIn) (x := x2) (rIdx := rIdx) (rOne := rOne)
     (dst := rW) (k := n + 2)
     (by simp [x2, x1, Data.set, rIdx, rOne, subBaseReg, subFrontierReg])
@@ -782,25 +782,39 @@ theorem loadInitParamsCode_execPeak {ι : Type*} [DecidableEq ι] {σ : AddressS
     (by simp [x3, x2, Data.set, rIdx, rOne, rW, subBaseReg, subFrontierReg, subWReg])
     (by simp [x3, x2, x1, Data.set, Data.init, hfr]) (by fits)
     (by simp [x3, x2, x1, Data.set, Data.init, hin, appendWords, n]) hLf
-  have e5 := decLoadPort_exec (σ := σ) (tIn := tIn) (x := x4) (rIdx := rIdx) (rOne := rOne)
-    (dst := rLc) (k := n) (by simp [x4, Data.set, rIdx, rLf, subBaseReg, subLfReg])
-    (by simp [x4, x3, x2, Data.set, rIdx, rOne, rW, rLf, subBaseReg, subFrontierReg, subWReg,
-      subLfReg])
-    (by simp [x4, x3, x2, x1, Data.set, Data.init, hfr]) (by fits)
-    (by simp [x4, x3, x2, x1, Data.set, Data.init, hin, appendWords, n]) hLc
-  refine ⟨x5, CodeExecPeak.seq_eq_same e1 (fun _ => le_rfl) <|
-      CodeExecPeak.seq_eq_same e2 (fun _ => le_rfl) <|
-      CodeExecPeak.seq_eq_same e3 (fun _ => le_rfl) <|
-      CodeExecPeak.seq_eq_same e4 (fun _ => le_rfl) e5,
-    rfl, fun i => ?_, by simp [x5, Data.set, rLc],
-    by simp [x5, x4, Data.set, rLc, rLf, rIdx, subLcReg, subLfReg, subBaseReg],
-    by simp [x5, x4, x3, Data.set, rLc, rLf, rIdx, rW, subLcReg, subLfReg, subBaseReg, subWReg],
-    fun i => ?_⟩
-  · simp only [x5, x4, x3, x2, x1, Data.set, Data.init, Function.update_apply]
+  have hfit4 (i : _) : Fits w (x4.regs i) := by
+    simp only [x4, x3, x2, x1, Data.set, Data.init, Function.update_apply]
     split_ifs <;> first | assumption | fits
-  · dsimp only [x5, x4, x3, x2, x1, Data.set, Data.init, rLc, rLf, rIdx, rW, rOne,
-      subLcReg, subLfReg, subBaseReg, subWReg, subFrontierReg]
+  have hleft4 (i : Fin r_ds) : x4.regs (Fin.castAdd (subAuxCount qTab mScr) i) = 0 := by
+    dsimp only [x4, x3, x2, x1, Data.set, Data.init, rLf, rIdx, rW, rOne, subLfReg, subBaseReg,
+      subWReg, subFrontierReg]
     update_simp
+  cases loadLc with
+  | false =>
+    exact ⟨x4, e1.seq_eq_same (fun _ => le_rfl) <| e2.seq_eq_same (fun _ => le_rfl) <|
+        e3.seq_eq_same (fun _ => le_rfl) <| e4.seq_eq_same (fun _ => le_rfl)
+          (.skip ⟨rfl, fun _ => rfl⟩), rfl, hfit4,
+      by simp [x4, x3, x2, x1, Data.set, Data.init, rLf, rIdx, rW, rOne, subLcReg, subLfReg,
+        subBaseReg, subWReg, subFrontierReg], by simp [x4, Data.set, rLf],
+      by simp [x4, x3, Data.set, rLf, rIdx, rW, subLfReg, subBaseReg, subWReg], hleft4⟩
+  | true =>
+    let x5 := (x4.set rIdx n).set rLc Lc
+    have e5 := decLoadPort_exec (σ := σ) (tIn := tIn) (x := x4) (rIdx := rIdx) (rOne := rOne)
+      (dst := rLc) (k := n) (by simp [x4, Data.set, rIdx, rLf, subBaseReg, subLfReg])
+      (by simp [x4, x3, x2, Data.set, rIdx, rOne, rW, rLf, subBaseReg, subFrontierReg, subWReg,
+        subLfReg]) (by simp [x4, x3, x2, x1, Data.set, Data.init, hfr]) (by fits)
+      (by simp [x4, x3, x2, x1, Data.set, Data.init, hin, appendWords, n]) (hLc rfl)
+    exact ⟨x5, e1.seq_eq_same (fun _ => le_rfl) <| e2.seq_eq_same (fun _ => le_rfl) <|
+        e3.seq_eq_same (fun _ => le_rfl) <| e4.seq_eq_same (fun _ => le_rfl) e5, rfl, fun i => by
+        simp only [x5, Data.set, Function.update_apply]
+        split_ifs <;> first | exact hfit4 i | exact hLc rfl | fits,
+      by simp [x5, Data.set, rLc],
+      by simp [x5, x4, Data.set, rLc, rLf, rIdx, subLcReg, subLfReg, subBaseReg],
+      by simp [x5, x4, x3, Data.set, rLc, rLf, rIdx, rW, subLcReg, subLfReg, subBaseReg, subWReg],
+      fun i => by
+        dsimp only [x5, Data.set, rLc, rIdx, subLcReg, subBaseReg]
+        update_simp
+        exact hleft4 i⟩
 
 private def storeEnvCode {ι : Type*} {σ : AddressSpaceSig ι} (tTab : ι)
     (hw : (σ tTab).canWrite = true) (r_ds qTab mScr : ℕ)
@@ -1430,7 +1444,7 @@ private example :
       | none => ⟨8, 2, fun _ => 0⟩
       | some () => appendWords inp [1, 0, 8]
     let initProg : Code exInitSig .standard (2 + subAuxCount 1 mScr) :=
-      .seq (loadInitParamsCode (some ()) 2 1 mScr)
+      .seq (loadInitParamsCode (some ()) 2 1 mScr true)
         (buildTableCode .full none rfl 2 exBank mScr (le_max_left _ _))
     let c : Code (exUnitSig .full) (exFamily.toBasis .standard none none) 2 :=
       .seq (.op (.const 0 1))
@@ -1457,7 +1471,8 @@ private example :
   intro mScr len inp st₀ initProg c c' s
   obtain ⟨y, hy, has, hregs, hLc, hLf, hW, hleft⟩ :=
     loadInitParamsCode_execPeak (σ := exInitSig) (tIn := some ()) (r_ds := 2) (qTab := 1)
-      (mScr := mScr) (st := st₀) (inp := inp) rfl (by decide) (by decide) (by decide)
+      (mScr := mScr) (loadLc := true) (st := st₀) (inp := inp) rfl (by decide)
+      (fun _ => by decide) (by decide)
   obtain ⟨tab, htw, htf, htab, hb⟩ := buildTableCode_execPeak (σ := exInitSig) (rm := .full)
     (tTab := none) rfl (tabWidth := 8) (initFr := 2) exBank (le_max_left _ _) (by decide) le_rfl
     (Fin.forall_fin_one.mpr (by decide)) (by decide) hregs (by simp [has, st₀]) hleft hLc hLf hW
@@ -1483,7 +1498,7 @@ private example :
     rfl rfl (by decide) htab hp₂
   refine ⟨by
       simp only [initProg, Code.readsWidth_seq, not_or]
-      exact ⟨loadInitParamsCode_not_readsWidth _ _ _ _,
+      exact ⟨loadInitParamsCode_not_readsWidth _ _ _ _ _,
         buildTableCode_not_readsWidth _ _ _ _ _ _ _⟩,
     compileMixedCode_not_readsWidth _ exLower.hnw (by
       simp [c, Op.ReadsWidth, MixedOpFamily.toBasis, extendBitOps]),

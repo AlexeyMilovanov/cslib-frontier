@@ -21,8 +21,9 @@ or resizable) into a single backing port `tHost : ι` by reusing `AddressSpaceAd
 
 On the backing port `tHost`, cell `0` stores the runtime prefix length `L`, cells `[1, 1 + L)` host
 the prefix port `none : Option ι` of mode `mPre ≤ .readWrite .fixed`, cells `[1 + L, frontier)` host
-the suffix port `some tHost` of mode `σ tHost`, and every other port `some i` (`i ≠ tHost`) passes
-through verbatim. Both concatenated banks share `tHost`'s cell width, and storing `L` in cell `0`
+the suffix port `some tHost` of mode `σ tHost`, and `concatAdapters` delegates each other port
+`some i` (`i ≠ tHost`) to a caller-supplied adapter (`concatCallCode` passes `passthrough`).
+Both concatenated banks share `tHost`'s cell width, and storing `L` in cell `0`
 requires `Fits width L`. Because cell `0` lies outside both slices' owned regions, `CallFrame`
 preserves the header automatically across every call.
 
@@ -48,7 +49,7 @@ library infrastructure and does not formalize a cited theorem.
 * `Cslib.WordRAM.AddressSpace.ConcatRegs`: register layout embedding `r_c` callee registers and four
   pairwise-distinct auxiliary registers into `r_p` caller registers, permitting `r_p > r_c + 4`.
 * `Cslib.WordRAM.AddressSpace.concatAdapters`: adapter family combining `fixedSlice`, `tailSlice`
-  (sharing `rTmp`), and `passthrough`.
+  (sharing `rTmp`), and a caller-supplied adapter family for ports `i ≠ tHost`.
 * `Cslib.WordRAM.AddressSpace.concatPrologue`, `Cslib.WordRAM.AddressSpace.concatCallCode`:
   3-instruction header-loading prologue (with interface `@[simp]` lemma `concatPrologue_size`) and
   wrapped structured call.
@@ -68,8 +69,13 @@ library infrastructure and does not formalize a cited theorem.
   left/right slice-extraction laws for `concatBank`.
 * `Cslib.WordRAM.AddressSpace.concatAdapters_valid`,
   `Cslib.WordRAM.AddressSpace.concatAdapters_notReadsWidth`,
-  `Cslib.WordRAM.AddressSpace.concatAdapters_maxSteps`: validity,
-  `AddressSpaceAdapter.NotReadsWidth`, and declared `maxSteps ≤ 3` bound for `concatAdapters`.
+  `Cslib.WordRAM.AddressSpace.concatAdapters_maxSteps`,
+  `Cslib.WordRAM.AddressSpace.concatAdapters_headroom`,
+  `Cslib.WordRAM.AddressSpace.concatAdapters_host_frontier_le`,
+  `Cslib.WordRAM.AddressSpace.concatAdapters_host_exit`,
+  `Cslib.WordRAM.AddressSpace.concatAdapters_entry`: validity, `AddressSpaceAdapter.NotReadsWidth`,
+  declared `maxSteps ≤ 3` bound, headroom, host-frontier/exit, and entry-relation laws for
+  `concatAdapters`.
 * `Cslib.WordRAM.AddressSpace.concatPrologue_not_readsWidth`,
   `Cslib.WordRAM.AddressSpace.concatPrologue_execPeak`,
   `Cslib.WordRAM.AddressSpace.concatCallCode_not_readsWidth`,
@@ -237,11 +243,12 @@ private theorem ConcatRegs.regMap_ne_all {r_c r_p : ℕ} (regs : ConcatRegs r_c 
 
 /-- Adapter family mapping `concatSig σ mPre` onto `σ`: `none` is a `fixedSlice`
 `[regs.rOne, regs.rOne + regs.rLen)` on `tHost`, `some tHost` is a `tailSlice`
-`[regs.rTail, frontier)` on `tHost` (sharing `regs.rTmp`), and every other `some i` is a
-`passthrough` on `i`. -/
+`[regs.rTail, frontier)` on `tHost` (sharing `regs.rTmp`), and every other `some i` uses
+`other i hi`. -/
 @[expose] def concatAdapters {ι : Type*} [DecidableEq ι] {σ : AddressSpaceSig ι} {B : Basis}
     {r_c r_p : ℕ} (tHost : ι) (mPre : AddressSpaceMode) (hmPre : mPre ≤ .readWrite .fixed)
-    (hcompat : mPre ≤ σ tHost) (φ : exactAdditive.Simulates B) (regs : ConcatRegs r_c r_p) :
+    (hcompat : mPre ≤ σ tHost) (φ : exactAdditive.Simulates B) (regs : ConcatRegs r_c r_p)
+    (other : ∀ i, i ≠ tHost → AddressSpaceAdapter σ (σ i) B r_p) :
     ∀ p : Option ι, AddressSpaceAdapter σ (concatSig σ mPre p) B r_p
   | none =>
     AddressSpaceAdapter.fixedSlice tHost mPre hmPre hcompat φ regs.rOne regs.rLen regs.rTmp
@@ -251,46 +258,55 @@ private theorem ConcatRegs.regMap_ne_all {r_c r_p : ℕ} (regs : ConcatRegs r_c 
       AddressSpaceAdapter.tailSlice tHost (σ i) (congrArg σ h).le φ regs.rTail regs.rTmp
         (by exact regs.ne_all.2.2.2.2.2)
     else
-      AddressSpaceAdapter.passthrough i (σ i) le_rfl B r_p
+      other i h
 
 section ConcatAdapters
 
 variable {ι : Type*} [DecidableEq ι] {σ : AddressSpaceSig ι} {B : Basis} {r_c r_p : ℕ}
   (tHost : ι) (mPre : AddressSpaceMode) (hmPre : mPre ≤ .readWrite .fixed)
   (hcompat : mPre ≤ σ tHost) (φ : exactAdditive.Simulates B) (regs : ConcatRegs r_c r_p)
+  (other : ∀ i, i ≠ tHost → AddressSpaceAdapter σ (σ i) B r_p)
 
-/-- `concatAdapters` satisfies `AdaptersValid` whenever the prefix slice ends at or before the
-suffix base `initRegs regs.rTail`. -/
+/-- `concatAdapters` satisfies `AdaptersValid` whenever the prefix slice ends at or before
+`initRegs regs.rTail` and each non-host adapter targets `i`, uses at most `regs.rTmp` as scratch,
+and keeps its parameter registers disjoint from `Set.range regs.regMap` and `regs.rTmp`. -/
 theorem concatAdapters_valid {initRegs : Fin r_p → ℕ}
-    (hsep : initRegs regs.rOne + initRegs regs.rLen ≤ initRegs regs.rTail) :
-    AdaptersValid (concatAdapters tHost mPre hmPre hcompat φ regs) regs.regMap initRegs := by
-  let ad := concatAdapters tHost mPre hmPre hcompat φ regs
+    (hsep : initRegs regs.rOne + initRegs regs.rLen ≤ initRegs regs.rTail)
+    (hoth_tgt : ∀ i hi, (other i hi).target = i)
+    (hoth_scr : ∀ i hi {r}, r ∈ (other i hi).scratch → r = regs.rTmp)
+    (hoth_par : ∀ i hi {r}, r ∈ (other i hi).paramRegs →
+      r ∉ Set.range regs.regMap ∧ r ≠ regs.rTmp) :
+    AdaptersValid (concatAdapters tHost mPre hmPre hcompat φ regs other) regs.regMap initRegs := by
+  let ad := concatAdapters tHost mPre hmPre hcompat φ regs other
   obtain ⟨_, _, h1m, _, hLm, hTm⟩ := regs.ne_all
   have hscr : ∀ (p : Option ι) {r : Fin r_p}, r ≠ regs.rTmp → r ∉ (ad p).scratch := by
     rintro (_ | i) r hr
     · exact hr
-    · by_cases hi : i = tHost <;>
-        simp [ad, concatAdapters, hi, AddressSpaceAdapter.tailSlice,
-          AddressSpaceAdapter.passthrough, hr]
-  have hns : ∀ (j : ι) (idx : ℕ), (ad none).target = (ad (some j)).target →
+    · by_cases hi : i = tHost
+      · simp [ad, concatAdapters, hi, AddressSpaceAdapter.tailSlice, hr]
+      · simp only [ad, concatAdapters, hi, ↓reduceDIte]
+        exact fun h => hr (hoth_scr i hi h)
+  have htgt (i : ι) : (ad (some i)).target = i := by
+    by_cases hi : i = tHost <;>
+      simp [ad, concatAdapters, hi, AddressSpaceAdapter.tailSlice, hoth_tgt]
+  have hns (j : ι) (idx : ℕ) (ht : (ad none).target = (ad (some j)).target) :
       ¬((ad none).owns initRegs idx ∧ (ad (some j)).owns initRegs idx) := by
-    intro j idx ht ⟨hp, hq⟩
-    by_cases hj : j = tHost
-    · simp only [ad, concatAdapters, hj, ↓reduceDIte, AddressSpaceAdapter.fixedSlice,
-        AddressSpaceAdapter.tailSlice] at hp hq
-      omega
-    · simp only [ad, concatAdapters, hj, ↓reduceDIte, AddressSpaceAdapter.fixedSlice,
-        AddressSpaceAdapter.passthrough] at ht
-      exact hj ht.symm
+    have hj : j = tHost := (htgt j).symm.trans ht.symm
+    subst hj
+    rintro ⟨hp, hq⟩
+    simp only [ad, concatAdapters, ↓reduceDIte, AddressSpaceAdapter.fixedSlice,
+      AddressSpaceAdapter.tailSlice] at hp hq
+    omega
   refine ⟨regs.regMap_inj, fun p c => hscr p (regs.regMap_ne_all c).2.2.2, fun p c => ?_,
     fun p q r hr => hscr q ?_, fun p q hpq _ ht idx ⟨hp, hq⟩ => ?_⟩
   · obtain ⟨hc1, hcL, hcT, _⟩ := regs.regMap_ne_all c
     cases p with
     | none => simp [concatAdapters, AddressSpaceAdapter.fixedSlice, hc1, hcL]
     | some i =>
-      by_cases hi : i = tHost <;>
-        simp [concatAdapters, hi, AddressSpaceAdapter.tailSlice, AddressSpaceAdapter.passthrough,
-          hcT]
+      by_cases hi : i = tHost
+      · simp [concatAdapters, hi, AddressSpaceAdapter.tailSlice, hcT]
+      · simp only [concatAdapters, hi, ↓reduceDIte]
+        exact fun h => (hoth_par i hi h).1 ⟨c, rfl⟩
   · cases p with
     | none =>
       simp only [concatAdapters, AddressSpaceAdapter.fixedSlice, Set.mem_insert_iff,
@@ -301,21 +317,18 @@ theorem concatAdapters_valid {initRegs : Fin r_p → ℕ}
       · simp only [concatAdapters, hi, ↓reduceDIte, AddressSpaceAdapter.tailSlice,
           Set.mem_singleton_iff] at hr
         exact hr ▸ hTm
-      · simp [concatAdapters, hi, AddressSpaceAdapter.passthrough] at hr
+      · simp only [concatAdapters, hi, ↓reduceDIte] at hr
+        exact (hoth_par i hi hr).2
   · rcases p with _ | i <;> rcases q with _ | j
     · exact hpq rfl
     · exact hns j idx ht ⟨hp, hq⟩
     · exact hns i idx ht.symm ⟨hq, hp⟩
-    · by_cases hi : i = tHost <;> by_cases hj : j = tHost <;>
-        simp only [concatAdapters, hi, hj, ↓reduceDIte, AddressSpaceAdapter.tailSlice,
-          AddressSpaceAdapter.passthrough] at ht
-      · exact hpq (by rw [hi, hj])
-      · exact hj ht.symm
-      · exact hpq (congrArg some ht)
+    · exact hpq (congrArg some ((htgt i).symm.trans (ht.trans (htgt j))))
 
-/-- Every adapter in `concatAdapters` satisfies `AddressSpaceAdapter.NotReadsWidth`. -/
-theorem concatAdapters_notReadsWidth (p : Option ι) :
-    (concatAdapters tHost mPre hmPre hcompat φ regs p).NotReadsWidth := by
+/-- Every adapter in `concatAdapters` satisfies `AddressSpaceAdapter.NotReadsWidth` when each
+non-host adapter does. -/
+theorem concatAdapters_notReadsWidth (hoth : ∀ i hi, (other i hi).NotReadsWidth) (p : Option ι) :
+    (concatAdapters tHost mPre hmPre hcompat φ regs other p).NotReadsWidth := by
   cases p with
   | none =>
     dsimp only [concatAdapters, concatSig]
@@ -323,16 +336,19 @@ theorem concatAdapters_notReadsWidth (p : Option ι) :
   | some i =>
     by_cases hi : i = tHost <;> simp only [concatAdapters, concatSig, hi, ↓reduceDIte]
     · exact AddressSpaceAdapter.tailSlice_notReadsWidth ..
-    · exact AddressSpaceAdapter.passthrough_notReadsWidth ..
+    · exact hoth i hi
 
-/-- Every adapter in `concatAdapters` has declared per-operation step bound `maxSteps ≤ 3`. -/
-theorem concatAdapters_maxSteps (p : Option ι) :
-    (concatAdapters tHost mPre hmPre hcompat φ regs p).maxSteps ≤ 3 := by
+/-- Every adapter in `concatAdapters` has declared per-operation step bound `maxSteps ≤ 3` when
+each non-host adapter does. -/
+theorem concatAdapters_maxSteps (hoth : ∀ i hi, (other i hi).maxSteps ≤ 3) (p : Option ι) :
+    (concatAdapters tHost mPre hmPre hcompat φ regs other p).maxSteps ≤ 3 := by
   cases p with
   | none => exact le_rfl
   | some i =>
-    by_cases hi : i = tHost <;>
-      simp [concatAdapters, hi, AddressSpaceAdapter.tailSlice, AddressSpaceAdapter.passthrough]
+    by_cases hi : i = tHost
+    · simp [concatAdapters, hi, AddressSpaceAdapter.tailSlice]
+    · simp only [concatAdapters, hi, ↓reduceDIte]
+      exact hoth i hi
 
 end ConcatAdapters
 
@@ -408,7 +424,9 @@ theorem concatPrologue_execPeak {ι : Type*} [DecidableEq ι] {σ : AddressSpace
     (hcompat : mPre ≤ σ tHost) (φ : exactAdditive.Simulates B) (regs : ConcatRegs r_c r_p)
     (code : Code (concatSig σ mPre) B r_c) : Code σ B r_p :=
   .seq (concatPrologue tHost φ regs)
-    ((adapterMacro (concatAdapters tHost mPre hmPre hcompat φ regs) regs.regMap).compileCode code)
+    ((adapterMacro (concatAdapters tHost mPre hmPre hcompat φ regs
+      fun i _ => AddressSpaceAdapter.passthrough i (σ i) le_rfl B r_p) regs.regMap).compileCode
+      code)
 
 /-- `concatCallCode` preserves `¬ReadsWidth`. -/
 theorem concatCallCode_not_readsWidth {ι : Type*} [DecidableEq ι] {σ : AddressSpaceSig ι}
@@ -420,7 +438,8 @@ theorem concatCallCode_not_readsWidth {ι : Type*} [DecidableEq ι] {σ : Addres
   simp only [concatCallCode, Code.readsWidth_seq, not_or]
   exact ⟨concatPrologue_not_readsWidth tHost φ regs,
     adapterMacro_compileCode_not_readsWidth regs.regMap
-      (concatAdapters_notReadsWidth tHost mPre hmPre hcompat φ regs) hc⟩
+      (concatAdapters_notReadsWidth tHost mPre hmPre hcompat φ regs _
+        fun _ _ => AddressSpaceAdapter.passthrough_notReadsWidth ..) hc⟩
 
 /-- Exit-store relation established by `concatCallCodeWrappedSim` on backing port `tHost` with
 prefix mode `mPre`, header length `L`, and initial caller store `st₀`. -/
@@ -476,18 +495,23 @@ private theorem concatPeakMap_mono :
 private theorem concatCallCode_contains_body (code : Code (concatSig σ mPre) B r_c) :
     Contains (concatCallCode tHost mPre hmPre hcompat φ regs code).program
       (concatPrologue (σ := σ) tHost φ regs).size
-      (((adapterMacro (concatAdapters tHost mPre hmPre hcompat φ regs) regs.regMap).compileCode
+      (((adapterMacro (concatAdapters tHost mPre hmPre hcompat φ regs
+        fun i _ => AddressSpaceAdapter.passthrough i (σ i) le_rfl B r_p) regs.regMap).compileCode
         code).assemble (concatPrologue (σ := σ) tHost φ regs).size) := by
   have hp : Contains (concatCallCode tHost mPre hmPre hcompat φ regs code).program 0
       ((concatCallCode tHost mPre hmPre hcompat φ regs code).assemble 0) :=
     ⟨[], [.halt], rfl, rfl⟩
   simpa only [Nat.zero_add] using contains_seq_right hp
 
-private theorem concatAdapters_headroom {initRegs : Fin r_p → ℕ}
+/-- Headroom predicate for `concatAdapters` follows from `Fits w (1 + L + pk (some tHost))` and
+headroom on each non-host adapter. -/
+theorem concatAdapters_headroom (other : ∀ i, i ≠ tHost → AddressSpaceAdapter σ (σ i) B r_p)
+    {initRegs : Fin r_p → ℕ}
     (h1 : initRegs regs.rOne = 1) (hL : initRegs regs.rLen = L)
     (hT : initRegs regs.rTail = 1 + L) {pk : Option ι → ℕ}
-    (hfit : Fits w (1 + L + pk (some tHost))) (p : Option ι) :
-    (concatAdapters tHost mPre hmPre hcompat φ regs p).headroom w initRegs (pk p) := by
+    (hfit : Fits w (1 + L + pk (some tHost)))
+    (hoth : ∀ i hi, (other i hi).headroom w initRegs (pk (some i))) (p : Option ι) :
+    (concatAdapters tHost mPre hmPre hcompat φ regs other p).headroom w initRegs (pk p) := by
   cases p with
   | none =>
     refine Or.inr ?_
@@ -497,36 +521,44 @@ private theorem concatAdapters_headroom {initRegs : Fin r_p → ℕ}
     by_cases hi : i = tHost
     · subst hi
       simpa [concatAdapters, AddressSpaceAdapter.tailSlice, hT] using hfit
-    · simp [concatAdapters, hi, AddressSpaceAdapter.passthrough]
+    · simp only [concatAdapters, hi, ↓reduceDIte]
+      exact hoth i hi
 
-private theorem concatAdapters_param_eq {x₀ y₂ : Data ι r_p} {y₁ : Data (Option ι) r_c}
+/-- An `AdapterRel` over `concatAdapters` preserves the concatenation header on `tHost`, exposes
+the prefix and suffix slices matching `y₁ none` and `y₁ (some tHost)`, and keeps the prefix slice
+unchanged when `mPre = .readOnly`. -/
+theorem concatAdapters_host_exit (other : ∀ i, i ≠ tHost → AddressSpaceAdapter σ (σ i) B r_p)
+    {x₀ y₂ : Data ι r_p} {y₁ : Data (Option ι) r_c}
     (h1 : x₀.regs regs.rOne = 1) (hL : x₀.regs regs.rLen = L) (hT : x₀.regs regs.rTail = 1 + L)
-    (hrel : AdapterRel (concatAdapters tHost mPre hmPre hcompat φ regs) regs.regMap x₀ y₁ y₂) :
-    y₂.regs regs.rOne = 1 ∧ y₂.regs regs.rLen = L ∧ y₂.regs regs.rTail = 1 + L := by
-  have hv := concatAdapters_valid tHost mPre hmPre hcompat φ regs (initRegs := x₀.regs) (by omega)
-  refine ⟨(hrel.frame.param_regs_eq hv none (by simp [concatAdapters,
-      AddressSpaceAdapter.fixedSlice])).trans h1,
-    (hrel.frame.param_regs_eq hv none (by simp [concatAdapters,
-      AddressSpaceAdapter.fixedSlice])).trans hL,
-    (hrel.frame.param_regs_eq hv (some tHost) (by simp [concatAdapters,
-      AddressSpaceAdapter.tailSlice])).trans hT⟩
-
-private theorem concatAdapters_exitRel {x₀ y₂ : Data ι r_p} {y₁ : Data (Option ι) r_c}
-    (h1 : x₀.regs regs.rOne = 1) (hL : x₀.regs regs.rLen = L) (hT : x₀.regs regs.rTail = 1 + L)
+    (hv : AdaptersValid (concatAdapters tHost mPre hmPre hcompat φ regs other) regs.regMap x₀.regs)
+    (hoth_tgt : ∀ i hi, (other i hi).target = i)
     (hhdr : HasConcatHeader L (x₀.addressSpaces tHost))
-    (hrel : AdapterRel (concatAdapters tHost mPre hmPre hcompat φ regs) regs.regMap x₀ y₁ y₂) :
-    ConcatExitRel tHost mPre L x₀.addressSpaces y₁.addressSpaces y₂.addressSpaces := by
-  obtain ⟨hy1, hyL, hyT⟩ := concatAdapters_param_eq tHost mPre hmPre hcompat φ regs h1 hL hT hrel
+    (hrel : AdapterRel (concatAdapters tHost mPre hmPre hcompat φ regs other) regs.regMap
+      x₀ y₁ y₂) :
+    HasConcatHeader L (y₂.addressSpaces tHost) ∧
+      (y₂.addressSpaces tHost).slice 1 L = y₁.addressSpaces none ∧
+      (mPre = .readOnly → (y₂.addressSpaces tHost).slice 1 L = (x₀.addressSpaces tHost).slice 1 L) ∧
+      (y₂.addressSpaces tHost).slice (1 + L) ((y₂.addressSpaces tHost).frontier - (1 + L)) =
+        y₁.addressSpaces (some tHost) := by
+  have hy1 : y₂.regs regs.rOne = 1 :=
+    (hrel.frame.param_regs_eq hv none (by simp [concatAdapters,
+      AddressSpaceAdapter.fixedSlice])).trans h1
+  have hyL : y₂.regs regs.rLen = L :=
+    (hrel.frame.param_regs_eq hv none (by simp [concatAdapters,
+      AddressSpaceAdapter.fixedSlice])).trans hL
+  have hyT : y₂.regs regs.rTail = 1 + L :=
+    (hrel.frame.param_regs_eq hv (some tHost) (by simp [concatAdapters,
+      AddressSpaceAdapter.tailSlice])).trans hT
   have hfr : 1 + L ≤ (y₂.addressSpaces tHost).frontier := by
     simpa [concatAdapters, AddressSpaceAdapter.tailSlice, hyT] using hrel.inv (some tHost)
-  have hnotSome : ∀ (i : ι) (idx : ℕ), idx < 1 + L →
-      (concatAdapters tHost mPre hmPre hcompat φ regs (some i)).target = tHost →
-      ¬(concatAdapters tHost mPre hmPre hcompat φ regs (some i)).owns x₀.regs idx := by
-    intro i idx hlt ht hown
+  have hnotSome (i : ι) (idx : ℕ) (hlt : idx < 1 + L)
+      (ht : (concatAdapters tHost mPre hmPre hcompat φ regs other (some i)).target = tHost)
+      (hown : (concatAdapters tHost mPre hmPre hcompat φ regs other (some i)).owns x₀.regs idx) :
+      False := by
     by_cases hi : i = tHost
     · simp only [concatAdapters, hi, ↓reduceDIte, AddressSpaceAdapter.tailSlice, hT] at hown
       omega
-    · simp only [concatAdapters, hi, ↓reduceDIte, AddressSpaceAdapter.passthrough] at ht
+    · simp only [concatAdapters, hi, ↓reduceDIte, hoth_tgt i hi] at ht
   have hmem0 : (y₂.addressSpaces tHost).mem 0 = L := by
     refine (hrel.frame.unowned_mem_eq tHost 0 fun p _ ht hown => ?_).trans hhdr.2
     cases p with
@@ -534,13 +566,11 @@ private theorem concatAdapters_exitRel {x₀ y₂ : Data ι r_p} {y₁ : Data (O
       simp only [concatAdapters, AddressSpaceAdapter.fixedSlice, h1] at hown
       omega
     | some i => exact hnotSome i 0 (by omega) ht hown
-  refine ⟨⟨hfr, hmem0⟩, hrel.frame.width_eq, hrel.frame.bounded,
+  refine ⟨⟨hfr, hmem0⟩,
     by simpa [concatAdapters, AddressSpaceAdapter.fixedSlice, hy1, hyL] using hrel.views_eq none,
     fun hro => ?_,
     by simpa [concatAdapters, AddressSpaceAdapter.tailSlice, hyT] using
-      hrel.views_eq (some tHost),
-    fun i hi => by
-      simpa [concatAdapters, hi, AddressSpaceAdapter.passthrough] using hrel.views_eq (some i)⟩
+      hrel.views_eq (some tHost)⟩
   have hhdrFr := hhdr.1
   refine AddressSpace.ext (hrel.frame.width_eq tHost) ?_ (funext fun k => ?_)
   · dsimp only [slice]
@@ -554,26 +584,71 @@ private theorem concatAdapters_exitRel {x₀ y₂ : Data ι r_p} {y₁ : Data (O
       | some i => exact hnotSome i (1 + k) (by omega) ht hown
     · simp [slice, hk]
 
-private theorem concatAdapters_frontier_le {x₀ u₂ : Data ι r_p} {u₁ : Data (Option ι) r_c}
+/-- An `AdapterRel` over `concatAdapters` bounds the backing host frontier by
+`1 + L + (u₁.addressSpaces (some tHost)).frontier`. -/
+theorem concatAdapters_host_frontier_le
+    (other : ∀ i, i ≠ tHost → AddressSpaceAdapter σ (σ i) B r_p)
+    {x₀ u₂ : Data ι r_p} {u₁ : Data (Option ι) r_c} (hT : x₀.regs regs.rTail = 1 + L)
+    (hv : AdaptersValid (concatAdapters tHost mPre hmPre hcompat φ regs other) regs.regMap x₀.regs)
+    (hrel : AdapterRel (concatAdapters tHost mPre hmPre hcompat φ regs other) regs.regMap
+      x₀ u₁ u₂) :
+    (u₂.addressSpaces tHost).frontier ≤ 1 + L + (u₁.addressSpaces (some tHost)).frontier := by
+  have hyT : u₂.regs regs.rTail = 1 + L :=
+    (hrel.frame.param_regs_eq hv (some tHost) (by simp [concatAdapters,
+      AddressSpaceAdapter.tailSlice])).trans hT
+  have hinv : 1 + L ≤ (u₂.addressSpaces tHost).frontier := by
+    simpa [concatAdapters, AddressSpaceAdapter.tailSlice, hyT] using hrel.inv (some tHost)
+  have hvf := congrArg AddressSpace.frontier (hrel.views_eq (some tHost))
+  simp only [concatAdapters, ↓reduceDIte, AddressSpaceAdapter.tailSlice, hyT, slice,
+    Nat.min_self] at hvf
+  omega
+
+/-- Introduce `AdapterRel` for `concatAdapters` at entry state `x₀` from host-slice agreement and
+view/invariant hypotheses on each non-host adapter. -/
+theorem concatAdapters_entry (other : ∀ i, i ≠ tHost → AddressSpaceAdapter σ (σ i) B r_p)
+    {x₀ : Data ι r_p} {x₁ : Data (Option ι) r_c}
     (h1 : x₀.regs regs.rOne = 1) (hL : x₀.regs regs.rLen = L) (hT : x₀.regs regs.rTail = 1 + L)
-    (hrel : AdapterRel (concatAdapters tHost mPre hmPre hcompat φ regs) regs.regMap x₀ u₁ u₂) :
+    (hfr : 1 + L ≤ (x₀.addressSpaces tHost).frontier)
+    (hregs : ∀ c, x₀.regs (regs.regMap c) = x₁.regs c)
+    (hpre : (x₀.addressSpaces tHost).slice 1 L = x₁.addressSpaces none)
+    (htail : (x₀.addressSpaces tHost).slice (1 + L) ((x₀.addressSpaces tHost).frontier - (1 + L)) =
+      x₁.addressSpaces (some tHost))
+    (hoth_v : ∀ i hi, (other i hi).view x₀ = x₁.addressSpaces (some i))
+    (hoth_inv : ∀ i hi, (other i hi).inv x₀) :
+    AdapterRel (concatAdapters tHost mPre hmPre hcompat φ regs other) regs.regMap x₀ x₁ x₀ := by
+  refine AdapterRel.entry hregs (fun p => ?_) (fun p => ?_)
+  · cases p with
+    | none => simpa only [concatAdapters, AddressSpaceAdapter.fixedSlice, h1, hL] using hpre
+    | some i =>
+      by_cases hi : i = tHost
+      · subst hi
+        simpa only [concatAdapters, ↓reduceDIte, AddressSpaceAdapter.tailSlice, hT] using htail
+      · simp only [concatAdapters, hi, ↓reduceDIte]
+        exact hoth_v i hi
+  · cases p with
+    | none => exact Or.inr (by simpa only [h1, hL] using hfr)
+    | some i =>
+      by_cases hi : i = tHost
+      · simpa only [concatAdapters, hi, ↓reduceDIte, AddressSpaceAdapter.tailSlice, hT] using hfr
+      · simp only [concatAdapters, hi, ↓reduceDIte]
+        exact hoth_inv i hi
+
+private theorem concatAdapters_frontier_le {x₀ u₂ : Data ι r_p} {u₁ : Data (Option ι) r_c}
+    (hT : x₀.regs regs.rTail = 1 + L)
+    (hv : AdaptersValid (concatAdapters tHost mPre hmPre hcompat φ regs
+      fun i _ => AddressSpaceAdapter.passthrough i (σ i) le_rfl B r_p) regs.regMap x₀.regs)
+    (hrel : AdapterRel (concatAdapters tHost mPre hmPre hcompat φ regs
+      fun i _ => AddressSpaceAdapter.passthrough i (σ i) le_rfl B r_p) regs.regMap x₀ u₁ u₂) :
     (fun t => (u₂.addressSpaces t).frontier) ≤
       fun t => if t = tHost then 1 + L + (u₁.addressSpaces (some tHost)).frontier
         else (u₁.addressSpaces (some t)).frontier := by
   intro t
   by_cases ht : t = tHost
   · subst t
-    have hyT := (concatAdapters_param_eq tHost mPre hmPre hcompat φ regs h1 hL hT hrel).2.2
-    have hinv : 1 + L ≤ (u₂.addressSpaces tHost).frontier := by
-      simpa [concatAdapters, AddressSpaceAdapter.tailSlice, hyT] using hrel.inv (some tHost)
-    have hvf := congrArg AddressSpace.frontier (hrel.views_eq (some tHost))
-    simp only [concatAdapters, ↓reduceDIte, AddressSpaceAdapter.tailSlice, hyT, slice,
-      Nat.min_self] at hvf
-    simp only [↓reduceIte]
-    omega
-  · have hv := hrel.views_eq (some t)
-    simp only [concatAdapters, ht, ↓reduceDIte, AddressSpaceAdapter.passthrough] at hv
-    simp [ht, hv]
+    simpa using concatAdapters_host_frontier_le tHost mPre hmPre hcompat φ regs _ hT hv hrel
+  · have h := hrel.views_eq (some t)
+    simp only [concatAdapters, ht, ↓reduceDIte, AddressSpaceAdapter.passthrough] at h
+    simp [ht, h]
 
 private theorem concatCallCode_prologue (code : Code (concatSig σ mPre) B r_c)
     {st₁ : AddressSpaceStore (Option ι)} {st₂ : AddressSpaceStore ι}
@@ -587,7 +662,8 @@ private theorem concatCallCode_prologue (code : Code (concatSig σ mPre) B r_c)
       DetReach w (concatCallCode tHost mPre hmPre hcompat φ regs code).program
         (fun t => (st₂ t).frontier) (.init st₂)
         ⟨(concatPrologue (σ := σ) tHost φ regs).size, x₀⟩ k ∧
-      AdapterRel (concatAdapters tHost mPre hmPre hcompat φ regs) regs.regMap x₀
+      AdapterRel (concatAdapters tHost mPre hmPre hcompat φ regs
+        fun i _ => AddressSpaceAdapter.passthrough i (σ i) le_rfl B r_p) regs.regMap x₀
         (.init st₁) x₀ := by
   intro x₀
   obtain ⟨h1, hL, hT, hkeep, _⟩ := set_concat_regs regs (Data.init st₂) L
@@ -609,32 +685,12 @@ private theorem concatCallCode_prologue (code : Code (concatSig σ mPre) B r_c)
         · rw [hrT, hyT, hT]
         · rw [hyk r hr1 hrL hrT, hkeep r hr1 hrL hrT]
   rw [Nat.zero_add, hy] at hdr
-  have hx₀1 : x₀.regs regs.rOne = 1 := h1
-  have hx₀L : x₀.regs regs.rLen = L := hL
-  have hx₀T : x₀.regs regs.rTail = 1 + L := hT
-  have hx₀s : x₀.addressSpaces = st₂ := rfl
   refine ⟨k, hk, hdr.mono_peak (fun t => (hpk t).le),
-    AdapterRel.entry (fun c => ?_) (fun p => ?_) (fun p => ?_)⟩
-  · obtain ⟨hc1, hcL, hcT, _⟩ := regs.regMap_ne_all c
-    exact hkeep _ hc1 hcL hcT
-  · cases p with
-    | none =>
-      simpa only [concatAdapters, AddressSpaceAdapter.fixedSlice, hx₀1, hx₀L, hx₀s,
-        Data.init] using hpre
-    | some i =>
-      by_cases hi : i = tHost
-      · subst hi
-        simpa only [concatAdapters, ↓reduceDIte, AddressSpaceAdapter.tailSlice, hx₀T,
-          hx₀s, Data.init] using htail
-      · simpa only [concatAdapters, hi, ↓reduceDIte, AddressSpaceAdapter.passthrough,
-          hx₀s, Data.init] using hother i hi
-  · cases p with
-    | none => exact Or.inr (by simpa only [hx₀1, hx₀L, hx₀s] using hhdr.1)
-    | some i =>
-      by_cases hi : i = tHost
-      · simpa only [concatAdapters, hi, ↓reduceDIte, AddressSpaceAdapter.tailSlice, hx₀T,
-          hx₀s] using hhdr.1
-      · simp [concatAdapters, hi, AddressSpaceAdapter.passthrough]
+    concatAdapters_entry tHost mPre hmPre hcompat φ regs _ h1 hL hT hhdr.1
+      (fun c =>
+        let ⟨hc1, hcL, hcT, _⟩ := regs.regMap_ne_all c
+        hkeep _ hc1 hcL hcT)
+      hpre htail hother (fun _ _ => trivial)⟩
 
 end ConcatSimHelpers
 
@@ -658,20 +714,23 @@ end ConcatSimHelpers
       (.init st₁) (.init st₂) :=
   let x₀ : Data ι r_p := (((Data.init st₂).set regs.rLen L).set regs.rOne 1).set regs.rTail (1 + L)
   let ad := concatAdapters tHost mPre hmPre hcompat φ regs
+    fun i _ => AddressSpaceAdapter.passthrough i (σ i) le_rfl B r_p
   let p₂ := (concatCallCode tHost mPre hmPre hcompat φ regs code).program
   let pkMap : (Option ι → ℕ) → (ι → ℕ) :=
     fun pk t => if t = tHost then 1 + L + pk (some tHost) else pk (some t)
   let hvalid : AdaptersValid ad regs.regMap x₀.regs := by
     obtain ⟨h1, hL, hT, _⟩ := set_concat_regs regs (Data.init st₂) L
-    exact concatAdapters_valid tHost mPre hmPre hcompat φ regs
+    exact concatAdapters_valid tHost mPre hmPre hcompat φ regs _
       ((congrArg₂ (· + ·) h1 hL).trans hT.symm).le
+      (fun _ _ => rfl) (fun _ _ _ => False.elim) (fun _ _ _ => False.elim)
   let hpm : ∀ {u₁ u₂}, AdapterRel ad regs.regMap x₀ u₁ u₂ →
       (fun t => (u₂.addressSpaces t).frontier) ≤ pkMap (fun i => (u₁.addressSpaces i).frontier) :=
     fun hr => by
-      obtain ⟨h1, hL, hT, _⟩ := set_concat_regs regs (Data.init st₂) L
-      exact concatAdapters_frontier_le tHost mPre hmPre hcompat φ regs h1 hL hT hr
+      obtain ⟨_, _, hT, _⟩ := set_concat_regs regs (Data.init st₂) L
+      exact concatAdapters_frontier_le tHost mPre hmPre hcompat φ regs hT hvalid hr
   let MS := adapterMacroSound ad regs.regMap x₀ w 3 (by decide)
-    (concatAdapters_maxSteps tHost mPre hmPre hcompat φ regs) hvalid
+    (concatAdapters_maxSteps tHost mPre hmPre hcompat φ regs _
+      fun _ _ => show 1 ≤ 3 by decide) hvalid
     pkMap (by exact concatPeakMap_mono tHost) hpm
   let S : SubprogSim w w code.program p₂
       ((concatPrologue (σ := σ) tHost φ regs).size +
@@ -681,14 +740,20 @@ end ConcatSimHelpers
   let hhr : ∀ {pk : Option ι → ℕ}, Fits w (1 + L + pk (some tHost)) → S.peakOk pk :=
     fun hok => by
       obtain ⟨h1, hL, hT, _⟩ := set_concat_regs regs (Data.init st₂) L
-      exact concatAdapters_headroom tHost mPre hmPre hcompat φ regs h1 hL hT hok
+      exact concatAdapters_headroom tHost mPre hmPre hcompat φ regs _ h1 hL hT hok
+        fun _ _ => trivial
   let S' := S.toStepSim 1 (ConcatExitRel tHost mPre L st₂) fun {_ y₂} hex _ hfr => by
     obtain ⟨h1, hL, hT, _⟩ := set_concat_regs regs (Data.init st₂) L
+    obtain ⟨hhdr', hpre', hro', htail'⟩ :=
+      concatAdapters_host_exit tHost mPre hmPre hcompat φ regs _ h1 hL hT hvalid
+        (fun _ _ => rfl) hhdr hex
     have hh : p₂[(concatPrologue (σ := σ) tHost φ regs).size +
         ((adapterMacro ad regs.regMap).compileCode code).size]? = some .halt := by
       simp [p₂, Code.program, concatCallCode, ad]
     exact ⟨y₂.addressSpaces, .halt hh ⟨rfl, hfr⟩,
-      concatAdapters_exitRel tHost mPre hmPre hcompat φ regs h1 hL hT hhdr hex⟩
+      hhdr', hex.frame.width_eq, hex.frame.bounded, hpre', hro', htail',
+      fun i hi => by
+        simpa [ad, concatAdapters, hi, AddressSpaceAdapter.passthrough] using hex.views_eq (some i)⟩
   { sim :=
       { S' with
         peakOk := fun pk => Fits w (1 + L + pk (some tHost))
@@ -720,23 +785,27 @@ theorem concatCallCode_isSingleRand {ι : Type*} [DecidableEq ι] {σ : AddressS
   intro _ _ _ _ hrel hpc hfit' hok
   obtain ⟨h1, hL, hT, _⟩ := set_concat_regs regs (Data.init st₂) L
   let ad := concatAdapters tHost mPre hmPre hcompat φ regs
+    fun i _ => AddressSpaceAdapter.passthrough i (σ i) le_rfl B r_p
   let x₀ : Data ι r_p := (((Data.init st₂).set regs.rLen L).set regs.rOne 1).set regs.rTail (1 + L)
   have hvalid : AdaptersValid ad regs.regMap x₀.regs :=
-    concatAdapters_valid tHost mPre hmPre hcompat φ regs
+    concatAdapters_valid tHost mPre hmPre hcompat φ regs _
       ((congrArg₂ (· + ·) h1 hL).trans hT.symm).le
+      (fun _ _ => rfl) (fun _ _ _ => False.elim) (fun _ _ _ => False.elim)
   have hpm : ∀ {u₁ u₂}, AdapterRel ad regs.regMap x₀ u₁ u₂ →
       (fun t => (u₂.addressSpaces t).frontier) ≤
         fun t => if t = tHost then 1 + L + (u₁.addressSpaces (some tHost)).frontier
           else (u₁.addressSpaces (some t)).frontier :=
-    fun hr => concatAdapters_frontier_le tHost mPre hmPre hcompat φ regs h1 hL hT hr
+    fun hr => concatAdapters_frontier_le tHost mPre hmPre hcompat φ regs hT hvalid hr
   exact (adapterMacroSound ad regs.regMap x₀ w 3 (by decide)
-      (concatAdapters_maxSteps tHost mPre hmPre hcompat φ regs) hvalid
+      (concatAdapters_maxSteps tHost mPre hmPre hcompat φ regs _
+      fun _ _ => show 1 ≤ 3 by decide) hvalid
       (fun pk t => if t = tHost then 1 + L + pk (some tHost) else pk (some t))
       (concatPeakMap_mono tHost) hpm).toSubprogSim_isSingleRand
     (concatCallCode_contains_body tHost mPre hmPre hcompat φ regs code)
     (fun _ _ => trivial) (fun _ _ _ => trivial)
     (adapterMacro_singleRand (dilation := 3) ad regs.regMap (by decide) hvalid hpm)
-    hrel hpc hfit' (concatAdapters_headroom tHost mPre hmPre hcompat φ regs h1 hL hT hok)
+    hrel hpc hfit' (concatAdapters_headroom tHost mPre hmPre hcompat φ regs _ h1 hL hT hok
+      fun _ _ => trivial)
 
 /-! ## Prefix initialization -/
 

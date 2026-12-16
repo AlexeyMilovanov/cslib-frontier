@@ -3732,6 +3732,7 @@ public import CslibFrontier.Logics.FirstOrder.Interpretation.Unit
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.BoundaryHiding
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RecordCheck
 public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.BerlekampMassey
+public import CslibFrontier.DataStructure.WordRAM.FourRussians.AddressSpace.StateTransitionFriendly
 public import CslibFrontier.Crypto.Protocols.UC.PPT.WordCodec
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.AndreevSharp
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.ColumnCompiler
@@ -17541,6 +17542,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.
 public import CslibFrontier.Crypto.Computational.RLWE.Automorphism
 public import CslibFrontier.Crypto.Protocols.UnbalancedFuzzyPSI
 public import CslibFrontier.Tactic.GameHop
+public import CslibFrontier.DataStructure.WordRAM.FourRussians.AddressSpace.StateTransition
 public import CslibFrontier.Logics.Propositional.CSP.Occurrence.Positions
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Normalization
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Linear
