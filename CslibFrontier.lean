@@ -4154,6 +4154,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpSmallCsr
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.GlobalROConcrete
 public import CslibFrontier.Probability.Distributional.Distinguishing
 public import CslibFrontier.Probability.Minimax
+public import CslibFrontier.Computability.WordRAM.RegisterBanks
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.CoinTossing.Ports
 public import CslibFrontier.Foundations.Probability.Gaussian.PeriodicFlattening
 public import CslibFrontier.Computability.QueryComplexity.Quantum.CompressedOracle.QueryMeasurement
@@ -13311,6 +13312,7 @@ public import CslibFrontier.Computability.Communication.Nondeterministic.UniqueD
 public import CslibFrontier.GameTheory.LoadBalancing.RelatedMixedLower
 public import CslibFrontier.Foundations.Algebra.Order.SemiringSpectrum.Asymptotic
 public import CslibFrontier.Computability.Circuit.Simps
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeOccurrenceFrames
 public import CslibFrontier.Computability.Complexity.Problems.CSP.Hardness
 public import CslibFrontier.Crypto.Protocols.MPC.PSM
 public import CslibFrontier.Computability.Distributed.Paxos.Liveness.SynodProtocolSim
