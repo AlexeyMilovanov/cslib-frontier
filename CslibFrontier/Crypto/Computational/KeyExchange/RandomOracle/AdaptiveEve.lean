@@ -97,7 +97,7 @@ variable {Query Digest Msg Key : Type}
   log r := v.log ⟨r.val, lt_of_lt_of_le r.isLt hkm⟩
 
 /-- Truncating `v.snoc s' L` back by one turn recovers `v`. -/
-private theorem PartyRun.truncate_snoc {P : ROMKeyAgreement Query Digest Msg Key} {party : Bool}
+theorem PartyRun.truncate_snoc {P : ROMKeyAgreement Query Digest Msg Key} {party : Bool}
     {k : ℕ} {hk : k + 1 ≤ P.rounds}
     (v : PartyRun P party k (Nat.le_of_succ_le hk)) (s' : P.partyState party)
     (L : BoundedLog Query Digest (P.partyTurnBound party ⟨k, hk⟩)) :

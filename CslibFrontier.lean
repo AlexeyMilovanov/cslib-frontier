@@ -12086,6 +12086,7 @@ public import CslibFrontier.Computability.WordRAM.AddressSpace.LiftReadOnly
 public import CslibFrontier.Computability.Languages.ContextSensitive.GrammarToLBA
 public import CslibFrontier.Probability.PMF.Symmetry
 public import CslibFrontier.Probability.Fooling.ModCompositePolyPRG.FourierGrowth.ModLowDegree
+public import CslibFrontier.Crypto.Computational.KeyExchange.RandomOracle.BMFailHit
 public import CslibFrontier.DataStructure.DisjointSet.InverseAckermannLowerBound.UnionFindCoupling
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.PairBound.PlanarVolume
 public import CslibFrontier.Foundations.FieldTheory.Finite.Coordinates
