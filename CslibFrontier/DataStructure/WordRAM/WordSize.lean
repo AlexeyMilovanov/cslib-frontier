@@ -34,8 +34,7 @@ Word-RAM data-structure interfaces while packing `S` logical `w₁`-bit words ti
    logical-width register (`subWidthReg`) in the persistent prefix `[0, r * d + 2)`. Inputs and
    outputs transported across those lanes fit in `min w₁ w₂` bits; `unpackSelectedRegs` writes
    `min (src.regs i) (2 ^ w₂ - 1)` (matching `src.regs i` whenever `Fits w₂ (src.regs i)`). Shared
-   initialization helpers also back the randomized fixed-memory, register-reduced, and resizable
-   deterministic wrappers.
+   initialization helpers also back the randomized fixed-memory and register-reduced wrappers.
 2. **Standalone `DynamicProgram` and `DynamicCertificate` (`adjustDynamicProgram`,
    `dynamicProgramToStandard`, `initBidirData`, `adjustDynamicCertificate`,
    `adjustDynamicCertificate_amortized`, `adjustDynamicCertificate_bound`):** Keeps register count

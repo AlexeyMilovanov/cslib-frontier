@@ -17,8 +17,8 @@ public import CslibFrontier.Computability.WordRAM.MapOp
 Defines `Cslib.WordRAM.RegisterReduce.exactAdditive`, the sub-basis of `Basis.exact` containing
 addition and non-underflowing subtraction, together with `Basis.Simulates` witnesses into the four
 standard word-RAM bases, arity bounds `B.Arity f ≤ 2` for each, and the shared branch-operand
-projection `Cslib.WordRAM.RegisterReduce.condRegs`. These definitions are shared by flat,
-resizable, and address-space register reducers and stay independent of `FourRussians.Expand`.
+projection `Cslib.WordRAM.RegisterReduce.condRegs`. These definitions are shared by flat and
+address-space register reducers and stay independent of `FourRussians.Expand`.
 
 ## Main definitions
 
