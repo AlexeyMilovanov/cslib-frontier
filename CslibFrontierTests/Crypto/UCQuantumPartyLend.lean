@@ -8,6 +8,7 @@ module
 -- upstream: local-only (test)
 
 import CslibFrontier.Crypto.Protocols.UC.Quantum.ComputationalDummyCertificate
+import CslibFrontier.Crypto.Protocols.UC.Quantum.ComputationalTester
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Reply
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Classical
@@ -1094,6 +1095,23 @@ example (X : Family boundaryBit networkBit) :
 example : ¬ ImportedBound (dummyAdversary w 0 0 ∅) 0 := by
   intro h
   exact Nat.not_succ_le_zero 0 (OracleComp.IsCostBounded.liftBind_iff.mp (h (.inr true) ())).1
+
+-- A bounded witness suffices even when the final environment has no call budget.
+example (X : Family boundaryBit networkBit) :
+    ∃ S, Witness (Profile.all (B := dummyBoundary w) w) (Profile.all (B := dummyBoundary w) w)
+      (X.onDummy w) (X.onDummy w) (dummyAdversary w) S ∧
+      ∃ p, Adversary.ImportedCalls (B := dummyBoundary w) (N := networkBit) S p := by
+  obtain ⟨r, hr⟩ := (Set.finite_range (fun x => (routedBit.reply x).length)).bddAbove
+  obtain ⟨s, hs⟩ := (Set.finite_range (fun x => (partyBit.reply x).length)).bddAbove
+  refine dummy_of_bounded (w := w) (w' := w) (X := X) (F := X) (rel := Close)
+    (Polynomial.C (s + r)) ?_ (.const (.net routedBit)) (ComputableInPolyTime.const 0) ?_
+  · intro k q y
+    rw [Polynomial.eval_C]
+    cases q with
+    | inl => exact (hs (Set.mem_range_self y)).trans (Nat.le_add_right _ _)
+    | inr => exact (hr (Set.mem_range_self y)).trans (Nat.le_add_left _ _)
+  · intro A ha
+    exact ⟨A, ha.importBounded, fun _ _ hz => hz, fun _ _ _ => Close.of_eval_eq fun _ _ => rfl⟩
 
 end Computational
 
