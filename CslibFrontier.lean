@@ -15542,6 +15542,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilisti
 public import CslibFrontier.Computability.Probabilistic.Internal.Oracle.BinaryIteration
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.HoffmanSingletonMooreAndFriendship.ConferenceAndPaley
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.WellFormed
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.PlaceColumn
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.AndreevSharpScore
 public import CslibFrontier.MachineLearning.PACBayes.Catoni
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting.Exec
