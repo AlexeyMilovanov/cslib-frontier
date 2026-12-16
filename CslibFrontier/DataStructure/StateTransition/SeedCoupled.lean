@@ -22,7 +22,7 @@ import CslibFrontier.Probability.PMF.Marginal
 # Generic Seed-Coupled Randomized State-Transition Certificates
 
 Model-independent core shared by seed-coupled randomized data-structure certificates (Cell-Probe,
-fixed-capacity Word-RAM, and Resizable Word-RAM), mirroring the deterministic
+fixed-capacity Word-RAM, and address-space Word-RAM), mirroring the deterministic
 `Cslib.DataStructure.StateTransitionImpl` and `Cslib.DataStructure.Amortized` hierarchy.
 
 ## Main definitions
@@ -71,7 +71,7 @@ structure CoupledState (Seed : Type s) (State : Type u) (Machine : Type w) :
   seed : Seed
   /-- Abstract specification state. -/
   state : State
-  /-- Concrete machine state (such as cell-probe memory, `Data r`, or `RData r`). -/
+  /-- Concrete machine state (such as cell-probe memory, `Data r`, or `WordRAM.AddressSpace`). -/
   data : Machine
 
 namespace CoupledState

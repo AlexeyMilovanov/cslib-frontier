@@ -31,13 +31,12 @@ delegates directly to `Cslib.WordRAM.AddressSpace.step`.
 
 Expected running time (`Cslib.WordRAM.AddressSpace.expectedTime`) sums `PMF.toOuterMeasure` of
 `(Outcome.haltedSet ι r)ᶜ` (both `.next` and `.fault`) across all step horizons. Unlike
-`Cslib.WordRAM.expectedTime` and `Cslib.WordRAM.Resizable.expectedTimeDemonic` (which sum only
-active running mass so faulting contributes `0`), summing `(Outcome.haltedSet ι r)ᶜ` assigns `⊤` to
-faulting runs as well as diverging runs, and agrees identically with summing active `.next` mass on
-every `RandFaultFree` execution.
+`Cslib.WordRAM.expectedTime` (which sums only active running mass so faulting contributes `0`),
+summing `(Outcome.haltedSet ι r)ᶜ` assigns `⊤` to faulting runs as well as diverging runs, and
+agrees identically with summing active `.next` mass on every `RandFaultFree` execution.
 
-This module is original infrastructure for tracking issue `#13293` and stays independent of
-`Cslib.DataStructure.StateTransitionSpec` and `Cslib.WordRAM.Resizable`.
+This module is original infrastructure and stays independent of
+`Cslib.DataStructure.StateTransitionSpec`.
 
 ## Main definitions
 
@@ -439,10 +438,9 @@ private theorem runRand_mapInstr [DecidableEq ι] {w : ℕ} {p : Program σ₁ B
 
 /-- Expected running time of `p` from `s` at CPU width `w`, defined as the tail sum of
 `(Outcome.haltedSet ι r)ᶜ` probability mass across all step horizons. Unlike
-`Cslib.WordRAM.expectedTime` and `Cslib.WordRAM.Resizable.expectedTimeDemonic` (which sum only
-active running mass so faulting contributes `0`), summing `(Outcome.haltedSet ι r)ᶜ` assigns `⊤` to
-faulting runs as well as diverging runs, and agrees identically with summing active `.next` mass on
-every `RandFaultFree` execution. -/
+`Cslib.WordRAM.expectedTime` (which sums only active running mass so faulting contributes `0`),
+summing `(Outcome.haltedSet ι r)ᶜ` assigns `⊤` to faulting runs as well as diverging runs, and
+agrees identically with summing active `.next` mass on every `RandFaultFree` execution. -/
 @[expose] noncomputable def expectedTime [DecidableEq ι] (w : ℕ) (p : Program σ B r)
     (s : State ι r) : ℝ≥0∞ :=
   ∑' t : ℕ, (evalRand w p t s).toOuterMeasure (Outcome.haltedSet ι r)ᶜ

@@ -39,8 +39,8 @@ Three built-in adapters are provided:
   (faulting via an unconditional out-of-bounds load when empty, or one step earlier at
   `.addressSpaceLen tmp target` when `¬ Fits w (x.addressSpaces target).frontier`).
 
-This module is original infrastructure for tracking issue `#13293` and stays independent of
-`Cslib.DataStructure.StateTransitionSpec` and `Cslib.WordRAM.Resizable`.
+This module is original infrastructure and stays independent of
+`Cslib.DataStructure.StateTransitionSpec`.
 
 ## Main definitions
 

@@ -33,9 +33,8 @@ distribution stays concentrated on one state; relational certificates default to
 `singleState := False`, where the state-conditional marginal constraint becomes vacuous once a step
 splits mass across multiple abstract states.
 
-Original infrastructure for tracking issue `#13293`, with `ResizableSuccinct` as the planned
-initial adopter. The core `CslibFrontier.Computability.WordRAM.AddressSpace` hierarchy remains
-independent of `StateTransitionSpec`.
+This module is original infrastructure. The core `CslibFrontier.Computability.WordRAM.AddressSpace`
+hierarchy remains independent of `StateTransitionSpec`.
 
 ## Main definitions
 

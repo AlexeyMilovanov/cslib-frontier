@@ -33,8 +33,8 @@ deterministic runs via `CodeMacro.Sound.compileCode_detReach`. Flat lowering
 lowering to `CodeMacro.compileProg`, and appends a trailing self-loop trap for out-of-bounds
 control flow, preserving `CallFrame` and `CallPeak` in `compileCall_sound`.
 
-This module is original infrastructure for tracking issue `#13293` and stays completely independent
-of `Cslib.DataStructure.StateTransitionSpec` and `Cslib.WordRAM.Resizable`.
+This module is original infrastructure and stays independent of
+`Cslib.DataStructure.StateTransitionSpec`.
 
 ## Main definitions
 

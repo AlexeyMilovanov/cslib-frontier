@@ -19,11 +19,9 @@ import CslibFrontier.Probability.PMF.Union
 
 This module builds the flat peak-frontier and exact-PMF halting contract
 `Cslib.WordRAM.AddressSpace.ExecProgramDist` on top of the clocked randomized semantics in
-`CslibFrontier.Computability.WordRAM.AddressSpace.Randomized`. It serves as the staged
-universe-polymorphic (`ι : Type*`), multi-address-space replacement tracked in issue `#13293`,
-separate from `CslibFrontier.Computability.WordRAM.Resizable.Clocked`, which is specialized to a
-single array in `Type`, weights expected steps by active `runningSet` mass rather than
-`(Outcome.haltedSet ι r)ᶜ`, and stores CPU registers inside halted outcomes.
+`CslibFrontier.Computability.WordRAM.AddressSpace.Randomized`. It is universe-polymorphic over the
+address space index type `ι : Type*`, weights expected steps by `(Outcome.haltedSet ι r)ᶜ`, and
+records only the `AddressSpaceStore` in halted outcomes.
 
 Because `CodeExecPeak` has no `.rand` constructor, any assembled `CodeExecPeak` execution collapses
 to a single deterministic `pure` trace (`CodeExecPeak.runRand_pure`). All three subprogram assembly

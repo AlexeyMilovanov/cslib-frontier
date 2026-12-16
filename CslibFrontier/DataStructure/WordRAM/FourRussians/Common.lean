@@ -54,9 +54,7 @@ bodies (`initFullWordParamsCode`, `wrapAllocSpanBody`, `wrapInitPrefixBody`) ove
 - `bankSpanCode_execWithin`, `bankSpanCode_not_readsWidth`, `bankSpanCode_isRegOnly`:
   `bankSpanCode` computes `B.tableWords` and `B.scrWords` in `bankSpanTime qTab` steps using only
   register instructions (no memory writes or width reads).
-- `subAuxRegs_bounded`, `embedData_auxRegs_env`, `subAuxRegs_eq_of`: word-boundedness,
-  bank-environment lookup, and pointwise characterization for the canonical auxiliary register
-  vector.
+- `subAuxRegs_bounded`: word-boundedness for the canonical auxiliary register vector.
 - `compileMixedSubCode_traceExec`, `compileMixedSubCode_execCodeDistAvoid`,
   `compileMixedSubCode_not_readsWidth`: deterministic and distributional lowering (plus width
   independence) for memory-confined capped code.
@@ -628,8 +626,8 @@ theorem subAuxRegs_bounded {r_ds qTab mScr w tabBase space' Lc Lf : ℕ} {B : Ba
     (subScrReg r q m h j).val = r + 5 + (4 * q + 1) + j.val := rfl
 
 /-- Reading `subEnvReg u` from `embedData (subAuxRegs ...)` yields `(B.bank ...).env u`. -/
-theorem embedData_auxRegs_env {r_ds qTab mScr tabBase space' w Lc Lf : ℕ} (B : BankSpec qTab)
-    (x : Data r_ds) (u : Fin (4 * qTab + 1)) :
+private theorem embedData_auxRegs_env {r_ds qTab mScr tabBase space' w Lc Lf : ℕ}
+    (B : BankSpec qTab) (x : Data r_ds) (u : Fin (4 * qTab + 1)) :
     (embedData (subAuxRegs B mScr tabBase space' w Lc Lf) x).regs (subEnvReg r_ds qTab mScr u) =
       (B.bank tabBase w Lc Lf).env u := by
   have hnat : subEnvReg r_ds qTab mScr u = Fin.natAdd r_ds ⟨5 + u.val, by
@@ -642,7 +640,7 @@ theorem embedData_auxRegs_env {r_ds qTab mScr tabBase space' w Lc Lf : ℕ} (B :
     | exact congrArg (B.bank tabBase w Lc Lf).env (Fin.ext (Nat.add_sub_cancel_left 5 u.val))
 
 /-- Trailing scratch slots of `subAuxRegs` (`5 + (4 * qTab + 1) ≤ j.val`) evaluate to `0`. -/
-theorem subAuxRegs_of_ge {qTab mScr tabBase space' w Lc Lf : ℕ} (B : BankSpec qTab)
+private theorem subAuxRegs_of_ge {qTab mScr tabBase space' w Lc Lf : ℕ} (B : BankSpec qTab)
     {j : Fin (subAuxCount qTab mScr)} (hj : 5 + (4 * qTab + 1) ≤ j.val) :
     subAuxRegs B mScr tabBase space' w Lc Lf j = 0 := by
   dsimp only [subAuxRegs]
@@ -650,7 +648,7 @@ theorem subAuxRegs_of_ge {qTab mScr tabBase space' w Lc Lf : ℕ} (B : BankSpec 
 
 /-- Characterize agreement of `regs ∘ Fin.natAdd r_ds` with `subAuxRegs` from the five scalar
 slots, the `4 * qTab + 1` bank-environment slots, and zeroed trailing scratch slots. -/
-theorem subAuxRegs_eq_of {r_ds qTab mScr tabBase space' w Lc Lf : ℕ} (B : BankSpec qTab)
+private theorem subAuxRegs_eq_of {r_ds qTab mScr tabBase space' w Lc Lf : ℕ} (B : BankSpec qTab)
     {regs : Fin (r_ds + subAuxCount qTab mScr) → ℕ}
     (hlc : regs (subLcReg r_ds qTab mScr) = Lc) (hlf : regs (subLfReg r_ds qTab mScr) = Lf)
     (hbase : regs (subBaseReg r_ds qTab mScr) = tabBase) (hw : regs (subWReg r_ds qTab mScr) = w)
@@ -742,7 +740,7 @@ structure MixedSubLower (F : MixedOpFamily) (qTab nScr K aMax w₀ : ℕ) where
       ∀ reg, reg ≠ dst → (∀ j, scr j ≠ reg) → y.regs reg = d.regs reg
 
 /-- Compile a single `MixedOpFamily` operation against the auxiliary frame layout. -/
-@[expose] def compileMixedSubOp {F : MixedOpFamily} {r_ds qTab nScr mScr : ℕ} {lc lf : Option ℕ}
+private def compileMixedSubOp {F : MixedOpFamily} {r_ds qTab nScr mScr : ℕ} {lc lf : Option ℕ}
     (hm : nScr ≤ mScr)
     (emitOp : ∀ {r' : ℕ}, (Fin (4 * qTab + 1) → Fin r') → Fin (F.qCompat + F.qFriendly) →
       Fin r' → Fin r' → Fin r' → (Fin nScr → Fin r') → Code .standard r') :
@@ -812,7 +810,7 @@ private structure MixedBankCtx {F : MixedOpFamily} {qTab nScr K aMax w₀ : ℕ}
   hfsp : Fits w (tabBase + space')
 
 /-- Frame-register equality after running an emitted custom ALU op and clearing scratch. -/
-theorem subStep_alu_inr_eq {r_ds qTab nScr mScr w tabBase space' Lc Lf : ℕ}
+private theorem subStep_alu_inr_eq {r_ds qTab nScr mScr w tabBase space' Lc Lf : ℕ}
     {B : BankSpec qTab} (hm : nScr ≤ mScr) (x : Data r_ds) (d : Fin r_ds) (v : ℕ)
     {y₁ y₂ : Data (r_ds + subAuxCount qTab mScr)} (hy₁m : y₁.mem = x.mem)
     (hy₁d : y₁.regs (Fin.castAdd _ d) = v)

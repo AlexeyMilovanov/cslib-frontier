@@ -22,9 +22,8 @@ renamed assembled block inside an enclosing program via zero-shift non-`halt` em
 
 Branch condition renaming reuses `Cslib.WordRAM.Cond.rename`, structured syntax traversal reuses
 `Cslib.Program.Code.map`, and register-extension algebra delegates directly to `Function.extend`.
-This module is original infrastructure for tracking issue `#13293`, stays universe-polymorphic in
-the address space index type `ι`, and stays completely independent of `Cslib.DataStructure` and
-`Cslib.WordRAM.Resizable`.
+This module is original infrastructure, stays universe-polymorphic in the address space index type
+`ι`, and stays independent of `Cslib.DataStructure`.
 
 ## Main definitions
 

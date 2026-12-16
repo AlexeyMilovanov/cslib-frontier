@@ -28,9 +28,8 @@ registers cleared to `0`), paired with the persistent `.state` address space, a 
 Peak-frontier tracking (`threeAddressSpacePeak`) constrains only the `.state` frontier because
 `.input` is read-only and `.output` has fixed length.
 
-Original infrastructure for tracking issue `#13293`, with `ResizableSuccinct` as the planned
-initial adopter. The core `CslibFrontier.Computability.WordRAM.AddressSpace` hierarchy remains
-independent of `StateTransitionSpec`.
+This module is original infrastructure. The core `CslibFrontier.Computability.WordRAM.AddressSpace`
+hierarchy remains independent of `StateTransitionSpec`.
 
 ## Main definitions
 
