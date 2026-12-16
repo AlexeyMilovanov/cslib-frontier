@@ -2974,6 +2974,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PacketE
 public import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 public import CslibFrontier.Computability.Kolmogorov.RandomAccessKT
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.VerifierPasting
+public import CslibFrontier.Crypto.Computational.Encryption.PublicKeyCPA.Concrete
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 public import CslibFrontier.Foundations.Quantum.Algebra.MaxEntangled
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Composed.HybridCert
