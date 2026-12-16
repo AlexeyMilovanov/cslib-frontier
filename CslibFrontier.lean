@@ -3117,6 +3117,7 @@ public import CslibFrontier.Logics.Propositional.CNF.ModelCount
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.CriticalCoefficientEvaluation
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PortRefreshKernel
 public import CslibFrontier.DataStructure.StateTransition.EpochAmortized
+public import CslibFrontier.Crypto.Protocols.CatalanoFioreVC.Concrete
 public import CslibFrontier.Computability.Communication.Nondeterministic.CoverNumber
 public import CslibFrontier.GameTheory.Mechanism.VickreyVCG
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpFallback
