@@ -12,7 +12,6 @@ public import CslibFrontier.Algorithms.Lean.SetCover.Greedy
 public import CslibFrontier.GameTheory.Mechanism.Frugality
 public import Mathlib.Data.Finset.Sort
 import CslibFrontier.Foundations.Data.List.ArgMin
-import Mathlib.Data.List.MinMax
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -732,15 +731,16 @@ theorem greedyProcurementMechanism_cost_le_harmonic_mul (S : N → Finset M) (U 
     (Finset.mem_filter.mp hC).2
 
 /-- **`(1 + log |U|)` cost approximation of `greedyProcurementMechanism`** ([BlumrosenNisan2007],
-Exercise 11.9(a)–(b), p. 299), reusing `SetCover.sum_greedy_le_one_add_log_mul`. -/
+Exercise 11.9(a)–(b), p. 299) on a nonempty ground set `U`, reusing
+`SetCover.sum_greedy_le_one_add_log_mul`. -/
 theorem greedyProcurementMechanism_cost_le_one_add_log_mul (S : N → Finset M) (U : Finset M)
-    (hcov : ∀ a ∈ U, ∃ i : N, a ∈ S i) {b : N → ℝ} (hb : 0 ≤ b)
+    (hU : U.Nonempty) (hcov : ∀ a ∈ U, ∃ i : N, a ∈ S i) {b : N → ℝ} (hb : 0 ≤ b)
     {C : Finset N} (hC : C ∈ setCoverFamily S U) :
     ∑ i ∈ (greedyProcurementMechanism S U hcov).alloc b, b i ≤
       (1 + Real.log U.card) * ∑ j ∈ C, b j := by
   change ∑ i ∈ (greedy S b (supplierList N) U).toFinset, b i ≤ _
   rw [List.sum_toFinset b nodup_greedy]
-  exact sum_greedy_le_one_add_log_mul (d := U.card) (fun j _ => hb j)
+  exact sum_greedy_le_one_add_log_mul hU.card_pos (fun j _ => hb j)
     (fun j _ => mem_supplierList j) (Finset.mem_filter.mp hC).2
     (fun _ _ => Finset.card_le_card Finset.inter_subset_right)
 
