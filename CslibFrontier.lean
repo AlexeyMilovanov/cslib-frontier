@@ -9395,6 +9395,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.Classica
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Option
 public import CslibFrontier.Computability.Complexity.Problems.Permanent.ThreeSAT.Tracks
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.CountingQuantitative
+public import CslibFrontier.Computability.Complexity.Problems.TermGraphUnification.Inverse
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 public import CslibFrontier.Computability.Communication.Equality
 public import CslibFrontier.Computability.Communication.Grothendieck.MarginComplexity
@@ -12079,6 +12080,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Wo
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Quantum.VMWSimulation.Correctness
 public import CslibFrontier.Algorithms.PlantedClique.Selection
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.StringOT
+public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Iteration
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.BranchCutoff
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Orders
 public import CslibFrontier.Crypto.Computational.SIS.Ajtai.Concrete
@@ -16749,6 +16751,7 @@ public import CslibFrontier.Crypto.Primitives.HQC.ByteField
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Lookup
 public import CslibFrontier.Logics.Propositional.CNF.Restrict
 public import CslibFrontier.GameTheory.UtilityGame.CompetitiveFacilityLocation
+public import CslibFrontier.Computability.Complexity.Problems.TermGraphQuery.Traversal
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.StepMachine
 public import CslibFrontier.Computability.Complexity.ImmermanVardi.Tableau.FixedPoint
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Substitution

@@ -34,6 +34,12 @@ register_result "term-dag-finite-unification" where
     Cslib.Complexity.TermGraphUnification.logSpaceReducible,
     Cslib.Complexity.TermGraphUnification.toDAG_spec,
     Cslib.Complexity.TermGraphUnification.toDAG_logSpace,
+    Cslib.Complexity.TermGraphQuery.prefixTraversal_eq,
+    Cslib.Complexity.TermGraphQuery.prefixTraversal_logSpace,
+    Cslib.Complexity.TermGraphQuery.listEncode_length_le,
+    Cslib.Complexity.TermGraphUnification.fromDAG_logSpace,
+    Cslib.Complexity.TermGraphUnification.fromDAG_eq,
+    Cslib.Complexity.TermGraphUnification.fromDAG_toDAG,
     Cslib.Complexity.TermGraphUnification.enc_toDAG_mem_iff
   ]
   scope := "Deterministic logspace many-one P-completeness for one finite substitution on \
@@ -41,7 +47,11 @@ register_result "term-dag-finite-unification" where
     A function symbol includes its arity. Both languages reject malformed words, out-of-range \
     indices and invalid DAGs. The simple case also checks that only leaves are shared."
   review := .recorded
-  reviewNote := "DKM use RAM conventions and ask for a most general unifier graph on success. \
+  reviewNote := "The reverse translation (§2.1, p. 38) recovers the exact equation bits in \
+    logspace on a valid simple DAG when both selected terms use the fixed signature. \
+    Each term has at most (rows + argument slots + 1) symbols. \
+    We do not prove a linear time bound. \
+    DKM use RAM conventions and ask for a most general unifier graph on success. \
     Our proof on multitape machines reduces the rows to one explicit equation and transfers \
     hardness by translating fixed-signature prefix terms to a simple DAG."
 
