@@ -231,12 +231,21 @@ example (w : ℕ) (b : Block) {s : Memory.State} {vs : Fin b.length → ℕ}
     (hcan : Memory.Resizable.Canonical w s) (hfit : Fits w (s.frontier + 8))
     (hb : b.Realizes s.mem vs) (hb_fit : b.base + b.length ≤ s.frontier) :
     let ref := Memory.Resizable.specRefinesDemonicSpec w
-    Nonempty (Refinement (Memory.Resizable.demonicSpec w) (Memory.Resizable.spec w)) ∧
+    ref.inv s ∧ ref.abs s = s ∧
+      (∀ o, ref.methods o = .liftBind o fun a => .pure a) ∧
+      Memory.Resizable.demonicStep w s (.growDirty 8)
+        (Memory.Resizable.step s (.growDirty 8)).1 s.frontier ∧
       Memory.Resizable.Canonical w (Memory.Resizable.step s (.grow 8)).1 ∧
-      b.Realizes (Memory.Resizable.step s (.grow 8)).1.mem vs ∧
-      ref.abs s = s := by
-  refine ⟨Memory.Resizable.spec_refines_demonicSpec w,
-    Memory.Resizable.canonical_step hcan hfit, ?_, rfl⟩
+      b.Realizes (Memory.Resizable.step s (.grow 8)).1.mem vs := by
+  let ref := Memory.Resizable.specRefinesDemonicSpec w
+  let s' := (Memory.Resizable.step s (.growDirty 8)).1
+  have hi : ref.inv s := trivial
+  have hrun : (Memory.Resizable.spec w).ClientRun s (ref.methods (.growDirty 8))
+      s.frontier s' [⟨.growDirty 8, s.frontier, s'⟩] :=
+    .liftBind (D := Memory.Resizable.spec w) (s₁ := s') (.growDirty 8) (fun a => .pure a)
+      s.frontier hfit rfl (.pure (D := Memory.Resizable.spec w) s' s.frontier)
+  refine ⟨hi, rfl, fun _ => rfl, (ref.correct (.growDirty 8) hi hfit hrun).1,
+    Memory.Resizable.canonical_step hcan hfit, ?_⟩
   refine Memory.Resizable.Block.realizes_of_unchangedOutside b hb ?_
     (Memory.Resizable.UnchangedOutside.step_grow s 8) (fun _ _ hmem => hmem)
   simp only [Memory.Resizable.step_grow]
