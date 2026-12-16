@@ -32,8 +32,9 @@ module imports:
     plus admissibility-guard witnesses showing split-view Anchor Set probes (`pk ∉ anchors`) and
     out-of-range `showIndex ≥ maxShows` probes are rejected with zero advantage even on that leaky
     scheme;
-  * an idealized `RedeemDistIndep` scheme instantiating
-    `advantage_unlinkExperiment_eq_zero_of_redeemDistIndep`.
+  * a degenerate `RedeemDistIndep` scheme with one constant request and nullifier, instantiating
+    `advantage_unlinkExperiment_eq_zero_of_redeemDistIndep`, and a proof that the correct multishow
+    `toyScheme` does not satisfy `RedeemDistIndep`.
 * **ACT**:
   * a concrete `toyActScheme` satisfying modular multi-round `ACT.Scheme.Correct` (`IssueCorrect` +
     `SpendCorrect` + `RefundCorrect`) plus a two-round `ReachableToken` balance witness;
@@ -398,7 +399,7 @@ private theorem advantage_splitViewAndRangeProbe_zero :
       preservesChallengePattern]
   simp [Experiment.advantage, h0, h1]
 
-/-- Carrier types for the idealized perfectly unlinkable scheme. -/
+/-- Carrier types for the degenerate constant-request scheme. -/
 private abbrev idealUnlinkTypes : Types where
   PK := ℕ
   SK := ℕ
@@ -411,7 +412,8 @@ private abbrev idealUnlinkTypes : Types where
   IssueResponse := Unit
   RedeemRequest := Unit
 
-/-- Idealized perfectly unlinkable scheme whose `redeemReq` depends only on public inputs. -/
+/-- Degenerate scheme with one constant request and nullifier, so a verifier rejecting repeated
+nullifiers would accept only one redemption. -/
 private def idealUnlinkScheme : Scheme idealUnlinkTypes where
   keyGen := pure ⟨0, 0⟩
   issueReq _ := pure ((), ())
@@ -425,6 +427,16 @@ private theorem advantage_idealUnlinkScheme_zero (A : UnlinkAdversary idealUnlin
       (unlinkExperiment idealUnlinkScheme A true) = 0 :=
   advantage_unlinkExperiment_eq_zero_of_redeemDistIndep idealUnlinkScheme
     (fun _ _ _ _ _ _ _ => rfl) A
+
+/-- The correct, nullifier-deterministic `toyScheme` gives show indices `0` and `1` of one token
+different nullifiers, so it does not satisfy `RedeemDistIndep`. -/
+private theorem not_redeemDistIndep_toyScheme : ¬ RedeemDistIndep toyScheme := fun hind => by
+  have h := hind.nullifier_eq toyScheme_nullifierDeterministic
+    (tok₀ := (1, 0)) (tok₁ := (1, 0)) (params := ⟨[1], 0, 0, 0, 2⟩) (i₀ := 0) (i₁ := 1)
+    (rreq₀ := (1, 0, 0, 0, 0)) (rreq₁ := (1, 0, 0, 0, 1)) (nf₀ := (1, 0, 0, 0))
+    (nf₁ := (1, 0, 0, 1)) (by decide) (by decide) (by simp [toyScheme, validAnchorSet])
+    (by simp [toyScheme, validAnchorSet]) (by decide) (by decide)
+  simp at h
 
 end IHATTests
 
