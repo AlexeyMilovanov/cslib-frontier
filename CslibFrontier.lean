@@ -7184,6 +7184,7 @@ public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.WordRAMTI
 public import CslibFrontier.Crypto.Primitives.UHF.CBCMAC
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Normalization.Cap
 public import CslibFrontier.Computability.Circuit.Boolean.ShallowSymmetric.Moduli
+public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Shrikhande
 public import CslibFrontier.Computability.Complexity.Classes.RP
 public import CslibFrontier.Computability.Complexity.Problems.CSP.IncidencePrefix
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.HalfCrossover.Core
@@ -7577,6 +7578,7 @@ public import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.CopyLab
 public import CslibFrontier.Probability.StatisticalDistance.Product
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.AndreevSignCoherent
 public import CslibFrontier.Computability.Circuit.Fusion.Certificate
+public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.GramIsometry
 public import CslibFrontier.Computability.Complexity.Problems.Unification.TermEncoding
 public import CslibFrontier.Probability.PMF.SupportTsum
 public import CslibFrontier.Computability.Catalytic.Permutation.Lookup
