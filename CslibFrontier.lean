@@ -16887,6 +16887,7 @@ public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem
 public import CslibFrontier.GameTheory.Cooperative.MoulinCostSharing
 public import CslibFrontier.Foundations.Combinatorics.Incidence.SzemerediTrotter.PlaneSegment
 public import CslibFrontier.Logics.Propositional.Resolution.PigeonholeSpace
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout
 public import CslibFrontier.Foundations.BooleanAnalysis.CoalitionalInfluence
 public import CslibFrontier.DataStructure.WordRAM.Resizable.Randomized.StateTransition
 public import CslibFrontier.Computability.Complexity.Problems.TermGraphUnification.Signature
