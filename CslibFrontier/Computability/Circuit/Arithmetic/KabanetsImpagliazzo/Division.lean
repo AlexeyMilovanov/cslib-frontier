@@ -40,6 +40,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryTestBit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Polynomial.Modular
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Foundations.Data.Matrix.Permanent
@@ -597,8 +598,6 @@ open Cslib.Complexity Cslib.Circuits.Boolean
 
 section RatLaplace
 
-private abbrev IntCode := List (ArithOp ℤ × List ℕ) × List ℕ
-
 private def mulC {n : ℕ} (A B : Circuit (arithSignature ℤ) n 1) :
     Circuit (arithSignature ℤ) n 1 :=
   (Circuit.oneGate (σ := arithSignature ℤ) .mul _root_.id).comp (A.append B)
@@ -707,19 +706,19 @@ private theorem polynomial_ratLaplaceStep_eq_zero_iff {k : ℕ}
 
 /-! ### Raw codes and polynomial-time compilation of cleared-denominator Laplace checks -/
 
-private def mulCode (n : ℕ) (a b : IntCode) : IntCode :=
+private def mulCode (n : ℕ) (a b : IntArithCode) : IntArithCode :=
   Circuit.compCode n ([(.mul, [0, 1])], [2]) (Circuit.appendCode n a b)
 
-private def prodCode (n : ℕ) (cs : List IntCode) : IntCode :=
+private def prodCode (n : ℕ) (cs : List IntArithCode) : IntArithCode :=
   Circuit.balancedCode n ([(.mul, [0, 1])], [2]) ([(.const 1, [])], [n]) cs
 
-private def ratLaplaceTermCode (k j : ℕ) (nc dc : IntCode) : IntCode :=
+private def ratLaplaceTermCode (k j : ℕ) (nc dc : IntArithCode) : IntArithCode :=
   let n := (k + 1) * (k + 1)
   mulCode n (mulCode n ([], [j]) (minorCode k j nc))
     (prodCode n ((List.range (k + 1)).map fun l =>
       if l = j then ([(.const 1, [])], [n]) else minorCode k l dc))
 
-private def ratLaplaceStepCode (k : ℕ) (nc dc nc' dc' : IntCode) : IntCode :=
+private def ratLaplaceStepCode (k : ℕ) (nc dc nc' dc' : IntArithCode) : IntArithCode :=
   let n := (k + 1) * (k + 1)
   subCode n
     (mulCode n nc' (prodCode n ((List.range (k + 1)).map fun j => minorCode k j dc)))
@@ -772,21 +771,22 @@ private theorem code_ratLaplaceStep (k : ℕ) (N D : Circuit (arithSignature ℤ
 
 open ComputableInPolyTime
 
-private theorem cpt_mulCode {α : Type} {enc : α ↪ List Bool} {n : α → ℕ} {a b : α → IntCode}
+private theorem cpt_mulCode {α : Type} {enc : α ↪ List Bool} {n : α → ℕ} {a b : α → IntArithCode}
     (hn : ComputableInPolyTime n enc encNat)
     (ha : ComputableInPolyTime a enc encIntArithCode)
     (hb : ComputableInPolyTime b enc encIntArithCode) :
     ComputableInPolyTime (fun x => mulCode (n x) (a x) (b x)) enc encIntArithCode := by
   polytime [mulCode]
 
-private theorem cpt_prodCode {α : Type} {enc : α ↪ List Bool} {n : α → ℕ} {cs : α → List IntCode}
+private theorem cpt_prodCode {α : Type} {enc : α ↪ List Bool} {n : α → ℕ}
+    {cs : α → List IntArithCode}
     (hn : ComputableInPolyTime n enc encNat)
     (hcs : ComputableInPolyTime cs enc (encList encIntArithCode)) :
     ComputableInPolyTime (fun x => prodCode (n x) (cs x)) enc encIntArithCode :=
   Circuit.computableInPolyTime_balancedCode hn (const _) (by polytime) hcs
 
 private theorem cpt_ratLaplaceStepCode {α : Type} {enc : α ↪ List Bool} {k : α → ℕ}
-    {nc dc nc' dc' : α → IntCode}
+    {nc dc nc' dc' : α → IntArithCode}
     (hk : ComputableInPolyTime k enc encUnary)
     (hnc : ComputableInPolyTime nc enc encIntArithCode)
     (hdc : ComputableInPolyTime dc enc encIntArithCode)
@@ -814,7 +814,7 @@ private theorem cpt_ratLaplaceStepCode {α : Type} {enc : α ↪ List Bool} {k :
     (by have hn2 := hn.comp hf12; polytime :
       ComputableInPolyTime
         (fun q => (([(.const 1, [])],
-          [(k (Prod.fst q.1) + 1) * (k (Prod.fst q.1) + 1)]) : IntCode))
+          [(k (Prod.fst q.1) + 1) * (k (Prod.fst q.1) + 1)]) : IntArithCode))
         enc2 encIntArithCode)
     (computableInPolyTime_minorCode (hk.comp hf12) hs2b (hdc.comp hf12))
   have hfacs : ComputableInPolyTime
@@ -825,7 +825,8 @@ private theorem cpt_ratLaplaceStepCode {α : Type} {enc : α ↪ List Bool} {k :
   have hn1 := hn.comp hf1
   have hterm := cpt_mulCode hn1
     (cpt_mulCode hn1
-      (by polytime : ComputableInPolyTime (fun q => (([], [q.2]) : IntCode)) enc1 encIntArithCode)
+      (by polytime : ComputableInPolyTime (fun q => (([], [q.2]) : IntArithCode))
+        enc1 encIntArithCode)
       (computableInPolyTime_minorCode (hk.comp hf1) hs1b (hnc.comp hf1)))
     (cpt_prodCode hn1 hfacs)
   have hterms : ComputableInPolyTime
@@ -833,9 +834,9 @@ private theorem cpt_ratLaplaceStepCode {α : Type} {enc : α ↪ List Bool} {k :
       enc (encList encIntArithCode) :=
     mapWithInput hr hterm
   have hsum := Circuit.computableInPolyTime_balancedCode hn
-    (const (([(.add, [0, 1])], [2]) : IntCode))
+    (const (([(.add, [0, 1])], [2]) : IntArithCode))
     (by polytime : ComputableInPolyTime
-      (fun x => (([(.const 0, [])], [(k x + 1) * (k x + 1)]) : IntCode)) enc encIntArithCode)
+      (fun x => (([(.const 0, [])], [(k x + 1) * (k x + 1)]) : IntArithCode)) enc encIntArithCode)
     hterms
   exact (computableInPolyTime_subCode hn hlhs (cpt_mulCode hn hdc' hsum)).of_enc_eq
     fun _ => rfl
@@ -846,15 +847,47 @@ end RatLaplace
 
 section Verification
 
-private abbrev IntCodePair := IntCode × IntCode
+private abbrev IntCodePair := IntArithCode × IntArithCode
 private abbrev encIntCodePair : IntCodePair ↪ List Bool :=
   encProd encIntArithCode encIntArithCode
-private abbrev LineCert := ℕ × (List ℕ × (List ℕ × List ℕ))
-private abbrev encLineCert : LineCert ↪ List Bool :=
-  encProd encNat (encProd (encList encNat) (encProd (encList encNat) (encList encNat)))
-private abbrev RatWitness := List IntCodePair × (List Bool × LineCert)
-private abbrev encRatWitness : RatWitness ↪ List Bool :=
-  encProd (encList encIntCodePair) (encProd encBits encLineCert)
+
+/-- Certificate for polynomial interpolation along a line through the input matrix. -/
+private structure LineCert where
+  /-- Candidate prime `p` for evaluating the numerator and denominator modulo `p`. -/
+  modulus : ℕ
+  /-- Row-major entries of the direction matrix `R` in the line `A + tR`. -/
+  direction : List ℕ
+  /-- Proposed strictly increasing values of `t` below `p` where the denominator is nonzero. -/
+  nodes : List ℕ
+  /-- Claimed coefficients of `perm (A + tR)` modulo `p`, constant term first. -/
+  coeffs : List ℕ
+
+private enc_structure encLineCert : LineCert where
+  modulus : encNat,
+  direction : (encList encNat),
+  nodes : (encList encNat),
+  coeffs : (encList encNat)
+
+/-- The field order and framing agree with the original nested-product wire format. -/
+private theorem encLineCert_eq (c : LineCert) :
+    encLineCert c =
+      encProd encNat (encProd (encList encNat) (encProd (encList encNat) (encList encNat)))
+        (c.modulus, c.direction, c.nodes, c.coeffs) := rfl
+
+/-- Raw numerator/denominator chains, a denominator nonzero witness, and a line certificate. -/
+private structure RatWitness where
+  /-- Numerator and denominator circuit codes for each matrix size, starting at size zero. -/
+  pairs : List IntCodePair
+  /-- Witness for the verifier that checks all denominator polynomials are nonzero. -/
+  nonzero : List Bool
+  /-- Interpolation certificate for the pair at the input matrix size. -/
+  line : LineCert
+
+private enc_structure encRatWitness : RatWitness where
+  pairs : (encList encIntCodePair),
+  nonzero : encBits,
+  line : encLineCert
+
 private abbrev encPermInst : (List (List Bool) × ℕ) ↪ List Bool :=
   encProd encBoolTable encNat
 private abbrev encNzInst : (ℕ × List IntCodePair) ↪ List Bool :=
@@ -892,7 +925,7 @@ private def ratQuery (pairs : List IntCodePair) : ℕ → Σ n, Circuit (arithSi
     | some N, some D, some N', some D' => ⟨(k + 1) * (k + 1), ratLaplaceStep k N D N' D'⟩
     | _, _, _, _ => fallbackZero
 
-private def ratQueryCode (pairs : List IntCodePair) (k : ℕ) : ℕ × IntCode :=
+private def ratQueryCode (pairs : List IntCodePair) (k : ℕ) : ℕ × IntArithCode :=
   if k = 0 then
     if (numCand pairs 0).isSome && (denCand pairs 0).isSome then
       (0, subCode 0 (pairs.getD 0 emptyPair).1 (pairs.getD 0 emptyPair).2)
@@ -934,7 +967,7 @@ private def lineInputs (A : List (List Bool)) (p t : ℕ) (dir : List ℕ) : Lis
 /-- Check the affine-line interpolation certificate `(p, dir, ts, coeffs)` for bit `i` of `perm A`
 against the top candidate pair `(nc, dc)`. -/
 private def lineCheck (isPrime : ℕ → Bool) (b : Bool) (A : List (List Bool)) (i : ℕ)
-    (nc dc : IntCode) (p : ℕ) (dir ts coeffs : List ℕ) : Bool :=
+    (nc dc : IntArithCode) (p : ℕ) (dir ts coeffs : List ℕ) : Bool :=
   let m := A.length
   isPrime p &&
   decide (2 ^ (m * m + 1) ≤ p) &&
@@ -958,17 +991,19 @@ private def pairsValid (m : ℕ) (pairs : List IntCodePair) : Bool :=
 private def ratGuard (isPrime : ℕ → Bool) (qNz : Polynomial ℕ)
     (vNz : (ℕ × List IntCodePair) × List Bool → Bool) (b : Bool) :
     (List (List Bool) × ℕ) × RatWitness → Bool
-  | ((A, i), (pairs, (u, (p, (dir, (ts, coeffs)))))) =>
+  | ((A, i), w) =>
+    let pairs := w.pairs
+    let u := w.nonzero
+    let c := w.line
     let m := A.length
     let top := pairs.getD m emptyPair
     pairsValid m pairs &&
     decide (u.length = qNz.eval (encNzInst (m, pairs)).length) &&
     vNz ((m, pairs), u) &&
-    lineCheck isPrime b A i top.1 top.2 p dir ts coeffs
+    lineCheck isPrime b A i top.1 top.2 c.modulus c.direction c.nodes c.coeffs
 
 private def ratChecksHold : Set ((List (List Bool) × ℕ) × RatWitness) :=
-  {y | match y with
-    | ((A, _), (pairs, _)) => ∀ k < A.length + 1, ratQuery pairs k ∈ IntPIT}
+  {y | ∀ k < y.1.1.length + 1, ratQuery y.2.pairs k ∈ IntPIT}
 
 private def ratCertified (isPrime : ℕ → Bool) (qNz : Polynomial ℕ)
     (vNz : (ℕ × List IntCodePair) × List Bool → Bool) (b : Bool) :
@@ -990,7 +1025,7 @@ private theorem denNonzero_mem_NP : denNonzero ∈ NP encNzInst := by
         encQ encBool :=
       (computableInPolyTime_isSome_ofCode hkk (const 1) hdc).of_enc_eq fun _ => by simp [denCand]
     have hraw := ite_decide hok (hkk.prod hdc)
-      (const ((0, ([(.const 0, [])], [0])) : ℕ × IntCode))
+      (const ((0, ([(.const 0, [])], [0])) : ℕ × IntArithCode))
     have hq : ComputableInPolyTime
         (fun q : (ℕ × List IntCodePair) × ℕ => denQuery (Prod.snd q.1) q.2)
         encQ (encIntArithCircuit 1) :=
@@ -1014,7 +1049,7 @@ private theorem cpt_ratQuery {γ : Type} {encIn : γ ↪ List Bool}
   have hpp := listGetDWithInput hpairs hpred emptyPair
   have hpk := listGetDWithInput hpairs hk emptyPair
   have hok {j : γ → ℕ} (hj : ComputableInPolyTime j encIn encUnary)
-      {c : γ → IntCode} (hc : ComputableInPolyTime c encIn encIntArithCode) :=
+      {c : γ → IntArithCode} (hc : ComputableInPolyTime c encIn encIntArithCode) :=
     computableInPolyTime_isSome_ofCode (unary_mul' hj hj) (const 1) hc
   have h0ok := bool_and' (hok hz hp0.fst') (hok hz hp0.snd')
   have hpok := bool_and' (hok hpred hpp.fst') (hok hpred hpp.snd')
@@ -1036,7 +1071,8 @@ private theorem ratChecksHold_ctt :
       y.1.1.length + 1) encIn encUnary := by polytime
   have hqF : ComputableInPolyTime Prod.fst (encProd encIn encUnary) encIn := fst _ _
   have hqS : ComputableInPolyTime Prod.snd (encProd encIn encUnary) encUnary := snd _ _
-  exact ⟨_, _, ⟨hr, cpt_ratQuery (hwit.fst'.comp hqF) hqS⟩, fun ⟨⟨_, _⟩, ⟨_, _⟩⟩ => Iff.rfl⟩
+  have hpairs := encRatWitness_pairs_polyTime hwit
+  exact ⟨_, _, ⟨hr, cpt_ratQuery (hpairs.comp hqF) hqS⟩, fun _ => Iff.rfl⟩
 
 attribute [local fun_prop] binary_mod' binary_div' in
 private theorem cpt_lineInputs {γ : Type} {encIn : γ ↪ List Bool}
@@ -1070,7 +1106,7 @@ private theorem cpt_lineInputs {γ : Type} {encIn : γ ↪ List Bool}
 
 private theorem cpt_lineCheck {γ : Type} {encIn : γ ↪ List Bool}
     {isPrime : ℕ → Bool} (hPrime : ComputableInPolyTime isPrime encNat encBool) (b : Bool)
-    {A : γ → List (List Bool)} {i p : γ → ℕ} {nc dc : γ → IntCode}
+    {A : γ → List (List Bool)} {i p : γ → ℕ} {nc dc : γ → IntArithCode}
     {dir ts coeffs : γ → List ℕ}
     (hA : ComputableInPolyTime A encIn encBoolTable)
     (hi : ComputableInPolyTime i encIn encNat)
@@ -1137,21 +1173,20 @@ private theorem cpt_ratGuard {isPrime : ℕ → Bool}
   have hA := hinst.fst'
   have hi := hinst.snd'
   have hm := length_list' hA
-  have hpairs := hwit.fst'
-  have hrest := hwit.snd'
-  have hu := hrest.fst'
-  have hline := hrest.snd'
-  have hp := hline.fst'
-  have hdir := hline.snd'.fst'
-  have hts := hline.snd'.snd'.fst'
-  have hcoeffs := hline.snd'.snd'.snd'
+  have hpairs := encRatWitness_pairs_polyTime hwit
+  have hu := encRatWitness_nonzero_polyTime hwit
+  have hline := encRatWitness_line_polyTime hwit
+  have hp := encLineCert_modulus_polyTime hline
+  have hdir := encLineCert_direction_polyTime hline
+  have hts := encLineCert_nodes_polyTime hline
+  have hcoeffs := encLineCert_coeffs_polyTime hline
   have htop := listGetDWithInput hpairs hm emptyPair
   have hf : ComputableInPolyTime Prod.fst (encProd encIn encUnary) encIn := fst _ _
   have hs : ComputableInPolyTime Prod.snd (encProd encIn encUnary) encUnary := snd _ _
   have hpk := listGetDWithInput (hpairs.comp hf) hs emptyPair
   have hvalid : ComputableInPolyTime
       (fun y : (List (List Bool) × ℕ) × RatWitness =>
-        pairsValid (Prod.fst y.1).length (Prod.fst y.2)) encIn encBool :=
+        pairsValid (Prod.fst y.1).length y.2.pairs) encIn encBool :=
     allWithInput (range.comp (unary_add' hm (const 1)))
       (bool_and' (computableInPolyTime_isSome_ofCode (unary_mul' hs hs) (const 1) hpk.fst')
         (computableInPolyTime_isSome_ofCode (unary_mul' hs hs) (const 1) hpk.snd'))
@@ -1163,12 +1198,22 @@ private theorem cpt_ratGuard {isPrime : ℕ → Bool}
   have hlc := cpt_lineCheck hPrime b hA hi htop.fst' htop.snd' hp hdir hts hcoeffs
   polytime [ratGuard]
 
+private def decoderLineCert : Decoder encLineCert :=
+  Decoder.map
+    (Decoder.pair Decoder.nat
+      (Decoder.pair (Decoder.list Decoder.nat)
+        (Decoder.pair (Decoder.list Decoder.nat) (Decoder.list Decoder.nat))))
+    (fun (modulus, direction, nodes, coeffs) => { modulus, direction, nodes, coeffs })
+    (fun c => (c.modulus, c.direction, c.nodes, c.coeffs))
+    (fun _ => rfl) (fun (_, _, _, _) => rfl)
+
 private def decoderRatWitness : Decoder encRatWitness :=
-  Decoder.pair (Decoder.list (Decoder.pair intCodeDecoder intCodeDecoder))
-    (Decoder.pair Decoder.bits
-      (Decoder.pair Decoder.nat
-        (Decoder.pair (Decoder.list Decoder.nat)
-          (Decoder.pair (Decoder.list Decoder.nat) (Decoder.list Decoder.nat)))))
+  Decoder.map
+    (Decoder.pair (Decoder.list (Decoder.pair intCodeDecoder intCodeDecoder))
+      (Decoder.pair Decoder.bits decoderLineCert))
+    (fun (pairs, nonzero, line) => { pairs, nonzero, line })
+    (fun w => (w.pairs, w.nonzero, w.line))
+    (fun _ => rfl) (fun (_, _, _) => rfl)
 
 private abbrev decoderPermInst : Decoder encPermInst :=
   Decoder.pair (Decoder.list (Decoder.list Decoder.bool)) Decoder.nat
@@ -1300,7 +1345,7 @@ private theorem ratCertified_sound {isPrime : ℕ → Bool}
     (h : (x, w) ∈ ratCertified isPrime qNz vNz b) :
     (ZeroOnePermanent x.1).testBit x.2 = b := by
   rcases x with ⟨A, i⟩
-  rcases w with ⟨pairs, u, p, dir, ts, coeffs⟩
+  rcases w with ⟨pairs, u, ⟨p, dir, ts, coeffs⟩⟩
   obtain ⟨hguard, hchecks⟩ := h
   simp only [ratGuard, Bool.and_eq_true, decide_eq_true_eq, pairsValid, List.all_eq_true,
     List.mem_range] at hguard
@@ -1326,7 +1371,7 @@ private theorem ratCertified_sound {isPrime : ℕ → Bool}
       obtain ⟨hDne, hND⟩ := ih (by omega) N D hN hD
       have hD'ne : D'.polynomial 0 ≠ 0 := by
         have hs := hnz (k + 1) (by omega); simpa [denQuery, hD'] using hs
-      have hchk := hchecks (k + 1) (by omega)
+      have hchk := hchecks (k + 1) (Nat.lt_succ_of_le hk)
       simp only [ratQuery, hN, hD, hN', hD', mem_IntPIT] at hchk
       exact ⟨hD'ne, (polynomial_ratLaplaceStep_eq_zero_iff hDne hND N' D').mp hchk⟩
   obtain ⟨hNm_s, hDm_s⟩ := hvalid A.length (Nat.lt_succ_self _)
@@ -1394,7 +1439,7 @@ private theorem length_encLineCert_le {p K m : ℕ} {dir ts coeffs : List ℕ}
     (hp : p < 2 ^ K) (hd_len : dir.length ≤ m * m) (hd : ∀ v ∈ dir, v < p)
     (ht_len : ts.length ≤ m + 1) (ht : ∀ v ∈ ts, v < p)
     (hc_len : coeffs.length ≤ m + 1) (hc : ∀ v ∈ coeffs, v < p) :
-    (encLineCert (p, (dir, (ts, coeffs)))).length ≤
+    (encLineCert ⟨p, dir, ts, coeffs⟩).length ≤
       2 * K + 1 + (2 * (m * m * (2 * K + 1)) + 1 +
         (2 * ((m + 1) * (2 * K + 1)) + 1 + (m + 1) * (2 * K + 1))) := by
   have hltK : ∀ v < p, (encNat v).length ≤ K := fun _ hv =>
@@ -1403,7 +1448,7 @@ private theorem length_encLineCert_le {p K m : ℕ} {dir ts coeffs : List ℕ}
   have h1 := length_encList_le_mul encNat hd_len fun v hv => hltK v (hd v hv)
   have h2 := length_encList_le_mul encNat ht_len fun v hv => hltK v (ht v hv)
   have h3 := length_encList_le_mul encNat hc_len fun v hv => hltK v (hc v hv)
-  dsimp only [encLineCert]
+  rw [encLineCert_eq]
   enc_len
 
 private theorem lineCheck_node_ok (A : List (List Bool)) {p : ℕ} [Fact p.Prime]
@@ -1434,7 +1479,7 @@ private theorem exists_lineCert {isPrime : ℕ → Bool}
     let K := 2 * (m * m + LD + 2) + 4 * LD + 12
     ∃ (p : ℕ) (dir ts coeffs : List ℕ),
       lineCheck isPrime b A i N.code D.code p dir ts coeffs = true ∧
-      (encLineCert (p, (dir, (ts, coeffs)))).length ≤
+      (encLineCert ⟨p, dir, ts, coeffs⟩).length ≤
         2 * K + 1 + (2 * (m * m * (2 * K + 1)) + 1 +
           (2 * ((m + 1) * (2 * K + 1)) + 1 + (m + 1) * (2 * K + 1))) := by
   intro m LD K
@@ -1523,7 +1568,7 @@ private theorem length_encRatWitness_le (qNz : Polynomial ℕ) {m T LD : ℕ}
     (hlc : let K := 2 * (m * m + LD + 2) + 4 * LD + 12
       (encLineCert lc).length ≤ 2 * K + 1 + (2 * (m * m * (2 * K + 1)) + 1 +
         (2 * ((m + 1) * (2 * K + 1)) + 1 + (m + 1) * (2 * K + 1)))) :
-    (encRatWitness (pairs, (u, lc))).length ≤ ratWitnessBound qNz T := by
+    (encRatWitness ⟨pairs, u, lc⟩).length ≤ ratWitnessBound qNz T := by
   have hT1 : 1 ≤ T := by omega
   have hpairs : (encList encIntCodePair pairs).length ≤ T * (2 * (1537 * T ^ 2) + 1) :=
     (length_encList_le_mul encIntCodePair (b := 1537 * T ^ 2) hplen fun e he => by
@@ -1543,9 +1588,10 @@ private theorem length_encRatWitness_le (qNz : Polynomial ℕ) {m T LD : ℕ}
   set BK := 2 * (T ^ 2 + 512 * T ^ 2 + 2) + 4 * (512 * T ^ 2) + 12
   have hline : (encLineCert lc).length ≤ 2 * BK + 1 + (2 * (T ^ 2 * (2 * BK + 1)) + 1 +
       (2 * (T * (2 * BK + 1)) + 1 + T * (2 * BK + 1))) := hlc.trans (by gcongr)
-  have hw1 : (encRatWitness (pairs, (u, lc))).length =
+  have hw1 : (encRatWitness ⟨pairs, u, lc⟩).length =
       2 * (encList encIntCodePair pairs).length + 1 +
-        (encProd encBits encLineCert (u, lc)).length := length_encProd _ _ _
+        (encProd encBits encLineCert (u, lc)).length := by
+    rw [encRatWitness_apply, encRatWitnessFields, length_encProd]
   have hw2 : (encProd encBits encLineCert (u, lc)).length =
       2 * u.length + 1 + (encLineCert lc).length := by
     rw [length_encProd encBits encLineCert, encBits_apply]
@@ -1586,7 +1632,7 @@ private theorem exists_ratWitness_polyBound {isPrime : ℕ → Bool}
     simp only [denCand, hget k hk, Circuit.ofCode_code]
   obtain ⟨u, hulen, hvu⟩ := (hvSpec (m, pairs)).mp fun k hk => by simp [denQuery, hdc k hk, hDne k]
   obtain ⟨p, dir, ts, coeffs, hlc, hlc_len⟩ := exists_lineCert hPrime A i hx (hDne m) (hND m)
-  refine ⟨(pairs, (u, (p, (dir, (ts, coeffs))))), ⟨?_, ?_⟩, ?_⟩
+  refine ⟨⟨pairs, u, ⟨p, dir, ts, coeffs⟩⟩, ⟨?_, ?_⟩, ?_⟩
   · simp only [ratGuard, Bool.and_eq_true, decide_eq_true_eq, pairsValid, List.all_eq_true,
       List.mem_range]
     refine ⟨⟨⟨fun k hk => by simp [hnc k hk, hdc k hk], hulen⟩, hvu⟩, ?_⟩
@@ -1596,8 +1642,8 @@ private theorem exists_ratWitness_polyBound {isPrime : ℕ → Bool}
     | zero =>
       simp [ratQuery, hnc 0 hk, hdc 0 hk, polynomial_subCircuit, hND 0, Matrix.permanent_isEmpty]
     | succ k =>
-      simp only [ratQuery, hnc k (by omega), hdc k (by omega), hnc (k + 1) hk, hdc (k + 1) hk,
-        mem_IntPIT]
+      have hk' : k < m + 1 := Nat.lt_trans (Nat.lt_succ_self k) hk
+      simp only [ratQuery, hnc k hk', hdc k hk', hnc (k + 1) hk, hdc (k + 1) hk, mem_IntPIT]
       exact (polynomial_ratLaplaceStep_eq_zero_iff (hDne k) (hND k) _ _).mpr (hND (k + 1))
   · have hpair_le (k : ℕ) (hk : k ≤ m) :
         (encIntArithCode (N k).code).length ≤ 512 * T ^ 2 ∧

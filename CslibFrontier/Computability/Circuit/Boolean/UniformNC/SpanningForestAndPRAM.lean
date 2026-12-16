@@ -32,6 +32,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Tabulation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Computability.WordRAM.CodeSize
 import CslibFrontier.Foundations.Data.Nat.Bitwise.CommonPrefix
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LogSpace
@@ -66,8 +67,9 @@ static-addressing 1-bit Boolean `CREW`-to-`LogspaceUniformNC` circuit compilatio
   states `crewRunMemPrefix sched initMem.mem t` along the run, so overflowing-in-general binary
   operations (`.add`, `.mul`, `.shiftLeft`) are genuinely inhabitable whenever reachable operands
   stay within `w` bits. `execWithin_compileCREWToWordRAM` unrolls any `T`-stage schedule of active
-  work `W` (statically eliding inactive processors) into a straight-line `rand`-free
-  `Code Basis.standard 12` AST of length `Θ(W + T)` running in at most `14 * W + 2 * T + 1`
+  work `W` into loop-free, `rand`-free code with data-dependent branches for indirect loads
+  and conditional selects. The assembled size is at most `16 * W + 2 * T + 1`. Execution takes
+  at most `14 * W + 2 * T + 1`
   instructions (`ExecWithin`), using `[M, M + P)` as a Pass 1 scratch buffer while preserving
   `[0, M)` — an original per-schedule non-uniform lowering rather than an `O(1)`-code-size uniform
   `WordRAM` interpreter.
@@ -148,8 +150,9 @@ static-addressing 1-bit Boolean `CREW`-to-`LogspaceUniformNC` circuit compilatio
 * `Cslib.Circuits.Boolean.ParallelMSF.greedy_makespan_le_of_crewSchedule`,
   `Cslib.Circuits.Boolean.ParallelMSF.exists_brentSchedule_of_crewSchedule`: Brent work-span
   scheduling bounds on `CREW` active-task DAGs ([Brent1974], Lemma 2).
-* `Cslib.Circuits.Boolean.ParallelMSF.execWithin_compileCREWToWordRAM`: per-schedule work-time
-  `WordRAM` unrolling (`14 * W + 2 * T + 1` instructions, `rand`-free, `Θ(W + T)` code size) of
+* `Cslib.Circuits.Boolean.ParallelMSF.size_compileCREWToWordRAM`,
+  `Cslib.Circuits.Boolean.ParallelMSF.execWithin_compileCREWToWordRAM`: per-schedule work-time
+  `WordRAM` unrolling (`14 * W + 2 * T + 1` instructions, `rand`-free, `Θ(W + T + 1)` code size) of
   any static-write synchronous `CREW` schedule under reachable-state non-overflow
   (`CREWScheduleFits`).
 * `Cslib.Circuits.Boolean.ParallelMSF.crewRunMem_pointerJump_eq_iterate`,
@@ -2931,20 +2934,57 @@ private theorem execWithin_compileStageList {P M T w : ℕ} (sched : Fin T → C
     omega
 
 /-- Per-schedule two-pass write-buffered unrolling of a static-write synchronous `CREW` schedule
-into a straight-line deterministic `rand`-free `Cslib.WordRAM.Code Basis.standard 12` of code
-length `Θ(W + T)` (statically filtering inactive processors; Pass 1 buffers outputs in `[M, M + P)`
-while preserving `[0, M)`). -/
+into loop-free deterministic `rand`-free code. Inactive processors are filtered statically.
+Indirect loads and conditional selects emit data-dependent branches. Pass 1 buffers outputs
+in `[M, M + P)` while preserving `[0, M)`. -/
 def compileCREWToWordRAM {P M T : ℕ}
     (sched : Fin T → CREWStage P M) : Code Basis.standard 12 :=
   compileStageList sched (List.finRange T)
+
+private theorem size_compileStage {P M : ℕ} (stage : CREWStage P M) :
+    7 * crewStageWork stage + 2 ≤ (compileStage stage).size ∧
+      (compileStage stage).size ≤ 16 * crewStageWork stage + 2 := by
+  have hpasses (ps : List (Fin P × ℕ)) :
+      7 * ps.length + 2 ≤ (compilePass1 stage ps).size + (compilePass2 stage ps).size ∧
+        (compilePass1 stage ps).size + (compilePass2 stage ps).size ≤ 16 * ps.length + 2 := by
+    induction ps with
+    | nil => simp [compilePass1, compilePass2]
+    | cons pk ps ih =>
+      obtain ⟨p, k⟩ := pk
+      simp only [compilePass1, compilePass2, Code.size_seq, Code.size_op, List.length_cons]
+      have hop : 1 ≤ (compileCREWOp (stage.op p)).size ∧
+          (compileCREWOp (stage.op p)).size ≤ 10 := by
+        cases stage.op p <;>
+          simp only [compileCREWOp, Code.size_seq, Code.size_op, Code.size_branch] <;> decide
+      omega
+  simpa only [compileStage, Code.size_seq, List.length_zipIdx, crewStageWork] using
+    hpasses ((List.finRange P).filter fun p => stage.active p).zipIdx
+
+/-- Assembled size counts both arms of each branch. Each active task costs 7 to 16
+instructions, each stage has two pass terminators, and the schedule has a final no-op. -/
+theorem size_compileCREWToWordRAM {P M T : ℕ} (sched : Fin T → CREWStage P M) :
+    7 * crewActiveWork sched + 2 * T + 1 ≤ (compileCREWToWordRAM sched).size ∧
+      (compileCREWToWordRAM sched).size ≤ 16 * crewActiveWork sched + 2 * T + 1 := by
+  have h (ts : List (Fin T)) :
+      7 * (ts.map fun t => crewStageWork (sched t)).sum + 2 * ts.length + 1 ≤
+        (compileStageList sched ts).size ∧
+      (compileStageList sched ts).size ≤
+        16 * (ts.map fun t => crewStageWork (sched t)).sum + 2 * ts.length + 1 := by
+    induction ts with
+    | nil => simp [compileStageList]
+    | cons t ts ih =>
+      simp only [compileStageList, Code.size_seq, List.map_cons, List.sum_cons, List.length_cons]
+      have := size_compileStage (sched t)
+      omega
+  simpa only [compileCREWToWordRAM, crewActiveWork, List.length_finRange] using h (List.finRange T)
 
 /-- **Per-schedule work-time `WordRAM` lowering of static-write synchronous `CREW` schedules**
 (original two-pass unroller implementing the work-time principle of [Brent1974], Lemma 2): for any
 `T`-stage static-write `CREW` schedule of active work `W` (`active`, `writeAddr`, and `op` are
 data-independent; no indirect or runtime-conditional writes), `compileCREWToWordRAM sched` unrolls
-all `T` stages and `W` active operations into a straight-line `rand`-free
-`Cslib.WordRAM.Code Basis.standard 12` AST of length `Θ(W + T)` (not an `O(1)`-code-size uniform
-`WordRAM` interpreter). On every initial memory `initMem` satisfying `MemRepresents M w initMem`
+all `T` stages and `W` active operations into loop-free `rand`-free code with conditional
+branches. See `size_compileCREWToWordRAM` for the separate code-size bound. On every initial
+memory `initMem` satisfying `MemRepresents M w initMem`
 and reachable-state non-overflow `CREWScheduleFits sched w initMem.mem`, it executes within
 `14 * W + 2 * T + 1` instructions (`ExecWithin`), using `[M, M + P)` as a Pass 1 scratch buffer
 while preserving `[0, M)` and computing the exact final memory state `crewRunMem`. -/
@@ -3096,6 +3136,9 @@ under pairwise `DisjointWrites`. -/
 structure UniformBoolCREWFamily (k : ℕ) where
   /-- Number of shared 1-bit memory cells for input length `n` (at least `max n 1`). -/
   memCells : ℕ → ℕ
+  /-- Initial value of each non-input cell. With `true`, an unwritten scratch cell
+  supplies a permanent guard for unconditional writes, even on the all-zero input. -/
+  scratchInit : Bool := false
   /-- Number of processors for input length `n` (at least `1`). -/
   numProcs : ℕ → ℕ
   /-- Number of synchronous stages for input length `n`. -/
@@ -3165,7 +3208,7 @@ structure UniformBoolCREWFamily (k : ℕ) where
 /-- Synchronous Boolean `CREW` memory state after `t` stages on input `x : BitString n`. -/
 @[expose] def UniformBoolCREWFamily.evalMem {k : ℕ} (F : UniformBoolCREWFamily k)
     {n : ℕ} (x : BitString n) : ℕ → ℕ → Bool
-  | 0, a => if h : a < n then x ⟨a, h⟩ else false
+  | 0, a => if h : a < n then x ⟨a, h⟩ else F.scratchInit
   | t + 1, a =>
     let prev := F.evalMem x t
     let writer? := (List.range (F.numProcs n)).find? fun p =>
@@ -3433,7 +3476,7 @@ private def svInitCircuit {k : ℕ} (F : UniformBoolCREWFamily k) (n : ℕ) :
     Circuit signature n (F.memCells n) :=
   (Circuit.wiring signature fun a : Fin (F.memCells n) =>
       if h : a.val < n then Fin.castAdd 1 ⟨a.val, h⟩ else Fin.natAdd n 0).comp
-    ((Circuit.id signature n).append (Formula.const false).toCircuit)
+    ((Circuit.id signature n).append (Formula.const F.scratchInit).toCircuit)
 
 private theorem size_svInitCircuit {k : ℕ} (F : UniformBoolCREWFamily k) (n : ℕ) :
     (svInitCircuit F n).size = 1 := by
@@ -3653,7 +3696,7 @@ private theorem linearSpaceCode_svInitCircuit {k : ℕ} (F : UniformBoolCREWFami
       (fun _ _ a => by split_ifs <;> rfl))
     (LinearSpaceCodeOn.append arity_le_two
       (LinearSpaceCodeOn.id (by space))
-      (LinearSpaceCodeOn.formula_const false (by space)))
+      (LinearSpaceCodeOn.formula_const F.scratchInit (by space)))
 
 private theorem computableInLogSpace_svCircuit {k : ℕ} (F : UniformBoolCREWFamily k) :
     ComputableInLogSpace (fun n => (⟨n, svCircuit F n⟩ : Σ n, Circuit signature n 1))

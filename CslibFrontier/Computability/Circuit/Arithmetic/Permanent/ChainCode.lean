@@ -42,7 +42,6 @@ All results are original library infrastructure; no cited theorem is formalized 
 
 ## Main definitions
 
-* `Cslib.Circuits.Arithmetic.ChainCode.IntArithCode`: raw integer arithmetic circuit codes.
 * `Cslib.Circuits.Arithmetic.ChainCode.chainCircuit`,
   `Cslib.Circuits.Arithmetic.ChainCode.chainValid`,
   `Cslib.Circuits.Arithmetic.ChainCode.validatedChainCircuit`: decoding and validating a raw
@@ -75,9 +74,6 @@ public section
 namespace Cslib.Circuits.Arithmetic.ChainCode
 
 open Cslib.Complexity MvPolynomial Turing.MultiTapeTM ComputableInPolyTime
-
-/-- Raw code type of integer arithmetic circuits (`List (ArithOp ℤ × List ℕ) × List ℕ`). -/
-abbrev IntArithCode : Type := List (ArithOp ℤ × List ℕ) × List ℕ
 
 /-! ### Row-major 0/1 inputs and modular permanent recovery -/
 

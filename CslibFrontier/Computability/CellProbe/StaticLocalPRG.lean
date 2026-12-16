@@ -483,7 +483,9 @@ end StaticScheme
 
 /-- A non-adaptive `t`-probe static cell-probe scheme with `S` cells of `w`-bit words: each query
 `q` probes a fixed `t`-tuple of cells `cells q : Fin t → Fin S` and applies an arbitrary post-
-processing decoder `decode q`. -/
+processing decoder `decode q`. Repeated probes can pad shorter tuples when `0 < S`.
+If `S = 0`, `t > 0`, and `Q` is nonempty, no address tuple exists, even though
+`StaticScheme.IsNonAdaptive` permits a constant query using the empty support. -/
 structure NonAdaptiveStaticScheme (D Q A : Type) (S w t : ℕ) where
   /-- Preprocessing function mapping each database to `S` cells of `w`-bit words. -/
   encode : D → Mem S w

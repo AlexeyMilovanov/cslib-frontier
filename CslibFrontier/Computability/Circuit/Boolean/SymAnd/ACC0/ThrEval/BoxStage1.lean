@@ -58,7 +58,7 @@ theorem ltfEntry_bounds (x : SymAndThrInstance) {e : LtfEntry}
     obtain ⟨_, hj, hr, hltf, _⟩ := ltfMetaFrom_rev x.gates 0 t ht
     simp only [Nat.sub_zero] at hj hr hltf
     have hjm : (ltfMetaFrom 0 x.gates)[t].j ≤ fastLen x :=
-      hj.le.trans (by rw [← evalParams_M x]; exact (fastLen_dom x).2.2.2.2.1)
+      hj.le.trans (by rw [← evalParams_M x]; exact (fastLen_dom x).M_le)
     have hrm : (ltfMetaFrom 0 x.gates)[t].r ≤ (evalParamsOf x).K := by
       rw [evalParams_K x]
       exact hr.le.trans (le_listMax (f := List.length) (List.getElem_mem hj))
@@ -99,14 +99,14 @@ private theorem box_ltfMetaFrom :
     ⟨1, fun x => by
       dsimp only
       rw [← evalParams_M x]
-      have := (fastLen_dom x).2.2.2.2.1
+      have := (fastLen_dom x).M_le
       omega⟩
     ⟨2, fun x j _ => by
       have hs : streamState 0 next x.gates j ≤ x.gates.length := by simp [streamState, next]
       rw [length_encNat_eq_size]
       have hM : x.gates.length ≤ fastLen x := by
         rw [← evalParams_M x]
-        exact (fastLen_dom x).2.2.2.2.1
+        exact (fastLen_dom x).M_le
       have h1 := Nat.size_le_size (hs.trans hM)
       dsimp only [fastWidth]
       omega⟩
@@ -115,7 +115,7 @@ private theorem box_ltfMetaFrom :
     ⟨1, fun x => by
       dsimp only
       rw [length_ltfMetaFrom, ← evalParams_lTot x]
-      have := (fastLen_dom x).2.2.2.2.2.2.1
+      have := (fastLen_dom x).lTot_le
       omega⟩
     ⟨6, fun x e he => (ltfEntry_bounds x (Or.inl he)).2.2.2⟩
 
@@ -127,9 +127,9 @@ theorem gateOffsets_mem_bounds (x : SymAndThrInstance) {o : ℕ × ℕ}
   obtain ⟨j, hj, rfl⟩ := ho
   have hj_lt := List.mem_range.mp hj
   have hj_le : j ≤ fastLen x :=
-    hj_lt.le.trans (by rw [← evalParams_M x]; exact (fastLen_dom x).2.2.2.2.1)
+    hj_lt.le.trans (by rw [← evalParams_M x]; exact (fastLen_dom x).M_le)
   have hco_le : colOff (evalParamsOf x).B x.gates j ≤ fastLen x := by
-    refine le_trans ?_ (fastLen_dom x).2.2.2.2.2.2.2.1
+    refine le_trans ?_ (fastLen_dom x).dIn_le
     change colOff (evalParamsOf x).B x.gates j ≤ innerDim (evalParamsOf x).B x.gates
     rw [← colOff_length]
     exact colOff_mono (evalParamsOf x).B x.gates hj_lt.le
@@ -177,7 +177,7 @@ theorem box_gateOffsetsFrom :
     ⟨1, fun x => by
       dsimp only
       rw [← evalParams_M x]
-      have := (fastLen_dom x).2.2.2.2.1
+      have := (fastLen_dom x).M_le
       omega⟩
     ⟨10, fun x j hj => by
       have heq : streamState ((evalParamsOf x).B, (0, 0)) next x.gates j =
@@ -190,16 +190,16 @@ theorem box_gateOffsetsFrom :
       have hBsz := size_B_le_fastWidth x
       have hjs : (x.gates.take j).length.size ≤ (fastLen x).size :=
         Nat.size_le_size ((List.length_take_le j x.gates).trans
-          (hj.trans (by rw [← evalParams_M x]; exact (fastLen_dom x).2.2.2.2.1)))
+          (hj.trans (by rw [← evalParams_M x]; exact (fastLen_dom x).M_le)))
       have hos := Nat.size_le_size
-        ((innerDim_take_le_dIn x j).trans (fastLen_dom x).2.2.2.2.2.2.2.1)
+        ((innerDim_take_le_dIn x j).trans (fastLen_dom x).dIn_le)
       enc_len [length_encNat_eq_size, fastWidth]⟩
     ⟨1, fun x g hg => (le_listMax (f := fun g => (encList encIntLTFCode g).length) hg).trans
       (by dsimp only [maxGateEnc, fastWidth]; omega)⟩
     ⟨1, fun x => by
       dsimp only
       rw [gateOffsetsFrom_spec, List.length_map, List.length_range, ← evalParams_M x]
-      have := (fastLen_dom x).2.2.2.2.1
+      have := (fastLen_dom x).M_le
       omega⟩
     ⟨5, fun x _ ho => (gateOffsets_mem_bounds x ho).2.2⟩
 
@@ -514,9 +514,9 @@ theorem sortedAOf_bounds (x : SymAndThrInstance) :
     (a := idx % (evalParamsOf x).N₁) (b := 0) hlm).1
   have hdom := fastLen_dom x
   have ht_le : idx / (evalParamsOf x).N₁ ≤ fastLen x :=
-    (Nat.div_lt_of_lt_mul (by rwa [Nat.mul_comm])).le.trans hdom.2.2.2.2.2.2.1
+    (Nat.div_lt_of_lt_mul (by rwa [Nat.mul_comm])).le.trans hdom.lTot_le
   have ha_le : idx % (evalParamsOf x).N₁ ≤ fastLen x :=
-    (Nat.mod_lt _ (evalParams_N1_pos x)).le.trans hdom.2.2.1
+    (Nat.mod_lt _ (evalParams_N1_pos x)).le.trans hdom.N₁_le
   have hts : (encNat (idx / (evalParamsOf x).N₁)).length ≤ (fastLen x).size := by
     rw [length_encNat_eq_size]; exact Nat.size_le_size ht_le
   have hjs : (encNat e.j).length ≤ (fastLen x).size := by
@@ -561,7 +561,7 @@ theorem box_ltfEntriesByIndex {lenFn : EvalParams → ℕ} {tFn : EvalParams × 
     ⟨1, fun x => by
       dsimp only
       rw [length_ltfMetaFrom, ← evalParams_lTot x]
-      have := (fastLen_dom x).2.2.2.2.2.2.1
+      have := (fastLen_dom x).lTot_le
       omega⟩
     ⟨6, fun x e he => (ltfEntry_bounds x (Or.inl he)).2.2.2⟩
     ((BigOLe.of_le fun _ => by simp only [List.length_map]; exact le_rfl).trans
@@ -636,7 +636,7 @@ private theorem box_buildAEval :
         (⟨q.2.2 / q.1.N₁, q.2.1.j, q.2.1.r, q.2.2 % q.1.N₁,
           evalHalfHi q.1.n₂ q.2.1.ltf (q.2.2 % q.1.N₁)⟩ : AItem)))
       encQ (encProd encBits encAItem))
-    fun x => (fastLen_dom x).2.2.2.2.2.2.2.2.2.2.1
+    fun x => (fastLen_dom x).lTot_mul_N₁_le
 
 private theorem box_sortedAOf :
     ∃ d, ComputableInO sortedAOf encSymAndThrInstance (encList encAItem)
@@ -645,7 +645,7 @@ private theorem box_sortedAOf :
   obtain ⟨db, hb⟩ := box_evalShiftBits 0
   have hLN1_le (x : SymAndThrInstance) :
       (evalParamsOf x).lTot * (evalParamsOf x).N₁ ≤ fastLen x :=
-    (fastLen_dom x).2.2.2.2.2.2.2.2.2.2.1
+    (fastLen_dom x).lTot_mul_N₁_le
   have hae_mem : ∀ x, ∀ q ∈ buildAEval (evalParamsOf x) (ltfMetaFrom 0 x.gates),
       (encProd encBits encAItem q).length ≤ 24 * (fastWidth x + 1) := by
     intro x q hq
@@ -658,7 +658,7 @@ private theorem box_sortedAOf :
       rw [← hqe]
       simp only [encBits_apply, List.length_append, length_keyBits, length_lowBits]
     have hns : (x.n + 1).size ≤ x.n + 1 := Nat.size_le_self _
-    have hLs := Nat.size_le_size (fastLen_dom x).2.2.2.2.2.2.1
+    have hLs := Nat.size_le_size (fastLen_dom x).lTot_le
     change (encProd encBits encAItem q).length ≤ 24 * (fastWidth x + 1)
     rw [length_encProd, hk_len]
     dsimp only [evalParamsOf, fastWidth] at ha_bd hLs ⊢
@@ -690,7 +690,7 @@ theorem sortedABktOf_bounds (x : SymAndThrInstance) :
   obtain ⟨it, hit, idx, _, rfl⟩ := List.exists_of_mem_zipWith hq
   have hq2 : (idx % (evalParamsOf x).N₁) / (evalParamsOf x).bucketSz ≤ fastLen x :=
     (Nat.div_le_self _ _).trans
-      ((Nat.mod_lt _ (evalParams_N1_pos x)).le.trans (fastLen_dom x).2.2.1)
+      ((Nat.mod_lt _ (evalParams_N1_pos x)).le.trans (fastLen_dom x).N₁_le)
   have h1 := (sortedAOf_bounds x).2 it hit |>.2.2.2.2.2
   have h2 : (encNat ((idx % (evalParamsOf x).N₁) / (evalParamsOf x).bucketSz)).length ≤
       fastWidth x := by
@@ -707,7 +707,7 @@ theorem box_sortedABktOf :
   obtain ⟨dsa, hsa⟩ := box_sortedAOf
   have hLN1_le (x : SymAndThrInstance) :
       (evalParamsOf x).lTot * (evalParamsOf x).N₁ ≤ fastLen x :=
-    (fastLen_dom x).2.2.2.2.2.2.2.2.2.2.1
+    (fastLen_dom x).lTot_mul_N₁_le
   obtain ⟨dr, hr⟩ := box_evalRange
     (by polytime : ComputableInPolyTime (fun p : EvalParams => p.lTot * p.N₁) encEvalParams encNat)
     hLN1_le
@@ -875,8 +875,8 @@ private theorem betaCombOf_mem_bounds (x : SymAndThrInstance) :
   refine ⟨?_, fun k t v hm => ?_, fun k bq hm => ?_⟩
   · simp only [betaCombOf, List.length_append, List.length_zipWith, List.length_map,
       List.length_range, min_self, (sortedABktOf_bounds x).1]
-    have h1 := hdom.2.2.2.2.2.2.2.2.2.2.1
-    have h2 := hdom.2.2.2.2.2.2.2.2.2.2.2.1
+    have h1 := hdom.lTot_mul_N₁_le
+    have h2 := hdom.lTot_mul_N₂_le
     omega
   · rcases List.mem_append.mp hm with h1 | h2
     · obtain ⟨_, _, _, _, heq⟩ := List.exists_of_mem_zipWith h1
@@ -895,8 +895,8 @@ private theorem betaCombOf_mem_bounds (x : SymAndThrInstance) :
       obtain ⟨hjm, hrm, _, _⟩ := ltfEntry_bounds x he'
       rw [hbq]
       refine ⟨(Nat.div_lt_of_lt_mul (by rw [Nat.mul_comm]; exact List.mem_range.mp hidx)).le.trans
-        hdom.2.2.2.2.2.2.1, hjm, hrm,
-        (Nat.mod_lt idx (evalParams_N2_pos x)).le.trans hdom.2.2.2.1⟩
+        hdom.lTot_le, hjm, hrm,
+        (Nat.mod_lt idx (evalParams_N2_pos x)).le.trans hdom.N₂_le⟩
     · obtain ⟨_, _, heq⟩ := List.mem_map.mp h2
       exact absurd (Prod.mk.inj heq).2 (by simp)
 
@@ -906,7 +906,7 @@ private theorem betaCombOf_enc_le (x : SymAndThrInstance) :
         28 * (fastWidth x + 1) := by
   intro item hi
   have hns : (x.n + 1).size ≤ x.n + 1 := Nat.size_le_self _
-  have hLs := Nat.size_le_size (fastLen_dom x).2.2.2.2.2.2.1
+  have hLs := Nat.size_le_size (fastLen_dom x).lTot_le
   rcases List.mem_append.mp hi with h1 | h2
   · obtain ⟨e, he, idx, hidx, rfl⟩ := List.exists_of_mem_zipWith h1
     have hbq := (betaCombOf_mem_bounds x).2.2 _ _ (List.mem_append_left _ h1)
@@ -1021,7 +1021,7 @@ private theorem box_betaCombOf :
       encQ encOut :=
     (bitsAppend (const [false]) (by polytime)).prod (by polytime)
   obtain ⟨dq, hq⟩ := box_zipLtfRange (by polytime : ComputableInPolyTime EvalParams.N₂
-      encEvalParams encNat) hqf fun x => (fastLen_dom x).2.2.2.2.2.2.2.2.2.2.2.1
+      encEvalParams encNat) hqf fun x => (fastLen_dom x).lTot_mul_N₂_le
   let encD := encProd encEvalParams (encProd encAItem encNat)
   have hkbD := polyTime_keyBitsOf (by polytime : ComputableInPolyTime
     (fun q : EvalParams × (AItem × ℕ) => q.2.1.u) encD encIntBin)
@@ -1033,7 +1033,7 @@ private theorem box_betaCombOf :
     ⟨1, fun x => by
       dsimp only
       rw [(sortedABktOf_bounds x).1]
-      have := (fastLen_dom x).2.2.2.2.2.2.2.2.2.2.1
+      have := (fastLen_dom x).lTot_mul_N₁_le
       omega⟩
     ⟨36, fun x q hq => ((sortedABktOf_bounds x).2 q hq).2.2⟩
   exact ⟨max dq dd, computableInO_append_box hq hd⟩
@@ -1108,7 +1108,7 @@ theorem box_betaTableOf :
   obtain ⟨dbr, hbr⟩ := box_betaRawOf
   have hLN2_le (x : SymAndThrInstance) :
       (evalParamsOf x).lTot * (evalParamsOf x).N₂ ≤ fastLen x :=
-    (fastLen_dom x).2.2.2.2.2.2.2.2.2.2.2.1
+    (fastLen_dom x).lTot_mul_N₂_le
   obtain ⟨dLN2, hLN2⟩ := box_poly hP (by polytime : ComputableInPolyTime
     (fun p : EvalParams => p.lTot * p.N₂) encEvalParams encNat) box_evalParams_sz
   obtain ⟨db, hb⟩ := box_poly hLN2 (unary_to_binary.comp binary_size)
@@ -1127,7 +1127,7 @@ theorem box_betaTableOf :
     ⟨4, fun x q hq => by
       obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hq
       obtain ⟨ht, _, _, hb, hr2, _⟩ := (betaRawOf_bounds x).2 r hr
-      have hk := encNat_mul_add_le_fastWidth x ht (fastLen_dom x).2.2.2.1 hb
+      have hk := encNat_mul_add_le_fastWidth x ht (fastLen_dom x).N₂_le hb
       have hv := encNat_le_fastLen_size_add_one x hr2
       dsimp only [fastWidth]
       exact ⟨by omega, by omega⟩⟩
@@ -1149,17 +1149,17 @@ theorem box_betaVecTableOf :
     box_evalParams_sz ⟨2, fun x => (betaRawOf_bounds x).1.trans (by omega)⟩
     ⟨16, fun x r hr => ((betaRawOf_bounds x).2 r hr).2.2.2.2.2⟩
   exact box_collectGrouped hMN2 hK hi
-    ⟨1, fun x => by dsimp only; have := (fastLen_dom x).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2; omega⟩
+    ⟨1, fun x => by dsimp only; have := (fastLen_dom x).M_mul_N₂_le; omega⟩
     (fun _ => le_rfl)
     ⟨2, fun x => by dsimp only; rw [List.length_map]; exact (betaRawOf_bounds x).1.trans (by omega)⟩
     ⟨4, fun x q hq => by
       obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hq
       obtain ⟨_, hj, hr', hb, hr2, _⟩ := (betaRawOf_bounds x).2 r hr
       have hdom := fastLen_dom x
-      have h1 := encNat_mul_add_le_fastWidth x hj hdom.2.2.2.1 hb
+      have h1 := encNat_mul_add_le_fastWidth x hj hdom.N₂_le hb
       have h2 : (encNat r.1.r).length ≤ (fastLen x).size := by
         rw [length_encNat_eq_size]
-        exact Nat.size_le_size (hr'.trans hdom.2.2.2.2.2.1)
+        exact Nat.size_le_size (hr'.trans hdom.K_le)
       have h3 := encNat_le_fastLen_size_add_one x hr2
       dsimp only [fastWidth]
       exact ⟨by omega, by omega, by omega⟩⟩
@@ -1180,26 +1180,26 @@ theorem box_bktVecTableOf :
     box_evalParams_sz ⟨1, fun x => by
       dsimp only
       rw [(sortedABktOf_bounds x).1]
-      have := (fastLen_dom x).2.2.2.2.2.2.2.2.2.2.1
+      have := (fastLen_dom x).lTot_mul_N₁_le
       omega⟩
     ⟨36, fun x q hq => ((sortedABktOf_bounds x).2 q hq).2.2⟩
   exact box_collectGrouped hN1M hK hi
-    ⟨1, fun x => by dsimp only; have := (fastLen_dom x).2.2.2.2.2.2.2.2.2.2.2.2.2.1; omega⟩
+    ⟨1, fun x => by dsimp only; have := (fastLen_dom x).N₁_mul_M_le; omega⟩
     (fun _ => le_rfl)
     ⟨1, fun x => by
       dsimp only
       rw [List.length_map, (sortedABktOf_bounds x).1]
-      have := (fastLen_dom x).2.2.2.2.2.2.2.2.2.2.1
+      have := (fastLen_dom x).lTot_mul_N₁_le
       omega⟩
     ⟨4, fun x q hq => by
       obtain ⟨u, hu, rfl⟩ := List.mem_map.mp hq
       obtain ⟨hu1, hu2, _⟩ := (sortedABktOf_bounds x).2 u hu
       obtain ⟨_, hj, hr', ha, _, _⟩ := (sortedAOf_bounds x).2 u.1 hu1
       have hdom := fastLen_dom x
-      have h1 := encNat_mul_add_le_fastWidth x ha hdom.2.2.2.2.1 hj
+      have h1 := encNat_mul_add_le_fastWidth x ha hdom.M_le hj
       have h2 : (encNat u.1.r).length ≤ (fastLen x).size := by
         rw [length_encNat_eq_size]
-        exact Nat.size_le_size (hr'.trans hdom.2.2.2.2.2.1)
+        exact Nat.size_le_size (hr'.trans hdom.K_le)
       have h3 : (encNat u.2).length ≤ (fastLen x).size + 1 := by
         rw [length_encNat_eq_size]
         exact (Nat.size_le_size hu2).trans (Nat.le_succ _)
@@ -1239,13 +1239,13 @@ theorem vecTable_bounds (x : SymAndThrInstance) :
     rw [h2] at h1
     exact ⟨hvl, huv, by dsimp only [fastWidth]; nlinarith⟩
   have hdom := fastLen_dom x
-  refine ⟨haux hdom.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+  refine ⟨haux hdom.M_mul_N₂_le
       (by rw [List.length_map]; exact (betaRawOf_bounds x).1)
       (fun p hp => by
         obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hp; exact ((betaRawOf_bounds x).2 r hr).2.2.2.2.1),
-    haux hdom.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    haux hdom.N₁_mul_M_le
       (by rw [List.length_map, (sortedABktOf_bounds x).1]
-          have := hdom.2.2.2.2.2.2.2.2.2.2.1; omega)
+          have := hdom.lTot_mul_N₁_le; omega)
       (fun p hp => by
         obtain ⟨u, hu, rfl⟩ := List.mem_map.mp hp
         exact (((sortedABktOf_bounds x).2 u hu).2.1).trans (Nat.le_succ _))⟩

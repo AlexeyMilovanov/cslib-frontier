@@ -268,10 +268,10 @@ def encodeTuple {n d : ℕ} (X : Tuple n d) : List Bool :=
 def encodeOutput {n : ℕ} (H : Output n) : List Bool :=
   encodeNat H.dimension ++ encodeNat H.tuples.length ++ H.tuples.flatMap encodeTuple
 
-/-- Every admissible nonzero formula with at most `s` nodes has an invertible value at some
-substitution on the list. -/
+/-- Every nonzero formula with at most `s` nodes has an invertible value at some substitution
+on the list. A nonzero witness already supplies a point in the domain. -/
 def Hits {n : ℕ} (s : ℕ) (H : Output n) : Prop :=
-  ∀ f : Formula n, f.nodeCount ≤ s → Admissible f → Nonzero f →
+  ∀ f : Formula n, f.nodeCount ≤ s → Nonzero f →
     ∃ X ∈ H.tuples, ∃ v, Evaluates f X v ∧ IsUnit v
 
 end Cslib.Circuits.Rational

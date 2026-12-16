@@ -460,7 +460,7 @@ private theorem symAndThr_combined_bound_fast {dr df c_rm db c : ℕ}
     have hns := Nat.size_le_self x.n
     have hMs : x.gates.length.size ≤ (fastLen x).size := by
       rw [← evalParams_M x]
-      exact Nat.size_le_size (fastLen_dom x).2.2.2.2.1
+      exact Nat.size_le_size (fastLen_dom x).M_le
     dsimp only [metaW, fastWidth] at hfw' ⊢
     omega
   have hpow_le (k : ℕ) (hk : 3 * k ≤ c) : (61 * P ^ 3) ^ k ≤ 65 ^ c * P ^ c := by

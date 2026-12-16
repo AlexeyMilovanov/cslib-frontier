@@ -317,6 +317,30 @@ private def andFirstTwoCREW : UniformBoolCREWFamily 0 where
       (ComputableInSpace.budget_const (encB := encNat) 0)).of_enc_eq fun s => by
         by_cases h : 2 ≤ s.inputLen <;> simp [h]
 
+-- Cell n starts true, so the write can fire on either value of the input bit.
+private def notFirstCREW : UniformBoolCREWFamily 0 :=
+  { andFirstTwoCREW with
+    scratchInit := true
+    condCell := fun n _ _ => n
+    valOp := fun _ _ _ => .not
+    cells_lt := by
+      intro n t p ht hp
+      dsimp only [andFirstTwoCREW]
+      split_ifs <;> omega
+    inSpace_condCell := encCREWIndex_inputLen_budget (ComputableInSpace.budget_id (.refl _))
+    inSpace_valOp := ComputableInSpace.budget_const (encB := encOp) Op.not }
+
+example : notFirstCREW.language ∈ LogspaceUniformNC 1 ∧
+    [false] ∈ notFirstCREW.language ∧ [true] ∉ notFirstCREW.language := by
+  refine ⟨mem_LUniformNC_succ_of_uniformBoolCREWFamily notFirstCREW ?_, ?_, ?_⟩
+  · intro _ _ _ _ p₁ p₂ hp₁ hp₂ _ _ _ _ _
+    dsimp only [notFirstCREW, andFirstTwoCREW] at hp₁ hp₂
+    omega
+  · change notFirstCREW.evalMem _ 1 1 = true
+    decide
+  · change ¬ (notFirstCREW.evalMem _ 1 1 = true)
+    decide
+
 private theorem andFirstTwoCREW_disjoint : andFirstTwoCREW.DisjointWrites := by
   intro _ _ _ _ p₁ p₂ hp₁ hp₂ _ _ _ _ _
   dsimp only [andFirstTwoCREW] at hp₁ hp₂

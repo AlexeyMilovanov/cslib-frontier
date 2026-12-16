@@ -139,7 +139,7 @@ permanent of `A` to be `b`: the first `A.length + 1` codes are circuits, the las
 evaluates on `A` to a number with bit `i` equal to `b`, and all identity tests of the Laplace
 check hold. -/
 private def certified (b : Bool) :
-    Set ((List (List Bool) × ℕ) × List ChainCode.IntArithCode) :=
+    Set ((List (List Bool) × ℕ) × List IntArithCode) :=
   {y | (ChainCode.chainValid y.1.1.length y.2 &&
     (ChainCode.chainBit (2 ^ (y.1.1.length * y.1.1.length + 1)) y.1 y.2 == b)) = true ∧
     y ∈ {y | ∀ k < y.1.1.length + 1, ChainCode.laplaceQuery y.2 k ∈ IntPIT}}
@@ -154,7 +154,7 @@ private theorem certified_ctt :
 
 private theorem computableInPolyTime_certifiedGuard (b : Bool) :
     ComputableInPolyTime
-      (fun y : (List (List Bool) × ℕ) × List ChainCode.IntArithCode =>
+      (fun y : (List (List Bool) × ℕ) × List IntArithCode =>
         ChainCode.chainValid y.1.1.length y.2 &&
           (ChainCode.chainBit (2 ^ (y.1.1.length * y.1.1.length + 1)) y.1 y.2 == b))
       (encProd (encProd encBoolTable encNat) (encList encIntArithCode)) encBool :=
@@ -175,7 +175,7 @@ private theorem certified_mem_NSUBEXP (hPIT : IntPIT ∈ NSUBEXP (encIntArithCir
     fun _ => Iff.rfl
 
 private theorem certified_sound {b : Bool} {x : List (List Bool) × ℕ}
-    {codes : List ChainCode.IntArithCode} (h : (x, codes) ∈ certified b) :
+    {codes : List IntArithCode} (h : (x, codes) ∈ certified b) :
     (ZeroOnePermanent x.1).testBit x.2 = b := by
   obtain ⟨hcheck, htest⟩ := h
   rw [Bool.and_eq_true, beq_iff_eq] at hcheck

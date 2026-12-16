@@ -77,7 +77,7 @@ private theorem matPEntriesOf_bounds (x : SymAndThrInstance) :
       (encNat q.1).length ≤ 12 * (fastWidth x + 1) ∧
       (encIntBin q.2).length ≤ 12 * (fastWidth x + 1) := by
   have hdom := fastLen_dom x
-  have hNM_le := hdom.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have hNM_le := hdom.N₁_mul_M_le
   refine ⟨by
       dsimp only [matPEntriesOf]
       rw [List.length_zipWith, List.length_range]
@@ -108,7 +108,7 @@ private theorem matPEntriesOf_bounds (x : SymAndThrInstance) :
     rw [length_encNat_eq_size]
     have := Nat.size_add_le_max ((idx / (evalParamsOf x).M) * (evalParamsOf x).dIn + o.2)
       (Nat.ofDigits (evalParamsOf x).B v)
-    have hmul := encNat_mul_add_le_fastWidth x hidx_le hdom.2.2.2.2.2.2.2.1 ho2_le
+    have hmul := encNat_mul_add_le_fastWidth x hidx_le hdom.dIn_le ho2_le
     rw [length_encNat_eq_size] at hmul
     dsimp only [fastWidth] at hbb_sz ⊢; omega
   have hv_sz : (encIntBin (1 : ℤ)).length ≤ 2 := by rw [length_encIntBin]; decide
@@ -122,7 +122,7 @@ private theorem box_matPEntriesOf :
   obtain ⟨dbkt, hbkt⟩ := box_bktVecTableOf
   have hNM_le (x : SymAndThrInstance) :
       (evalParamsOf x).N₁ * (evalParamsOf x).M ≤ fastLen x :=
-    (fastLen_dom x).2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    (fastLen_dom x).N₁_mul_M_le
   have hNM_poly : ComputableInPolyTime (fun p : EvalParams => p.N₁ * p.M) encEvalParams encNat :=
     by polytime
   obtain ⟨drNM, hrNM⟩ := box_evalRange hNM_poly hNM_le
@@ -133,7 +133,7 @@ private theorem box_matPEntriesOf :
     ⟨1, fun x => by
       dsimp only
       rw [gateOffsetsFrom_spec, List.length_map, List.length_range, ← evalParams_M x]
-      have := (fastLen_dom x).2.2.2.2.1
+      have := (fastLen_dom x).M_le
       omega⟩
     ⟨5, fun x _ ho => (gateOffsets_mem_bounds x ho).2.2⟩
     ((BigOLe.of_le fun _ => by simp only [List.length_map]; exact le_rfl).trans
@@ -176,7 +176,7 @@ private theorem box_matPOf :
   obtain ⟨dent, hent⟩ := box_matPEntriesOf
   have hND_le (x : SymAndThrInstance) :
       (evalParamsOf x).N₁ * (evalParamsOf x).dIn ≤ fastLen x :=
-    (fastLen_dom x).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    (fastLen_dom x).N₁_mul_dIn_le
   obtain ⟨dN1D, hN1D⟩ := box_poly hP (by polytime :
     ComputableInPolyTime (fun p : EvalParams => p.N₁ * p.dIn) encEvalParams encNat)
     box_evalParams_sz
@@ -276,7 +276,8 @@ private theorem colMetaCombOf_bounds (x : SymAndThrInstance) :
   refine ⟨?_, fun q hq => ?_⟩
   · simp only [colMetaCombOf, List.length_append, List.length_map, List.length_range,
       gateOffsetsFrom_spec]
-    have hd := fastLen_dom x
+    have := (fastLen_dom x).dIn_le
+    have := (fastLen_dom x).M_le
     rw [← evalParams_M x]
     omega
   · rcases List.mem_append.mp hq with h1 | h2
@@ -286,7 +287,7 @@ private theorem colMetaCombOf_bounds (x : SymAndThrInstance) :
       have h2s := Nat.size_le_size h2l
       enc_len [Nat.size_eq_bits_len, length_encNat_eq_size, fastWidth]
     · obtain ⟨d, hd, rfl⟩ := List.mem_map.mp h2
-      have hds := Nat.size_le_size ((List.mem_range.mp hd).le.trans (fastLen_dom x).2.2.2.2.2.2.2.1)
+      have hds := Nat.size_le_size ((List.mem_range.mp hd).le.trans (fastLen_dom x).dIn_le)
       enc_len [Nat.size_eq_bits_len, length_encNat_eq_size, fastWidth]
 
 private theorem box_colMetaSorted :
@@ -296,7 +297,7 @@ private theorem box_colMetaSorted :
   obtain ⟨dp, hP⟩ := box_evalParamsOf
   obtain ⟨doff, hoff⟩ := box_gateOffsetsFrom
   have hD := encEvalParams_dIn_inO.comp_linear hP
-  obtain ⟨drD, hrD⟩ := box_listRange_le hD fun x => (fastLen_dom x).2.2.2.2.2.2.2.1
+  obtain ⟨drD, hrD⟩ := box_listRange_le hD fun x => (fastLen_dom x).dIn_le
   let encIt := encProd encBits (encSum (encProd encNat encNat) encNat)
   have hf1 : ComputableInPolyTime (fun c : ℕ × ℕ =>
       (false :: Nat.bits c.2, (Sum.inl c : (ℕ × ℕ) ⊕ ℕ))) (encProd encNat encNat) encIt :=
@@ -312,21 +313,21 @@ private theorem box_colMetaSorted :
     ⟨1, fun x => by
       dsimp only
       rw [gateOffsetsFrom_spec, List.length_map, List.length_range, ← evalParams_M x]
-      have := (fastLen_dom x).2.2.2.2.1
+      have := (fastLen_dom x).M_le
       omega⟩
     ⟨5, fun x _ ho => (gateOffsets_mem_bounds x ho).2.2⟩
   obtain ⟨dm2, hm2⟩ := computableInO_streamMap_box hrD hf2
-    (range_len_bigO fun x => (fastLen_dom x).2.2.2.2.2.2.2.1)
-    ⟨1, encNat_mem_range_le fun x => (fastLen_dom x).2.2.2.2.2.2.2.1⟩
+    (range_len_bigO fun x => (fastLen_dom x).dIn_le)
+    ⟨1, encNat_mem_range_le fun x => (fastLen_dom x).dIn_le⟩
   have hsz1 : ComputableInPolyTime (fun n : ℕ => n.size + 1) encNat encNat :=
     binary_add' (unary_to_binary.comp binary_size) (const 1)
   obtain ⟨db, hb⟩ := box_poly hD hsz1
-    (encNat_le_fastWidth fun x => (fastLen_dom x).2.2.2.2.2.2.2.1)
+    (encNat_le_fastWidth fun x => (fastLen_dom x).dIn_le)
   obtain ⟨drs, _, hrs⟩ := computableInO_radixSortLSB_box hb (computableInO_append_box hm1 hm2)
     (BigOLe.refl _)
     ⟨2, fun x => by
       dsimp only [Function.comp_apply]
-      have := Nat.size_le_size (fastLen_dom x).2.2.2.2.2.2.2.1
+      have := Nat.size_le_size (fastLen_dom x).dIn_le
       dsimp only [fastWidth]; omega⟩
     ⟨2, fun x => (colMetaCombOf_bounds x).1⟩ ⟨10, fun x q hq => (colMetaCombOf_bounds x).2 q hq⟩
   exact ⟨drs, hrs.of_enc_eq fun _ => rfl⟩
@@ -389,8 +390,8 @@ private theorem colMetaOf_bounds (x : SymAndThrInstance) :
       rw [(perm_radixSortLSB _ _).length_eq, List.length_append, List.length_map, List.length_map,
         gateOffsetsFrom_spec, List.length_map, List.length_range, List.length_range,
         ← evalParams_M x]
-      have := hdom.2.2.2.2.1
-      have := hdom.2.2.2.2.2.2.2.1
+      have := hdom.M_le
+      have := hdom.dIn_le
       omega), fun c hc => ?_⟩
   obtain ⟨h1, k, d, hd, h2⟩ := (colMetaScan_bounds (0, 0) _).2.2.2 c hc
   have hc1 : c.1 ≤ fastLen x := by
@@ -410,7 +411,7 @@ private theorem colMetaOf_bounds (x : SymAndThrInstance) :
     · obtain ⟨d', hd', heq⟩ := List.mem_map.mp hr'
       have hd_eq : d' = d := Sum.inr.inj (Prod.mk.inj heq).2
       rw [← hd_eq] at h2
-      exact h2.trans ((List.mem_range.mp hd').le.trans hdom.2.2.2.2.2.2.2.1)
+      exact h2.trans ((List.mem_range.mp hd').le.trans hdom.dIn_le)
   have h1s := Nat.size_le_size hc1
   have h2s := Nat.size_le_size hc2
   exact ⟨hc1, hc2, by enc_len [length_encNat_eq_size, fastWidth]⟩
@@ -434,7 +435,7 @@ private theorem matQColMetaOf_mem (x : SymAndThrInstance) {c : ℕ × ℕ}
 private theorem matQIdxLen_le (x : SymAndThrInstance) :
     (evalParamsOf x).dIn * (evalParamsOf x).N₁ ≤ fastLen x := by
   rw [Nat.mul_comm]
-  exact (fastLen_dom x).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  exact (fastLen_dom x).N₁_mul_dIn_le
 
 private theorem polyTime_matQIdxLen :
     ComputableInPolyTime (fun p : EvalParams => p.dIn * p.N₁) encEvalParams encNat := by polytime
@@ -486,8 +487,8 @@ private theorem box_matQBetaVecsOf :
     ⟨4, fun x q hq => by
       obtain ⟨c, hc, idx, _, rfl⟩ := List.exists_of_mem_zipWith hq
       have hdom := fastLen_dom x
-      have h := encNat_mul_add_le_fastWidth x (matQColMetaOf_mem x hc).1 hdom.2.2.2.1
-        ((Nat.mod_lt idx (evalParams_N1_pos x)).le.trans hdom.2.2.1)
+      have h := encNat_mul_add_le_fastWidth x (matQColMetaOf_mem x hc).1 hdom.N₂_le
+        ((Nat.mod_lt idx (evalParams_N1_pos x)).le.trans hdom.N₁_le)
       dsimp only [fastWidth]; omega⟩
 
 private theorem box_matQOf :
@@ -563,7 +564,7 @@ private theorem rectMatMul_mem_enc_le (x : SymAndThrInstance) {z : ℤ}
     exact (Nat.size_le_size (Nat.mul_le_mul_left _ h2)).trans (by simpa using h1)
   have hsum := Int.size_natAbs_sum_le hterm
   rw [List.length_map, List.length_range] at hsum
-  have hDs := Nat.size_le_size (fastLen_dom x).2.2.2.2.2.2.2.1
+  have hDs := Nat.size_le_size (fastLen_dom x).dIn_le
   have hsz : (((List.range (evalParamsOf x).dIn).map fun k =>
       (matPOf x).getD ((idx / (evalParamsOf x).N₁) * (evalParamsOf x).dIn + k) 0 *
       (matQOf x).getD (k * (evalParamsOf x).N₁ + idx % (evalParamsOf x).N₁) 0).sum).natAbs.size ≤
@@ -675,7 +676,7 @@ private theorem computableInO_bulkCountsOf :
   obtain ⟨d_rm, c_rm, hrm⟩ := computableInO_rectMatMulOf
   have hN12_bd (x : SymAndThrInstance) :
       (evalParamsOf x).N₁ * (evalParamsOf x).N₁ ≤ fastLen x :=
-    (fastLen_dom x).2.2.2.2.2.2.2.2.2.1
+    (fastLen_dom x).N₁_mul_N₁_le
   obtain ⟨drN12, hrN12⟩ := box_evalRange (by polytime : ComputableInPolyTime
     (fun p : EvalParams => p.N₁ * p.N₁) encEvalParams encNat) hN12_bd
   obtain ⟨dz, hzip⟩ := box_listZipWith_rm hrm hrN12 (id' (encIn := encProd encIntBin encNat))
@@ -717,11 +718,11 @@ private theorem bndHitsOf_length_le (x : SymAndThrInstance) :
         dsimp only [evalBndCand]; split_ifs <;> simp
       omega
   exact (hfl (bndCandsOf x)).trans
-    (by rw [bndCandsOf_length]; exact (fastLen_dom x).2.2.2.2.2.2.2.2.2.2.2.2.1)
+    (by rw [bndCandsOf_length]; exact (fastLen_dom x).lTot_mul_N₂_mul_bucketSz_le)
 
 private theorem bndIdxLen_le (x : SymAndThrInstance) :
     (evalParamsOf x).lTot * (evalParamsOf x).N₂ * (evalParamsOf x).bucketSz ≤ fastLen x :=
-  (fastLen_dom x).2.2.2.2.2.2.2.2.2.2.2.2.1
+  (fastLen_dom x).lTot_mul_N₂_mul_bucketSz_le
 
 private theorem polyTime_bndIdxLen :
     ComputableInPolyTime (fun p : EvalParams => p.lTot * p.N₂ * p.bucketSz) encEvalParams encNat :=
@@ -777,8 +778,8 @@ private theorem bndPosInfoOf_mem (x : SymAndThrInstance) {pi : Bool × ℕ}
     ((List.mem_range.mp hi).le.trans (bndIdxLen_le x))))
   have hoffs := Nat.size_le_size ((Nat.mod_le idx (evalParamsOf x).bucketSz).trans
     ((List.mem_range.mp hi).le.trans (bndIdxLen_le x)))
-  have hN1s := Nat.size_le_size hdom.2.2.1
-  have hbks := Nat.size_le_size hdom.2.2.2.2.2.2.2.2.1
+  have hN1s := Nat.size_le_size hdom.N₁_le
+  have hbks := Nat.size_le_size hdom.bucketSz_le
   have h2 : (encNat (((idx / (evalParamsOf x).bucketSz) / (evalParamsOf x).N₂) *
       (evalParamsOf x).N₁ + ((β - 1) * (evalParamsOf x).bucketSz +
       idx % (evalParamsOf x).bucketSz))).length ≤ 6 * (fastWidth x + 1) := by
@@ -870,14 +871,14 @@ private theorem box_bndAOf :
     ⟨1, fun x => by
       dsimp only
       rw [(sortedABktOf_bounds x).1]
-      have := (fastLen_dom x).2.2.2.2.2.2.2.2.2.2.1
+      have := (fastLen_dom x).lTot_mul_N₁_le
       omega⟩
     ⟨36, fun x q hq => ((sortedABktOf_bounds x).2 q hq).2.2⟩
   exact computableInO_listMap_getD_box (0 : ℕ) hsb_a hpi2 fastLen_size_bigO
     ⟨1, fun x => by
       dsimp only
       rw [List.length_map, (sortedABktOf_bounds x).1]
-      have := (fastLen_dom x).2.2.2.2.2.2.2.2.2.2.1
+      have := (fastLen_dom x).lTot_mul_N₁_le
       omega⟩
     ⟨1, fun x a ha => by
       obtain ⟨q, hq, rfl⟩ := List.mem_map.mp ha
@@ -918,7 +919,7 @@ private theorem bndCandPart1Of_bounds (x : SymAndThrInstance) :
     rw [length_encNat_eq_size]
     have := Nat.size_le_size
       ((Nat.mod_lt (idx / (evalParamsOf x).bucketSz) (evalParams_N2_pos x)).le.trans
-        (fastLen_dom x).2.2.2.1)
+        (fastLen_dom x).N₂_le)
     dsimp only [fastWidth]; omega
   have h3 := (bndLtfEntriesOf_mem x he).2
   have h4 := (bndAOf_mem x ha).2
@@ -962,7 +963,7 @@ private theorem box_bndCandPart1Of :
         rw [length_encNat_eq_size]
         have := Nat.size_le_size
           ((Nat.mod_lt (idx / (evalParamsOf x).bucketSz) (evalParams_N2_pos x)).le.trans
-            (fastLen_dom x).2.2.2.1)
+            (fastLen_dom x).N₂_le)
         dsimp only [fastWidth]; omega
       enc_len⟩
     ((BigOLe.of_le fun _ => by
@@ -1030,7 +1031,7 @@ private theorem box_bndBktForOf :
     ⟨6, fun x e he => (bndLtfEntriesOf_mem x he).2⟩
     fun x a ha e he => by
       have h := encNat_mul_add_le_fastWidth x (bndAOf_mem x ha).1
-        (fastLen_dom x).2.2.2.2.1 (bndLtfEntriesOf_mem x he).1
+        (fastLen_dom x).M_le (bndLtfEntriesOf_mem x he).1
       dsimp only [fastWidth]; omega
 
 private def bndBktBetaForOf (x : SymAndThrInstance) : List (List ℕ × List ℕ) :=
@@ -1064,9 +1065,9 @@ private theorem box_bndBktBetaForOf :
     hr_len ⟨1, encNat_mem_range_le bndIdxLen_le⟩
     fun x e he idx _ => by
       have hdom := fastLen_dom x
-      have h := encNat_mul_add_le_fastWidth x (bndLtfEntriesOf_mem x he).1 hdom.2.2.2.1
+      have h := encNat_mul_add_le_fastWidth x (bndLtfEntriesOf_mem x he).1 hdom.N₂_le
         ((Nat.mod_lt (idx / (evalParamsOf x).bucketSz) (evalParams_N2_pos x)).le.trans
-          hdom.2.2.2.1)
+          hdom.N₂_le)
       dsimp only [fastWidth]; omega
   exact (box_zipPair hbktFor hbetFor
     ((BigOLe.of_le fun _ => by
@@ -1132,7 +1133,7 @@ private theorem box_bndCandPart2Of :
       (by dsimp only [maxGateEnc, fastWidth]; omega)⟩
   obtain ⟨dgFor, hgFor⟩ := computableInO_listMap_getD_box ([] : List IntLTFCode) box_gates hjL
     fastLen_size_bigO
-    ⟨1, fun x => by dsimp only; rw [← evalParams_M x]; have := (fastLen_dom x).2.2.2.2.1; omega⟩
+    ⟨1, fun x => by dsimp only; rw [← evalParams_M x]; have := (fastLen_dom x).M_le; omega⟩
     hgate_mem
     ((BigOLe.of_le fun _ => by simp only [List.length_map]; exact le_rfl).trans heL_len)
     ⟨1, fun x j hj => by
@@ -1217,7 +1218,7 @@ private theorem boundaryCombOf_bounds (x : SymAndThrInstance) :
   refine ⟨by
       simp only [boundaryCombOf, List.length_append, List.length_map, length_allMasks]
       have := bndHitsOf_length_le x
-      have := (fastLen_dom x).1
+      have := (fastLen_dom x).pow_le
       omega, fun q hq => ?_⟩
   rcases List.mem_append.mp hq with h1 | h2
   · obtain ⟨c, _, hqc⟩ := List.mem_flatMap.mp h1
@@ -1258,7 +1259,7 @@ private theorem box_boundaryCountsOf :
   have hm_bd : (fun x : SymAndThrInstance =>
       (encSymAndThrInstance x).length + 2 ^ x.n * (x.n + 1) ^ dm) ≼ fastBox dm :=
     BigOLe.linearPolyBox_base.add (BigOLe.mul_pow_linearPolyBox
-      ⟨1, fun x => by dsimp only; have := (fastLen_dom x).1; omega⟩
+      ⟨1, fun x => by dsimp only; have := (fastLen_dom x).pow_le; omega⟩
       ⟨1, fun x => by dsimp only [fastWidth]; omega⟩ le_rfl)
   have hm : ComputableInO (fun x : SymAndThrInstance => allMasks x.n)
       encSymAndThrInstance (encList encBits) (fastBox dm) (fastBox dm) :=
@@ -1266,7 +1267,7 @@ private theorem box_boundaryCountsOf :
   obtain ⟨dsent, hsent⟩ := computableInO_streamMap_box hm
     (by polytime : ComputableInPolyTime (fun bs : List Bool => (bs, true))
       encBits (encProd encBits encBool))
-    ⟨1, fun x => by dsimp only; rw [length_allMasks]; have := (fastLen_dom x).1; omega⟩
+    ⟨1, fun x => by dsimp only; rw [length_allMasks]; have := (fastLen_dom x).pow_le; omega⟩
     ⟨1, fun x bs hbs => by
       rw [allMasks_eq, List.mem_map] at hbs
       obtain ⟨_, _, rfl⟩ := hbs
@@ -1311,7 +1312,7 @@ private theorem bulkCountsOf_bounds (x : SymAndThrInstance) :
         exact (List.length_filter_le _ _).trans (by simp)
       rw [length_rectMatMul] at h1
       dsimp only [matMulInputOf] at h1
-      exact h1.trans (fastLen_dom x).2.2.2.2.2.2.2.2.2.1, fun v hv => ?_⟩
+      exact h1.trans (fastLen_dom x).N₁_mul_N₁_le, fun v hv => ?_⟩
   dsimp only [bulkCountsOf, buildBulkCounts] at hv
   obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hv
   obtain ⟨z, hz, _, _, hqe⟩ := List.exists_of_mem_zipWith (List.mem_filter.mp hq).1
