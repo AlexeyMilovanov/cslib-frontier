@@ -202,6 +202,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Quantum.QueryHybrid
 public import CslibFrontier.DataStructure.PriorityQueue.BinaryHeap.Native.Read
 public import CslibFrontier.Computability.Probabilistic.Oracle.Time
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Stability
+public import CslibFrontier.Foundations.Geometry.Euclidean.SphericalDesign
 public import CslibFrontier.Computability.WordRAM.ListArray
 public import CslibFrontier.Foundations.Data.BitString.DeltaMatroid.Operations
 public import CslibFrontier.Computability.Circuit.Arithmetic.Dictionary
@@ -3532,6 +3533,7 @@ public import CslibFrontier.Algorithms.Lean.Sort.Bitonic.ZeroOne
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.FrozenReference
 public import CslibFrontier.Computability.Probabilistic.BoundedUniform
 public import CslibFrontier.Foundations.Combinatorics.PartitionCount.Basic
+public import CslibFrontier.Foundations.Analysis.Lattice.ClassicalSphericalDesigns
 public import CslibFrontier.Probability.PMF.RealExpect
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.StrongProduct
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.RadixRounds
@@ -13182,6 +13184,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Word.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelNormalForm
 public import CslibFrontier.Crypto.Protocols.MPC.OTMultiplication
 public import CslibFrontier.Foundations.Geometry.ArcHomotopy
+public import CslibFrontier.Foundations.Data.Finset.SymmOffDiag
 public import CslibFrontier.Crypto.Computational.OneWay.Concrete
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 public import CslibFrontier.Computability.Complexity.Reduction.TruthTable.Composition
@@ -17327,6 +17330,7 @@ public import CslibFrontier.Computability.Circuit.Monotone.STConnectivityUpperBo
 public import CslibFrontier.GameTheory.Bimatrix.LemkeHowson
 public import CslibFrontier.Crypto.Protocols.MPC.Composition.HybridPPT.System
 public import CslibFrontier.Crypto.Protocols.BCS.Interactive
+public import CslibFrontier.Foundations.Geometry.Euclidean.RademacherShellAveraging
 public import CslibFrontier.Crypto.Primitives.AuthCodes.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.SimBounds
 public import CslibFrontier.Computability.PCP.Approximation.MaxThreeSAT.Approx
