@@ -3025,6 +3025,14 @@ Lijie Chen, Ce Jin and R. Ryan Williams.
 *Proceedings of the 52nd Annual ACM SIGACT Symposium on Theory of Computing (STOC 2020)*, 1335–1348, 2020; full version ECCC TR20-065 (bibliography key `ChenJinWilliams2020`). https://doi.org/10.1145/3357713.3384283 . Bibliographic metadata and abstract summary (sharp thresholds for explicit obstructions against De Morgan formulas at `n ^ (2 + ε)` and their equivalence to polynomial-size explicit obstructions and `E ⊄ SIZE[2 ^ o(n)]`) were checked via secondary search records on 2026-12-07 UTC; the full PDF text was not inspected locally in this pass, so no internal theorem or page locators are attributed here.
 Cited in [ExplicitObstructions.lean](../CslibFrontier/Computability/Complexity/ExplicitObstructions.lean).
 
+<a id="chentalwang2026"></a>
+## chentalwang2026
+
+Lijie Chen, Avishay Tal and Yichuan Wang.
+*Super-quadratic Lower Bounds for Depth-2 Linear Threshold Circuits*.
+ECCC TR26-039, dated 14 March 2026 (bibliography key `ChenTalWang2026`). https://eccc.weizmann.ac.il/report/2026/039/ . Checked against the ECCC PDF (24 pages) on 2026-12-12 UTC: Section 5.1, Lemma 5.1 (p. 12: the collection `P_{r,a}`, `r ∈ [2^(n^(ε/100))]`, `a ∈ [n^(10 log n)]`, for `m = O(n^(2.5−ε))`; item 1, degree at most `n^(1−ε/6)` and output time `O(2^(n^(1−ε/6)))`; item 2, for every subcube of dimension at most `n^(2−ε/2)` and every `r` an advice `a(X,r)` with `Pr_r[1hotSUM(x) = P_{r,a(X,r)}(x)] ≥ 1 − 2^(−n^(ε/500))` for each `x ∈ X`, and `a(X,r)` computable in deterministic polynomial time) and its proof (pp. 12–15: `2 log n + 1` nested layers with `n^(ε/200)`-wise independent selection, advice entries `|a_i| ≤ n^2.5`, backward recursion over the layers).
+The running-time clauses are not formalized; see [ListApproximation.lean](../CslibFrontier/Computability/Circuit/Boolean/Threshold/ChenTalWang/ListApproximation.lean).
+
 <a id="chentellwilliams2023"></a>
 ## chentellwilliams2023
 
