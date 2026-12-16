@@ -530,6 +530,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle.PolyTime
 public import CslibFrontier.Computability.Complexity.Problems.STCON.LayeredCallback
 public import CslibFrontier.Algorithms.ThreeSum.SubsetConv.Parameters
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ConstantDepthGenerator
+public import CslibFrontier.Probability.LampChart.LampClass
 public import CslibFrontier.Algorithms.CommunityDetection.IntegerCentering
 public import CslibFrontier.MachineLearning.PACLearning.Compression.MoranYehudayoff
 public import CslibFrontier.Computability.Distributed.CRDT.Counters
