@@ -56,6 +56,9 @@ result-entry Lean modules (excluding `CslibFrontierResults/Registry.lean`), `ref
 variable `FORCE_FULL_CI=1` to schedule full selection on every event. On `pull_request` runs,
 `source-checks` (and local `scripts/check.sh`) runs these source-only ratchets against the base
 (in addition to `scripts/check_encoding_readability.py --base REF`):
+`scripts/check_root_namespaces.py --base REF` (also run by `--quick` on changed `CslibFrontier/`
+modules; pushes and merge groups run `--report`) to block newly introduced exported named
+declarations outside `Cslib.*` and `Turing.*`;
 `scripts/check_hardness_assumptions.py --check-locator-ratchet --base REF` to block net-new
 `locator not verified` entries in `scripts/hardness_assumptions_baseline.json` and
 `manual/programs-crypto-and-probability/assumptions.md`;
@@ -192,7 +195,12 @@ Keep `CslibFrontierTests/` for tests that add independent value beyond library c
 
 1. **Path and namespace mirror cslib.** `CslibFrontier/Foundations/Data/Encoding.lean` is destined
    for `Cslib/Foundations/Data/Encoding.lean`; multi-tape machine files use the upstream root
-   namespace `Turing`, everything else `Cslib.*` as upstream does.
+   namespace `Turing`, everything else `Cslib.*` as upstream does. Place Mathlib-candidate
+   declarations under `Cslib.ForMathlib.<OriginalFQN>` rather than directly in shared Mathlib or
+   root namespaces, and keep file-local helpers `private`. Do not use `Cslib.<MathlibNs>` directly,
+   because shadowing a Mathlib namespace under `Cslib` triggers `linter.ambiguousOpen` when both
+   are open. `scripts/check_root_namespaces.py` enforces this on pull requests as a diff-based
+   ratchet, exempting `submitted`, `vendored`, and `merged` upstream copies (rule 5).
 2. **File template:** use the Apache header below, `module`, an `-- upstream:` marker,
    `public import` for API dependencies and plain `import` for proof-only dependencies (newly added
    test files under `CslibFrontierTests/` likewise use `module` —

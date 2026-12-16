@@ -74,6 +74,8 @@ STEPS = (
     Step("Forbid TimeM", ("python3 -B scripts/check_timem.py --report",)),
     Step("Encoding readability ratchet (changed modules)",
          ('python3 -B scripts/check_encoding_readability.py --base "$BASE"',)),
+    Step("Root namespace ratchet (changed modules)",
+         ('python3 -B scripts/check_root_namespaces.py --base "$BASE"',)),
     Step("Hardness assumptions locator ratchet",
          ('python3 -B scripts/check_hardness_assumptions.py --check-locator-ratchet --base "$BASE"',)),
     Step("Reduction witness gap ratchet",
@@ -181,6 +183,8 @@ CI_ONLY = {
         "bump/next dispatches and repair PRs only; emits a warning when docbuild/guide lag on "
         "pending release-day tags while `Documentation pins` stays strict everywhere else",
     "Encoding readability report":
+        "merge groups and main pushes only; reports and always succeeds",
+    "Root namespace report":
         "merge groups and main pushes only; reports and always succeeds",
     "Projection chain report":
         "merge groups and main pushes only; reports and always succeeds",

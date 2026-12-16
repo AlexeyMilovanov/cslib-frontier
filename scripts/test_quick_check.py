@@ -771,6 +771,8 @@ class QuickCheckTests(unittest.TestCase):
         hygiene = [sys.executable, "-B", "scripts/check_hygiene.py", "--check-simp", "--"]
         encoding = ("encoding readability ratchet",
                     [sys.executable, "-B", "scripts/check_encoding_readability.py", "--base", base])
+        root_ns = ("root namespace ratchet",
+                   [sys.executable, "-B", "scripts/check_root_namespaces.py", "--base", base])
         projection = ("projection chain ratchet",
                       [sys.executable, "-B", "scripts/frontier_lint.py", "projections", "--base", base])
         source_lints = ("changed-file source lints (doc-name lint skipped)",
@@ -779,7 +781,7 @@ class QuickCheckTests(unittest.TestCase):
         dead_code = ("dead code (changed files)",
                      [sys.executable, "-B", "scripts/frontier_lint.py", "dead-code", "--base", base])
         pre_labels = ["source hygiene (changed files)", source_lints[0],
-                      "encoding readability ratchet"]
+                      "encoding readability ratchet", "root namespace ratchet"]
         post_labels = [dead_code[0], projection[0]]
         with patch.object(quick, "HYGIENE_ROOTS", ("Demo/", "DemoTests/")), \
              patch.object(quick, "RATCHET_ROOT", "Demo/"):
@@ -794,7 +796,7 @@ class QuickCheckTests(unittest.TestCase):
             self.assertEqual(plan.checks, [
                 ("source hygiene (changed files)",
                  [*hygiene, "Demo/Base.lean", "DemoTests/Client.lean"]), source_lints,
-                encoding])
+                encoding, root_ns])
             self.assertEqual(plan.post_build_checks, [dead_code, projection])
             # A changed baseline already selects its ratchet; each ratchet runs once.
             for baseline in ("scripts/encoding_readability_baseline.json",

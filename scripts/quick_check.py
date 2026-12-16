@@ -32,11 +32,14 @@ class FullCheck(Exception):
 ENCODING_RATCHET = (
     "encoding readability ratchet",
     [sys.executable, "-B", "scripts/check_encoding_readability.py", "--base", "{base}"])
+ROOT_NAMESPACE_RATCHET = (
+    "root namespace ratchet",
+    [sys.executable, "-B", "scripts/check_root_namespaces.py", "--base", "{base}"])
 PROJECTION_RATCHET = (
     "projection chain ratchet",
     [sys.executable, "-B", "scripts/frontier_lint.py", "projections", "--base", "{base}"])
 # The per-module ratchets of CI's `source-checks` job, which read only the library sources.
-RATCHETS = (ENCODING_RATCHET,)
+RATCHETS = (ENCODING_RATCHET, ROOT_NAMESPACE_RATCHET)
 
 # Data files that no Lean gate reads, each with the source-only check that does read it. A change
 # to one runs that check (with `{base}`, the merge base) instead of falling back to the full check.

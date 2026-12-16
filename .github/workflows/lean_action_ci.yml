@@ -156,6 +156,24 @@ jobs:
       - name: "Encoding readability report"
         if: github.event_name != 'pull_request'
         run: python3 -B scripts/check_encoding_readability.py --report
+      # New exported named declarations under CslibFrontier/ must live in Cslib.* (including
+      # Cslib.ForMathlib.* for Mathlib candidates) or Turing.* (#14813; policy/build-and-files.md,
+      # File rules). Pull requests compare against the union of outside-root declarations in the
+      # changed set's base versions so renames and module splits pass without a baseline file;
+      # merge groups and pushes only report. Sources only: no Lean.
+      - name: "Root namespace ratchet (changed modules)"
+        if: github.event_name == 'pull_request'
+        env:
+          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -e
+          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
+          BASE=${BASE:-$RECORDED_BASE}
+          git fetch --no-tags --depth=1 origin "$BASE"
+          python3 -B scripts/check_root_namespaces.py --base "$BASE"
+      - name: "Root namespace report"
+        if: github.event_name != 'pull_request'
+        run: python3 -B scripts/check_root_namespaces.py --report
       # New named assumptions must verify their source locators before landing rather than adding
       # `"locator not verified"` debt to `scripts/hardness_assumptions_baseline.json` or
       # `manual/programs-crypto-and-probability/assumptions.md`. Sources only: no Lean.
