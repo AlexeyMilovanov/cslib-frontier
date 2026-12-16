@@ -3576,6 +3576,7 @@ public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.De
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingIntermediates
 public import CslibFrontier.Computability.Distributed.ConcurrentObjects.Linearizability.Basic
 public import CslibFrontier.Computability.Complexity.Classes.BPP.ExpanderAmplification
+public import CslibFrontier.Computability.WordRAM.Trace.InstructionFetch
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration
 public import CslibFrontier.Logics.FirstOrder.Ordered.LeastFixedPoint
@@ -15689,6 +15690,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.BMR90
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flat.Convexity
 public import CslibFrontier.Foundations.Combinatorics.WeightedCut
 public import CslibFrontier.Crypto.Protocols.VOLE.World
+public import CslibFrontier.Computability.WordRAM.UniformRecord
 public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.SpielmanConstants
 public import CslibFrontier.Computability.Complexity.Classes.EXPSPACE
 public import CslibFrontier.Crypto.Computational.GoldwasserMicali.TextbookKeyGen.Concrete
