@@ -77,9 +77,6 @@ abbrev Blow (o : Y) : Type u := Ultralimit (X := Scaled Y) ω fun _ => Rescaled.
 /-- The tip of the blow-up. -/
 noncomputable abbrev tip (o : Y) : Blow o := Ultralimit.base ω fun _ => Rescaled.of o
 
-theorem completeCAT0Space_blow (o : Y) : CompleteCAT0Space (Blow o) :=
-  Ultralimit.completeCAT0Space Nat.hyperfilter_le_atTop
-
 /-- The sequence of the rays at distance `α / (k + 1)` towards `y` is bounded in the blow-up. -/
 private theorem pt_bound (o y : Y) (α : ℝ) :
     ∃ C, ∀ k, dist ((fun _ => Rescaled.of o : ∀ k, Scaled Y k) k)
@@ -304,7 +301,6 @@ private theorem denseRange_incl (o : Y) : DenseRange (incl o) :=
   (denseRange_inclusion_iff subset_closure).2 subset_rfl
 
 instance completeSpace_space (o : Y) : CompleteSpace (Space o) :=
-  haveI := completeCAT0Space_blow o
   isClosed_closure.completeSpace_coe
 
 /-- The dilation of the tangent cone, extended from the cone by continuity. -/
@@ -541,7 +537,7 @@ private theorem eventually_cond (o y : Y) {α : ℝ} (hα : 0 ≤ α) :
     exact Or.inr hK
 
 /-- **The midpoint of two points of the cone lies in the tangent cone.** -/
-private theorem mid_mem_closure_cone (o : Y) [CompleteCAT0Space (Blow o)] {x z : Blow o}
+private theorem mid_mem_closure_cone (o : Y) {x z : Blow o}
     (hx : x ∈ cone o) (hz : z ∈ cone o) : mid x z ∈ closure (cone o) := by
   obtain ⟨y, α, hα, rfl⟩ := hx
   obtain ⟨y', β, hβ, rfl⟩ := hz
@@ -571,13 +567,13 @@ private theorem mid_mem_closure_cone (o : Y) [CompleteCAT0Space (Blow o)] {x z :
   set r := ((K : ℝ) + 1) * dist o w
   refine ⟨pt o w r, pt_mem_cone o w (by positivity), ?_⟩
   have hmid : mid (pt o y α) (pt o y' β) = Ultralimit.mk (Ultralimit.midSeq
-      ⟨fun k => Rescaled.of (ray o y (max α 0 / ((k : ℝ) + 1))), pt_bound o y α⟩
-      ⟨fun k => Rescaled.of (ray o y' (max β 0 / ((k : ℝ) + 1))), pt_bound o y' β⟩) :=
+      ⟨fun k : ℕ => Rescaled.of (ray o y (max α 0 / ((k : ℝ) + 1))), pt_bound o y α⟩
+      ⟨fun k : ℕ => Rescaled.of (ray o y' (max β 0 / ((k : ℝ) + 1))), pt_bound o y' β⟩) :=
     Ultralimit.mid_mk _ _
   rw [hmid]
   have hsq : dist (Ultralimit.mk (Ultralimit.midSeq
-      ⟨fun k => Rescaled.of (ray o y (max α 0 / ((k : ℝ) + 1))), pt_bound o y α⟩
-      ⟨fun k => Rescaled.of (ray o y' (max β 0 / ((k : ℝ) + 1))), pt_bound o y' β⟩))
+      ⟨fun k : ℕ => Rescaled.of (ray o y (max α 0 / ((k : ℝ) + 1))), pt_bound o y α⟩
+      ⟨fun k : ℕ => Rescaled.of (ray o y' (max β 0 / ((k : ℝ) + 1))), pt_bound o y' β⟩))
       (pt o w r) ^ 2 ≤ (g K ^ 2 - L ^ 2) / 4 := by
     refine le_of_tendsto_of_tendsto ((Ultralimit.tendsto_dist_mk _ _).pow 2)
       (((tendsto_const_nhds (x := g K ^ 2)).sub (hg.pow 2)).div_const 4) ?_
@@ -589,14 +585,14 @@ private theorem mid_mem_closure_cone (o : Y) [CompleteCAT0Space (Blow o)] {x z :
       max_eq_left (by positivity : (0 : ℝ) ≤ r)]
     exact sq_dist_mid_le o y y' hα hβ hk hKy hKy'
   have hlt : dist (Ultralimit.mk (Ultralimit.midSeq
-      ⟨fun k => Rescaled.of (ray o y (max α 0 / ((k : ℝ) + 1))), pt_bound o y α⟩
-      ⟨fun k => Rescaled.of (ray o y' (max β 0 / ((k : ℝ) + 1))), pt_bound o y' β⟩))
+      ⟨fun k : ℕ => Rescaled.of (ray o y (max α 0 / ((k : ℝ) + 1))), pt_bound o y α⟩
+      ⟨fun k : ℕ => Rescaled.of (ray o y' (max β 0 / ((k : ℝ) + 1))), pt_bound o y' β⟩))
       (pt o w r) ^ 2 < ε ^ 2 := by
     linarith
   exact (pow_lt_pow_iff_left₀ dist_nonneg hε.le two_ne_zero).1 hlt
 
 /-- **The tangent cone is convex** in the blow-up: it contains the midpoints of its points. -/
-theorem mid_mem_space (o : Y) [CompleteCAT0Space (Blow o)] {x z : Blow o}
+theorem mid_mem_space (o : Y) {x z : Blow o}
     (hx : x ∈ closure (cone o)) (hz : z ∈ closure (cone o)) : mid x z ∈ closure (cone o) := by
   have h := map_mem_closure₂ continuous_mid hx hz fun a ha b hb => mid_mem_closure_cone o ha hb
   rwa [closure_closure] at h

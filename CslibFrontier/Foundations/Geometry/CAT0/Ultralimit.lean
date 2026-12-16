@@ -21,7 +21,7 @@ Two of the closure properties of the classes of Hadamard spaces in
 
 * the *rescaling* `Cslib.CAT0.Rescaled c Y` of a metric space by `c > 0`, with distance `c d`
   (`Cslib.CAT0.Rescaled.completeCAT0Space`): the CN inequality is homogeneous of degree two;
-* the pointed *ultralimit* of complete CAT(0) spaces along a non-principal ultrafilter
+* the pointed *ultralimit* of complete CAT(0) spaces along any ultrafilter
   (`Cslib.Ultralimit.completeCAT0Space`): the midpoints of the terms are a midpoint in the limit,
   and the CN inequality passes to the limit.
 
@@ -126,7 +126,7 @@ namespace Ultralimit
 
 open CAT0
 
-variable {X : ℕ → Type*} [∀ k, MetricSpace (X k)] {ω : Ultrafilter ℕ} {o : ∀ k, X k}
+variable {ι : Type*} {X : ι → Type*} [∀ k, MetricSpace (X k)] {ω : Ultrafilter ι} {o : ∀ k, X k}
 
 /-- The midpoints of the terms of two bounded sequences. -/
 @[expose] noncomputable def midSeq [∀ k, CompleteCAT0Space (X k)] (x v : Seq ω o) : Seq ω o :=
@@ -139,11 +139,10 @@ variable {X : ℕ → Type*} [∀ k, MetricSpace (X k)] {ω : Ultrafilter ℕ} {
     linarith [dist_triangle_left (x.val k) (v.val k) (o k), hx k, hv k,
       dist_nonneg (x := o k) (y := x.val k), dist_nonneg (x := o k) (y := v.val k)]⟩
 
-/-- **Ultralimits of complete CAT(0) spaces** along a non-principal ultrafilter are complete
-CAT(0) spaces. -/
-theorem completeCAT0Space [∀ k, CompleteCAT0Space (X k)] (hω : (ω : Filter ℕ) ≤ atTop) :
+/-- **Ultralimits of complete CAT(0) spaces** along any ultrafilter are complete CAT(0) spaces. -/
+instance completeCAT0Space [∀ k, CompleteCAT0Space (X k)] :
     CompleteCAT0Space (Ultralimit ω o) where
-  toCompleteSpace := completeSpace hω
+  toCompleteSpace := completeSpace_of_complete
   exists_mid x v := by
     obtain ⟨x, rfl⟩ := mk_surjective x
     obtain ⟨v, rfl⟩ := mk_surjective v
@@ -155,8 +154,8 @@ theorem completeCAT0Space [∀ k, CompleteCAT0Space (X k)] (hω : (ω : Filter �
     exact isPointAt_mid (x.val k) (v.val k) (z.val k)
 
 /-- **The midpoint in an ultralimit** is the ultralimit of the midpoints. -/
-theorem mid_mk [∀ k, CompleteCAT0Space (X k)] [CompleteCAT0Space (Ultralimit ω o)]
-    (x v : Seq ω o) : mid (mk x) (mk v) = mk (midSeq x v) := by
+theorem mid_mk [∀ k, CompleteCAT0Space (X k)] (x v : Seq ω o) :
+    mid (mk x) (mk v) = mk (midSeq x v) := by
   symm
   refine (isPointAt_mid (mk x) (mk v)).eq_of_dist ?_ ?_
   · refine tendsto_nhds_unique (tendsto_dist_mk x (midSeq x v)) ?_
