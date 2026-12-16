@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Crypto.Protocols.UC.Quantum.ComputationalDummyCertificate
 import CslibFrontier.Crypto.Protocols.UC.Quantum.ComputationalTester
+import CslibFrontier.Crypto.Protocols.UC.Quantum.ComputationalCounters
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Reply
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Classical
 import CslibFrontier.Crypto.Protocols.UC.Quantum.ComputationalClassical
@@ -1137,6 +1138,51 @@ example (X : Family boundaryBit networkBit) :
     | inr => exact (hr (Set.mem_range_self y)).trans (Nat.le_add_left _ _)
   · intro A ha
     exact ⟨A, ha.importBounded, fun _ _ hz => hz, fun _ _ _ => Close.of_eval_eq fun _ _ => rfl⟩
+
+private theorem forward_state :
+    Adversary.CounterState (B := dummyBoundary w) w (dummyAdversary w) := by
+  obtain ⟨m, hg, h⟩ := exists_forwardCertificate (n := 1) (lend := w.lend)
+    (.const (.net routedBit)) (ComputableInPolyTime.const 0)
+  exact ⟨m, hg, fun C => CounterCodec.Fits.bounded 0
+    (by intro k s; rw [Polynomial.eval_zero]; exact (h k C s).le)⟩
+
+-- The forwarding certificate is stable under a second input-reading relay.
+example : Adversary.CounterState (B := dummyBoundary w) w
+    (compSim (B := dummyBoundary w) (w := w) (dummyAdversary w) (dummyAdversary w)) := by
+  have norm : w.words.UniformNormalization := .const (.net routedBit)
+  exact forward_state.forward (dummyAdversary_replyBounded w norm) norm
+    (ComputableInPolyTime.const 0)
+
+-- The counter rule uses a forwarder and needs no imported-call bound on A.
+example (X : Family boundaryBit networkBit) : EmulatesOn (Profile.all w) (Profile.all w) X X := by
+  have norm : w.words.UniformNormalization := .const (.net routedBit)
+  have card : HasLendCard 1 w.words w.card := ComputableInPolyTime.const 0
+  have child : Witness (Profile.all (B := dummyBoundary w) w) (Profile.all (B := dummyBoundary w) w)
+      (X.onDummy w) (X.onDummy w) (dummyAdversary w) (dummyAdversary w) :=
+    ⟨Profile.eligible_all_dummy w norm card, fun _ _ hz => hz,
+      fun _ _ _ => Close.of_eval_eq fun _ _ => rfl⟩
+  intro A ha
+  refine ⟨_, child.of_dummy_counters_all forward_state ha
+    (dummyAdversary_replyBounded w norm)
+    (.const (.net partyBit)) (ComputableInPolyTime.const 0) ?_⟩
+  obtain ⟨r, hr⟩ := (Set.finite_range (fun x => (routedBit.reply x).length)).bddAbove
+  exact ⟨fun _ => r, .const _, fun _ _ _ _ x _ => hr (Set.mem_range_self x.1)⟩
+
+private def ticks : WordCodec ℕ where
+  enc := encUnary
+  decode := List.length
+  decode_enc := by intro i; exact List.length_replicate
+
+-- Two counters satisfy the representation condition even though no bound on raw
+-- state width exists at any fixed security parameter.
+example :
+    CounterCodec.Fits (fun _ => ticks.prod ticks) ∧
+      ∀ m : ℕ, ∃ s, m < ((ticks.prod ticks).enc s).length := by
+  have h : CounterCodec.Fits (fun _ => ticks) := CounterCodec.Fits.counter (fun _ i => ⟨i, rfl⟩)
+  refine ⟨h.prod h, fun m => ⟨(m, m), ?_⟩⟩
+  change m < (encProd encUnary encUnary (m, m)).length
+  rw [length_encProd, encUnary_apply, List.length_replicate]
+  omega
 
 end Computational
 
