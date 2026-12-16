@@ -98,6 +98,38 @@ theorem setOpened_bank_self (h : HComAndState) (sender : Fin 2) (ids : List ℕ)
         opened := Function.update (h.hcom.bank sender).opened ids (some val) } := by
   simp [HComAndState.setOpened]
 
+/-- Updating `opened` via `setOpened` leaves `bits` unchanged on both banks. -/
+theorem setOpened_bits (h : HComAndState) (sender : Fin 2) (ids : List ℕ) (v : Bool) (q : Fin 2) :
+    ((h.setOpened sender ids v).hcom.bank q).bits = (h.hcom.bank q).bits := by
+  by_cases hq : q = sender <;> simp [HComAndState.setOpened, hq]
+
+/-- `setOpened` leaves other opening lists (or banks) unchanged. -/
+theorem setOpened_opened_of_ne {h : HComAndState} {sender i : Fin 2} {ids₀ ids : List ℕ} {v : Bool}
+    (hne : i = sender → ids ≠ ids₀) :
+    ((h.setOpened sender ids₀ v).hcom.bank i).opened ids = (h.hcom.bank i).opened ids := by
+  by_cases hi : i = sender
+  · subst hi
+    simp [HComAndState.setOpened, Function.update_of_ne (hne rfl)]
+  · simp [HComAndState.setOpened, Function.update_of_ne hi]
+
+/-- Single `commit` input leaves `opened` unchanged on both banks. -/
+theorem commit_opened (h : HComAndState) (i : Fin 2) (id : ℕ) (b : Bool) (q : Fin 2) :
+    ((h.stepInput i (.commit id b)).2.hcom.bank q).opened = (h.hcom.bank q).opened := by
+  dsimp only [HComAndState.stepInput, HCom2State.stepInput, HComState.stepSender]
+  split_ifs <;> by_cases hq : q = i <;> simp [hq]
+
+/-- Exhaustive three-way case split on the reply of `queryOpen`. -/
+theorem queryOpen_cases (h : HComAndState) (i : Fin 2) (ids : List ℕ) :
+    (h.stepInput i (.queryOpen ids)).1 = none ∨ (h.stepInput i (.queryOpen ids)).1 = some .aborted ∨
+      ∃ v, (h.stepInput i (.queryOpen ids)).1 = some (.openedLin ids v) := by
+  dsimp only [HComAndState.stepInput, HCom2State.stepInput, HComState.stepReceiver]
+  split_ifs
+  · cases (h.hcom.bank (1 - i)).opened ids with
+    | none => exact Or.inl rfl
+    | some v => exact Or.inr (Or.inr ⟨v, rfl⟩)
+  · exact Or.inr (Or.inl rfl)
+  · exact Or.inl rfl
+
 theorem pollCommitsPure_eq_true_iff (party : Fin 2) (slotFn : ℕ → ℕ) (n : ℕ) (h : HComAndState) :
     pollCommitsPure party slotFn n h = true ↔
       ∀ k < n, (h.stepInput party (.queryCommit (slotFn k))).1 =
@@ -173,6 +205,46 @@ theorem setOpenedB2Loop_bits_other (c κ mId j : ℕ) (es ys as : List Bool) :
     refine ⟨fun q => ?_, ?_⟩
     · fin_cases q <;> simp [setOpenedB2Loop, HComAndState.setOpened, hb]
     · simp [setOpenedB2Loop, HComAndState.setOpened, h0]
+
+private theorem ne_of_mem_lt_of_all_ge {c x : ℕ} {l₁ l₂ : List ℕ} (hx : x ∈ l₁) (hlt : x < c)
+    (hge : ∀ y ∈ l₂, c ≤ y) : l₁ ≠ l₂ := fun heq =>
+  Nat.not_le_of_lt hlt (hge x (heq ▸ hx))
+
+/-- `setOpenedPairLoop` preserves `opened ids` whenever `ids` contains a user slot `< c`. -/
+theorem setOpenedPairLoop_opened_of_has_user {c : ℕ} {linY linA : ℕ → Bool → List ℕ}
+    {es ys as : List Bool} {ids : List ℕ} {x : ℕ} (hx : x ∈ ids) (hlt : x < c)
+    (hY : ∀ t e y, y ∈ linY t e → c ≤ y) (hA : ∀ t e y, y ∈ linA t e → c ≤ y) :
+    ∀ n h i, ((setOpenedPairLoop linY linA es ys as n h).hcom.bank i).opened ids =
+      (h.hcom.bank i).opened ids
+  | 0, _, _ => rfl
+  | k + 1, h, i => by
+    dsimp only [setOpenedPairLoop]
+    rw [setOpened_opened_of_ne fun _ => ne_of_mem_lt_of_all_ge hx hlt (hA k _),
+      setOpened_opened_of_ne fun _ => ne_of_mem_lt_of_all_ge hx hlt (hY k _)]
+    exact setOpenedPairLoop_opened_of_has_user hx hlt hY hA k h i
+
+/-- `setOpenedB2Loop` preserves `opened ids` whenever `ids` contains a user slot `< c`. -/
+theorem setOpenedB2Loop_opened_of_has_user {c κ mId j : ℕ} {es ys as : List Bool}
+    {ids : List ℕ} {x : ℕ} (hx : x ∈ ids) (hlt : x < c) :
+    ∀ n h i, ((setOpenedB2Loop c κ mId j es ys as n h).hcom.bank i).opened ids =
+      (h.hcom.bank i).opened ids
+  | 0, _, _ => rfl
+  | k + 1, h, i => by
+    dsimp only [setOpenedB2Loop]
+    rw [setOpened_opened_of_ne fun _ heq => by
+      have hy : x ∈ linB2 c κ mId j k (es.getD k false) (ys.getD k false) := heq ▸ hx
+      simp only [linB2, List.mem_cons, List.mem_append] at hy
+      have hge : c ≤ x := by
+        rcases hy with rfl | hy | hy
+        · exact c_le_slotRecvV ..
+        · split_ifs at hy <;> simp only [List.mem_singleton, List.not_mem_nil] at hy
+          subst hy
+          exact c_le_slotRecvV ..
+        · split_ifs at hy <;> simp only [List.mem_singleton, List.not_mem_nil] at hy
+          subst hy
+          exact c_le_slotChoiceC ..
+      exact Nat.not_le_of_lt hlt hge]
+    exact setOpenedB2Loop_opened_of_has_user hx hlt k h i
 
 theorem openCheckPairPure_eq_setOpenedPairLoop {linY linA : ℕ → Bool → List ℕ}
     {es ys as : List Bool} {n : ℕ} {h : HComAndState}
@@ -309,6 +381,25 @@ private theorem stride_pos (κ : ℕ) : 0 < mulSlotStride κ := by
 
 private theorem two_mulOTLen_pos (κ : ℕ) : 0 < 2 * mulOTLen κ := by
   unfold mulOTLen mulCheckReps; omega
+
+/-- Shared stride decomposition for non-head auxiliary slot indices `id ≥ c`. -/
+theorem decodeAux_slot_bounds {c κ id : ℕ} (hid : c ≤ id)
+    (hr0 : (id - c) % mulSlotStride κ ≠ 0) :
+    let m := (id - c) / mulSlotStride κ
+    let r := (id - c) % mulSlotStride κ - 1
+    let j := r / (2 * mulOTLen κ)
+    let off := r % (2 * mulOTLen κ)
+    j < mulCheckReps κ ∧
+      id = c + m * mulSlotStride κ + 1 + j * (2 * mulOTLen κ) + off := by
+  have hSpos := stride_pos κ
+  have hWpos := two_mulOTLen_pos κ
+  have hdiv := Nat.div_add_mod (id - c) (mulSlotStride κ)
+  have hremLt : (id - c) % mulSlotStride κ < 1 + mulCheckReps κ * (2 * mulOTLen κ) :=
+    Nat.mod_lt (id - c) hSpos
+  have hdiv2 := Nat.div_add_mod ((id - c) % mulSlotStride κ - 1) (2 * mulOTLen κ)
+  refine ⟨(Nat.div_lt_iff_lt_mul hWpos).mpr (by omega), ?_⟩
+  rw [Nat.mul_comm _ (mulSlotStride κ), Nat.mul_comm _ (2 * mulOTLen κ)]
+  omega
 
 theorem decodeAuxBit0_slotR (c κ mId : ℕ) (fR : ℕ → Bool) (fMaskR fMaskU : ℕ → ℕ → ℕ → Bool) :
     decodeAuxBit0 c κ fR fMaskR fMaskU (slotR c κ mId) = fR mId := by
