@@ -1551,7 +1551,7 @@ private theorem mem_directedGraph_clauseExit (F : Formula n) (c : Fin F.length) 
     have h := c.isLt
     rw [Numbering.base_size]
     omega⟩
-  have ⟨enabled, dest⟩ := Numbering.baseClauseBridge_basic
+  have ⟨enabled, dest, _⟩ := Numbering.baseClauseBridge_basic
     (r := (relayNames F).length) (n := n) c
   exact mem_directedGraph_odd_base_slot F src (by change (24 * c.val + 17) % 2 = 1; omega)
     enabled dest
