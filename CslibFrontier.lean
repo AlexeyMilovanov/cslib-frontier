@@ -9551,6 +9551,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import CslibFrontier.Computability.Complexity.Polyhedra.VectorPartition
 public import CslibFrontier.Algorithms.WordRAM.MergeSort.Local.Simulation
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.PayloadSlicing
+public import CslibFrontier.Crypto.Computational.ObliviousPolyEval.Concrete
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Replay.WithOracleInput
 public import CslibFrontier.DataStructure.Memory.RecordLink
 public import CslibFrontier.Foundations.Data.BitString.Sign.Xor

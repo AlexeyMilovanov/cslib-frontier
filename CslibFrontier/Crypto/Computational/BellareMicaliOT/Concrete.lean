@@ -13,7 +13,7 @@ public import CslibFrontier.Crypto.Computational.DiffieHellman.WithKey.ControlCo
 public import CslibFrontier.Crypto.Computational.DiffieHellman.WordControlConcrete
 public import CslibFrontier.Crypto.Computational.Encryption.StageControl
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
-import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Crypto.Game.UniformGuess
 import CslibFrontier.Probability.Uniform.Translate
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
@@ -836,13 +836,12 @@ theorem bmOTZeroCRSEnv_advantage_lower (F : DecodablePrimeOrderGroupFamily) (d :
     rw [bmOTZeroCRSEnv_real_eq, Game.advantage_comm]
     exact F.toPrimeOrderGroupFamily.advantage_bind_sampleExp_le n d
       (fun c => PMF.pure (decide (c = 0)))
-  have hpreal : Game.succProbability Preal = (F.order d : ℝ≥0)⁻¹ := by
-    simp [Game.succProbability, Preal, U, ZMod.card]
-  have hpideal : Game.succProbability Pideal = ((F.order d : ℝ≥0)⁻¹) * ((F.order d : ℝ≥0)⁻¹) := by
-    rw [Game.succProbability, show Pideal true = (F.order d : ℝ≥0∞)⁻¹ * (F.order d : ℝ≥0∞)⁻¹ by
-      simpa [Pideal, U, PMF.uniformOfFintype_apply, ZMod.card] using
-        PMF.bind_bind_pure_decide_eq_and_decide_eq_apply_true U U 0 1]
-    simp
+  have hu : Game.advantage Preal Pideal =
+      nnDist (F.order d : ℝ≥0)⁻¹ ((F.order d : ℝ≥0)⁻¹ * (F.order d : ℝ≥0)⁻¹) := by
+    change Game.advantage (U.map fun c => decide (c = 0))
+        (U.bind fun c => U.map fun u => decide (c = 0) && decide (u = 1)) = _
+    simpa only [U, ZMod.card] using
+      Game.advantage_uniformOfFintype_single_vs_pair_eq_nnDist (0 : ZMod (F.order d)) 0 1
   have htri : Game.advantage Preal Pideal ≤
       1 / 2 ^ n + (Game.advantage
         (bmOTSemiHonestSenderRealGame F (fun _ => PMF.pure d) (bmOTZeroCRSEnv F) n)
@@ -852,8 +851,8 @@ theorem bmOTZeroCRSEnv_advantage_lower (F : DecodablePrimeOrderGroupFamily) (d :
       (bmOTSemiHonestSenderRealGame F (fun _ => PMF.pure d) (bmOTZeroCRSEnv F) n),
       (bmOTSemiHonestSenderIdealGame F (fun _ => PMF.pure d) (bmOTZeroCRSEnv F) n)
       using [h1, le_rfl, bmOTZeroCRSEnv_ideal_advantage_unif F d n]
-  simpa [Game.advantage, hpreal, hpideal] using
-    htri.trans_eq (by rw [add_left_comm, ← add_div]; norm_num)
+  rw [hu] at htri
+  exact htri.trans_eq (by rw [add_left_comm, ← add_div]; norm_num)
 
 /-- **Concrete fixed-group refutation for semi-honest sender privacy:** any concrete finite-control
 bound `ε` on fixed group `d` whose premise `hbelow` drops below
