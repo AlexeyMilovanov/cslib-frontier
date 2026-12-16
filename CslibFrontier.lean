@@ -12584,6 +12584,7 @@ public import CslibFrontier.Crypto.Protocols.Quantum.OneTimePadConcrete
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Carving.Decompositions
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.DrawingClauseVertices
 public import CslibFrontier.Computability.Complexity.Problems.RangeAvoidance.TwoLocal
+public import CslibFrontier.Crypto.Computational.RLWE.ThresholdFHE.Concrete
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyStationary
 public import CslibFrontier.Foundations.Analysis.Fourier.GowersNorm
 public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
@@ -15003,6 +15004,7 @@ public import CslibFrontier.Computability.MCSP.AntiChecker.Oracle.PolyTime
 public import CslibFrontier.Logics.FirstOrder.Operator.PartialFixedPoint
 public import CslibFrontier.Computability.Circuit.SatCount
 public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.GWCramerExtract
+public import CslibFrontier.Crypto.Computational.RLWE.ThresholdFHE.Concrete.Smudging
 public import CslibFrontier.Crypto.Computational.SchnorrSignature.EncodedROM
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PowerSubstitution
 public import CslibFrontier.Algorithms.Lean.CSP.WeightCost
