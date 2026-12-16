@@ -647,6 +647,7 @@ public import CslibFrontier.Foundations.Probability.InvarianceSums
 public import CslibFrontier.Computability.PCP.TwoProverGame.CHSH
 public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.KMPSMatrix
 public import CslibFrontier.DataStructure.Queue.WordRAM.RegisterMetadata
+public import CslibFrontier.Algorithms.LatticeReduction.NormalizedDet
 public import CslibFrontier.Foundations.Combinatorics.Quiver.Path.Chain
 public import CslibFrontier.Algorithms.Lean.Assignment.Auction
 public import CslibFrontier.Logics.Propositional.CNF.ExactOne.ModelCount
@@ -5456,6 +5457,7 @@ public import CslibFrontier.Languages.Digital.RoutingSignature
 public import CslibFrontier.Crypto.Computational.MLDSA.CompressedKeyOnlyPolyTime
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogisticDifference
 public import CslibFrontier.GameTheory.ResourceAllocation.ProjectedEuler.CompactSelection
+public import CslibFrontier.Foundations.Analysis.Lattice.NormalizedDet
 public import CslibFrontier.Foundations.BooleanAnalysis.SparseBranching
 public import CslibFrontier.Computability.PostCorrespondence.Rewrite
 public import CslibFrontier.Computability.Circuit.Boolean.SparseSynthesis
