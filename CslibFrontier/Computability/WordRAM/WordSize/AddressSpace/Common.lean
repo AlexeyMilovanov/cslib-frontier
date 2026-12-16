@@ -34,9 +34,8 @@ clearing, flat-operation lifting, and single-word grow/shrink routines shared by
 
 ## Main results
 
-* `peak_le_left_of_seq`: source peak propagation.
-* `withClear_exec`, `sim_join`: frontier-preserving epilogue folding (supporting relation and
-  scratch-predicate transitions) and sequential composition for `SimPost`.
+* `withClear_exec`: frontier-preserving epilogue folding for `SimPost` (supporting relation and
+  scratch-predicate transitions).
 * `clearList_exec`: `CodeExecPeak` specification for `clearListCode`.
 * `ASPortRel.of_kept`: preservation of `ASPortRel` across steps preserving kept registers and
   address spaces.
@@ -53,7 +52,7 @@ open Cslib.WordRAM.Multiword.Exact (clearCode isRegOnly_clearCode exec_clearCode
 
 variable {ι : Type*} {σ : AddressSpaceSig ι}
 
-/-! ## Peak propagation and simulation postconditions -/
+/-! ## Packed-frontier bounds and simulation postconditions -/
 
 /-- Monotonicity of `Fits w₂ (base + packedWords s w₁ w₂)` in the logical frontier `s`. -/
 theorem fits_packed_mono {base s₁ s₂ w₁ w₂ : ℕ}
@@ -61,17 +60,6 @@ theorem fits_packed_mono {base s₁ s₂ w₁ w₂ : ℕ}
     Fits w₂ (base + packedWords s₁ w₁ w₂) := by
   have := packedWords_mono (w₁ := w₁) (w₂ := w₂) hs le_rfl
   fits
-
-/-- Left peak bound propagated backward through a sequential `CodeExecPeak` continuation. -/
-theorem peak_le_left_of_seq [DecidableEq ι] {B' : Basis} {r w T : ℕ} {S_peak : ι → ℕ}
-    {c₂ : AddressSpace.Code σ B' r} {mid post : AddressSpace.Data ι r → (ι → ℕ) → Prop}
-    (h₂ : ∀ y pk₁, mid y pk₁ →
-      CodeExecPeak w c₂ y (fun z pk₂ => post z (fun p => max (pk₁ p) (pk₂ p))) T)
-    (hpeak : ∀ y pk, post y pk → y.Bounded w → ∀ p, pk p ≤ S_peak p) :
-    ∀ y pk₁, mid y pk₁ → y.Bounded w → ∀ p, pk₁ p ≤ S_peak p := by
-  intro y pk₁ hy hby p
-  obtain ⟨z, pk₂, hpz, hbz⟩ := ((h₂ y pk₁ hy).post_bounded hby).exists_post
-  exact (Nat.le_max_left _ _).trans (hpeak z _ hpz hbz p)
 
 private theorem seq_eq_tail [DecidableEq ι] {R w T₁ T₂ : ℕ}
     {c₁ c₂ : AddressSpace.Code σ .exact R} {x : AddressSpace.Data ι R}
@@ -134,52 +122,6 @@ private theorem mk_sim_same {r R k w₁ w₂ : ℕ} {portIdx : ι → Fin k} {ba
     (hbg : ∀ p a, a < baseOf p → (u.addressSpaces p).mem a = (tgt.addressSpaces p).mem a) :
     SimPost w₁ w₂ portIdx baseOf sizeReg Rel (fun _ => True) tgt post u pk :=
   ⟨⟨src', _, hp, hru, fun p => (hpk p).trans (hfr p)⟩, id, hout, hbg⟩
-
-/-- Reflexive `SimPost` for `skip` and direct loop exits. -/
-theorem sim_refl {r R k w₁ w₂ : ℕ} {portIdx : ι → Fin k} {baseOf : ι → ℕ}
-    {sizeReg : Fin k → Fin R} {Rel : AddressSpace.Data ι r → AddressSpace.Data ι R → Prop}
-    {ScratchZero : AddressSpace.Data ι R → Prop}
-    {src : AddressSpace.Data ι r} {tgt : AddressSpace.Data ι R}
-    {post : AddressSpace.Data ι r → (ι → ℕ) → Prop}
-    (hrel : Rel src tgt)
-    (hfr : ∀ p, (tgt.addressSpaces p).frontier =
-      baseOf p + packedWords (src.addressSpaces p).frontier w₁ w₂)
-    (hp : post src (fun p => (src.addressSpaces p).frontier)) :
-    SimPost w₁ w₂ portIdx baseOf sizeReg Rel ScratchZero tgt post tgt
-      (fun p => (tgt.addressSpaces p).frontier) :=
-  ⟨⟨src, _, hp, hrel, hfr⟩, id, fun _ _ => rfl, fun _ _ _ => rfl⟩
-
-/-- Compose `SimPost` across `CodeExecPeak.seq`, commuting `baseOf p + packedWords · w₁ w₂` with
-pointwise `max`. -/
-theorem sim_join [DecidableEq ι] {r R k w₁ w₂ T : ℕ} {portIdx : ι → Fin k}
-    {baseOf S_peak : ι → ℕ} {sizeReg : Fin k → Fin R}
-    {Rel : AddressSpace.Data ι r → AddressSpace.Data ι R → Prop}
-    {ScratchZero : AddressSpace.Data ι R → Prop}
-    {c₂ : AddressSpace.Code σ .exact R} {tgt : AddressSpace.Data ι R}
-    {mid post : AddressSpace.Data ι r → (ι → ℕ) → Prop}
-    (hpeak : ∀ y pk, post y pk → y.Bounded w₁ → ∀ p, pk p ≤ S_peak p)
-    (ih₂ : ∀ y pk₁, mid y pk₁ →
-      (∀ z (pk₂ : ι → ℕ), post z (fun p => max (pk₁ p) (pk₂ p)) → z.Bounded w₁ →
-        ∀ p, pk₂ p ≤ S_peak p) →
-      ∀ {u : AddressSpace.Data ι R}, Rel y u →
-        CodeExecPeak w₂ c₂ u
-          (SimPost w₁ w₂ portIdx baseOf sizeReg Rel ScratchZero u
-            (fun z pk₂ => post z (fun p => max (pk₁ p) (pk₂ p)))) T) :
-    ∀ u pk₁', SimPost w₁ w₂ portIdx baseOf sizeReg Rel ScratchZero tgt mid u pk₁' →
-      CodeExecPeak w₂ c₂ u
-        (fun z pk₂' => SimPost w₁ w₂ portIdx baseOf sizeReg Rel ScratchZero tgt post z
-          (fun p => max (pk₁' p) (pk₂' p))) T := by
-  rintro u pk₁' ⟨⟨y, pk₁, hy, hru, hpk₁⟩, hsz₁, hout₁, hbg₁⟩
-  refine (ih₂ y pk₁ hy (fun z pk₂ hpz hbz p =>
-    (Nat.le_max_right _ _).trans (hpeak z _ hpz hbz p)) hru).mono ?_ le_rfl
-  rintro z pk₂' ⟨⟨y₂, pk₂, hp₂, hrz, hpk₂⟩, hsz₂, hout₂, hbg₂⟩
-  refine ⟨⟨y₂, _, hp₂, hrz, fun p => ?_⟩,
-    fun hs => hsz₂ (hsz₁ hs), fun j hj => (hout₂ j hj).trans (hout₁ j hj),
-    fun p a ha => (hbg₂ p a ha).trans (hbg₁ p a ha)⟩
-  dsimp only
-  rw [hpk₁ p, hpk₂ p]
-  exact (Monotone.map_max (f := fun s => baseOf p + packedWords s w₁ w₂)
-    (fun _ _ hs => Nat.add_le_add_left (packedWords_mono hs le_rfl) _)).symm
 
 /-! ## Port-free register-list clearing -/
 

@@ -14,6 +14,7 @@ import CslibFrontier.Computability.WordRAM.AddressSpace.LiftRand
 import CslibFrontier.Computability.WordRAM.AddressSpace.StepSimRand
 import CslibFrontier.Computability.WordRAM.AddressSpace.StepSimRename
 import CslibFrontier.Computability.WordRAM.WordSize.AddressSpace.Encode
+import CslibFrontier.Computability.WordRAM.WordSize.AddressSpace.Single
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.Option
 import CslibFrontier.Probability.PMF.EventCalculus

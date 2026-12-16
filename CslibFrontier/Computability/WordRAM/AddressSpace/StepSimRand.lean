@@ -136,25 +136,6 @@ private theorem haltsPeak_evalRand_eq {w k N : ℕ} {p : Program σ B r} {P : (�
     runRand_eq_pure_halted_iff.mpr (h.mono (fun _ _ h' => h'.1) hk)
   rw [evalRand, hrun, ProbComp.eval_pure]
 
-private theorem haltsPeak_safeWithin {w k : ℕ} {p : Program σ B r} {pk : ι → ℕ}
-    {s : State ι r} {post : AddressSpaceStore ι → (ι → ℕ) → Prop}
-    (h : HaltsPeak w p s post k) (hpk : ∀ fin q, post fin q → q ≤ pk) (N : ℕ) :
-    SafeWithin w p s pk N := by
-  induction k generalizing s post N with
-  | zero => cases h
-  | succ k ih =>
-    rcases h.step_cases with ⟨hh, hp⟩ | ⟨s', hs, hrest⟩
-    · have hfr : frontierOf s ≤ pk := hpk _ _ hp
-      rintro (_ | t) _ cfg hcfg
-      · exact (by simpa [evalRand, runRand] using hcfg : cfg = .next s) ▸ hfr
-      · rw [evalRand, runRand, stepRand_of_step_ne_fault hh (by simp), pure_bind, runRand_halted,
-          ProbComp.eval_pure, PMF.mem_support_pure_iff] at hcfg
-        exact hcfg ▸ hfr
-    · obtain ⟨_, _, hq⟩ := hrest.exists_post
-      have hfr : frontierOf s ≤ pk := fun t => (Nat.le_max_left _ _).trans (hpk _ _ hq t)
-      exact safeWithin_of_pure hfr (stepRand_of_step_ne_fault hs (by simp)) fun m _ =>
-        ih hrest (fun _ _ hq' t => (Nat.le_max_right _ _).trans (hpk _ _ hq' t)) m
-
 private theorem detReach_expectedTime_le {w k : ℕ} {p : Program σ B r} {pk : ι → ℕ}
     {s s' : State ι r} (h : DetReach w p pk s s' k) :
     expectedTime w p s ≤ (k : ℝ≥0∞) + expectedTime w p s' := by
@@ -404,7 +385,7 @@ private theorem StepSim.safeWithin (S : StepSim w₁ w₂ p₁ p₂) {pk₁ : ι
           ⟨dst, src, hpc, hfit⟩
       · exact (hs₁ 1 (by omega) .fault (by simp [evalRand, runRand, hf])).elim
       · obtain ⟨_, hhp, _⟩ := S.halt_step hrel hh (S.peakOk_anti hfr₁ hok)
-        exact haltsPeak_safeWithin hhp (fun _ _ ⟨_, hq⟩ => hq.trans (S.peakMap_mono hfr₁)) (N + 1)
+        exact fun t _ => hhp.peakFrontierLe (fun _ _ ⟨_, hq⟩ => hq.trans (S.peakMap_mono hfr₁)) t
       · have hs₁' : SafeWithin w₁ p₁ s₁' pk₁ N := fun t ht cfg hc =>
           hs₁ (t + 1) (Nat.succ_le_succ ht) cfg (mem_evalRand_succ (by simp [hsr]) hc)
         have hsup := sup_le hfr₁ hs₁'.frontier_le

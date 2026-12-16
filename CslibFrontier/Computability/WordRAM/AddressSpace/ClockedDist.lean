@@ -51,9 +51,10 @@ state across `pc + c.size`.
 
 * `Cslib.WordRAM.AddressSpace.PeakFrontierLe.faultFree`,
   `Cslib.WordRAM.AddressSpace.PeakFrontierLe.mono`,
-  `Cslib.WordRAM.AddressSpace.RandFaultFree.peakFrontierLe`: fault freedom, pointwise bound
-  weakening, and width-bounded peak frontier for fault-free runs (preserving the initial frontier on
-  non-growable address spaces).
+  `Cslib.WordRAM.AddressSpace.RandFaultFree.peakFrontierLe`,
+  `Cslib.WordRAM.AddressSpace.HaltsPeak.peakFrontierLe`: fault freedom, pointwise bound
+  weakening, width-bounded peak frontier for fault-free runs (preserving the initial frontier on
+  non-growable address spaces), and peak-frontier soundness for deterministic `HaltsPeak` runs.
 * `Cslib.WordRAM.AddressSpace.ExecProgramDist.faultFree`,
   `Cslib.WordRAM.AddressSpace.ExecProgramDist.mono`,
   `Cslib.WordRAM.AddressSpace.ExecProgramDist.mono_peak`,
@@ -444,6 +445,28 @@ theorem safeWithin_of_pure [DecidableEq ι] {w horizon : ℕ} {p : Program σ B 
   · exact (by simpa [evalRand, runRand] using hcfg : cfg = .next s) ▸ hfr
   · rw [evalRand, runRand, hstep, pure_bind] at hcfg
     exact hnext k ht k le_rfl cfg hcfg
+
+/-- Every deterministic `HaltsPeak` derivation whose postcondition bounds every achieved peak by
+`pk` satisfies `PeakFrontierLe` at bound `pk`. -/
+theorem HaltsPeak.peakFrontierLe [DecidableEq ι] {w bound : ℕ} {p : Program σ B r} {pk : ι → ℕ}
+    {s : State ι r} {post : AddressSpaceStore ι → (ι → ℕ) → Prop}
+    (h : HaltsPeak w p s post bound) (hpk : ∀ fin q, post fin q → q ≤ pk) :
+    PeakFrontierLe w p s pk := by
+  induction bound generalizing s post with
+  | zero => cases h
+  | succ k ih =>
+    rcases h.step_cases with ⟨hh, hp⟩ | ⟨s', hs, hrest⟩
+    · have hfr : frontierOf s ≤ pk := hpk _ _ hp
+      rintro (_ | t) cfg hcfg
+      · exact (by simpa [evalRand, runRand] using hcfg : cfg = .next s) ▸ hfr
+      · rw [evalRand, runRand, stepRand_of_step_ne_fault hh (by simp), pure_bind, runRand_halted,
+          ProbComp.eval_pure, PMF.mem_support_pure_iff] at hcfg
+        exact hcfg ▸ hfr
+    · obtain ⟨_, _, hq⟩ := hrest.exists_post
+      have hfr : frontierOf s ≤ pk := fun t => (Nat.le_max_left _ _).trans (hpk _ _ hq t)
+      intro t
+      exact safeWithin_of_pure hfr (stepRand_of_step_ne_fault hs (by simp)) (fun _ _ j _ =>
+        ih hrest (fun _ _ hq' i => (Nat.le_max_right _ _).trans (hpk _ _ hq' i)) j) t le_rfl
 
 /-- Propagate `SafeWithin` backward across a non-faulting `Instr.rand` instruction. -/
 theorem safeWithin_of_rand [DecidableEq ι] {w pc horizon : ℕ} {p : Program σ B r}

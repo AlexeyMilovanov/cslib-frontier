@@ -117,7 +117,9 @@ variable {Seed : Type s} {State : Type u}
   | .stateConditional law slack =>
       ∀ st, (∀ t ∈ ν.support, stateOf t = st) → ∀ θ, (ν.map seedOf) θ ≤ slack * law st θ
 
-private theorem Holds.map {α β : Type*} {sc : SeedConstraint Seed State}
+/-- Push `SeedConstraint.Holds` forward along a map `g` that preserves both the seed and abstract
+state projections. -/
+theorem Holds.map {α β : Type*} {sc : SeedConstraint Seed State}
     {seedA : α → Seed} {stateA : α → State} {seedB : β → Seed} {stateB : β → State}
     {ν : PMF α} (g : α → β) (hseed_g : ∀ a, seedB (g a) = seedA a)
     (hstate_g : ∀ a, stateB (g a) = stateA a)
