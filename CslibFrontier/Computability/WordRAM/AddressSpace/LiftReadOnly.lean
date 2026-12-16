@@ -33,6 +33,9 @@ without `canWrite`:
 
 ## Main results
 
+* `Cslib.WordRAM.AddressSpace.Code.readsWidth_ofCodeReadOnly`,
+  `Cslib.WordRAM.AddressSpace.Code.readsWidth_ofCodeRegOnly`: both lifts preserve CPU word-width
+  reads exactly.
 * `Cslib.WordRAM.AddressSpace.CodeExecPeak.of_execBounded_storeFree`: deterministic bounded lifting
   of store-free executions into `CodeExecPeak` on `Code.ofCodeReadOnly t c`.
 * `Cslib.WordRAM.AddressSpace.CodeExecPeak.of_execBounded_zero`: port-free deterministic lifting of
@@ -85,6 +88,30 @@ self-copies (intended for `L = 0` / register-only executions where neither runs)
 @[simp] theorem Code.size_ofCodeRegOnly {ι : Type*} {σ : AddressSpaceSig ι}
     (c : WordRAM.Code B r) : (Code.ofCodeRegOnly (σ := σ) c).size = c.size :=
   Cslib.Program.Code.size_map _ _ _
+
+private theorem readsWidth_map_op (f : WordRAM.Op B r → Op σ B r)
+    (hf : ∀ o, (f o).ReadsWidth ↔ o.ReadsWidth) (c : WordRAM.Code B r) :
+    Code.ReadsWidth
+        (c.map (fun | .inl o => Atom.op (f o) | .inr (dst, src) => Atom.rand dst src) id) ↔
+      c.ReadsWidth := by
+  induction c with
+  | op o =>
+    simp [Cslib.Program.Code.map, Code.ReadsWidth, Atom.ReadsWidth, WordRAM.Code.ReadsWidth, hf o]
+  | _ =>
+    simp_all [Cslib.Program.Code.map, Code.ReadsWidth, Atom.ReadsWidth, WordRAM.Code.ReadsWidth,
+      or_and_right, exists_or]
+
+/-- Read-only lifted code reads the CPU word width iff the source `WordRAM.Code` does. -/
+@[simp] theorem Code.readsWidth_ofCodeReadOnly (t : ι) (c : WordRAM.Code B r) :
+    (Code.ofCodeReadOnly (σ := σ) t c).ReadsWidth ↔ c.ReadsWidth :=
+  readsWidth_map_op (liftReadOnlyOp t)
+    (fun o => by cases o <;> simp [liftReadOnlyOp, Op.ReadsWidth, WordRAM.Op.ReadsWidth]) c
+
+/-- Port-free lifted code reads the CPU word width iff the source `WordRAM.Code` does. -/
+@[simp] theorem Code.readsWidth_ofCodeRegOnly (c : WordRAM.Code B r) :
+    (Code.ofCodeRegOnly (σ := σ) c).ReadsWidth ↔ c.ReadsWidth :=
+  readsWidth_map_op liftRegOnlyOp
+    (fun o => by cases o <;> simp [liftRegOnlyOp, Op.ReadsWidth, WordRAM.Op.ReadsWidth]) c
 
 private theorem not_mem_ops_map_grow {α : Type*} (f : α → Atom σ B r)
     (hf : ∀ x d t ht, f x ≠ .op (.grow d t ht)) (c : Cslib.Program.Code α (Cond r)) :

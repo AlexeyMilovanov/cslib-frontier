@@ -866,6 +866,7 @@ private abbrev rlTestLower : MixedSubLower rlTestFamily 1 0 1 0 2 where
   B := rlTestBank
   emitOp _ _ _ _ dst _ := .op (.const dst 3)
   hnw _ _ _ _ _ _ := id
+  hstoreFree _ _ _ _ _ _ := trivial
   hstep _ _ i _ _ dst _ d v _ _ _ _ hw2 _ _ _ _ hv := by
     fin_cases i
     dsimp only [rlTestFamily, MixedOpFamily.toBasis, extendBitOps] at hv

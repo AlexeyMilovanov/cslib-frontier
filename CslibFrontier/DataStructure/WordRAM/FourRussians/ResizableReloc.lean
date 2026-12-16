@@ -1126,6 +1126,7 @@ private abbrev relocTestLower :
   emitOp env _ rk rx dst scr := LookupEmitter.wordAligned.emit
     (fun j => env (Fin.castAdd 1 ⟨j.val, by omega⟩)) (env (Fin.natAdd 4 0)) rk rx dst scr
   hnw _ _ rk rx dst scr := LookupEmitter.wordAligned.not_readsWidth _ _ rk rx dst scr
+  hstoreFree _ _ rk rx dst scr := LookupEmitter.wordAligned_storeFree _ _ rk rx dst scr
   hstep bank env i rk rx dst scr d v hops hcaps hok hrep _ hscr_inj hscr_disj hd henv hv :=
     relocTestLower_hstep bank env i rk rx dst scr d v hops hcaps hok hrep hscr_inj hscr_disj hd henv
       hv
