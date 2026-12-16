@@ -7,10 +7,10 @@ Authors: Renfei Zhou
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.WordRAM.AddressSpace.ExactAdditive
 public import CslibFrontier.Computability.WordRAM.AddressSpace.StepSim
 public import CslibFrontier.Computability.WordRAM.RegisterReduce.ExactAdditive
 import CslibFrontier.Computability.WordRAM.AddressSpace.CodeMacro
+import CslibFrontier.Computability.WordRAM.AddressSpace.ExactAdditive
 import CslibFrontier.Computability.WordRAM.AddressSpace.Resize
 import CslibFrontier.Tactic.Fits
 import Mathlib.Tactic.FinCases

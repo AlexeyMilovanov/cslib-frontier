@@ -73,8 +73,6 @@ This module is original library infrastructure and does not formalize a cited th
 
 * `Cslib.WordRAM.WordSize.AddressSpace.asMultiRand_geomExec`: `GeomExec` specification of
   `asMultiRand` with retry-probability bound `oversampleRejectProb`.
-* `Cslib.WordRAM.WordSize.AddressSpace.asMultiRand_geomExec_twoPow`: zero-retry (`q = 0`)
-  `GeomExec` corollary when `src.regs s + 1 = 2 ^ t`.
 -/
 
 public section
@@ -250,11 +248,7 @@ private theorem oversampleTrial_reachTree [DecidableEq ι] {d a w₂ b pcL : ℕ
         ⟨pcL + body.size + 3, ⟨e.tag.regs, st⟩⟩, 3⟩
     else
       PMF.pure ⟨none, ⟨pcL, ⟨e.tag.regs, st⟩⟩, 1⟩
-  have hrt1 := (ReachTree.of_detReach () henter).bind (κ := fun _ => _) fun z hz => by
-    supp_cases hz
-    exact htrial
-  have hrt2 := hrt1.bind (κ := κ) fun e he => by
-    simp only [PMF.pure_bind] at he
+  have hrt2 := (htrial.prepend_detReach henter).bind (κ := κ) fun e he => by
     supp_cases he with ⟨_, ⟨v, hv, rfl⟩, rfl⟩
     have hback : AddressSpace.step w₂ p ⟨pcL + 2 + body.size, ⟨v.1.regs, st⟩⟩ =
         .next ⟨pcL, ⟨v.1.regs, st⟩⟩ := by
@@ -468,35 +462,6 @@ theorem asMultiRand_geomExec [DecidableEq ι] {r k C a w₁ w₂ pc : ℕ}
   rw [hupc, ← hsz]
   exact hdrClr.mono_peak fun t => (hpk t).le.trans (by simpa [huas] using hfr t)
 
-/-- Zero-retry (`q = 0`) `GeomExec` corollary of `asMultiRand_geomExec` when the sampling range
-`src.regs s + 1` is a power of two `2 ^ t` (valid for every `a : ℕ`, including `a = 0`). -/
-theorem asMultiRand_geomExec_twoPow [DecidableEq ι] {r k C a w₁ w₂ pc t : ℕ}
-    {portIdx : ι → Fin k} {baseOf pk : ι → ℕ}
-    (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂) (d s : Fin r)
-    {src : AddressSpace.Data ι r}
-    {x : AddressSpace.Data ι (asMultiRegs r (3 * oversampleCap C a) k)}
-    {p : AddressSpace.Program σ .exact (asMultiRegs r (3 * oversampleCap C a) k)}
-    (hrel : ASMultiRel r (3 * oversampleCap C a) k w₁ w₂ portIdx baseOf src x)
-    (hfr : ∀ i, (x.addressSpaces i).frontier ≤ pk i)
-    (hp : Contains p pc ((asMultiRand (σ := σ) C a d s).assemble pc))
-    (hpow : src.regs s + 1 = 2 ^ t) :
-    let D := 3 * oversampleCap C a
-    GeomExec w₂ p ⟨pc, x⟩ pk (multiRandFirstTrySteps C a + (7 * D + 17)) 0
-      (ProbComp.unifFin (src.regs s)).eval
-      (fun j s' => s'.pc = pc + (asMultiRand (σ := σ) (k := k) C a d s).size ∧
-        ASMultiRel r D k w₁ w₂ portIdx baseOf (src.set d j.val) s'.data ∧
-        s'.data.addressSpaces = x.addressSpaces ∧
-        ASMultiScratchZero r D k s'.data ∧
-        ∀ q : Fin k, s'.data.regs (asMultiSizeReg r D k q) = x.regs (asMultiSizeReg r D k q)) := by
-  have hb : src.regs s < radix w₂ ^ (3 * C) :=
-    lt_of_lt_of_le (hrel.src_bounded.1 s) (width_le_radix_three_mul hw₂ hC)
-  have hle : 2 ^ t ≤ radix w₂ ^ oversampleDigits (3 * C) a :=
-    hpow ▸ (Nat.succ_le_of_lt hb).trans
-      (Nat.pow_le_pow_right (Nat.two_pow_pos _) (Nat.le_add_right _ _))
-  have hq0 : oversampleRejectProb (radix w₂) (oversampleDigits (3 * C) a) (src.regs s + 1) = 0 := by
-    simp [oversampleRejectProb, radix_oversample_mod_eq_zero_of_two_pow hpow hle]
-  exact hq0 ▸ asMultiRand_geomExec hw₂ hC d s hrel hfr hp
-
 /-! ## `SubprogSim` certificates for `compileMultiRand` -/
 
 /-- `(c, q)` `SubprogSim` certificate for `compileMultiRand` placed at any address `pc₂` of an
@@ -561,7 +526,8 @@ private theorem twoPowRands_of_rand [DecidableEq ι] {B : Basis} {r w : ℕ}
 /-- Strict (`q = 0`, `c = asMultiRandStepFactor C a (asMaxConstBits code)`, `cExit = 0`)
 `SubprogSim` certificate for `compileMultiRand` on runs satisfying `TwoPowRands`, obtained by
 intersecting `compileMultiRandSubprogSim`'s relation with `TwoPowRands` and discharging each
-`Instr.rand` step via `CodeMacro.Sound.blockRel_at_rand` and `asMultiRand_geomExec_twoPow`. -/
+`Instr.rand` step via `CodeMacro.Sound.blockRel_at_rand` and `asMultiRand_geomExec` (whose
+rejection probability vanishes on powers of two). -/
 @[expose] def compileMultiRandSubprogSimTwoPow {isExact : Bool} [DecidableEq ι]
     {C a r k w₁ w₂ pc₂ : ℕ} {portIdx : ι → Fin k} (hpInj : Function.Injective portIdx)
     (baseOf : ι → ℕ) (hdrOf : ι → ℕ → ℕ) (unusedOf : Fin k → ℕ)
@@ -592,8 +558,14 @@ intersecting `compileMultiRandSubprogSim`'s relation with `TwoPowRands` and disc
     obtain ⟨hd, hc, _, hk⟩ := CodeMacro.Sound.blockRel_at_rand _ hp₂ hr hpc
     obtain ⟨t, hpow⟩ := ht 0 s₁ (by simp [AddressSpace.evalRand, AddressSpace.runRand])
       dst src hpc hfit
-    refine (asMultiRand_geomExec_twoPow hw₂ hC dst src hd.rel
-      (fun p => (hd.rel.frontier_eq p).le) hc hpow).mono (le_max_right _ _) le_rfl ?_
+    have hb : _ < radix w₂ ^ (3 * C) := lt_of_lt_of_le hfit (width_le_radix_three_mul hw₂ hC)
+    have hq0 : oversampleRejectProb (radix w₂) (oversampleDigits (3 * C) a)
+        (s₁.data.regs src + 1) = 0 := by
+      simp [oversampleRejectProb, radix_oversample_mod_eq_zero_of_two_pow hpow
+        (hpow.ge.trans ((Nat.succ_le_of_lt hb).trans
+          (Nat.pow_le_pow_right (Nat.two_pow_pos _) (Nat.le_add_right _ _))))]
+    refine (asMultiRand_geomExec hw₂ hC dst src hd.rel
+      (fun p => (hd.rel.frontier_eq p).le) hc).mono (le_max_right _ _) hq0.le ?_
     rintro j s₂' ⟨hpe, hrel', has, hscr, hsz⟩
     rw [show s₂' = ⟨_, s₂'.data⟩ from AddressSpace.State.ext hpe rfl]
     exact ⟨hk _ _ ⟨hrel', hscr, fun q hq => (hsz q).trans (hd.unused_eq q hq),

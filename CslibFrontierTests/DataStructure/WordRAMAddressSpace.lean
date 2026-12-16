@@ -1505,7 +1505,7 @@ end RandomizedWordSize
 section WordSizeRegisterReduce
 
 open Cslib.WordRAM.RegisterReduce (exactAdditiveSimExact arity_le_two_exact)
-open Cslib.WordRAM.WordSize (oversampleCap packedWords wordBasis)
+open Cslib.WordRAM.WordSize (oversampleCap packedWords)
 open Cslib.DataStructure.WordRAM.AddressSpace.Randomized (CodeExecStore)
 open Cslib.DataStructure.WordRAM.AddressSpace.RegisterReduce
 open Cslib.DataStructure.WordRAM.AddressSpace.WordSize

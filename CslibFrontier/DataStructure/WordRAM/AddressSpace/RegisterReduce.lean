@@ -35,8 +35,6 @@ initialization cost `growZeroCost r`. All constructions apply uniformly for ever
 
 * `Cslib.DataStructure.WordRAM.AddressSpace.RegisterReduce.HasZeroPrefix`: invariant asserting that
   a `.state` bank begins with `r` allocated zeroed cells.
-* `Cslib.DataStructure.WordRAM.AddressSpace.RegisterReduce.prependStore`: prepends `r` zeroed cells
-  onto the `.state` bank of a three-address-space store.
 * `Cslib.DataStructure.WordRAM.AddressSpace.RegisterReduce.reduceDSCode`,
   `Cslib.DataStructure.WordRAM.AddressSpace.RegisterReduce.reduceDSCodeGrow`: `r`-to-`2` structured
   code reductions, parameterized by `resizeMode` and with entry prefix growth for `.full`.
@@ -76,7 +74,7 @@ universe u v z
 
 /-- Prepend `r` zeroed parked-register cells onto the `.state` bank of `st`, leaving `.input` and
 `.output` unchanged. -/
-@[expose] def prependStore (r : ℕ) (st : AddressSpaceStore ThreeAddressSpacePort) :
+private def prependStore (r : ℕ) (st : AddressSpaceStore ThreeAddressSpacePort) :
     AddressSpaceStore ThreeAddressSpacePort :=
   Function.update st .state (prependBank (fun _ : Fin r => 0) (st .state))
 
@@ -98,14 +96,14 @@ theorem HasZeroPrefix.bounded {r : ℕ} {b : WordRAM.AddressSpace}
   h.prependBank_dropBank ▸ hb.prependBank (fun _ => fits_zero _)
 
 /-- Prepending `r` zeros to a zero-filled bank increases its frontier by `r`. -/
-theorem prependBank_zeroAddressSpace (r width frontier : ℕ) :
+private theorem prependBank_zeroAddressSpace (r width frontier : ℕ) :
     prependBank (fun _ : Fin r => 0) (zeroAddressSpace width frontier) =
       zeroAddressSpace width (frontier + r) :=
   WordRAM.AddressSpace.ext rfl rfl
     (funext fun _ => by simp [prependBank, prependMem, zeroAddressSpace])
 
 /-- `prependStore` acts solely on the `.state` argument of `callStore`. -/
-theorem prependStore_callStore (r : ℕ) (state input : WordRAM.AddressSpace)
+private theorem prependStore_callStore (r : ℕ) (state input : WordRAM.AddressSpace)
     (outWidth outLen : ℕ) :
     prependStore r (callStore state input outWidth outLen) =
       callStore (prependBank (fun _ : Fin r => 0) state) input outWidth outLen := by
@@ -113,12 +111,12 @@ theorem prependStore_callStore (r : ℕ) (state input : WordRAM.AddressSpace)
   cases p <;> simp [prependStore, callStore, threeAddressSpaceStore, packDSStore]
 
 /-- Embedding a zero-register initial state matches `Data.init` on `prependStore`. -/
-theorem emb_init_eq (r : ℕ) (st : AddressSpaceStore ThreeAddressSpacePort) :
+private theorem emb_init_eq (r : ℕ) (st : AddressSpaceStore ThreeAddressSpacePort) :
     emb .state (Data.init (r := r) st) = Data.init (prependStore r st) :=
   Data.ext (funext fun j => by fin_cases j <;> rfl) rfl
 
 /-- Shifting a `threeAddressSpacePeak` at `.state` adds `r` only to its `.state` component. -/
-theorem shiftPeak_threeAddressSpacePeak (r statePeak inLen outLen : ℕ) :
+private theorem shiftPeak_threeAddressSpacePeak (r statePeak inLen outLen : ℕ) :
     shiftPeak r .state (threeAddressSpacePeak statePeak inLen outLen) =
       threeAddressSpacePeak (statePeak + r) inLen outLen := by
   funext p

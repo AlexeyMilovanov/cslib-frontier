@@ -27,7 +27,7 @@ Word-RAM data-structure interfaces while packing `S` logical `w₁`-bit words ti
 `packedWords S w₁ w₂ = (S * w₁ + w₂ - 1) / w₂` contiguous `w₂`-bit words:
 
 1. **Shared single-word lane bridge (`lane`, `packSelectedRegs`, `unpackSelectedRegs`,
-   `packedEndReg`, `packedEndWithWidthRule`, `setFrontierFromLimb`, `uniformInitPrefix`,
+   `packedEndReg`, `packedEndWithWidthRule`, `setFrontierFromLimb`,
    `uniformSpanPrefix`, `uniformAllocSpan`):** Reuses the upper `r` registers
    `Fin.natAdd (multiRegs r d) i` of `multiRegs r d + r` as caller-facing single-word I/O and
    initialization-parameter lanes, leaving the multi-limb logical registers, base register, and
@@ -71,7 +71,7 @@ Word-RAM data-structure interfaces while packing `S` logical `w₁`-bit words ti
   `fixedDecode`, `fixedRep`, `initBidirData`, `laneInput`, `laneEncode`, `laneArgMatch`,
   `laneDecode`: shared bidirectional multi-limb/lane representation and register-only I/O bridge.
 * `Cslib.DataStructure.WordRAM.WordSize.subWidthReg`, `uniformInitParams`, `SpanAccessHyp`,
-  `packedEndReg`, `packedEndWithWidthRule`, `setFrontierFromLimb`, `uniformInitPrefix`,
+  `packedEndReg`, `packedEndWithWidthRule`, `setFrontierFromLimb`,
   `uniformSpanPrefix`, `uniformAllocSpan`, `uniformInitSetupWith`: shared uniform runtime
   initialization and width-rule gadgets.
 * `Cslib.DataStructure.WordRAM.WordSize.wrapBidirBodyWith`: shared deterministic/randomized body
@@ -95,7 +95,6 @@ Word-RAM data-structure interfaces while packing `S` logical `w₁`-bit words ti
   `Cslib.DataStructure.WordRAM.WordSize.packedEndReg_exec`,
   `Cslib.DataStructure.WordRAM.WordSize.packedEndWithWidthRule_isRegOnlyCode`,
   `Cslib.DataStructure.WordRAM.WordSize.packedEndWithWidthRule_exec`,
-  `Cslib.DataStructure.WordRAM.WordSize.uniformInitPrefix_exec`,
   `Cslib.DataStructure.WordRAM.WordSize.uniformSpanPrefix_execBounded`,
   `Cslib.DataStructure.WordRAM.WordSize.uniformAllocSpan_exec`,
   `Cslib.DataStructure.WordRAM.WordSize.wrapBidirBody_execBounded`: bounded execution rules for
@@ -806,7 +805,7 @@ theorem subIncCur_eval {r d w₂ : ℕ} {x : Data (multiRegs r d + r)}
 /-- Instruction bound for `setFrontierFromLimb`. -/
 abbrev setFrontierLimbSteps (d : ℕ) : ℕ := 10 * d + 37
 
-/-- Instruction bound for the shared uniform initialization prefix `uniformInitPrefix`. -/
+/-- Instruction bound for clearing `r * d` logical limbs and packing `k_init` parameters. -/
 abbrev uniformInitPrefixSteps (r d k_init : ℕ) : ℕ := r * d + packSteps d k_init
 
 /-- Additive overhead of `uniformAllocSpan` outside `detStepFactor * cert.spanTime`. -/
@@ -1025,13 +1024,14 @@ theorem setFrontierFromLimb_exec {r d base S N w₁ w₂ : ℕ} (frontierReg : F
 /-- Uniform register-only initialization prefix clearing all `r * d` logical limbs and packing
 `initParams` from caller-facing lanes (`r * d + packSteps d k_init` steps), leaving `subBaseReg`
 and `subWidthReg` untouched. -/
-def uniformInitPrefix (r d k_init : ℕ) (initParams : Fin k_init → Fin r) :
+private def uniformInitPrefix (r d k_init : ℕ) (initParams : Fin k_init → Fin r) :
     Code .exact (multiRegs r d + r) :=
   .seq (clearCode (List.ofFn (Fin.castLE (show r * d ≤ multiRegs r d + r by wram_omega))))
     (packSelectedRegs r d (List.ofFn initParams))
 
 /-- `uniformInitPrefix` executes only register instructions. -/
-theorem uniformInitPrefix_isRegOnlyCode (r d k_init : ℕ) (initParams : Fin k_init → Fin r) :
+private theorem uniformInitPrefix_isRegOnlyCode (r d k_init : ℕ)
+    (initParams : Fin k_init → Fin r) :
     IsRegOnlyCode (uniformInitPrefix r d k_init initParams) :=
   ⟨isRegOnly_clearCode _, packSelectedRegs_isRegOnlyCode r d _⟩
 
@@ -1039,7 +1039,7 @@ theorem uniformInitPrefix_isRegOnlyCode (r d k_init : ℕ) (initParams : Fin k_i
 producing a `MultiRel` state with empty logical memory, `initParams` loaded from caller lanes, and
 every remaining logical register set to `0`. Guards `hparams_w₁` by `w₁ < w₂ →` (when `w₂ ≤ w₁`,
 `Fits w₁ (params j)` follows from `hx` and `hpar`). -/
-theorem uniformInitPrefix_exec {r d k_init base w₁ w₂ : ℕ}
+private theorem uniformInitPrefix_exec {r d k_init base w₁ w₂ : ℕ}
     (initParams : Fin k_init → Fin r) {params : Fin k_init → ℕ} (hw₂ : 2 ≤ w₂)
     (hcap : 2 ^ w₁ ≤ radix w₂ ^ d) (hparams_w₁ : w₁ < w₂ → ∀ j, Fits w₁ (params j))
     {x : Data (multiRegs r d + r)} (hx : x.Bounded w₂) (hb : x.regs (subBaseReg r d) = base)

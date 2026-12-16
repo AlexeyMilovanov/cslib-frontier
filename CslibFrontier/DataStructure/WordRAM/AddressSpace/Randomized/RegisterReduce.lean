@@ -42,8 +42,6 @@ finiteness hypotheses.
 
 public section
 
-open scoped ENNReal
-
 namespace Cslib.DataStructure.WordRAM.AddressSpace.RegisterReduce
 
 open Cslib.WordRAM

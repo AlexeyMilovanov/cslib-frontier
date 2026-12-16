@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Program.Assemble
 public import CslibFrontier.Computability.WordRAM.AddressSpace.ExactAdditive
 public import CslibFrontier.Computability.WordRAM.AddressSpace.Structured
-public import CslibFrontier.Computability.WordRAM.RegisterReduce.ExactAdditive
 
 /-!
 # Virtual address space adapters for subroutine calls
