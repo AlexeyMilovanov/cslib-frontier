@@ -11346,6 +11346,7 @@ public import CslibFrontier.Foundations.Data.Nat.Bitwise.PackedCount
 public import CslibFrontier.Computability.Circuit.Boolean.AltFormula
 public import CslibFrontier.Foundations.Combinatorics.Bregman
 public import CslibFrontier.Computability.PCP.Approximation.SetCover.LundYannakakis
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.GraphDeformation
 public import CslibFrontier.Algorithms.Lean.Query.Select.SecondMin.Tournament
 public import CslibFrontier.Foundations.Data.MvPolynomial.DegreePiecePolynomial
 public import CslibFrontier.Crypto.Computational.GMW.Sequential
