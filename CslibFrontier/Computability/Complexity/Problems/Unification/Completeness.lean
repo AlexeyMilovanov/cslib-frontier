@@ -35,7 +35,7 @@ of [DworkKanellakisMitchell1984], for a fixed signature on a multitape machine.
 
 This proves a decision result for well-formed explicit inputs. DKM's `UNIFY`
 also asks for a most general unifier graph on success (p. 40). `TermGraphUnification`
-handles shared inputs. Issue #16337 also tracks unrestricted unification.
+handles both finite and unrestricted unification on shared inputs.
 
 ## Main results
 

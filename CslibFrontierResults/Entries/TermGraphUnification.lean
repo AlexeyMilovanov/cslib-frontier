@@ -11,7 +11,7 @@ import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Complexity.Problems.TermGraphUnification
 
 /-!
-# Collected results on finite unifiability of shared terms
+# Collected results on finite and unrestricted unifiability of shared terms
 -/
 
 register_result "term-dag-finite-unification" where
@@ -43,5 +43,38 @@ register_result "term-dag-finite-unification" where
   review := .recorded
   reviewNote := "DKM use RAM conventions and ask for a most general unifier graph on success. \
     Our proof on multitape machines reduces the rows to one explicit equation and transfers \
-    hardness by translating fixed-signature prefix terms to a simple DAG. Unrestricted \
-    unification with possibly infinite terms remains open in #16337."
+    hardness by translating fixed-signature prefix terms to a simple DAG."
+
+register_result "term-dag-unrestricted-unification" where
+  title := "Unrestricted unifiability on general and simple term DAGs is P-complete"
+  topic := "structural complexity"
+  sources := [
+    { paper := DworkKanellakisMitchell1984,
+      theorem := "Proposition 1 and Theorems 1 and 2, unrestricted decision parts",
+      locator := "Definitions and criterion in §§2.1–2.3, printed pp. 37–40 (PDF pp. 3–6). \
+        Membership and hardness in §§3–4, printed pp. 42 and 45–46 \
+        (PDF pp. 8 and 11–12)" }
+  ]
+  theorems := [
+    Cslib.Complexity.TermGraphUnification.unrestrictedUnifiable_logSpaceComplete,
+    Cslib.Complexity.TermGraphUnification.simpleUnrestrictedUnifiable_logSpaceComplete
+  ]
+  corollaries := [
+    Cslib.Complexity.unifiable_subset_unrestrictedUnifiable,
+    Cslib.Complexity.mem_unrestrictedUnifiable_iff_finite_support,
+    Cslib.TermRewriting.TermGraph.Valid.unrestrictedUnifiable_iff,
+    Cslib.Complexity.TermGraphUnification.noClash_iff,
+    Cslib.Complexity.TermGraphUnification.computableInPolyTime_noClash,
+    Cslib.Complexity.TermGraphUnification.unrestrictedUnifiable_mem_P,
+    Cslib.Complexity.TermGraphUnification.simpleUnrestrictedUnifiable_mem_P
+  ]
+  scope := "Both languages use the same bit strings and validity conditions as their finite \
+    counterparts. A single substitution may assign arbitrary infinite trees. Whenever a \
+    solution exists, a finitely supported one exists. The input DAG is finite. Its quotient \
+    by the least correspondence equivalence may have cycles. Only a clash of ranked function \
+    symbols prevents a solution."
+  review := .recorded
+  reviewNote := "Deterministic logspace many-one reductions on multitape machines. We decide \
+    existence without returning a most general unifier. The same simple DAG construction \
+    proves both lower bounds because a true circuit forces distinct constants to agree \
+    even for infinite images."
