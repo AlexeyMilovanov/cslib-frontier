@@ -51,7 +51,6 @@ Part of the [roadmap](../ROADMAP.md), which explains what an entry is and when o
   Also instance-optimal identity testing, tolerant and structured-property testing, further access models, and further sample lower bounds.
 - **Dense graph property testing**: `H`-freeness for general `H` through removal lemmas, sharper bipartiteness bounds, `k`-colourability with `poly(1/ε)` queries, and the two-sided case of the Goldreich–Trevisan canonical-tester theorem.
   Testers should decide by the property itself when it is closed under induced subgraphs (Proposition D.2, due to Alon) or is a graph partition property (Corollary 5.9).
-- **Liu–Pass in the near-linear regime** ([#798](https://github.com/cslib-community/cslib-frontier/issues/798)): Liu–Pass Theorem 3.1 (c) in the near-linear regime, hardness for every polynomial `t(n) ≥ (1 + ε)n`, which needs a rate-1 efficient conditional EP-PRG running in `n + O(n^c)` multi-tape steps for a constant `c < 1`.
 - **Partial-MCSP hardness refinements** ([#798](https://github.com/cslib-community/cslib-frontier/issues/798)): Hirahara's `(log N)^ε` inapproximability and distributional forms of partial-MCSP hardness, `NC¹-MCSP*`, `MKTP*`, and NP-hardness of learning programs (FOCS'22 Thm I.1).
   Also the `(log N)^ε` inapproximability of `MINKT*`, Liu–Pass's RAM `McK^tP`, ACMTV's `McKTP` and Hirahara's `MINcKT^SAT`.
 - **Further metacomplexity developments** ([#798](https://github.com/cslib-community/cslib-frontier/issues/798)): machine-backed Nisan–Wigderson decoding.

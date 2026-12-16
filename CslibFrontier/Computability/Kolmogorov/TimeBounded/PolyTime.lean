@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Kolmogorov.TimeBounded
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Polynomial
-import Cslib.Foundations.Data.Polynomial.Monotone
 
 /-!
 # `K^t` of the outputs of polynomial-time functions
@@ -24,7 +23,8 @@ arXiv:2009.11514v1][LiuPass2020]).
 
 * `Cslib.Kolmogorov.exists_timeBounded_of_computableInPolyTime`: for `G` computable in polynomial
   time with respect to an encoding `enc`, there are a monotone polynomial `pG` and a constant `c`
-  with `K^t(G a) ≤ |enc a| + c` whenever `pG(|enc a|) ≤ t(|G a|)`.
+  with `K^t(G a) ≤ |enc a| + c` whenever `pG(|enc a|) ≤ t(|G a|)`; the polynomial form of
+  `Cslib.Kolmogorov.exists_timeBoundedAt_le_of_computableInTimeAndSpace_enc`.
 
 ## References
 
@@ -50,23 +50,10 @@ theorem exists_timeBounded_of_computableInPolyTime {α : Type*} {enc : α ↪ Li
       Monotone pG.eval ∧
       ∀ {t : ℕ → ℕ} (a : α), pG.eval (enc a).length ≤ t (G a).length →
         timeBounded t (G a) ≤ ((enc a).length + c : ℕ) := by
-  obtain ⟨tG, sG, htG, _, k, State, hfin, tm, htm⟩ := hG
+  obtain ⟨_, _, htG, _, hcomp⟩ := hG
   obtain ⟨pG, hpG⟩ := htG.exists_polynomial_le
-  obtain ⟨c_sim, hsim⟩ :=
-    DescriptionMethod.exists_etimeBoundedComplexity_universalTM_le_ofMultiTapeTM tm
-  refine ⟨pG, c_sim, fun n => (hpG n).1, pG.monotone_eval, fun {t} a hstep' => ?_⟩
-  have hcomp := htm a
-  have hstep : tG (enc a).length ≤ t (G a).length := (hpG _).2.trans hstep'
-  have htm_le :
-      (DescriptionMethod.ofMultiTapeTM tm).etimeBoundedComplexity (tG (enc a).length) (G a) ≤
-        ((enc a).length : ℕ∞) :=
-    DescriptionMethod.etimeBoundedComplexity_ofMultiTapeTM_le hcomp.2.1 hcomp.1
-  calc
-    timeBounded t (G a) = timeBoundedAt (t (G a).length) (G a) := rfl
-    _ ≤ timeBoundedAt (tG (enc a).length) (G a) := timeBoundedAt_anti hstep
-    _ ≤ (DescriptionMethod.ofMultiTapeTM tm).etimeBoundedComplexity (tG (enc a).length) (G a) +
-        c_sim := hsim (tG (enc a).length) (G a)
-    _ ≤ ((enc a).length : ℕ∞) + c_sim := add_le_add_left htm_le _
-    _ = ((enc a).length + c_sim : ℕ) := by rw [Nat.cast_add]
+  obtain ⟨c, hsim⟩ := exists_timeBoundedAt_le_of_computableInTimeAndSpace_enc hcomp
+  exact ⟨pG, c, fun n => (hpG n).1, pG.monotone_eval,
+    fun {_} a ht => hsim a ((hpG _).2.trans ht)⟩
 
 end Cslib.Kolmogorov

@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Kolmogorov.TimeBounded.PolyTime
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -22,120 +23,43 @@ import CslibFrontier.Tactic.SuppCases
 /-!
 # One-Way Functions and Average-Case Hardness of Time-Bounded Kolmogorov Complexity
 
-This module proves the **M2a polynomial-threshold form** of the forward direction of the main
-theorem of [Y. Liu and R. Pass, *On One-Way Functions and Kolmogorov Complexity*][LiuPass2020]
-and combines it with the Section 4 converse
-(`CslibFrontier.Crypto.Computational.OneWay.LiuPassConverse`) to establish the headline equivalences
-of Theorem 3.1:
-* **Forward direction:** if one-way functions exist, then for every constant $d \in \mathbb{N}$
-  there exists a polynomial $p(n) \ge n + 1$ such that for every time bound $t(n) \ge p(n)$,
-  $t$-time-bounded Kolmogorov complexity $K^t$ is mildly hard on average against uniform strict PPT
-  heuristics, and mildly hard on average to approximate within the symmetric error windows
-  $d (\lfloor \log_2 n \rfloor + 1)$, $d \lceil \log_2 n \rceil$, $d \lfloor \log_2 n \rfloor$, and
-  the real-valued window $d \log_2 n$.
-* **Headline equivalences (Theorem 3.1 (a) $\Leftrightarrow$ (b) $\Leftrightarrow$ (c)):**
-  one-way functions exist if and only if there exists a polynomial $p(n) \ge n + 1$ such that
-  $K^p$ is mildly hard on average (`exists_oneWay_iff_exists_mildlyHardOnAverage_timeBoundedNat`),
-  and equivalently in the polynomial-threshold and symmetric approximation forms.
+[Liu and Pass, Theorem 3.1(a) ↔ (b), §3, p. 9 of arXiv:2009.11514v1][LiuPass2020]
+relates the existence of one-way functions to exact average-case hardness of `K^t` for some
+polynomial clock. Here descriptions run multi-tape machines with global output. We use
+natural-coefficient polynomials satisfying `p(n) ≥ n + 1`, sufficient for the copy program
+to print every input. The source uses positive clocks and single-tape machines (§2.2, p. 8).
+Hardness is against uniform strict PPT heuristics, with a non-strict success bound that gives
+the strict version on enlarging the failure polynomial.
 
-All section, theorem, definition, lemma, and page locators follow the full version
-`arXiv:2009.11514v1` (and ECCC TR20-052).
+## Threshold reduction
 
-**Time-bound scope note (M2a polynomial-threshold form and $n + 1$-step sufficient clock):**
-In [Liu and Pass, Theorem 3.1 (b)–(c), §3, p. 9 of arXiv:2009.11514v1][LiuPass2020], item (b)
-quantifies over a polynomial $t(n) > 0$, while item (c) and the post-Theorem 3.1 remark give
-hardness for every polynomial $t(n) \ge (1 + \varepsilon) n$. The source obtains that near-linear
-range from a *rate-$1$ efficient* condEP-PRG, one whose running time on $n$-bit inputs is
-$n + O(n^{c})$ for a constant $c < 1$ ([Liu and Pass, §5.1 and Theorem 5.2, §5.2, p. 11, and
-Theorem 5.6, §5.3, p. 17 of arXiv:2009.11514v1][LiuPass2020]), built by a padding construction.
-This module proves only the polynomial-threshold form $\exists p,\ \forall t \ge p$ of (c) and of
-the threshold consequence; the near-linear range is not formalized.
+The distinguisher from [Liu and Pass, proof of Theorem 5.2, §5.2, pp. 11–13][LiuPass2020]
+tests a heuristic on a truncated generator output. It needs a short description of each
+truncation that runs within the clock. This module supplies one by encoding the truncation
+count and seed. The universal description charges the described machine's steps and adds a
+constant to program length. Polynomial-time generation therefore suffices above a polynomial
+threshold that depends on the generator.
 
-The threshold comes from the generator's own running-time certificate. The proof of
-`CondEPPRG.exists_mildlyHardOnAverageToOneSidedApprox_timeBoundedNat_log_succ` (Theorem 5.2)
-applies `Kolmogorov.exists_timeBounded_of_computableInPolyTime` to the truncated generator, which
-reads a truncation count in unary and a seed and drops that many trailing output bits. That
-theorem extracts constants $c', d'$ bounding the running time by $c' (n + 1)^{d'}$ from the
-`ComputableInPolyTime` certificate and takes $p_0(n) = (c' + 1)(n + 1)^{d' + 1}$, where $n$ is the
-length of the encoded input. An output of length $m$ comes from an encoded input of length at most
-$m + 2 \gamma + 3$, so the threshold is $p_G(m) = p_0(m + 2 \gamma + 3)$, and every $t \ge p_G$
-gives the generator's multi-tape machine enough steps to print each output from its seed. In the
-native model `DescriptionMethod.universalTM`, $K^t$ counts steps of the described machine, so
-`DescriptionMethod.exists_etimeBoundedComplexity_universalTM_le_ofMultiTapeTM` is clock-preserving:
-it compares `universalTM` with the generator's machine at the same step bound and contributes only
-an additive constant to the description length. The threshold is polynomial because the certificate
-bounds the generator's running time only by some polynomial; the near-linear range would need a
-rate-$1$ step bound for the generator's machine.
+These polynomial-threshold results are steps toward Theorem 3.1(c). The near-linear range in
+`CslibFrontier.Crypto.Computational.OneWay.LiuPass.NearLinear` uses the same reduction with
+a different description. Its printer receives a short header as well as the seed. Rate-one
+generation from the seed alone (Theorem 5.6) remains open.
 
-Separately, the literal/copy program bound supplies a program that prints each $n$-bit string
-within $n + 1$ steps (`Kolmogorov.timeBoundedNat_le_length_add`). Our statements therefore assume
-$p(n) \ge n + 1$ as a sufficient clock hypothesis ensuring finite $K^t$ in the native model (rather
-than a lower bound on every program or an equivalence with the source's $t(n) > 0$ convention).
-
-**Symmetric approximation and logarithm rounding:**
-[Liu and Pass, Definition 2.5, §2.3, p. 8 of arXiv:2009.11514v1][LiuPass2020] defines
-$g$-approximation via the symmetric error bound $|v - f(x)| \le g(|x|)$, formalized on $\mathbb{N}$
-by `Cslib.Complexity.MildlyHardOnAverageToApprox` (`Nat.dist v (f x) ≤ g n`). The threshold
-distinguisher of Theorem 5.2 directly establishes one-sided underestimation hardness
-(`Cslib.Complexity.MildlyHardOnAverageToOneSidedApprox`) for the upper-rounded integer log window
-$g(n) = d (\lfloor \log_2 n \rfloor + 1)$ (`d * (Nat.log 2 n + 1)`). Applying the PPT shift and
-gap-scaling bridge `MildlyHardOnAverageToOneSidedApprox.mildlyHardOnAverageToApprox` (shifting a
-heuristic's output down by $g(|x|)$ and doubling the PRG stretch parameter from $2 d + 3$ to
-$4 d + 3$) yields symmetric `MildlyHardOnAverageToApprox` for `d * (Nat.log 2 n + 1)`. Since
-$\lfloor \log_2 n \rfloor \le \log_2 n \le \lceil \log_2 n \rceil \le \lfloor \log_2 n \rfloor + 1$
-for all $n \ge 1$, monotonicity immediately yields symmetric approximation hardness for
-`d * Nat.clog 2 n`, `d * Nat.log 2 n`, and the real-valued $|(v : \mathbb{R}) - K^t(x)| \le
-d \log_2 |x|$ window (`OneWay.exists_eventually_real_abs_sub_le_timeBoundedNat`).
+The threshold test gives one-sided hardness. Shifting a heuristic down by the error window
+converts this into symmetric hardness for half that window, as in Definition 2.5 (§2.3, p. 8).
+For the symmetric window `d (⌊log₂ n⌋ + 1)` this uses stretch coefficient at least `4 d + 3`
+in the polynomial-threshold application. Smaller windows follow by monotonicity.
 
 ## Main results
 
-* `Cslib.Crypto.CondEPPRG.exists_mildlyHardOnAverageToOneSidedApprox_timeBoundedNat_log_succ`:
-  a $(1 / n^2, \gamma)$-condEP-PRG with $\gamma \ge 2 d + 3$ implies one-sided
-  $d (\lfloor \log_2 n \rfloor + 1)$-approximation hardness of $K^t$ for all $t \ge p_G$
-  ([Liu and Pass, Theorem 5.2, §5.2, p. 11 of arXiv:2009.11514v1][LiuPass2020], M2a
-  polynomial-threshold one-sided helper).
-* `Cslib.Crypto.CondEPPRG.exists_mildlyHardOnAverageToApprox_timeBoundedNat_log_succ`,
-  `Cslib.Crypto.CondEPPRG.exists_mildlyHardOnAverageToApprox_timeBoundedNat_clog`,
-  `Cslib.Crypto.CondEPPRG.exists_mildlyHardOnAverageToApprox_timeBoundedNat`:
-  a $(1 / n^2, \gamma)$-condEP-PRG with $\gamma \ge 4 d + 3$ implies symmetric PPT approximation
-  hardness of $K^t$ for all $t \ge p_G$ under $d (\lfloor \log_2 n \rfloor + 1)$,
-  $d \lceil \log_2 n \rceil$, and $d \lfloor \log_2 n \rfloor$
-  ([Liu and Pass, Theorem 5.2, §5.2, p. 11 of arXiv:2009.11514v1][LiuPass2020], M2a
-  polynomial-threshold form).
-* `Cslib.Crypto.CondEPPRG.exists_mildlyHardOnAverage_timeBoundedNat`:
-  exact average-case PPT hardness specialization of Theorem 5.2 ($\gamma \ge 3$, M2a
-  polynomial-threshold form).
-* `Cslib.Crypto.OneWay.exists_mildlyHardOnAverageToApprox_timeBoundedNat_log_succ`,
-  `Cslib.Crypto.OneWay.exists_mildlyHardOnAverageToApprox_timeBoundedNat_clog`,
-  `Cslib.Crypto.OneWay.exists_mildlyHardOnAverageToApprox_timeBoundedNat`,
-  `Cslib.Crypto.OneWay.exists_eventually_real_abs_sub_le_timeBoundedNat`:
-  every one-way function implies the existence of a polynomial $p$ such that for all $t \ge p$,
-  $K^t$ is mildly hard on average to approximate within $d (\lfloor \log_2 n \rfloor + 1)$,
-  $d \lceil \log_2 n \rceil$, $d \lfloor \log_2 n \rfloor$, and real $d \log_2 n$ against uniform
-  strict PPT heuristics
-  ([Liu and Pass, Theorem 3.1 (a) $\Rightarrow$ (c), §3, p. 9 of arXiv:2009.11514v1][LiuPass2020],
-  M2a polynomial-threshold form).
-* `Cslib.Crypto.OneWay.exists_mildlyHardOnAverage_timeBoundedNat`:
-  every one-way function implies the existence of a polynomial $p$ such that for all $t \ge p$,
-  $K^t$ is mildly hard on average against uniform strict PPT heuristics
-  ([Liu and Pass, Theorem 3.1 (a) $\Rightarrow$ (b), §3, p. 9 of arXiv:2009.11514v1][LiuPass2020],
-  M2a polynomial-threshold form).
-* `Cslib.Crypto.exists_mildlyHardOnAverageToApprox_of_exists_oneWay`,
-  `Cslib.Crypto.exists_mildlyHardOnAverage_of_exists_oneWay`:
-  existential M2a polynomial-threshold forms of [Liu and Pass, Theorem 3.1 (a) $\Rightarrow$ (c) and
-  (a) $\Rightarrow$ (b), §3, p. 9 of arXiv:2009.11514v1][LiuPass2020].
-* `Cslib.Crypto.exists_oneWay_iff_exists_mildlyHardOnAverage_timeBoundedNat`,
-  `Cslib.Crypto.exists_oneWay_iff_exists_mildlyHardOnAverageENat_timeBounded`,
-  `Cslib.Crypto.exists_oneWay_iff_exists_forall_mildlyHardOnAverage_timeBoundedNat`:
-  headline characterizations of one-way functions via average-case hardness of $K^t$
-  ([Liu and Pass, Theorem 3.1 (a) $\Leftrightarrow$ (b) and post-Theorem 3.1 threshold consequence,
-  §3, p. 9 of arXiv:2009.11514v1][LiuPass2020]).
-* `Cslib.Crypto.exists_oneWay_iff_forall_exists_mildlyHardOnAverageToApprox_clog_timeBoundedNat`,
-  `Cslib.Crypto.exists_oneWay_iff_forall_exists_mildlyHardOnAverageToApprox_timeBoundedNat`:
-  approximation-hardness characterizations of one-way functions
-  ([Liu and Pass, Theorem 3.1 (a) $\Leftrightarrow$ (c), §3, p. 9 of
-  arXiv:2009.11514v1][LiuPass2020]), together with the upper-rounded log-window variant
-  `exists_oneWay_iff_forall_exists_mildlyHardOnAverageToApprox_log_succ_timeBoundedNat`.
+* `Cslib.Crypto.exists_oneWay_iff_exists_mildlyHardOnAverage_timeBoundedNat` and
+  `Cslib.Crypto.exists_oneWay_iff_exists_mildlyHardOnAverageENat_timeBounded` give the
+  exact-hardness equivalence and its extended-natural formulation.
+* `Cslib.Crypto.CondEPPRG.exists_mildlyHardOnAverageToApprox_timeBoundedNat_log_succ`
+  gives the polynomial threshold from a conditional generator.
+* `Cslib.Crypto.OneWay.exists_mildlyHardOnAverageToApprox_timeBoundedNat_log_succ` and
+  `Cslib.Crypto.OneWay.exists_eventually_real_abs_sub_le_timeBoundedNat` give polynomial
+  thresholds for rounded and real logarithmic windows from a one-way function.
 
 ## References
 
@@ -148,40 +72,6 @@ public section
 namespace Cslib.Crypto
 
 open Cslib.Complexity Probability Probability.PMF BitString Filter Kolmogorov Turing.MultiTapeTM
-
-/-! ### Stretch schedule helpers -/
-
-private def stretchLen (γ n : ℕ) : ℕ := n + γ * Nat.log 2 n
-
-private theorem stretchLen_succ_le (γ n : ℕ) :
-    stretchLen γ (n + 1) ≤ stretchLen γ n + γ + 1 := by
-  dsimp [stretchLen]
-  linarith [Nat.mul_le_mul_left γ (Nat.log_add_one_le 2 n)]
-
-private def seedLen (γ m : ℕ) : ℕ :=
-  Nat.findGreatest (fun k => stretchLen γ k ≤ m) m + 1
-
-private theorem lt_stretchLen_seedLen (γ m : ℕ) :
-    m < stretchLen γ (seedLen γ m) ∧ stretchLen γ (seedLen γ m) ≤ m + γ + 1 := by
-  let n₀ := Nat.findGreatest (fun k => stretchLen γ k ≤ m) m
-  have hn₀_le_m : n₀ ≤ m := Nat.findGreatest_le m
-  have hn₀_spec : stretchLen γ n₀ ≤ m :=
-    Nat.findGreatest_spec (P := fun k => stretchLen γ k ≤ m) (Nat.zero_le m) (by simp [stretchLen])
-  have hgt : m < stretchLen γ (n₀ + 1) := by
-    rcases hn₀_le_m.lt_or_eq with hlt | heq
-    · exact Nat.lt_of_not_ge (Nat.findGreatest_is_greatest
-        (P := fun k => stretchLen γ k ≤ m) (Nat.lt_succ_self n₀) (by omega))
-    · simp only [heq, stretchLen]; omega
-  exact ⟨hgt, (stretchLen_succ_le γ n₀).trans (by omega)⟩
-
-private theorem seedLen_bound (γ m : ℕ) : m < (γ + 1) * seedLen γ m := by
-  have hgt := (lt_stretchLen_seedLen γ m).1
-  dsimp [stretchLen] at hgt
-  nlinarith [Nat.log_le_self 2 (seedLen γ m)]
-
-private theorem tendsto_seedLen (γ : ℕ) : Tendsto (seedLen γ) atTop atTop := by
-  refine tendsto_atTop_atTop.mpr fun N => ⟨(γ + 1) * N, fun m hm => by_contra fun hlt => ?_⟩
-  nlinarith [seedLen_bound γ m]
 
 /-! ### Truncated generator and threshold distinguisher for Theorem 5.2 -/
 
@@ -197,10 +87,6 @@ private def thresholdValue (γ d c n : ℕ) : ℕ :=
   let m := n + γ * Nat.log 2 n - c
   m - (2 * Nat.log 2 n + 3) - d * (Nat.log 2 m + 1)
 
-private theorem computableInPolyTime_mul_log_two_succ (d : ℕ) :
-    ComputableInPolyTime (fun x : List Bool => d * (Nat.log 2 x.length + 1)) encBits encNat := by
-  realize_ppt
-
 private noncomputable def thresholdDistinguisher (γ d c : ℕ) (H : List Bool → ProbComp ℕ) :
     Distinguisher := fun n y =>
   (fun v => decide (thresholdValue γ d c n ≤ v)) <$>
@@ -211,49 +97,37 @@ private theorem isPPT_thresholdDistinguisher (γ d c : ℕ) {H : List Bool → P
     IsPPT encBool (thresholdDistinguisher γ d c H) := by
   realize_ppt [thresholdDistinguisher, thresholdValue]
 
-/-! ### Theorem 5.2: Conditional EP-PRGs imply $K^t$ is mildly hard on average
-(M2a polynomial-threshold form) -/
+/-! ### Threshold reduction from short descriptions of truncated outputs -/
 
-private theorem threshold_arith_bounds {γ d C₀ n c m : ℕ}
-    (hγ : 2 * d + 3 ≤ γ) (hc_le : c ≤ γ + 1)
-    (hn_4γ : 4 * (γ + 1) + 4 ≤ n) (hlog_n_ge : γ + 2 * d + C₀ + 6 ≤ Nat.log 2 n)
+private theorem threshold_arith_bounds {γ d a b n c m : ℕ}
+    (hγ : 2 * d + a + 3 ≤ γ) (hc_le : c ≤ γ + 1)
+    (hn_4γ : 4 * (γ + 1) + 4 ≤ n) (hlog_n_ge : γ + 2 * d + b + 6 ≤ Nat.log 2 n)
     (hm_def : m = n + γ * Nat.log 2 n - c) :
-    n ≤ m ∧ m ≤ n + γ * Nat.log 2 n ∧ 4 ≤ m ∧
-      n + C₀ < m - (2 * Nat.log 2 n + 3) - d * (Nat.log 2 m + 1) ∧
+    n ≤ m ∧
+      n + a * Nat.log 2 n + b < m - (2 * Nat.log 2 n + 3) - d * (Nat.log 2 m + 1) ∧
       4 * (m : ℝ) ≤ (n : ℝ) ^ 2 := by
-  set m₀ := n + γ * Nat.log 2 n with hm₀_def
-  have hm_le_m₀ : m ≤ m₀ := by omega
-  have hlog_le : Nat.log 2 n ≤ n := Nat.log_le_self 2 n
-  have hm₀_le : m ≤ (γ + 1) * n := by nlinarith only [hm_le_m₀, hm₀_def, hlog_le]
-  have hm_le_nat : 4 * m ≤ n * n := by
-    calc
-      4 * m ≤ 4 * ((γ + 1) * n) := Nat.mul_le_mul_left 4 hm₀_le
-      _ = (4 * (γ + 1)) * n := (mul_assoc _ _ _).symm
-      _ ≤ n * n := Nat.mul_le_mul_right n (by omega)
+  have hm : m ≤ n + γ * Nat.log 2 n := by omega
+  have hsq : 4 * m ≤ n ^ 2 := calc
+    _ ≤ 4 * ((γ + 1) * n) := by nlinarith only [hm, Nat.log_le_self 2 n]
+    _ ≤ n ^ 2 := by rw [← Nat.mul_assoc, sq]; exact Nat.mul_le_mul_right _ (by omega)
   have hlog_m_le : Nat.log 2 m ≤ 2 * Nat.log 2 n + 1 := by
-    have hn_lt_pow : n < 2 ^ (Nat.log 2 n + 1) := Nat.lt_pow_succ_log_self Nat.one_lt_two n
-    have hm_lt_pow : m < 2 ^ (2 * Nat.log 2 n + 2) := by
-      calc
-        m ≤ n * n := by omega
-        _ < 2 ^ (Nat.log 2 n + 1) * 2 ^ (Nat.log 2 n + 1) :=
-          Nat.mul_lt_mul'' hn_lt_pow hn_lt_pow
-        _ = 2 ^ (2 * Nat.log 2 n + 2) := by rw [← pow_add]; congr 1; omega
-    exact Nat.le_of_lt_succ (Nat.log_lt_of_lt_pow (by omega) hm_lt_pow)
+    have h := Nat.lt_pow_succ_log_self Nat.one_lt_two n
+    apply Nat.le_of_lt_succ
+    apply Nat.log_lt_of_lt_pow (by omega)
+    rw [show (2 * Nat.log 2 n + 1).succ = (Nat.log 2 n + 1) * 2 by omega, pow_mul]
+    exact lt_of_le_of_lt (by omega : m ≤ n ^ 2) (Nat.pow_lt_pow_left h (by decide))
   have hbound_log :
-      n + C₀ + (2 * Nat.log 2 n + 3) + d * (Nat.log 2 m + 1) + c < n + γ * Nat.log 2 n := by
+      n + a * Nat.log 2 n + b + (2 * Nat.log 2 n + 3) +
+        d * (Nat.log 2 m + 1) + c < n + γ * Nat.log 2 n := by
     nlinarith only [hγ, hc_le, hlog_n_ge, hlog_m_le]
-  refine ⟨by omega, hm_le_m₀, by omega, by omega, ?_⟩
-  exact_mod_cast hm_le_nat.trans_eq (sq n).symm
+  exact ⟨by omega, by omega, by exact_mod_cast hsq⟩
 
-private theorem condEPPRG_real_threshold_accept_le
+private theorem condEPPRG_real_threshold_accept_le_of_take_le
     {G : List Bool → List Bool} {γ α d : ℕ}
     (hG_len : ∀ z : List Bool, (G z).length = z.length + γ * Nat.log 2 z.length)
-    {p₀ : Polynomial ℕ} {c_sim : ℕ} (hp₀_mono : Monotone p₀.eval)
-    {t : ℕ → ℕ}
-    (hbound₀ : ∀ x : ℕ × List Bool,
-      p₀.eval (encProd encUnary encBits x).length ≤ t (truncGen G x).length →
-        timeBounded t (truncGen G x) ≤ (encProd encUnary encBits x).length + c_sim)
-    {n c m : ℕ} (ht_p₀ : p₀.eval (m + (2 * γ + 3)) ≤ t m) (ht_ge_m : m + 1 ≤ t m)
+    {a b n c m : ℕ} {t : ℕ → ℕ}
+    (hwit_n : ∀ z : List Bool, z.length = n →
+      timeBoundedNat t ((G z).take ((G z).length - c)) ≤ n + a * Nat.log 2 n + b)
     (E_n : Finset (BitString n)) (hE_n : E_n.Nonempty)
     (hn_ent : (n : ℝ) - (α : ℝ) * (Nat.log 2 n : ℝ) ≤
       PMF.entropy ((PMF.uniformOfFinset E_n hE_n).map fun x =>
@@ -261,7 +135,8 @@ private theorem condEPPRG_real_threshold_accept_le
     (hlog_bound : (γ + 5) + α * Nat.log 2 n ≤ n)
     (hc_le : c ≤ γ + 1) (hm_def : m = n + γ * Nat.log 2 n - c)
     (hm_le_m₀ : m ≤ n + γ * Nat.log 2 n) (hm_pos : 1 ≤ m)
-    (hKt_low : n + (2 * γ + 3 + c_sim) < m - (2 * Nat.log 2 n + 3) - d * (Nat.log 2 m + 1))
+    (hKt_low : n + a * Nat.log 2 n + b <
+      m - (2 * Nat.log 2 n + 3) - d * (Nat.log 2 m + 1))
     (H : List Bool → ProbComp ℕ) :
     ((((PMF.uniformOfFinset E_n hE_n).map List.ofFn).map G).bind
       (fun y => ProbComp.eval (thresholdDistinguisher γ d c H n y)) true).toReal ≤
@@ -303,24 +178,14 @@ private theorem condEPPRG_real_threshold_accept_le
       (PMF.mem_support_map_iff _ _ _).mpr ⟨y, hy, rfl⟩
     rw [hpG_map] at hy'
     supp_cases hy' with ⟨_, ⟨_, ⟨x, -, rfl⟩, rfl⟩, hwy⟩
-    have htrunc_eq : truncGen G (c, List.ofFn x) = List.ofFn y := by
-      dsimp [truncGen]
-      rw [hG_len, List.length_ofFn, ← hm₀_def, ← hm_def, hwy]
-    have hlen_enc : (encProd encUnary encBits (c, List.ofFn x)).length ≤ n + (2 * γ + 3) := by
-      rw [length_encProd, encUnary_apply, List.length_replicate, encBits_apply, List.length_ofFn]
-      omega
-    have hKt := hbound₀ (c, List.ofFn x) (by
-      rw [htrunc_eq, List.length_ofFn]
-      exact (hp₀_mono (by omega)).trans ht_p₀)
-    rw [htrunc_eq] at hKt
-    exact (((timeBoundedNat_le_iff (timeBounded_ne_top
-      (by simpa [List.length_ofFn] using ht_ge_m))).mpr hKt).trans
-      ((Nat.add_le_add_right hlen_enc _).trans_eq (Nat.add_assoc _ _ _))).trans_lt hKt_low
+    have hKt := hwit_n (List.ofFn x) List.length_ofFn
+    rw [hG_len, List.length_ofFn, ← hm₀_def, ← hm_def, hwy] at hKt
+    exact hKt.trans_lt hKt_low
   rw [hreal_eq]
   exact generator_threshold_accept_le hm_pos hB3 hent_pG k g_err hlow (fun y => ProbComp.eval (H y))
 
 private theorem oneSided_succ_le_of_threshold_bounds
-    {γ α n c m : ℕ} (hm4 : 4 ≤ m) (hn_pos : 1 ≤ n) (hm_ge_n : n ≤ m)
+    {γ α n c m : ℕ} (hn_pos : 1 ≤ n) (hm_ge_n : n ≤ m)
     (hm_le_nsq : 4 * (m : ℝ) ≤ (n : ℝ) ^ 2) (hm_add : m + c = n + γ * Nat.log 2 n)
     {p_succ p_ideal p_real : ℝ} (hp_succ_le : p_succ ≤ 1)
     (hclaim1 : p_succ - (2 : ℝ) ^ (-((2 * Nat.log 2 n + 3 : ℕ) : ℝ)) ≤ p_ideal)
@@ -329,64 +194,115 @@ private theorem oneSided_succ_le_of_threshold_bounds
         (1 - p_succ))
     (hadv_diff : p_ideal - p_real ≤ 1 / (n : ℝ) ^ 2) :
     p_succ ≤ 1 - 1 / ((16 * (m + 1) ^ (γ + α + 2) : ℕ) : ℝ) := by
-  by_contra! h_contra
-  have hfail_nonneg : 0 ≤ 1 - p_succ := by linarith only [hp_succ_le]
-  have hfail_lt : 1 - p_succ < 1 / ((16 * (m + 1) ^ (γ + α + 2) : ℕ) : ℝ) := by
-    linarith only [h_contra]
-  have hn_rpos : (0 : ℝ) < n := Nat.cast_pos.mpr hn_pos
-  have hk_pow : (2 : ℝ) ^ (-((2 * Nat.log 2 n + 3 : ℕ) : ℝ)) ≤ 1 / (2 * (n : ℝ) ^ 2) := by
-    have hn_lt : n < 2 ^ (Nat.log 2 n + 1) := Nat.lt_pow_succ_log_self Nat.one_lt_two n
-    have hsq : 2 * n ^ 2 ≤ 2 ^ (2 * Nat.log 2 n + 3) := by
-      calc
-        2 * n ^ 2 = 2 * (n * n) := by ring
-        _ ≤ 2 * (2 ^ (Nat.log 2 n + 1) * 2 ^ (Nat.log 2 n + 1)) :=
-          Nat.mul_le_mul_left 2 (Nat.mul_le_mul hn_lt.le hn_lt.le)
-        _ = 2 ^ (2 * Nat.log 2 n + 3) := by rw [← pow_add, ← pow_succ']; congr 1; omega
+  have hn : (0 : ℝ) < n := Nat.cast_pos.mpr hn_pos
+  have hm : (0 : ℝ) < m := Nat.cast_pos.mpr (hn_pos.trans hm_ge_n)
+  -- Both the uniform counting error and the distinguishing advantage cost at most 1/n².
+  have hk : (2 : ℝ) ^ (-((2 * Nat.log 2 n + 3 : ℕ) : ℝ)) ≤ 1 / (n : ℝ) ^ 2 := by
     rw [Real.rpow_neg (by norm_num), Real.rpow_natCast, one_div]
-    exact inv_anti₀ (by positivity) (mod_cast hsq)
-  set B : ℝ := (n : ℝ) - (α : ℝ) * (Nat.log 2 n : ℝ) - (c : ℝ) with hB_def
-  have hexp_eq : (m : ℝ) - (B - 3) = (((γ + α) * Nat.log 2 n + 3 : ℕ) : ℝ) := by
-    cast_linarith [hB_def]
-  have hexp_bound : (2 : ℝ) ^ ((m : ℝ) - (B - 3)) ≤ 8 * ((m + 1 : ℕ) : ℝ) ^ (γ + α) := by
-    rw [hexp_eq, Real.rpow_natCast]
-    have hpow_nat : 2 ^ ((γ + α) * Nat.log 2 n + 3) ≤ 8 * (m + 1) ^ (γ + α) := by
-      have hlog_pow : 2 ^ Nat.log 2 n ≤ m + 1 :=
-        (Nat.pow_log_le_self 2 (by omega : n ≠ 0)).trans (by omega)
-      calc
-        2 ^ ((γ + α) * Nat.log 2 n + 3) = 8 * (2 ^ Nat.log 2 n) ^ (γ + α) := by
-          rw [pow_add, mul_comm (γ + α), pow_mul, mul_comm]; rfl
-        _ ≤ 8 * (m + 1) ^ (γ + α) := Nat.mul_le_mul_left 8 (Nat.pow_le_pow_left hlog_pow _)
-    exact_mod_cast hpow_nat
-  have hq_cancel :
-      (8 * ((m + 1 : ℕ) : ℝ) ^ (γ + α)) * (1 / ((16 * (m + 1) ^ (γ + α + 2) : ℕ) : ℝ)) =
-        1 / (2 * ((m + 1 : ℕ) : ℝ) ^ 2) := by
-    push_cast
-    have hm1 : ((m : ℝ) + 1) ≠ 0 := by positivity
-    rw [pow_add ((m : ℝ) + 1) (γ + α) 2]; field_simp [hm1]; ring
-  have hprod_le :
-      (2 : ℝ) ^ ((m : ℝ) - (B - 3)) * (1 - p_succ) ≤ 1 / (2 * ((m + 1 : ℕ) : ℝ) ^ 2) :=
-    (mul_le_mul hexp_bound hfail_lt.le hfail_nonneg (by positivity)).trans_eq hq_cancel
-  have hfail_le_sq : 1 - p_succ ≤ 1 / (2 * ((m + 1 : ℕ) : ℝ) ^ 2) := by
-    have h1 : (1 : ℝ) ≤ 8 * ((m + 1 : ℕ) : ℝ) ^ (γ + α) := by
-      exact_mod_cast Nat.one_le_iff_ne_zero.mpr (by positivity : 8 * (m + 1) ^ (γ + α) ≠ 0)
-    exact (le_mul_of_one_le_left hfail_nonneg h1).trans
-      ((mul_le_mul_of_nonneg_left hfail_lt.le (by positivity)).trans_eq hq_cancel)
-  have h_comb : 1 / (m : ℝ) ≤ 1 / ((m + 1 : ℕ) : ℝ) ^ 2 + 3 / (2 * (n : ℝ) ^ 2) := by
-    have hdiv_add : 1 / (2 * (n : ℝ) ^ 2) + 1 / (n : ℝ) ^ 2 = 3 / (2 * (n : ℝ) ^ 2) := by ring
-    have hdiv_m : 1 / (2 * ((m + 1 : ℕ) : ℝ) ^ 2) + 1 / (2 * ((m + 1 : ℕ) : ℝ) ^ 2) =
-        1 / ((m + 1 : ℕ) : ℝ) ^ 2 := by ring
-    linarith only [hclaim1, hclaim2, hadv_diff, hk_pow, hprod_le, hfail_le_sq, hdiv_add, hdiv_m]
-  have h1_lt : 1 / ((m + 1 : ℕ) : ℝ) ^ 2 < 1 / (2 * (m : ℝ)) := by
-    have h2m : 2 * m < (m + 1) ^ 2 := by nlinarith only [hm4]
-    exact one_div_lt_one_div_of_lt (by positivity) (by exact_mod_cast h2m)
-  have h2_le : 3 / (2 * (n : ℝ) ^ 2) ≤ 1 / (2 * (m : ℝ)) := by
-    rw [div_le_div_iff₀ (by positivity) (by positivity)]
-    nlinarith only [hm_le_nsq]
-  have h_half : 1 / (2 * (m : ℝ)) + 1 / (2 * (m : ℝ)) = 1 / (m : ℝ) := by ring
-  linarith only [h_comb, h1_lt, h2_le, h_half]
+    refine inv_anti₀ (by positivity) ?_
+    have h := Nat.pow_le_pow_left (Nat.lt_pow_succ_log_self Nat.one_lt_two n).le 2
+    rw [← Nat.pow_mul] at h
+    exact_mod_cast h.trans (Nat.pow_le_pow_right (by decide)
+      (by omega : (Nat.log 2 n + 1) * 2 ≤ 2 * Nat.log 2 n + 3))
+  let B := (n : ℝ) - (α : ℝ) * (Nat.log 2 n : ℝ) - (c : ℝ)
+  have hgap : 4 / (n : ℝ) ^ 2 ≤ 1 / (m : ℝ) := by
+    rw [div_le_div_iff₀ (by positivity) hm, one_mul]
+    exact hm_le_nsq
+  have hfail : 1 / (n : ℝ) ^ 2 ≤ (1 + (2 : ℝ) ^ ((m : ℝ) - (B - 3))) * (1 - p_succ) := by
+    unfold B
+    rw [show 4 / (n : ℝ) ^ 2 = 4 * (1 / (n : ℝ) ^ 2) by ring] at hgap
+    linarith only [hclaim1, hclaim2, hadv_diff, hk, hgap, show 0 < 1 / (n : ℝ) ^ 2 by positivity]
+  -- Bound the entropy amplification and cancel the two remaining powers of m + 1.
+  have hamp : 1 + (2 : ℝ) ^ ((m : ℝ) - (B - 3)) ≤ 16 * ((m : ℝ) + 1) ^ (γ + α) := by
+    have hexp : (m : ℝ) - (B - 3) = (((γ + α) * Nat.log 2 n + 3 : ℕ) : ℝ) := by
+      unfold B
+      cast_linarith
+    rw [hexp, Real.rpow_natCast, pow_add, Nat.mul_comm, pow_mul]
+    have hbase : 2 ^ Nat.log 2 n ≤ m + 1 :=
+      (Nat.pow_log_le_self 2 (by omega : n ≠ 0)).trans (by omega)
+    have hpow : ((2 : ℝ) ^ Nat.log 2 n) ^ (γ + α) ≤ ((m : ℝ) + 1) ^ (γ + α) := by
+      exact_mod_cast Nat.pow_le_pow_left hbase (γ + α)
+    linarith only [hpow, one_le_pow₀ (show (1 : ℝ) ≤ m + 1 by linarith) (n := γ + α)]
+  rw [le_sub_comm]
+  push_cast
+  have h : 1 / ((m : ℝ) + 1) ^ 2 ≤ 16 * ((m : ℝ) + 1) ^ (γ + α) * (1 - p_succ) :=
+    calc
+      _ ≤ 1 / (n : ℝ) ^ 2 := by gcongr; exact_mod_cast hm_ge_n.trans (Nat.le_succ m)
+      _ ≤ _ := hfail.trans (mul_le_mul_of_nonneg_right hamp (sub_nonneg.mpr hp_succ_le))
+  rw [pow_add]
+  field_simp at h ⊢
+  linarith
 
-/-- **[Liu and Pass, Theorem 5.2, §5.2, p. 11 of arXiv:2009.11514v1][LiuPass2020] (M2a
-polynomial-threshold one-sided helper):**
+private theorem CondEPPRG.mildlyHardOnAverageToOneSidedApprox_timeBoundedNat_of_take_le
+    {G : List Bool → List Bool} {γ α : ℕ} (d a b : ℕ) (hγ : 2 * d + a + 3 ≤ γ)
+    (hG : CondEPPRG G (fun n => 1 / (n : ℝ) ^ 2) γ α) {t : ℕ → ℕ}
+    (ht : ∀ᶠ m : ℕ in atTop, m + 1 ≤ t m)
+    (hwit : ∀ᶠ n : ℕ in atTop, ∀ c : ℕ, c ≤ γ + 1 → ∀ z : List Bool, z.length = n →
+      timeBoundedNat t ((G z).take ((G z).length - c)) ≤ n + a * Nat.log 2 n + b) :
+    MildlyHardOnAverageToOneSidedApprox
+      (fun n => d * (Nat.log 2 n + 1)) (timeBoundedNat t) := by
+  obtain ⟨_, hG_len, E, hE, hG_sec, hG_ent⟩ := hG
+  let q : Polynomial ℕ := Polynomial.C 16 * (Polynomial.X + 1) ^ (γ + α + 2)
+  have hq_eval (m : ℕ) : q.eval m = 16 * (m + 1) ^ (γ + α + 2) := by simp [q]
+  have hq_pos (m : ℕ) : 0 < q.eval m := by rw [hq_eval]; positivity
+  refine ⟨q, hq_pos, fun H hH => ?_⟩
+  let A (c : Fin (γ + 2)) := thresholdDistinguisher γ d c.val H
+  have hsec : ∀ᶠ n : ℕ in atTop, ∀ c,
+      (Game.advantage (condEPPRGRealGame G E hE (A c) n)
+        (condEPPRGIdealGame γ (A c) n) : ℝ) ≤ 1 / (n : ℝ) ^ 2 :=
+    Filter.eventually_all.mpr fun c => hG_sec _ (isPPT_thresholdDistinguisher γ d c.val hH)
+  -- Choose the first stretch reaching m. Successive stretches differ by at most γ + 1.
+  let L (n : ℕ) := n + γ * Nat.log 2 n + 1
+  let seed (m : ℕ) := GeneratorReindex.parameter L m + 1
+  have hs : Tendsto seed atTop atTop :=
+    (tendsto_add_atTop_nat 1).comp (GeneratorReindex.parameter_tendsto L)
+  filter_upwards [ht, eventually_ge_atTop 1, hs.eventually hsec, hs.eventually hG_ent,
+    hs.eventually hwit, hs.eventually_ge_atTop (4 * (γ + 1) + 4),
+    hs.eventually (Nat.eventually_le_log (γ + 2 * d + b + 6) Nat.one_lt_two),
+    hs.eventually (Nat.eventually_add_mul_log_le (γ + 5) α Nat.one_lt_two)]
+    with m ht_m hm hn_sec hn_ent hn_wit hn hlog hlog_bound
+  let n := seed m
+  have hreach : m ≤ n + γ * Nat.log 2 n :=
+    Nat.le_of_lt_succ (GeneratorReindex.lt_length_succ_parameter
+      (length := L) (fun j => by unfold L; omega) m)
+  let c := n + γ * Nat.log 2 n - m
+  have hc : c ≤ γ + 1 := by
+    have hfit := GeneratorReindex.parameter_fits (show L 0 ≤ m by simpa [L])
+    have := Nat.mul_le_mul_left γ (Nat.log_add_one_le 2 (GeneratorReindex.parameter L m))
+    rw [Nat.mul_add, Nat.mul_one] at this
+    dsimp only [c, n, seed, L] at hfit this ⊢
+    omega
+  have heq : m = n + γ * Nat.log 2 n - c := (Nat.sub_sub_self hreach).symm
+  obtain ⟨hnm, hlow, hsq⟩ := threshold_arith_bounds hγ hc hn hlog heq
+  have hreal := condEPPRG_real_threshold_accept_le_of_take_le hG_len (hn_wit c hc)
+    (E n) (hE n) hn_ent hlog_bound hc heq hreach hm hlow H
+  have hideal :
+      condEPPRGIdealGame γ (thresholdDistinguisher γ d c H) n =
+      (BitString.uniformList m).bind fun y =>
+        (ProbComp.eval (H y)).map fun v =>
+          decide (m - (2 * Nat.log 2 n + 3) - d * (Nat.log 2 m + 1) ≤ v) := by
+    simp only [condEPPRGIdealGame, distinguishingGame, Game.withSetup, thresholdDistinguisher,
+      thresholdValue, ProbComp.eval_map, ← heq, ← BitString.uniformList_take hreach, PMF.bind_map]
+    rfl
+  have hadv := hn_sec ⟨c, by omega⟩
+  rw [hideal, Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability,
+    abs_sub_comm] at hadv
+  rw [hq_eval]
+  exact oneSided_succ_le_of_threshold_bounds (by omega) hnm hsq (Nat.add_sub_of_le hreach)
+    (toReal_apply_le_one _ _) (uniformList_threshold_accept_ge ht_m
+      (2 * Nat.log 2 n + 3) (d * (Nat.log 2 m + 1)) (fun y => ProbComp.eval (H y)))
+    hreal ((le_abs_self _).trans hadv)
+
+/-- The rounded window is computable, so shifting the heuristic converts a one-sided error
+of twice that size to a symmetric error. -/
+private theorem mildlyHardOnAverageToApprox_log_succ_of_oneSided (d : ℕ)
+    {f : List Bool → ℕ}
+    (h : MildlyHardOnAverageToOneSidedApprox (fun n => 2 * d * (Nat.log 2 n + 1)) f) :
+    MildlyHardOnAverageToApprox (fun n => d * (Nat.log 2 n + 1)) f :=
+  MildlyHardOnAverageToOneSidedApprox.mildlyHardOnAverageToApprox (by realize_ppt)
+    (by simpa only [Nat.mul_assoc] using h)
+
+/-- Polynomial-threshold step based on [Liu and Pass, proof of Theorem 5.2, §5.2][LiuPass2020].
 If $G$ is a $(1 / n^2, \gamma)$-condEP-PRG with entropy-loss constant $\alpha$ and stretch factor
 $\gamma \ge 2 d + 3$, then there exists a polynomial $p_G$ (with $n + 1 \le p_G(n)$ for all $n$)
 such that for every time bound $t : \mathbb{N} \to \mathbb{N}$ dominating $p_G$,
@@ -400,67 +316,31 @@ theorem CondEPPRG.exists_mildlyHardOnAverageToOneSidedApprox_timeBoundedNat_log_
       ∀ {t : ℕ → ℕ}, (∀ n, pG.eval n ≤ t n) →
         MildlyHardOnAverageToOneSidedApprox
           (fun n => d * (Nat.log 2 n + 1)) (timeBoundedNat t) := by
-  obtain ⟨hG_poly, hG_len, E, hE, hG_sec, hG_ent⟩ := hG
+  have hG_len := hG.2.1
   obtain ⟨p₀, c_sim, hp₀_ge, hp₀_mono, hbound₀⟩ :=
-    exists_timeBounded_of_computableInPolyTime (computableInPolyTime_truncGen hG_poly)
+    exists_timeBounded_of_computableInPolyTime (computableInPolyTime_truncGen hG.1)
   let pG : Polynomial ℕ := p₀.comp (Polynomial.X + Polynomial.C (2 * γ + 3))
   have hpG_eval (m : ℕ) : pG.eval m = p₀.eval (m + (2 * γ + 3)) := by simp [pG]
   have hpG_ge (m : ℕ) : m + 1 ≤ pG.eval m :=
     (Nat.succ_le_succ (Nat.le_add_right m _)).trans ((hp₀_ge _).trans_eq (hpG_eval m).symm)
   refine ⟨pG, hpG_ge, fun {t} ht => ?_⟩
-  let q : Polynomial ℕ := Polynomial.C 16 * (Polynomial.X + 1) ^ (γ + α + 2)
-  have hq_eval (m : ℕ) : q.eval m = 16 * (m + 1) ^ (γ + α + 2) := by simp [q]
-  have hq_pos (m : ℕ) : 0 < q.eval m := by rw [hq_eval]; positivity
-  refine ⟨q, hq_pos, fun H hH => ?_⟩
-  have hall_sec : ∀ᶠ n : ℕ in atTop, ∀ c : Fin (γ + 2),
-      (Game.advantage
-        (condEPPRGRealGame G E hE (thresholdDistinguisher γ d c.val H) n)
-        (condEPPRGIdealGame γ (thresholdDistinguisher γ d c.val H) n) : ℝ) ≤
-        1 / (n : ℝ) ^ 2 :=
-    Filter.eventually_all.mpr fun c => hG_sec (thresholdDistinguisher γ d c.val H)
-      (isPPT_thresholdDistinguisher γ d c.val hH)
-  have h_ev_n : ∀ᶠ n : ℕ in atTop, ∀ (c : Fin (γ + 2)) (m : ℕ),
-      m = n + γ * Nat.log 2 n - c.val →
-      (((BitString.uniformList m).bind fun x =>
-        (ProbComp.eval (H x)).map fun v =>
-          decide (timeBoundedNat t x - d * (Nat.log 2 m + 1) ≤ v ∧
-            v ≤ timeBoundedNat t x)) true).toReal ≤
-        1 - 1 / ((q.eval m : ℕ) : ℝ) := by
-    filter_upwards [hall_sec, hG_ent,
-      eventually_ge_atTop (4 * (γ + 1) + 4),
-      Nat.eventually_le_log (γ + 2 * d + (2 * γ + 3 + c_sim) + 6) Nat.one_lt_two,
-      Nat.eventually_add_mul_log_le (γ + 5) α Nat.one_lt_two] with
-      n hn_sec hn_ent hn_4γ hlog_n_ge hlog_bound c m hm_def
-    have hc_le : c.val ≤ γ + 1 := Nat.le_of_lt_succ c.isLt
-    obtain ⟨hm_ge_n, hm_le_m₀, hm4, hKt_low, hm_le_nsq⟩ :=
-      threshold_arith_bounds hγ hc_le hn_4γ hlog_n_ge hm_def
-    have hideal_eq :
-        ((BitString.uniformList (n + γ * Nat.log 2 n)).bind fun y =>
-          ProbComp.eval (thresholdDistinguisher γ d c.val H n y)) =
-        (BitString.uniformList m).bind fun y =>
-          (ProbComp.eval (H y)).map fun v =>
-            decide (m - (2 * Nat.log 2 n + 3) - d * (Nat.log 2 m + 1) ≤ v) := by
-      simp only [thresholdDistinguisher, thresholdValue, ProbComp.eval_map, ← hm_def,
-        ← BitString.uniformList_take hm_le_m₀, PMF.bind_map]
-      rfl
-    have ht_ge_m : m + 1 ≤ t m := (hpG_ge m).trans (ht m)
-    have hclaim1 := uniformList_threshold_accept_ge ht_ge_m (2 * Nat.log 2 n + 3)
-      (d * (Nat.log 2 m + 1)) (fun y => ProbComp.eval (H y))
-    have hclaim2 := condEPPRG_real_threshold_accept_le hG_len hp₀_mono hbound₀
-      (by simpa [hpG_eval] using ht m) ht_ge_m (E n) (hE n) hn_ent hlog_bound hc_le hm_def
-      hm_le_m₀ (by omega) hKt_low H
-    have hadv := hn_sec c
-    simp only [condEPPRGRealGame, condEPPRGIdealGame, distinguishingGame_eq_bind,
-      PMF.monad_bind_eq_bind] at hadv
-    rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability,
-      hideal_eq, abs_sub_comm] at hadv
-    rw [hq_eval]
-    exact oneSided_succ_le_of_threshold_bounds hm4 (by omega) hm_ge_n hm_le_nsq (by omega)
-      (toReal_apply_le_one _ _)
-      hclaim1 hclaim2 ((le_abs_self _).trans hadv)
-  filter_upwards [(tendsto_seedLen γ).eventually h_ev_n] with m hm
-  obtain ⟨hseed_lt, hseed_le⟩ := lt_stretchLen_seedLen γ m
-  exact hm ⟨stretchLen γ (seedLen γ m) - m, by omega⟩ m (Nat.sub_sub_self hseed_lt.le).symm
+  have hclock (m : ℕ) := (hpG_ge m).trans (ht m)
+  refine hG.mildlyHardOnAverageToOneSidedApprox_timeBoundedNat_of_take_le d 0
+    (2 * γ + 3 + c_sim) (by omega) (.of_forall hclock) ?_
+  filter_upwards [eventually_ge_atTop 4] with n hn c hc z hz
+  let y := truncGen G (c, z)
+  have hyn : n ≤ y.length := by
+    have hlog : 2 ≤ Nat.log 2 n := Nat.le_log_of_pow_le Nat.one_lt_two (by omega)
+    have := Nat.mul_le_mul_left γ hlog
+    simp only [y, truncGen, List.length_take, hG_len, hz]
+    omega
+  have hlen : (encProd encUnary encBits (c, z)).length ≤ n + (2 * γ + 3) := by
+    enc_len [hz]
+  have hpoly : p₀.eval (encProd encUnary encBits (c, z)).length ≤ t y.length :=
+    (hp₀_mono (hlen.trans (Nat.add_le_add_right hyn _))).trans
+      ((hpG_eval _).symm.le.trans (ht _))
+  exact ((timeBoundedNat_le_iff (timeBounded_ne_top (hclock y.length))).mpr
+    (hbound₀ (c, z) hpoly)).trans (by omega)
 
 /-- One-sided $(d \lfloor \log_2 n \rfloor)$-approximation corollary of
 `CondEPPRG.exists_mildlyHardOnAverageToOneSidedApprox_timeBoundedNat_log_succ`
@@ -475,8 +355,7 @@ theorem CondEPPRG.exists_mildlyHardOnAverageToOneSidedApprox_timeBoundedNat
     hG.exists_mildlyHardOnAverageToOneSidedApprox_timeBoundedNat_log_succ d hγ
   ⟨pG, hpG, fun ht => (h ht).mono fun _ => Nat.mul_le_mul_left d (Nat.le_succ _)⟩
 
-/-- **[Liu and Pass, Theorem 5.2, §5.2, p. 11 of arXiv:2009.11514v1][LiuPass2020] (M2a
-polynomial-threshold form, upper-rounded log window):**
+/-- Polynomial-threshold step based on [Liu and Pass, proof of Theorem 5.2, §5.2][LiuPass2020].
 If $G$ is a $(1 / n^2, \gamma)$-condEP-PRG with entropy-loss constant $\alpha$ and stretch factor
 $\gamma \ge 4 d + 3$, then there exists a polynomial $p_G$ (with $n + 1 \le p_G(n)$ for all $n$)
 such that for every time bound $t : \mathbb{N} \to \mathbb{N}$ dominating $p_G$,
@@ -492,13 +371,9 @@ theorem CondEPPRG.exists_mildlyHardOnAverageToApprox_timeBoundedNat_log_succ
           (fun n => d * (Nat.log 2 n + 1)) (timeBoundedNat t) := by
   obtain ⟨pG, hpG, h⟩ :=
     hG.exists_mildlyHardOnAverageToOneSidedApprox_timeBoundedNat_log_succ (2 * d) (by omega)
-  refine ⟨pG, hpG, fun ht => MildlyHardOnAverageToOneSidedApprox.mildlyHardOnAverageToApprox
-    (computableInPolyTime_mul_log_two_succ d) ?_⟩
-  simpa only [mul_assoc] using h ht
+  exact ⟨pG, hpG, fun ht => mildlyHardOnAverageToApprox_log_succ_of_oneSided d (h ht)⟩
 
-/-- **[Liu and Pass, Theorem 5.2, §5.2, p. 11 of arXiv:2009.11514v1][LiuPass2020] (M2a
-polynomial-threshold form, ceiling log window `d * Nat.clog 2 n`):**
-Symmetric $(d \lceil \log_2 n \rceil)$-approximation corollary of
+/-- Symmetric $(d \lceil \log_2 n \rceil)$-approximation corollary of
 `CondEPPRG.exists_mildlyHardOnAverageToApprox_timeBoundedNat_log_succ` ($\gamma \ge 4 d + 3$). -/
 theorem CondEPPRG.exists_mildlyHardOnAverageToApprox_timeBoundedNat_clog
     {G : List Bool → List Bool} {γ α : ℕ} (d : ℕ) (hγ : 4 * d + 3 ≤ γ)
@@ -510,9 +385,7 @@ theorem CondEPPRG.exists_mildlyHardOnAverageToApprox_timeBoundedNat_clog
   ⟨pG, hpG, fun ht =>
     (h ht).mono fun n => Nat.mul_le_mul_left d (nat_clog_two_le_log_two_succ n)⟩
 
-/-- **[Liu and Pass, Theorem 5.2, §5.2, p. 11 of arXiv:2009.11514v1][LiuPass2020] (M2a
-polynomial-threshold form, floor log window `d * Nat.log 2 n`):**
-Symmetric $(d \lfloor \log_2 n \rfloor)$-approximation corollary of
+/-- Symmetric $(d \lfloor \log_2 n \rfloor)$-approximation corollary of
 `CondEPPRG.exists_mildlyHardOnAverageToApprox_timeBoundedNat_log_succ` ($\gamma \ge 4 d + 3$). -/
 theorem CondEPPRG.exists_mildlyHardOnAverageToApprox_timeBoundedNat
     {G : List Bool → List Bool} {γ α : ℕ} (d : ℕ) (hγ : 4 * d + 3 ≤ γ)
@@ -523,9 +396,8 @@ theorem CondEPPRG.exists_mildlyHardOnAverageToApprox_timeBoundedNat
   let ⟨pG, hpG, h⟩ := hG.exists_mildlyHardOnAverageToApprox_timeBoundedNat_log_succ d hγ
   ⟨pG, hpG, fun ht => (h ht).mono fun _ => Nat.mul_le_mul_left d (Nat.le_succ _)⟩
 
-/-- Exact average-case PPT hardness specialization of Theorem 5.2 at $d = 0$ ($\gamma \ge 3$, M2a
-polynomial-threshold form)
-([Liu and Pass, Theorem 5.2, §5.2, p. 11 of arXiv:2009.11514v1][LiuPass2020]). -/
+/-- Exact hardness above the generator-dependent polynomial threshold for `γ ≥ 3`.
+This uses the zero-error case of the symmetric approximation bound. -/
 theorem CondEPPRG.exists_mildlyHardOnAverage_timeBoundedNat
     {G : List Bool → List Bool} {γ α : ℕ} (hγ : 3 ≤ γ)
     (hG : CondEPPRG G (fun n => 1 / (n : ℝ) ^ 2) γ α) :
@@ -570,11 +442,9 @@ theorem CondEPPRG.exists_mildlyHardOnAverageENat_timeBounded
   ⟨pG, hpG, fun ht =>
     (mildlyHardOnAverageENat_timeBounded_iff (fun n => (hpG n).trans (ht n))).mpr (h ht)⟩
 
-/-! ### Theorem 3.1 (a) $\Rightarrow$ (c) and (a) $\Rightarrow$ (b): One-way functions imply
-average-case hardness of $K^t$ (M2a polynomial-threshold form) -/
+/-! ### Hardness above a polynomial threshold from one-way functions -/
 
-/-- **[Liu and Pass, Theorem 3.1 (a) $\Rightarrow$ (c), §3, p. 9 of
-arXiv:2009.11514v1][LiuPass2020] (M2a polynomial-threshold form, upper-rounded log window):**
+/-- Approximation hardness above a polynomial threshold depending on the error scale.
 If $f$ is a one-way function, then for every approximation constant $d \in \mathbb{N}$ there exists
 a polynomial $p \in \mathbb{N}[X]$ with $p(n) \ge n + 1$ such that for every time bound
 $t : \mathbb{N} \to \mathbb{N}$ satisfying $t(n) \ge p(n)$ for all $n$, `timeBoundedNat t` is
@@ -590,8 +460,7 @@ theorem OneWay.exists_mildlyHardOnAverageToApprox_timeBoundedNat_log_succ
   let ⟨_, _, hG⟩ := hf.exists_condEPPRG 2 (4 * d + 3)
   hG.exists_mildlyHardOnAverageToApprox_timeBoundedNat_log_succ d le_rfl
 
-/-- **[Liu and Pass, Theorem 3.1 (a) $\Rightarrow$ (c), §3, p. 9 of
-arXiv:2009.11514v1][LiuPass2020] (M2a polynomial-threshold form, ceiling log window):**
+/-- Approximation hardness above a polynomial threshold depending on the error scale.
 If $f$ is a one-way function, then for every $d \in \mathbb{N}$ there exists a polynomial
 $p \in \mathbb{N}[X]$ with $p(n) \ge n + 1$ such that for every time bound $t(n) \ge p(n)$,
 `timeBoundedNat t` is mildly hard on average to symmetrically approximate within
@@ -605,8 +474,7 @@ theorem OneWay.exists_mildlyHardOnAverageToApprox_timeBoundedNat_clog
   ⟨p, hp, fun ht =>
     (h ht).mono fun n => Nat.mul_le_mul_left d (nat_clog_two_le_log_two_succ n)⟩
 
-/-- **[Liu and Pass, Theorem 3.1 (a) $\Rightarrow$ (c), §3, p. 9 of
-arXiv:2009.11514v1][LiuPass2020] (M2a polynomial-threshold form, floor log window):**
+/-- Approximation hardness above a polynomial threshold depending on the error scale.
 If $f$ is a one-way function, then for every $d \in \mathbb{N}$ there exists a polynomial
 $p \in \mathbb{N}[X]$ with $p(n) \ge n + 1$ such that for every time bound $t(n) \ge p(n)$,
 `timeBoundedNat t` is mildly hard on average to symmetrically approximate within
@@ -619,8 +487,7 @@ theorem OneWay.exists_mildlyHardOnAverageToApprox_timeBoundedNat
   let ⟨p, hp, h⟩ := hf.exists_mildlyHardOnAverageToApprox_timeBoundedNat_log_succ d
   ⟨p, hp, fun ht => (h ht).mono fun _ => Nat.mul_le_mul_left d (Nat.le_succ _)⟩
 
-/-- **[Liu and Pass, Theorem 3.1 (a) $\Rightarrow$ (c), §3, p. 9 of
-arXiv:2009.11514v1][LiuPass2020] (M2a polynomial-threshold form, real-valued $d \log_2 n$ window):**
+/-- Approximation hardness above a polynomial threshold depending on the error scale.
 If $f$ is a one-way function, then for every $d \in \mathbb{N}$ there exists a polynomial
 $p \in \mathbb{N}[X]$ with $p(n) \ge n + 1$ such that for every time bound $t(n) \ge p(n)$,
 there exists a positive polynomial $q$ such that for every uniform strict PPT heuristic
@@ -642,8 +509,8 @@ theorem OneWay.exists_eventually_real_abs_sub_le_timeBoundedNat
   let ⟨p, hp, h⟩ := hf.exists_mildlyHardOnAverageToApprox_timeBoundedNat_log_succ d
   ⟨p, hp, fun ht => (h ht).eventually_real_abs_sub_le⟩
 
-/-- **[Liu and Pass, Theorem 3.1 (a) $\Rightarrow$ (b), §3, p. 9 of
-arXiv:2009.11514v1][LiuPass2020] (M2a polynomial-threshold form):**
+/-- Exact hardness above a polynomial threshold, implying [Liu and Pass, Theorem 3.1(b),
+§3, p. 9][LiuPass2020] in the multi-tape model.
 If $f$ is a one-way function, then there exists a polynomial $p \in \mathbb{N}[X]$ with
 $p(n) \ge n + 1$ such that for every time bound $t(n) \ge p(n)$, `timeBoundedNat t` is mildly hard
 on average against uniform strict PPT heuristics. -/
@@ -685,8 +552,7 @@ theorem OneWay.exists_mildlyHardOnAverageENat_timeBounded
   let ⟨_, _, hG⟩ := hf.exists_condEPPRG 2 3
   hG.exists_mildlyHardOnAverageENat_timeBounded le_rfl
 
-/-- **[Liu and Pass, Theorem 3.1 (a) $\Rightarrow$ (c), §3, p. 9 of arXiv:2009.11514v1][LiuPass2020]
-(existential M2a polynomial-threshold form, upper-rounded log window):**
+/-- Approximation hardness above a polynomial threshold depending on the error scale.
 If one-way functions exist, then for every $d \in \mathbb{N}$ there exists a polynomial
 $p \in \mathbb{N}[X]$ with $p(n) \ge n + 1$ such that for every time bound $t(n) \ge p(n)$,
 `timeBoundedNat t` is mildly hard on average to symmetrically approximate within
@@ -701,8 +567,7 @@ theorem exists_mildlyHardOnAverageToApprox_log_succ_of_exists_oneWay
   let ⟨_, hf⟩ := h
   hf.exists_mildlyHardOnAverageToApprox_timeBoundedNat_log_succ d
 
-/-- **[Liu and Pass, Theorem 3.1 (a) $\Rightarrow$ (c), §3, p. 9 of arXiv:2009.11514v1][LiuPass2020]
-(existential M2a polynomial-threshold form, ceiling log window):**
+/-- Approximation hardness above a polynomial threshold depending on the error scale.
 If one-way functions exist, then for every $d \in \mathbb{N}$ there exists a polynomial
 $p \in \mathbb{N}[X]$ with $p(n) \ge n + 1$ such that for every time bound $t(n) \ge p(n)$,
 `timeBoundedNat t` is mildly hard on average to symmetrically approximate within
@@ -715,8 +580,7 @@ theorem exists_mildlyHardOnAverageToApprox_clog_of_exists_oneWay
   let ⟨_, hf⟩ := h
   hf.exists_mildlyHardOnAverageToApprox_timeBoundedNat_clog d
 
-/-- **[Liu and Pass, Theorem 3.1 (a) $\Rightarrow$ (c), §3, p. 9 of arXiv:2009.11514v1][LiuPass2020]
-(existential M2a polynomial-threshold form, floor log window):**
+/-- Approximation hardness above a polynomial threshold depending on the error scale.
 If one-way functions exist, then for every $d \in \mathbb{N}$ there exists a polynomial
 $p \in \mathbb{N}[X]$ with $p(n) \ge n + 1$ such that for every time bound $t(n) \ge p(n)$,
 `timeBoundedNat t` is mildly hard on average to symmetrically approximate within
@@ -729,8 +593,8 @@ theorem exists_mildlyHardOnAverageToApprox_of_exists_oneWay
   let ⟨_, hf⟩ := h
   hf.exists_mildlyHardOnAverageToApprox_timeBoundedNat d
 
-/-- **[Liu and Pass, Theorem 3.1 (a) $\Rightarrow$ (b), §3, p. 9 of arXiv:2009.11514v1][LiuPass2020]
-(existential M2a polynomial-threshold form):**
+/-- Exact hardness above a polynomial threshold, implying [Liu and Pass, Theorem 3.1(b),
+§3, p. 9][LiuPass2020] in the multi-tape model.
 If one-way functions exist, then there exists a polynomial $p \in \mathbb{N}[X]$ with
 $p(n) \ge n + 1$ such that for every time bound $t(n) \ge p(n)$, `timeBoundedNat t` is mildly hard
 on average against uniform strict PPT heuristics. -/
@@ -742,7 +606,7 @@ theorem exists_mildlyHardOnAverage_of_exists_oneWay
   let ⟨_, hf⟩ := h
   hf.exists_mildlyHardOnAverage_timeBoundedNat
 
-/-! ### Headline equivalences ([Liu and Pass, Theorem 3.1, §3, p. 9][LiuPass2020]) -/
+/-! ### Exact hardness for some polynomial clock -/
 
 /-- **[Liu and Pass, Theorem 3.1 (a) $\Leftrightarrow$ (b), §3, p. 9 of
 arXiv:2009.11514v1][LiuPass2020]:**
@@ -750,7 +614,8 @@ One-way functions exist if and only if there exists a polynomial $p \in \mathbb{
 $p(n) \ge n + 1$ for all $n$ (a sufficient clock hypothesis in the native model ensuring finite
 $K^t$ via `timeBoundedNat_le_length_add`, where the source writes $t(n) > 0$) such that
 `timeBoundedNat (fun n => p.eval n)` is mildly hard on average against uniform strict PPT
-heuristics (`MildlyHardOnAverage`). -/
+heuristics (`MildlyHardOnAverage`). Descriptions run the library's multi-tape machines with global
+output rather than the source's single-tape machines (§2.2, p. 8). -/
 theorem exists_oneWay_iff_exists_mildlyHardOnAverage_timeBoundedNat :
     (∃ f : List Bool → List Bool, OneWay f) ↔
       (∃ p : Polynomial ℕ, (∀ n, n + 1 ≤ p.eval n) ∧
@@ -763,7 +628,8 @@ theorem exists_oneWay_iff_exists_mildlyHardOnAverage_timeBoundedNat :
 /-- **`ℕ∞`-valued `Kolmogorov.timeBounded` corollary of Theorem 3.1 (a) $\Leftrightarrow$ (b):**
 One-way functions exist if and only if there exists a polynomial $p \in \mathbb{N}[X]$ with
 $p(n) \ge n + 1$ for all $n$ such that `timeBounded (fun n => p.eval n)` is mildly hard on
-average against uniform strict PPT heuristics (`MildlyHardOnAverageENat`). -/
+average against uniform strict PPT heuristics (`MildlyHardOnAverageENat`), in the same multi-tape
+description model. -/
 theorem exists_oneWay_iff_exists_mildlyHardOnAverageENat_timeBounded :
     (∃ f : List Bool → List Bool, OneWay f) ↔
       (∃ p : Polynomial ℕ, (∀ n, n + 1 ≤ p.eval n) ∧
@@ -773,8 +639,12 @@ theorem exists_oneWay_iff_exists_mildlyHardOnAverageENat_timeBounded :
     ⟨p, hp, hhard fun _ => le_rfl⟩,
     exists_oneWay_of_exists_mildlyHardOnAverageENat_timeBounded⟩
 
-/-- **[Liu and Pass, §3, p. 9 of arXiv:2009.11514v1][LiuPass2020]
-(post-Theorem 3.1 threshold consequence, M2a polynomial-threshold form):**
+/-! ### Polynomial-threshold equivalences
+
+The near-linear bounds of [Liu and Pass, Theorem 3.1(c), §3, p. 9][LiuPass2020] require
+the faster printer in `LiuPass.NearLinearWitness`. -/
+
+/-- Exact hardness above an existential polynomial threshold.
 One-way functions exist if and only if there exists a polynomial $p \in \mathbb{N}[X]$ with
 $p(n) \ge n + 1$ for all $n$ such that for every time bound $t(n) \ge p(n)$, `timeBoundedNat t`
 is mildly hard on average against uniform strict PPT heuristics (`MildlyHardOnAverage`). -/
@@ -786,9 +656,7 @@ theorem exists_oneWay_iff_exists_forall_mildlyHardOnAverage_timeBoundedNat :
   ⟨exists_mildlyHardOnAverage_of_exists_oneWay, fun ⟨p, hp, hhard⟩ =>
     exists_oneWay_of_exists_mildlyHardOnAverage_timeBoundedNat ⟨p, hp, hhard fun _ => le_rfl⟩⟩
 
-/-- **[Liu and Pass, Theorem 3.1 (a) $\Leftrightarrow$ (c), §3, p. 9 of
-arXiv:2009.11514v1][LiuPass2020]
-(M2a polynomial-threshold form, upper-rounded log window):**
+/-- Approximation hardness above a polynomial threshold depending on the error scale.
 One-way functions exist if and only if for every $d \in \mathbb{N}$ there exists a polynomial
 $p \in \mathbb{N}[X]$ with $p(n) \ge n + 1$ for all $n$ such that for every time bound
 $t(n) \ge p(n)$, `timeBoundedNat t` is mildly hard on average to symmetrically approximate within
@@ -805,9 +673,7 @@ theorem exists_oneWay_iff_forall_exists_mildlyHardOnAverageToApprox_log_succ_tim
     exists_oneWay_of_exists_mildlyHardOnAverage_timeBoundedNat
       ⟨p, hp, (hhard fun _ => le_rfl).mildlyHardOnAverage⟩⟩
 
-/-- **[Liu and Pass, Theorem 3.1 (a) $\Leftrightarrow$ (c), §3, p. 9 of
-arXiv:2009.11514v1][LiuPass2020]
-(M2a polynomial-threshold form, ceiling log window):**
+/-- Approximation hardness above a polynomial threshold depending on the error scale.
 One-way functions exist if and only if for every $d \in \mathbb{N}$ there exists a polynomial
 $p \in \mathbb{N}[X]$ with $p(n) \ge n + 1$ for all $n$ such that for every time bound
 $t(n) \ge p(n)$, `timeBoundedNat t` is mildly hard on average to symmetrically approximate within
@@ -823,9 +689,7 @@ theorem exists_oneWay_iff_forall_exists_mildlyHardOnAverageToApprox_clog_timeBou
     exists_oneWay_of_exists_mildlyHardOnAverage_timeBoundedNat
       ⟨p, hp, (hhard fun _ => le_rfl).mildlyHardOnAverage⟩⟩
 
-/-- **[Liu and Pass, Theorem 3.1 (a) $\Leftrightarrow$ (c), §3, p. 9 of
-arXiv:2009.11514v1][LiuPass2020]
-(M2a polynomial-threshold form, floor log window):**
+/-- Approximation hardness above a polynomial threshold depending on the error scale.
 One-way functions exist if and only if for every $d \in \mathbb{N}$ there exists a polynomial
 $p \in \mathbb{N}[X]$ with $p(n) \ge n + 1$ for all $n$ such that for every time bound
 $t(n) \ge p(n)$, `timeBoundedNat t` is mildly hard on average to symmetrically approximate within

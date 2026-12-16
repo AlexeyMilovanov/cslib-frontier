@@ -331,7 +331,7 @@ import CslibFrontier.Crypto.Computational.OneTimeSignature.DominationFree
 import CslibFrontier.Crypto.Computational.OneWay.Iterate
 import CslibFrontier.Crypto.Computational.OneWay.IterateCounterexample
 import CslibFrontier.Crypto.Computational.OneWay.LengthPreserving
-import CslibFrontier.Crypto.Computational.OneWay.LiuPass
+import CslibFrontier.Crypto.Computational.OneWay.LiuPass.NearLinear
 import CslibFrontier.Crypto.Computational.OneWay.MCSP
 import CslibFrontier.Crypto.Computational.OneWay.Repeated
 import CslibFrontier.Crypto.Computational.OneWay.WeakNotStrong
@@ -4745,27 +4745,32 @@ register_result "translational-time-hierarchy" where
     2^n are covered, not arbitrary time-constructible t, and this is not W. J. Paul's \
     fixed-tape hierarchy."
 
+open Cslib.Crypto in
 register_result "liu-pass" where
-  title := "Liu–Pass: one-way functions exist iff time-bounded Kolmogorov complexity is mildly \
-    hard on average"
+  title := "Liu–Pass equivalence of one-way functions and near-linear K^t approximation hardness"
   topic := "meta-complexity"
   sources := [
-    { paper := LiuPass2020, theorem := "Theorem 3.1",
+    { paper := LiuPass2020, theorem := "Theorem 3.1(a) iff (c) and the following consequence",
       locator := "Section 3, p. 9 of arXiv:2009.11514v1" }
   ]
   theorems := [
-    Cslib.Crypto.exists_oneWay_iff_exists_mildlyHardOnAverage_timeBoundedNat,
-    Cslib.Crypto.exists_oneWay_iff_exists_mildlyHardOnAverageENat_timeBounded,
-    Cslib.Crypto.exists_oneWay_iff_exists_forall_mildlyHardOnAverage_timeBoundedNat,
-    Cslib.Crypto.exists_oneWay_iff_forall_exists_mildlyHardOnAverageToApprox_clog_timeBoundedNat,
-    Cslib.Crypto.exists_oneWay_iff_forall_exists_mildlyHardOnAverageToApprox_timeBoundedNat
+    exists_oneWay_iff_forall_linear_mildlyHardOnAverageToApprox_timeBoundedNat,
+    exists_oneWay_iff_forall_linear_polynomial_mildlyHardOnAverageToApprox_timeBoundedNat,
+    exists_oneWay_iff_mildlyHardOnAverage_timeBoundedNat_of_linear
   ]
-  scope := "Uniform one-way functions on bit strings and mild average-case hardness against \
-    uniform strict PPT heuristics, for the library's multi-tape K^t. Item (b) takes a \
-    polynomial clock p(n) >= n + 1 where the source writes t(n) > 0. Item (c) and the \
-    threshold consequence are proved only in the polynomial-threshold form (some p, every \
-    t >= p), with approximation windows d floor(log n) and d ceil(log n); the source's \
-    near-linear range t(n) >= (1 + eps) n is not formalized."
+  scope := "One-way functions exist iff for every real eps > 0 and natural d, symmetric \
+    approximation of K^t within d*(floor(log2 n)+1) is mildly hard on average for all clocks \
+    eventually at least (1+eps)n. This includes the source's polynomial clocks and covers \
+    positive real scales by rounding up. A separate version takes natural-coefficient \
+    polynomials with the pointwise bound. The fixed-clock exact equivalence requires unary \
+    polynomial-time clock computation. Each uses uniform strict PPT heuristics and a non-strict \
+    success bound implying the strict version on enlarging the failure polynomial. Descriptions \
+    use multi-tape machines with global output. Equivalence with the source's single-tape \
+    convention (§2.2, p. 8) at near-linear clocks remains open."
+  review := .agentReviewed
+  reviewNote := "Claude Opus 5.5 agent, a fresh session in a separate context and not an author, \
+    checked the statements and the definitions they name against arXiv:2009.11514v1 \
+    (Theorem 3.1 and the consequence after it, §3, p. 9; §2, pp. 7–8) in review of #17951."
 
 register_result "kabanets-cai" where
   title := "Kabanets–Cai: if MCSP is in BPP, there are no one-way functions"
