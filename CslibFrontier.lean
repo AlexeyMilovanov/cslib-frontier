@@ -11962,6 +11962,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Space.Nondeterminis
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.SizeDegree
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.FourRussiansProg.Query
 public import CslibFrontier.Crypto.Protocols.FNPPSI
+public import CslibFrontier.Crypto.Protocols.Plookup.AGM
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Blakley
 public import CslibFrontier.Logics.Propositional.CNF.SparseParityCounter
 public import CslibFrontier.Computability.Circuit.Boolean.DLOGTIMEUniformNC.LogSpaceCert
