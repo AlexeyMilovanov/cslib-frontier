@@ -202,38 +202,40 @@ register_result "even-shiloach-decremental-sssp-wordram" where
     scheme to positively-weighted directed multigraphs via a Fibonacci heap."
 
 register_result "neiman-solomon-dynamic-matching-wordram" where
-  title := "Neiman–Solomon deterministic Word-RAM fully dynamic (3/2)-approximate matching"
+  title := "Fully dynamic (3/2)-approximate matching in amortized O(√|E|) Word-RAM time per update \
+    (a variant after Neiman–Solomon)"
   topic := "data structures"
+  original := true
   sources := [
     { paper := NeimanSolomon2016,
       theorem := "§2 (no augmenting paths of length ≤ 3 ⇒ 3/2-approximate MCM, citing \
-        Hopcroft–Karp 1973 [13]; dynamic implementation uses amortized epoch rebuilds and static \
-        capacity O(n + mCap) rather than §3 Theorem 3.2 worst-case updates or §5 Theorem 5.1 \
-        dynamic O(n + |E|) space)",
+        Hopcroft–Karp 1973 [13]; background)",
       locator := "arXiv:1207.1277v2 (2013-02-18), §2 p. 3 [PDF p. 4]" }
   ]
   theorems := [
     Cslib.DataStructure.DynamicGraph.two_mul_opt_le_three_mul_card_of_no_len3_aug,
+    Cslib.DataStructure.DynamicGraph.neimanSolomon_runsOps_amortized,
     Cslib.DataStructure.DynamicGraph.neimanSolomon_matchedMate_worstCase,
     Cslib.DataStructure.DynamicGraph.neimanSolomon_matchingSize_worstCase
   ]
   review := .recorded
-  reviewNote := "Inspected 2026-12-11 against NeimanSolomon2016 arXiv:1207.1277v2 \
-    (https://arxiv.org/pdf/1207.1277.pdf, 14 pp., SHA-256 752e5e6d5602a132); dropped \
-    misattributed Berge1957 (NeimanSolomon2016 §2 attributes the length-3 augmenting-path \
-    3/2-approximation to Hopcroft–Karp 1973 [13]). Kept at .recorded under Faithful Headlines \
-    Rule 2: neimanSolomonImpl achieves amortized O(√(|E| + 1)) update time via epoch rebuilds \
-    rather than §3 Theorem 3.2's worst-case O(√(n + m)) bound, and allocates static-capacity \
-    O(n + mCap) space (5 * n + 12 * mCap words) rather than §5 Theorem 5.1's dynamic O(n + |E|) \
-    space in the current edge count."
-  scope := "Certified WordRAM.StateTransitionImpl (neimanSolomonImpl over Basis.exact, lifting \
-    via StateTransitionImpl.toStandard) implementing dynamicMatchingSpec for handle-addressed \
-    undirected dynamic graphs, maintaining a matching with no length-1 or length-3 augmenting \
-    paths (2 * |M*| ≤ 3 * |M|, two_mul_opt_le_three_mul_card_of_no_len3_aug, per \
-    NeimanSolomon2016 §2 citing HopcroftKarp1973) in static-capacity O(n + mCap) space \
-    (neimanSolomonSpace n mCap = 5 * n + 12 * mCap words; not dynamic O(n + |E|) space as in \
-    §5 Theorem 5.1) with worst-case ≤ 10 instruction matchedMate queries \
-    (neimanSolomon_matchedMate_worstCase), worst-case ≤ 8 instruction matchingSize queries \
-    (neimanSolomon_matchingSize_worstCase), and O(√(|E| + 1)) amortized update charge \
-    neimanSolomonCharge via epoch rebuilds. Worst-case (de-amortized) update bounds (§3 Theorem \
-    3.2), dynamic O(n + |E|) space (§5 Theorem 5.1), and (1 + ε)-approximations are not claimed."
+  reviewNote := "Compared by the author's agent on 2026-12-16 with NeimanSolomon2016 \
+    arXiv:1207.1277v2 (https://arxiv.org/pdf/1207.1277v2, 14 pp., SHA-256 752e5e6d5602a132); not \
+    an independent source check. The entry does not state Theorem 3.2 (§3), which maintains a \
+    3/2-approximate matching in worst-case O(√(n + m)) time per update, or Theorem 5.1 (§5), \
+    which maintains a maximal matching in amortized O(√m) time with O(n + m) space for the \
+    current edge count m. §1.1 of the paper credits a 3/2-approximation with amortized O(√m) \
+    updates to A. Anand (personal communication)."
+  scope := "Library variant, without a claim of novelty. neimanSolomon_runsOps_amortized: from \
+    zeroed memory and the empty graph on n vertices, any valid sequence of handle-addressed edge \
+    insertions, deletions and queries runs, after at most 38 initialization instructions, within \
+    the sum of 800 * (Nat.sqrt (2 * |E| + 2) + 4) + 2401 for each update of a graph with |E| \
+    edges, 11 for each matchedMate query and 9 for each matchingSize query. This bounds the \
+    total, not each update. Every state carries a matching with no augmenting path of length 1 \
+    or 3, so 2 * |M*| ≤ 3 * |M| for every matching M* \
+    (two_mul_opt_le_three_mul_card_of_no_len3_aug). Queries take at most 10 (matchedMate) and 8 \
+    (matchingSize) instructions in the worst case, without the final halt. The program is \
+    neimanSolomonSubroutine over Basis.exact, certified by neimanSolomonImpl; it uses 5 * n + 12 \
+    * mCap words for a fixed number mCap of edge handles, under the stated word-width \
+    conditions. Worst-case update bounds (Theorem 3.2), space linear in the current number of \
+    edges (Theorem 5.1) and (1 + ε)-approximations are not claimed."
