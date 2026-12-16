@@ -4113,7 +4113,6 @@ register_result "kolaitis-vardi-zero-one-law" where
     { paper := KolaitisVardi1992, theorem := unverified, locator := unverified }
   ]
   theorems := [
-    Cslib.Logic.FO.infinitary_zero_one_law_of_finset,
     Cslib.Logic.FO.graph.isPebbleBackAndForth_of_satisfies_extensionAxiom_lt,
     Cslib.Logic.FO.graph.binomialRandom_infinitary_zero_one_law,
     Cslib.Logic.FO.graph.tendsto_binomialRandom_real_infinitary_one_iff_radoGraph,
@@ -4130,10 +4129,16 @@ register_result "kolaitis-vardi-zero-one-law" where
     Cslib.Logic.FO.Relational.tendsto_infinitaryProb_bernoulliStructure_one_iff_uniformStructure,
     Cslib.Logic.FO.Relational.not_exists_infinitaryFormula_even_card
   ]
+  corollaries := [
+    Cslib.Logic.FO.infinitary_zero_one_law_of_finset
+  ]
   scope := "Closed formulas of the k-variable infinitary logic L^k_∞ω (at any disjunction index \
     universe w and any quantifier depth) over Mathlib's language of graphs under G(Fin n, p) \
     (0 < p < 1) and G(n, 1/2), and over finite relational vocabularies with no nullary symbols \
-    under uniformStructure n and bernoulliStructure p n (0 < p R < 1). Because moving one of k \
+    under uniformStructure n and bernoulliStructure p n (0 < p R < 1). The listed corollary \
+    infinitary_zero_one_law_of_finset is a transfer step, not the 0-1 law: for any measures it \
+    assumes a finite set of almost-sure sentences whose nonempty finite models are all k-pebble \
+    back-and-forth equivalent to one structure. Because moving one of k \
     pebbles leaves at most k - 1 fixed pebbles, the finitely many extension axioms of arity \
     strictly below k make PartialIsoOn a k-pebble back-and-forth invariant. In G(Fin n, p), the \
     limit is 1 iff the sentence holds in SimpleGraph.radoGraph (independent of p), yielding \
