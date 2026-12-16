@@ -48,7 +48,11 @@ def interleavingsFuel : ℕ → ℕ → ℕ → List (List (Fin 2))
 def interleavings (a b : ℕ) : List (List (Fin 2)) :=
   interleavingsFuel (a + b) a b
 
-theorem interleavings_three_three_length : (interleavings 3 3).length = 20 := by
+-- There are exactly 20 ways to choose the three positions of process 0.
+theorem interleavings_three_three :
+    let schedules := interleavings 3 3
+    schedules.length = 20 ∧ schedules.Nodup ∧
+      (schedules.all fun s => s.count 0 == 3 && s.count 1 == 3) = true := by
   decide
 
 /-- Executable 2-process `TestAndSet` consensus protocol on `Fin 2`. -/

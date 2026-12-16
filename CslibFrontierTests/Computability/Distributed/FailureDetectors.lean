@@ -232,7 +232,9 @@ example :
     (st 1 0).proposal = some (0, true) ∧
     (st 2 0).est = true ∧ (st 2 0).ts = 1 ∧ (st 2 0).reply = some (0, true) ∧
     (st 2 1).est = false ∧ (st 2 1).ts = 0 ∧ (st 2 1).reply = some (0, false) ∧
-    (∀ p : Fin 3, p ≠ 2 → (st 4 p).decided = none) := by
+    (st 2 2).est = true ∧ (st 2 2).ts = 1 ∧ (st 2 2).reply = some (0, true) ∧
+    st 4 2 = st 2 2 ∧
+    (∀ p : Fin 3, (st 4 p).decided = none) := by
   decide
 
 -- Round `1` (`k = 4..8`): coordinator `1` gathers `{0, 1}`'s estimates `[(true, 1), (false, 0)]`,
