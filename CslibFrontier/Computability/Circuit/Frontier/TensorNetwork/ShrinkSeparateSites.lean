@@ -118,11 +118,7 @@ theorem slotEnd_ne_of_injective (first : Bool) {out : ℕ}
     (a : G.PhysicalSlot first out) :
     packedBase (G.slotEnd first true a) ≠ packedBase (G.slotEnd first false a) := by
   obtain ⟨e, m, j⟩ := a
-  have h : firstGroup e ≠ first := by
-    intro he
-    have hj := j.isLt
-    simp [keptCount, he] at hj
-  exact fun eq => h ((internal_iff first e).mp (separated m eq))
+  exact fun eq => retained j ((internal_iff first e).mp (separated m eq))
 
 end Cslib.Circuits.Frontier.ShrinkPacking.Geometry
 

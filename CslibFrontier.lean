@@ -1805,6 +1805,7 @@ public import CslibFrontier.Languages.Probabilistic.Repeat
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeRefreshPadding
 public import CslibFrontier.GameTheory.SocialChoice.SinglePeaked.Tree
 public import CslibFrontier.Foundations.Probability.SpectralPayment
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkPlacedContraction
 public import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredCoordinateInformation
 public import CslibFrontier.Crypto.Primitives.SDitH.ExpandSeed
 public import CslibFrontier.Logics.SecondOrder.WordMSO.Schutzenberger
