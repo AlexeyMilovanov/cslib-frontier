@@ -15,13 +15,15 @@ python3 comparisons/MatrixExponent/check.py
 Use `--distinctness` for the Boolean result alone. To skip downloading the archive, pass
 `--source /path/to/math` with a checkout of
 [openai/math at 3344da5999](https://github.com/openai/math/tree/3344da59991ed94f9ba711217b29c1d760badfa6).
-The full target [checks both clients and a network with a self-loop](Check.lean).
-It reports the axioms used by the four results and fails on any axiom outside
+The full target [checks the circuit bounds, a self-loop, a rank obstruction over
+`ZMod 6` and the sharp spectral price ratio](Check.lean).
+It reports the axioms used by seven theorems and fails on any axiom outside
 `propext`, `Classical.choice` and `Quot.sound`.
 The comparison modules use the same non-module import mode as the external proof.
 
-The checker collects the 511 Lean files reachable from
-[`FieldFormula`](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/lean/OAI/LinearAlgebra/MatrixExponent/FieldFormula.lean).
+The checker collects the 489 Lean files reachable from
+[`BatchDescent.Hard`](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/lean/OAI/LinearAlgebra/MatrixExponent/BatchDescent/Hard.lean) and
+[`Rounds.Installation`](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/lean/OAI/LinearAlgebra/MatrixExponent/Rounds/Installation.lean).
 It verifies a SHA-256 digest of the sorted paths and file hashes before applying
 [the compatibility changes](toolchain.patch) in a temporary directory. These update imports,
 lemma applications, elaboration and proof scripts for Lean 4.37.0-rc2. A few internal
@@ -51,22 +53,41 @@ into the source tree tracked by Git.
 ## Square matrix multiplication
 
 [Square.lean](Square.lean) proves `omega_eq_nine_quarters` for every field.
-A smaller Frontier exponent would give a rank decomposition with `r < n^(9/4)` at
-some `n ≥ 2`. Expanding the restriction of the unit tensor and transposing the output
-coefficients gives precisely the source's
-[`RankLE` equations](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/lean/OAI/LinearAlgebra/MatrixExponent/RationalCircuits.lean#L46-L51).
-The source's rank criterion would then violate its exponent lower bound.
-In the external
-[`contact_of_installations`](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/lean/OAI/LinearAlgebra/MatrixExponent/Realization.lean#L15-L20),
-the same `BatchDescent.hard` supplies tagged hardness over prime fields. The other
-input is the source's compression construction. The Boolean gate bound alone would
-not supply this input.
+The lower bound uses Frontier's [network argument](../../CslibFrontier/Computability/Circuit/Arithmetic/MatrixMultiplication/Compression.lean).
+[Check.lean](Check.lean) guards against importing OpenAI's final iteration and exponent theorems.
 
-Frontier already supplies the matching upper bound. The theorem
-`ComputesMatMul.nine_quarters_le_two_mul_nonscalarMulCost` gives `n^(9/4) ≤ 2M` at
-every side length. Here `M` counts multiplications of two nonconstant formal polynomials in a
-division-free circuit. It applies even over finite fields, where pointwise agreement
-alone would be a weaker requirement.
+1. **Compression.** Over a finite field, a strict saving gives a rank decomposition
+   with `r < n^(9/4)` at some `n ≥ 2`. Transposing the output coefficients gives the
+   [source rank equations](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/lean/OAI/LinearAlgebra/MatrixExponent/RationalCircuits.lean#L46-L51).
+   The [rank criterion](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/lean/OAI/LinearAlgebra/MatrixExponent/RankCriterion.lean#L57-L61)
+   transfers the saving, yielding [shared prices](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/lean/OAI/LinearAlgebra/MatrixExponent/Valued/Shared.lean#L603-L606)
+   and then [tensor-power compression](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/lean/OAI/LinearAlgebra/MatrixExponent/Rounds/Installation.lean#L16-L19).
+   [Network.lean](Network.lean) bundles named exterior bits and converts the compressed
+   diagram back. Each copy has independent inputs indexed by `Fin d × I`. The size is
+   exactly the vertex count plus `d * Nat.card I`. This preserves the
+   [uniform estimate](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/lean/OAI/LinearAlgebra/MatrixExponent/Shaving/Defs.lean#L17-L31) for arbitrary trivalent networks.
+2. **Volume.** The same tagged hardness used for Boolean circuits supplies Frontier's
+   [joint lower bound](../../CslibFrontier/Computability/Circuit/Boolean/ElementDistinctness/ManyListTransfer.lean)
+   for every batch size `1 ≤ t ≤ 2^w` at sufficiently large widths. The one-list
+   Boolean gate bound alone would leave this step open.
+3. **Contradiction.** Frontier iterates compression to violate the joint bound.
+   [Finite specialization](../../CslibFrontier/Computability/Circuit/Arithmetic/MatrixMultiplication/Characteristic.lean)
+   gives `nine_quarters_le_omega` over every nonzero commutative ring. Over fields the
+   [matching upper bound](../../CslibFrontier/Computability/Circuit/Arithmetic/MatrixMultiplication/NineQuarters.lean)
+   of Amanov, van den Berg and Zuiddam completes the equality.
+
+Two finite bounds hold over every nonzero commutative ring. For `n ≥ 2`,
+`pow_nine_le_pow_four_of_rank_mm` gives `n^9 ≤ r^4` for every rank-`r` decomposition.
+At every side length, `ComputesMatMul.nine_quarters_le_two_mul_nonscalarMulCost`
+gives `n^(9/4) ≤ 2M`, where `M` counts multiplications of two nonconstant formal
+polynomials in a division-free circuit. Correctness means formal polynomial identity,
+even over a finite field.
+
+The [geometric client](Check.lean) evaluates Frontier's
+[sharp ratio](../../CslibFrontier/Computability/Circuit/Arithmetic/MatrixMultiplication/CAT0.lean)
+`omega K / 2` at `9/8`. Among pairs of triples with equal pairwise distances in complete
+CAT(0) spaces carrying compatible spectral systems over the same field, this is the
+attained maximum ratio of shared-bit prices with positive denominator.
 
 The native ports of the external arguments are tracked in
 [#8448](https://github.com/cslib-community/cslib-frontier/issues/8448) and

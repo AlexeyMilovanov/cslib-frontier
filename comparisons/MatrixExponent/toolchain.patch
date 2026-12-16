@@ -209,15 +209,6 @@
 +    D (Function.update ![1, y⁻¹, z⁻¹] 0 b⁻¹) - b⁻¹ at he
    simp only [defect, Fin.sum_univ_three, Matrix.cons_val_zero, Matrix.cons_val_one,
      Matrix.cons_val_two, Matrix.head_cons, Matrix.tail_cons, update_inv]
---- a/OAI/LinearAlgebra/MatrixExponent/Rectangle/Interior/Convert.lean
-+++ b/OAI/LinearAlgebra/MatrixExponent/Rectangle/Interior/Convert.lean
-@@ -384,5 +384,5 @@
-
- theorem rank_spec (A : Three F) : A ≤ (rank A : Three F) :=
--  Nat.sInf_mem (Tensor.exists_bound A)
-+  Nat.sInf_mem (show {n : ℕ | A ≤ (n : Three F)}.Nonempty from Tensor.exists_bound A)
-
- private theorem rank_le {r : ℕ} (h : A ≤ (r : Three F)) : rank A ≤ r := Nat.sInf_le h
 --- a/OAI/LinearAlgebra/MatrixExponent/Rectangle/Minimum/FaceZero.lean
 +++ b/OAI/LinearAlgebra/MatrixExponent/Rectangle/Minimum/FaceZero.lean
 @@ -139,5 +139,5 @@

@@ -12,8 +12,11 @@ import urllib.request
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 REV = "3344da59991ed94f9ba711217b29c1d760badfa6"
-DIGEST = "f48e925053a81346de8fa785439026e04906cf3fa1f26fb03068bf593cc4a8e2"
-ENTRY = "OAI.LinearAlgebra.MatrixExponent.FieldFormula"
+DIGEST = "bb045ef0db8b5692709a43b2d5dc2c8f9809db3ae6197b38586a3c5c2e78cabb"
+ENTRIES = (
+    "OAI.LinearAlgebra.MatrixExponent.BatchDescent.Hard",
+    "OAI.LinearAlgebra.MatrixExponent.Rounds.Installation",
+)
 
 
 def fetch():
@@ -33,7 +36,7 @@ def fetch():
 def prepare(read, dst):
     """Collect the import closure and verify all original bytes before patching."""
     sources = {}
-    todo = [ENTRY]
+    todo = list(ENTRIES)
     while todo:
         path = todo.pop().replace(".", "/") + ".lean"
         if path in sources:

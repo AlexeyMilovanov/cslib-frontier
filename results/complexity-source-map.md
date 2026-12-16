@@ -1,22 +1,25 @@
 # Finding circuit and logspace results from OpenAI and Anthropic
 
-This guide compares the source theorems to Frontier at [6775a2d4cc](https://github.com/cslib-community/cslib-frontier/tree/6775a2d4cc4197bc29e38a25d7f911afab61ca41).
+The native results in this guide are indexed at [6775a2d4cc](https://github.com/cslib-community/cslib-frontier/tree/6775a2d4cc4197bc29e38a25d7f911afab61ca41).
 Use the linked declarations for the precise hypotheses and the linked issues for work in progress.
 The [results registry](README.md) records individual source checks.
 
 | Question | What can I use in Frontier? | Where is the remaining work? |
 | --- | --- | --- |
-| Does square matrix multiplication have exponent 9/4? | [Upper bound over every field](../CslibFrontier/Computability/Circuit/Arithmetic/MatrixMultiplication/NineQuarters.lean) and [two equivalent lower-bound tests](../CslibFrontier/Computability/Circuit/Arithmetic/MatrixMultiplication/StrassenRank.lean) | [#9127](https://github.com/cslib-community/cslib-frontier/issues/9127) tracks the lower bound. |
-| What does a spectral metric certify? | [Complete CAT(0) realization](../CslibFrontier/Computability/Circuit/Arithmetic/Separation/Curvature/Curvature.lean) and [a circuit criterion](../CslibFrontier/Computability/Circuit/Arithmetic/MatrixMultiplication/CAT0.lean) | [#8623](https://github.com/cslib-community/cslib-frontier/issues/8623#issuecomment-7662969302) tracks further geometry. |
+| Does square matrix multiplication have exponent 9/4? | [Exact equality over every field in the optional comparison](../comparisons/MatrixExponent/Square.lean) and [native upper bound](../CslibFrontier/Computability/Circuit/Arithmetic/MatrixMultiplication/NineQuarters.lean) | [#9127](https://github.com/cslib-community/cslib-frontier/issues/9127) tracks the native lower bound. |
+| What does a spectral metric certify? | [Complete CAT(0) realization](../CslibFrontier/Computability/Circuit/Arithmetic/Separation/Curvature/Curvature.lean), [a circuit criterion](../CslibFrontier/Computability/Circuit/Arithmetic/MatrixMultiplication/CAT0.lean) and [sharp ratio 9/8 in the comparison](../comparisons/MatrixExponent/Check.lean) | [#8623](https://github.com/cslib-community/cslib-frontier/issues/8623#issuecomment-7662969302) tracks further geometry. |
 | Is VP strictly contained in VNP? | [Exact separation over every field](../CslibFrontier/Computability/Circuit/Arithmetic/Separation/AllFields.lean) and [the external statement](../CslibFrontierTests/ArithmeticVpVnpEquivalence.lean) | [#16814](https://github.com/cslib-community/cslib-frontier/pull/16814) covers Laurent-series approximation. |
 | Does randomized logspace equal deterministic logspace? | [L ⊆ RL](../CslibFrontier/Computability/Complexity/Classes/LogSpace/Randomized.lean) and [RL ⊆ BPL](../CslibFrontier/Computability/Complexity/Classes/LogSpace/Randomized/Amplification.lean) | [#9624](https://github.com/cslib-community/cslib-frontier/issues/9624) tracks BPL ⊆ L for the native classes. |
 
 ## Matrix multiplication
 
-The [optional comparison](../comparisons/MatrixExponent/README.md) imports the pinned OpenAI
-proof and derives the exact square exponent, tagged-permutation hardness over finite fields
-and the unrestricted Boolean circuit bound for element distinctness on Frontier's definitions.
-The following progress report concerns the native development without that import.
+The [optional comparison](../comparisons/MatrixExponent/README.md) uses OpenAI's pinned
+compression and tagged-permutation proofs to supply both inputs to Frontier's network argument.
+[Square.lean](../comparisons/MatrixExponent/Square.lean) gives equality over fields and the
+finite rank and nonscalar gate bounds below over every nonzero commutative ring.
+[Distinctness.lean](../comparisons/MatrixExponent/Distinctness.lean) uses the same tagged
+hardness to prove a superlinear lower bound for unrestricted binary Boolean circuits.
+The native development below uses only the default dependencies.
 
 OpenAI's [Lean proof](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/lean/OAI/LinearAlgebra/SpectralBooks/ExactExponent.lean) contains
 `square_exponent`, `dual_exponent` and `rectangular_exponent`. Its
