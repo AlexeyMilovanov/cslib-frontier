@@ -32,10 +32,10 @@ tracked under `#5186`.
 * `VBAFreeGlobalInput`, `vbaFreeGlobalPageGenProg`, `vbaFreeGlobalPageGenProg_eq`,
   `VBARecycleTailInput`, `vbaRecycleTailLocalGenProg`, `vbaRecycleTailLocalGenProg_eq`: global
   and per-cubby local free-page recycling leaves.
-* `VBACubbyClassInput`, `vbaReadTailInfoGenProg`, `vbaReadTailInfoGenProg_eq`,
-  `VBASwapClearInput`, `vbaSwapAndClearScGenProg`, `vbaSwapAndClearScGenProg_eq`,
-  `VBAFinishRemoveInput`, `vbaFinishRemoveClassGenProg`, `vbaFinishRemoveClassGenProg_eq`:
-  modular swap-compact removal building blocks.
+* `VBACubbyClassInput`, `vbaCubbyClassWords`, `vbaReadTailInfoGenProg`,
+  `vbaReadTailInfoGenProg_eq`, `VBASwapClearInput`, `vbaSwapAndClearScGenProg`,
+  `vbaSwapAndClearScGenProg_eq`, `VBAFinishRemoveInput`, `vbaFinishRemoveClassGenProg`,
+  `vbaFinishRemoveClassGenProg_eq`: modular swap-compact removal building blocks.
 * `VBARemoveInput`, `vbaRemoveWords`, `VBARemovePre`, `vbaRemoveCoreGenProg`,
   `vbaRemoveCoreGenProg_eq`: top-level sub-chunk removal subroutine.
 
@@ -50,6 +50,9 @@ tracked under `#5186`.
   via `BitPackedArray.writePageSliceGenProg`, and `vbaRecycleTailLocalGenProg` packs `prevLoc`
   (`4 * ell` bits) and `nextFreeLoc` (`5 * ell` bits) inside `10 * ell`-bit `Aux1` words, so
   neither maps directly onto `IntrusiveDListPool` or `PagedSlabPool`.
+* Shared pool and fit arithmetic helpers (`vbaLocalPool_bounds`, `vbaPool_bounds`,
+  `vbaPageSlicePre_of_fitM`, `vbaFit_a1`, `vbaFit_a2`, `vbaFc2_lt`) are exposed for reuse in
+  sibling `KickTree` insertion proofs.
 * An inline checked `private example` unpacks `VBAPre.exists_witness` at `w = 266369` to
   inhabit `VBARemovePre` and `Memory.WellFormed` alongside `realizesBounded_vbaRemoveCoreGen`.
 
@@ -69,7 +72,9 @@ open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 
 /-! ## Section 1: Shared Parameter Bounds -/
 
-private theorem vbaLocalPool_bounds {w ell numCubbies : ℕ}
+/-- Arithmetic and capacity bounds derived from `65 ≤ ell`, `64 * ell < w`, and
+`(numCubbies + 1) * 2 ^ (6 * ell) < 2 ^ w` for per-cubby local page-pool indexing. -/
+theorem vbaLocalPool_bounds {w ell numCubbies : ℕ}
     (hell65 : 65 ≤ ell) (h64e : 64 * ell < w)
     (hcub : (numCubbies + 1) * 2 ^ (6 * ell) < 2 ^ w) :
     10 * ell < w ∧ 2 ^ (4 * ell) < 2 ^ (10 * ell) ∧ 2 ^ (5 * ell) < 2 ^ (10 * ell) ∧
@@ -84,7 +89,9 @@ private theorem vbaLocalPool_bounds {w ell numCubbies : ℕ}
   refine ⟨by omega, by stride_omega, by stride_omega, by stride_omega,
     by stride_omega, by stride_omega, by stride_omega, h2_4_6, hn1⟩
 
-private theorem vbaPool_bounds {w b ell numCubbies instIdx maxPages base offMeta : ℕ}
+/-- Combined Word-RAM pool capacity, page-size, and `(instIdx + 1) * maxPages` bounds for
+global/local `VarBitArray` page-pool operations. -/
+theorem vbaPool_bounds {w b ell numCubbies instIdx maxPages base offMeta : ℕ}
     (hell65 : 65 ≤ ell) (h64e : 64 * ell < b) (h64b : 64 * b < w)
     (hb_pow : b ≤ 2 ^ ell / 64) (hiI : instIdx < 3) (hmP : maxPages + 1 < 2 ^ (64 * b))
     (hcub : (numCubbies + 1) * 2 ^ (6 * ell) < 2 ^ w)
@@ -107,7 +114,9 @@ private theorem vbaPool_bounds {w b ell numCubbies instIdx maxPages base offMeta
     stride_omega
   exact ⟨by omega, hpg, h2pl, h6ell, h6_10, hm_lt, hn1, hn2, h2_10⟩
 
-private theorem vbaPageSlicePre_of_fitM {w base offMeta instIdx maxPages ell g bOff slabW : ℕ}
+/-- Derive `PageSlicePre` for page `(instIdx, g)` and bit offset `bOff` from the global
+`SlotMeta` fit and frontier bounds. -/
+theorem vbaPageSlicePre_of_fitM {w base offMeta instIdx maxPages ell g bOff slabW : ℕ}
     {s : Memory.State} (hw2 : 2 ≤ w) (hslab : slabW ≤ w) (hg : g < maxPages)
     (hbOff : bOff ≤ vbaPageBits ell)
     (hfitM : Fits w (base + offMeta + (((instIdx + 1) * maxPages) * vbaPageBits ell) / w + 2))
@@ -135,7 +144,8 @@ private theorem vbaFit_a0 {w base offAux regWords numCubbies ell G : ℕ}
     Fits w (base + offAux + packedWords (numCubbies * (2 ^ (6 * ell) / G)) (8 * ell) w) := by
   fits
 
-private theorem vbaFit_a1 {w base offAux regWords numCubbies ell : ℕ}
+/-- `Aux1` packed-array fit inherited from `Fits w (base + offAux + 3 * regWords)`. -/
+theorem vbaFit_a1 {w base offAux regWords numCubbies ell : ℕ}
     (hr1 : packedWords (numCubbies * (2 * vbaPLocal ell)) (10 * ell) w ≤ regWords)
     (hfitA : Fits w (base + offAux + 3 * regWords)) :
     Fits w (base + (offAux + regWords) +
@@ -143,7 +153,8 @@ private theorem vbaFit_a1 {w base offAux regWords numCubbies ell : ℕ}
   unfold vbaPLocal at hr1
   fits
 
-private theorem vbaFit_a2 {w base offAux regWords numCubbies ell b : ℕ}
+/-- `Aux2` packed-array fit inherited from `Fits w (base + offAux + 3 * regWords)`. -/
+theorem vbaFit_a2 {w base offAux regWords numCubbies ell b : ℕ}
     (hr2 : packedWords (numCubbies * vbaPLocal ell) (64 * b) w ≤ regWords)
     (hfitA : Fits w (base + offAux + 3 * regWords)) :
     Fits w (base + (offAux + 2 * regWords) +
@@ -151,7 +162,8 @@ private theorem vbaFit_a2 {w base offAux regWords numCubbies ell b : ℕ}
   unfold vbaPLocal at hr2
   fits
 
-private theorem vbaFc2_lt {fc numCubbies pLocal : ℕ} (hfc : fc < numCubbies) :
+/-- Cubby index headroom `fc * (2 * pLocal) + 2 * pLocal ≤ numCubbies * (2 * pLocal)`. -/
+theorem vbaFc2_lt {fc numCubbies pLocal : ℕ} (hfc : fc < numCubbies) :
     fc * (2 * pLocal) + 2 * pLocal ≤ numCubbies * (2 * pLocal) := by
   stride_omega
 
@@ -412,7 +424,8 @@ structure VBACubbyClassInput where
   c : ℕ
 deriving Repr, DecidableEq
 
-private word_enc_structure vbaCubbyClassWords : VBACubbyClassInput where
+/-- Explicit `12`-word left-associated encoding of `VBACubbyClassInput`. -/
+word_enc_structure vbaCubbyClassWords : VBACubbyClassInput where
   base : wordWords, offAux : wordWords, regWords : wordWords, offMeta : wordWords,
   w : wordWords, b : wordWords, ell : wordWords, numCubbies : wordWords,
   instIdx : wordWords, maxPages : wordWords, fc : wordWords, c : wordWords
