@@ -4459,6 +4459,7 @@ public import CslibFrontier.Crypto.Computational.Homomorphic.GSW.Basic
 public import CslibFrontier.Probability.OptimalStopping.Prophet
 public import CslibFrontier.Languages.Probabilistic.SampleEach
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Bitstream
+public import CslibFrontier.Computability.Circuit.ValiantSeriesParallel
 public import CslibFrontier.Computability.Complexity.Problems.TermGraphUnification.Membership
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Transducer.Copy
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.VariableGeometry

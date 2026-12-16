@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.TreewidthSeparator
+public import CslibFrontier.Computability.Circuit.ValiantSeriesParallel
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Exponential
 public import CslibFrontier.Computability.Complexity.FineGrained.NondeterministicSETH
 import CslibFrontier.Computability.Circuit.Encoding.Check
@@ -33,9 +34,9 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Conditional `E^NP` Lower Bounds for Linear-Size and Bounded-Treewidth Circuits
+# Conditional `E^NP` Lower Bounds for Linear-Size, Treewidth, and Valiant SP Circuits
 
-Intermediate steps after [CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016] connecting refutations
+Results after [CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016] Theorem 1 connecting refutations
 of `NETH` and `NSETH` to `E^NP` circuit lower bounds via cut-bounded witness-circuit compilation
 and sub-`2 ^ n` nondeterministic simulation.
 
@@ -52,19 +53,23 @@ and sub-`2 ^ n` nondeterministic simulation.
 * `Cslib.Complexity.exists_mem_ENP_notMem_duffinSeriesParallelLinearSize_of_not_NSETH`:
   specialization at `tw = 2` to Duffin two-terminal series-parallel (`IsSeriesParallel`) gate
   graphs.
+* `Cslib.Complexity.exists_mem_ENP_notMem_valiantSPLinearSize_of_not_NSETH`: `¬NSETH` implies there
+  exists `L ∈ ENP encBits` outside `ValiantSPLinearSize (fullInterpretation (k := 2))`
+  ([CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016], Theorem 1 part (2)), covering all
+  linear-size `B₂` circuits admitting a not-necessarily-injective non-crossing level labeling on
+  all input and gate wires.
 
-## Model boundaries and open gaps
+## Model notes
 
 * **Premise status:** Both `NETH` and `NSETH` are refuted on `main` (establishing `¬NETH` and
   `¬NSETH`) via `Cslib.Complexity.CountingNativeEndpoint.not_ETH` / `not_SETH` (from the
   non-peer-reviewed fast-counting chain for [OpenAI2026ETH]); these conditional implications
   themselves do not depend on that root.
-* **Valiant series-parallel (VSP) gap (tracked in #15901):** `IsSeriesParallel` covers Duffin
-  two-terminal series-parallel graphs (`treewidth ≤ 2`) on gates only, which is strictly narrower
-  than [Valiant1977]'s level-labeled non-crossing VSP circuits (synchronous `1`-subdivisions of
-  `K_{⌊√n⌋}` are VSP yet have treewidth `≥ ⌊√n⌋ - 1`). Lifting the `¬NSETH` lower bound to full
-  Valiant series-parallel circuits ([CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016] Theorem 1
-  part (2)) remains open and is tracked in #15901.
+* **Bounded-treewidth vs. Valiant series-parallel (VSP):** `BoundedTreewidthLinearSize` /
+  `DuffinSeriesParallelLinearSize` (undirected gate-graph treewidth) and `ValiantSPLinearSize`
+  (non-injective non-crossing level labelings on all input and gate wires) are incomparable circuit
+  classes; both conditional `¬NSETH` lower bounds are proved here via the shared cut-bounded CNF
+  and `NTIME` simulation pipeline.
 -/
 
 public section
@@ -1712,6 +1717,50 @@ private theorem mem_NTIME_of_witness_mem_boundedTreewidthLinearSize
   refine ⟨W, Cut, hW_sz, ?_, hres_bd, fun j _ => hchk_bd j, hsat⟩
   exact hCut_card.trans (Nat.mul_le_mul_right B_tw (Nat.div_le_div_right hW_sz))
 
+private theorem mem_NTIME_of_witness_mem_valiantSPLinearSize
+    {H : Set (List Bool)} (spec : PackedSpec) (c_spec : ℕ)
+    (hr_le : ∀ x, packedWidthR (spec.layout x) spec.D.pairs.length ≤
+      x.length + c_spec * Nat.log 2 (x.length + 2) + c_spec)
+    (hH_iff : ∀ x, x ∈ H ↔ (packedFormula (spec.layout x) spec.D (x[·]?)).Satisfiable)
+    (hWitVSP : ((spec.toReduction hH_iff).witnessLanguage : Set (List Bool)) ∈
+      ValiantSPLinearSize (fullInterpretation (k := 2)))
+    {ε : ℝ} (hε : 0 < ε)
+    (hKSAT : ∀ k : ℕ, CoNondetDecidableInExpTime (KSAT k) encCNF CNF.numVars (1 - ε)) :
+    let M := max 4 (Nat.ceil (4 / min ε (1 / 2)) + 1)
+    H ∈ NTIME encBits (fun n => 2 ^ (n - n / (2 * M))) := by
+  obtain ⟨c_W, hVSP⟩ := hWitVSP
+  let L : ℕ := Nat.ceil ((24 * (c_W : ℝ) * ((1 : ℕ) : ℝ)) / min ε (1 / 2)) + 1
+  have hL_gt : (24 * (c_W : ℝ) * ((1 : ℕ) : ℝ)) / min ε (1 / 2) < (L : ℝ) := by
+    have h1 : (24 * (c_W : ℝ) * ((1 : ℕ) : ℝ)) / min ε (1 / 2) ≤
+        (Nat.ceil ((24 * (c_W : ℝ) * ((1 : ℕ) : ℝ)) / min ε (1 / 2)) : ℝ) := Nat.le_ceil _
+    dsimp only [L]
+    cast_linarith
+  let cfg : CutBudgetCfg := ⟨spec, 2 ^ (2 ^ (2 * L) - 2), 2 ^ (2 ^ (2 * L) - 1), 1, L, c_W⟩
+  refine mem_NTIME_of_linear_cutBounded_witness cfg c_spec hr_le hH_iff hε hKSAT (Nat.succ_pos _)
+    hL_gt Nat.one_le_two_pow
+    (Nat.pow_le_pow_right (by omega) (Nat.sub_le_sub_left (by omega) _)) fun x hxH => ?_
+  obtain ⟨C, hcomp, hsz, hC_vsp⟩ :=
+    hVSP ((delimit x).length + packedWidthR (spec.layout x) spec.D.pairs.length)
+  obtain ⟨hW_sz, -, hsat⟩ :=
+    exists_hardwired_witness_circuit hH_iff ((hH_iff x).mp hxH) C hcomp hsz
+  have hC_fan : C.FanInAtMost 2 :=
+    Program.fanInAtMost_iff.mpr fun j => by cases (C.program.lines j).op <;> simp [fullSignature]
+  obtain ⟨CutC, hCutC_card, hresC, hchkC⟩ :=
+    exists_circuit_valiantSP_separator C (r := 2) (by decide) hC_fan hC_vsp (k := 2 * L)
+      (by
+        dsimp only [L]
+        omega)
+  obtain ⟨CutW, hCutW_card, hresW, hchkW⟩ :=
+    exists_cut_hardwirePrefixB2 (delimit x) C CutC hresC fun j _ => hchkC j
+  refine ⟨hardwirePrefixB2 (delimit x) C, CutW, hW_sz, ?_, hresW, hchkW, hsat⟩
+  have hsz_le : C.size ≤ cfg.sizeBudget x :=
+    (Nat.le_add_left C.size 2).trans (hardwirePrefixB2_size (delimit x) C ▸ hW_sz)
+  have hdiv : (2 * C.size) / (2 * L) = C.size / L :=
+    Nat.mul_div_mul_left C.size L (by decide : 0 < 2)
+  rw [hdiv] at hCutC_card
+  simpa only [CutBudgetCfg.cutBudget, mul_one, cfg] using
+    (hCutW_card.trans_le hCutC_card).trans (Nat.div_le_div_right hsz_le)
+
 /-! ### Public conditional lower bounds -/
 
 /-- Intermediate step after [CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016] (Theorem 1 part
@@ -1773,19 +1822,17 @@ private theorem exists_mem_ENP_of_not_NSETH_of_sim (P : Set (List Bool) → Prop
       (2 * max 4 (Nat.ceil (4 / min ε (1 / 2)) + 1)) (by omega))
     (hsim H spec c_spec hr_le hH_iff hnotP ε hε hKSAT))
 
-/-- Intermediate step after [CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016] (Theorem 1 part
-(2), bounded-treewidth analogue): if `NSETH` fails, a single language `L ∈ ENP encBits` escapes
-linear-size full-binary (`B₂`) circuits of every constant undirected gate-graph treewidth `tw`
-simultaneously (infinitely-often non-membership).
+/-- Bounded-treewidth analogue after [CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016]
+(Theorem 1 part (2)): if `NSETH` fails, a single language `L ∈ ENP encBits` escapes linear-size
+full-binary (`B₂`) circuits of every constant undirected gate-graph treewidth `tw` simultaneously
+(infinitely-often non-membership).
 
-**Model boundaries (Valiant SP Theorem 1(2) remains open — tracked in #15901):**
+**Model notes:**
 1. `gateGraph` / `HasTreewidthLe` is built on gates only (`Fin C.size`, inputs excluded), which can
    only reduce undirected `SimpleGraph.treewidth` (enlarging the bounded-treewidth class).
-2. [Valiant1977] / [CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016] Theorem 1 part (2) define
-   Valiant series-parallel (VSP) circuits via non-injective non-crossing level labelings, which
-   include synchronous `1`-subdivisions of `K_{⌊√n⌋}` with unbounded treewidth `≥ ⌊√n⌋ - 1`. Thus
-   `BoundedTreewidthLinearSize _ tw` does not cover linear-size VSP circuits for any fixed `tw`;
-   the full VSP Theorem 1(2) lower bound remains open (#15901).
+2. Undirected bounded-treewidth circuits are incomparable with Valiant series-parallel (VSP)
+   circuits (`IsValiantSPCircuit`); see `exists_mem_ENP_notMem_valiantSPLinearSize_of_not_NSETH`
+   below for the VSP Theorem 1(2) lower bound.
 
 **Premise status.** `¬NSETH` follows from `Cslib.Complexity.CountingNativeEndpoint.not_SETH` and
 `SETH_of_NSETH` (via the non-peer-reviewed fast-counting chain for [OpenAI2026ETH]); this
@@ -1800,17 +1847,15 @@ theorem exists_mem_ENP_notMem_boundedTreewidthLinearSize_of_not_NSETH (hnot : ¬
       exact mem_NTIME_of_witness_mem_boundedTreewidthLinearSize spec c_spec tw hr_le hH_iff
         (not_not.mp htw) hε hKSAT
 
-/-- Intermediate step specializing `exists_mem_ENP_notMem_boundedTreewidthLinearSize_of_not_NSETH`
-at `tw = 2` to Duffin two-terminal series-parallel (`IsSeriesParallel`) gate graphs (strictly
-narrower than Valiant series-parallel circuits, tracked in #15901): if `NSETH` fails, there exists
-`L ∈ ENP encBits` outside `DuffinSeriesParallelLinearSize (fullInterpretation (k := 2))`.
+/-- Specialization of `exists_mem_ENP_notMem_boundedTreewidthLinearSize_of_not_NSETH` at `tw = 2`
+to Duffin two-terminal series-parallel (`IsSeriesParallel`) gate graphs: if `NSETH` fails, there
+exists `L ∈ ENP encBits` outside `DuffinSeriesParallelLinearSize (fullInterpretation (k := 2))`.
 
-**Model boundaries (Valiant SP Theorem 1(2) remains open — tracked in #15901):**
-`IsSeriesParallel` means injective homomorphism into a Duffin two-terminal series-parallel graph
-(`treewidth ≤ 2`, gates only), which is strictly narrower on VSP circuits than [Valiant1977]'s
-non-injective level-labeled class (synchronous `1`-subdivisions of `K_{⌊√n⌋}` are VSP with
-treewidth `≥ ⌊√n⌋ - 1`). Full [CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016] Theorem 1(2)
-remains open (#15901).
+**Model note:** `IsSeriesParallel` means injective homomorphism into a Duffin two-terminal
+series-parallel graph (`treewidth ≤ 2`, gates only), which is incomparable with Valiant's
+non-injective level-labeled VSP circuit class; see
+`exists_mem_ENP_notMem_valiantSPLinearSize_of_not_NSETH` below for the VSP Theorem 1(2) lower
+bound.
 
 **Premise status.** `¬NSETH` follows from `CountingNativeEndpoint.not_SETH` and `SETH_of_NSETH`
 (via the non-peer-reviewed fast-counting chain for [OpenAI2026ETH]); this conditional implication
@@ -1821,5 +1866,29 @@ theorem exists_mem_ENP_notMem_duffinSeriesParallelLinearSize_of_not_NSETH (hnot 
     exists_mem_ENP_notMem_boundedTreewidthLinearSize_of_not_NSETH hnot
   exact ⟨L, hL_ENP, fun hSP =>
     hL_not 2 (duffinSeriesParallelLinearSize_subset_boundedTreewidthLinearSize _ hSP)⟩
+
+/-- **Conditional `E^NP` lower bound for linear-size Valiant series-parallel circuits**
+([CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016], Theorem 1 part (2)): if `NSETH` fails,
+there exists a language `L ∈ ENP encBits` outside
+`ValiantSPLinearSize (fullInterpretation (k := 2))` (infinitely-often non-membership on
+full-binary `B₂` gate count, with `2 ^ O(n)`-length `NP` oracle queries).
+
+**Source-to-Lean mapping:**
+* `NSETH` is formalized via `CoNondetDecidableInExpTime (KSAT k) encCNF CNF.numVars (1 - ε)` on
+  native `MultiTapeTM` verifiers (`NondeterministicSETH.lean`).
+* `ValiantSPLinearSize (fullInterpretation (k := 2))` captures linear-size (`≤ c * (n + 1)`)
+  fan-in-`≤ 2` full-binary (`B₂`) circuits whose full wire DAG (inputs and gates, `wireEdges C`)
+  admits a not-necessarily-injective non-crossing level labeling (`IsValiantSPCircuit`).
+
+**Premise status.** `¬NSETH` follows from `Cslib.Complexity.CountingNativeEndpoint.not_SETH` and
+`SETH_of_NSETH` (via the non-peer-reviewed fast-counting chain for [OpenAI2026ETH]); this
+conditional implication itself does not depend on that root. -/
+theorem exists_mem_ENP_notMem_valiantSPLinearSize_of_not_NSETH (hnot : ¬NSETH) :
+    ∃ L ∈ ENP encBits, L ∉ ValiantSPLinearSize (fullInterpretation (k := 2)) :=
+  exists_mem_ENP_of_not_NSETH_of_sim
+    (fun L => L ∉ ValiantSPLinearSize (fullInterpretation (k := 2))) hnot
+    fun _H spec c_spec hr_le hH_iff hnotP _ε hε hKSAT =>
+      mem_NTIME_of_witness_mem_valiantSPLinearSize spec c_spec hr_le hH_iff
+        (not_not.mp hnotP) hε hKSAT
 
 end Cslib.Complexity
