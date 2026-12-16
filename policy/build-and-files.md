@@ -495,5 +495,8 @@ restarts its PR check, and `main` keeps moving under it. Land it in one sitting 
    [`queue_status.py cache-ready`](../manual/workflows/agent-operations.md#queue-approved-work-and-keep-its-approval).
 7. **Tag Lean toolchain releases (`release.yml`).** After a Lean toolchain bump lands on `main`
    and its `main` build passes, a maintainer tags the commit with the Lean version (`v4.X.0` or
-   `v4.X.0-rcN`). `.github/workflows/release.yml` automatically publishes the corresponding GitHub
-   Release (marking `-rc` tags as prereleases and stable tags as latest).
+   `v4.X.0-rcN`). `.github/workflows/release.yml` checks that the tag matches `lean-toolchain` and
+   that the latest Lean Action CI push run on `main` succeeded for this commit. It rechecks that
+   the live tag still points to that commit before publishing the GitHub Release, marking `-rc`
+   tags as prereleases and stable tags as latest. If the build was still running when the tag
+   was pushed, rerun Release after it succeeds.
