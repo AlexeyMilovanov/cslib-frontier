@@ -13003,6 +13003,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.Noise
 public import CslibFrontier.Computability.QueryComplexity.AdjacentPair.Blocks
 public import CslibFrontier.Tactic.ValidProg.Walk
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Explicit
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.GraphAvoidance
 public import CslibFrontier.Computability.Circuit.Boolean.Smolensky.AllPrimeRankProperty
 public import CslibFrontier.Logics.Propositional.CSP.PrimitivePositive.Composition
 public import CslibFrontier.MachineLearning.Rademacher.Chaining
