@@ -51,6 +51,8 @@ cardinalities, and halting step schedules (`#5285`).
   `Cslib.Probability.ControlTime.keepPrepPostControlProfile`,
   `Cslib.Probability.ControlTime.keepPrepPostControlBudget`: `keep`-plus-`prepare` (and optional
   pure `post`) schedules, lifted `ControlProfile`, and lifted scalar `StageControlBudget`.
+* `Cslib.Probability.ControlTime.SampleKeepStageOverhead`: bundled overhead constants for
+  `samplePrepareControlProfile ∘ keepPrepPostControlProfile` stage lifts.
 * `Cslib.Probability.ControlTime.wrapSteps`,
   `Cslib.Probability.ControlTime.wrapControlProfile`: deterministic preprocessing, target
   retention, and postprocessing step schedule and lifted `ControlProfile`.
@@ -98,6 +100,10 @@ cardinalities, and halting step schedules (`#5285`).
   `Cslib.Probability.ControlTime.exists_keepPrepPost_controlTime`,
   `Cslib.Probability.ControlTime.exists_withinControlProfile_keepPrepPost`: monotonicity,
   polynomial closure, and generic finite-control `keep`/`prepare`/`post` composition lifts.
+* `Cslib.Probability.ControlTime.SampleKeepStageOverhead.controlProfile`,
+  `Cslib.Probability.ControlTime.SampleKeepStageOverhead.polynomiallyBounded_profile`,
+  `Cslib.Probability.ControlTime.exists_withinControlProfile_sampleKeepPrepPost`: bundled
+  `samplePrepare ∘ keepPrepPost` stage lift and polynomial closure.
 * `Cslib.Probability.ControlTime.polynomiallyBounded_wrapSteps`,
   `Cslib.Probability.ControlTime.exists_withinControlProfile_wrap`: polynomial closure and generic
   finite-control `prep`/`keep`/`post` composition lift.
@@ -847,6 +853,67 @@ theorem exists_withinControlProfile_keepPrepPost {α κ β γ δ : Type}
             return post (keep a, b)) := by
   obtain ⟨t₀, s₀, c, d, hc, hd, h⟩ := exists_keepPrepPost_controlTime hkeep hprep hpost
   exact ⟨t₀, s₀, c, d, hc, hd, fun _ _ _ hP => h hP⟩
+
+/-- Finite-control overhead constants for one stage lifted through
+`samplePrepareControlProfile ∘ keepPrepPostControlProfile`. -/
+structure SampleKeepStageOverhead where
+  /-- Extra tapes for `keep`/`prepare`/`post`. -/
+  kPrep : ℕ
+  /-- Extra control states for `keep`/`prepare`/`post`. -/
+  sPrep : ℕ
+  /-- Polynomial coefficient for `keepPrepPostSteps`. -/
+  cPrep : ℕ
+  /-- Polynomial degree for `keepPrepPostSteps`. -/
+  dPrep : ℕ
+  /-- Extra tapes for leading `samplePrepare`. -/
+  kSamp : ℕ
+  /-- Extra control states for leading `samplePrepare`. -/
+  sSamp : ℕ
+  /-- Polynomial coefficient for `samplePrepareSteps`. -/
+  cSamp : ℕ
+  /-- Polynomial degree for `samplePrepareSteps`. -/
+  dSamp : ℕ
+
+/-- Lift a `ControlProfile` through `SampleKeepStageOverhead`. -/
+@[expose] def SampleKeepStageOverhead.controlProfile (ov : SampleKeepStageOverhead)
+    (B : ControlProfile) : ControlProfile :=
+  samplePrepareControlProfile ov.kSamp ov.sSamp ov.cSamp ov.dSamp
+    (keepPrepPostControlProfile ov.kPrep ov.sPrep ov.cPrep ov.dPrep B)
+
+/-- Polynomial closure of `SampleKeepStageOverhead.controlProfile`. -/
+theorem SampleKeepStageOverhead.polynomiallyBounded_profile (ov : SampleKeepStageOverhead)
+    {B : ControlProfile} (hB : PolynomiallyBounded B.profile) :
+    PolynomiallyBounded (ov.controlProfile B).profile :=
+  polynomiallyBounded_samplePrepareSteps (polynomiallyBounded_keepPrepPostSteps hB)
+
+/-- Compose `ControlTime.exists_withinControlProfile_samplePrepare` with
+`ControlTime.exists_withinControlProfile_keepPrepPost` for any stage of the form
+`samp x >>= fun m => stage (prep (x, m)) >>= fun res => pure (post ((x, m), res))`. -/
+theorem exists_withinControlProfile_sampleKeepPrepPost
+    {X M I C Out : Type} {encX : X ↪ List Bool} {encM : M ↪ List Bool}
+    {encI : I ↪ List Bool} {encC : C ↪ List Bool} {encOut : Out ↪ List Bool}
+    {samp : X → ProbComp M} {prep : X × M → I} {post : (X × M) × C → Out}
+    (hsamp : IsPPTOn encX encM samp)
+    (hprep : ComputableInPolyTime prep (encProd encX encM) encI)
+    (hpost : ComputableInPolyTime post (encProd (encProd encX encM) encC) encOut) :
+    ∃ ov : SampleKeepStageOverhead,
+      1 ≤ ov.cPrep ∧ 1 ≤ ov.dPrep ∧ 1 ≤ ov.cSamp ∧ 1 ≤ ov.dSamp ∧
+      ∀ (n : ℕ) (B : ControlProfile) (stage : I → ProbComp C),
+        WithinControlProfile encI encC n B stage →
+        WithinControlProfile encX encOut n (ov.controlProfile B)
+          (fun x => do
+            let m ← samp x
+            let res ← stage (prep (x, m))
+            return post ((x, m), res)) := by
+  obtain ⟨k₁, s₁, c₁, d₁, hc₁, hd₁, h1⟩ :=
+    exists_withinControlProfile_keepPrepPost
+      (ComputableInPolyTime.of_eq (f := id) (encIn := encProd encX encM) fun _ => rfl)
+      hprep hpost
+  obtain ⟨k₂, s₂, c₂, d₂, hc₂, hd₂, h2⟩ :=
+    exists_withinControlProfile_samplePrepare hsamp
+      (ComputableInPolyTime.of_eq (f := id) (encIn := encProd encX encM) fun _ => rfl)
+  exact ⟨⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂⟩, hc₁, hd₁, hc₂, hd₂, fun n B stage hstage =>
+    h2 n _ _ (h1 n B stage hstage)⟩
 
 /-- Step schedule achieved by preprocessing an input with constants `(c, d)`, keeping the target
 input alongside a subroutine having step schedule `t`, and deterministic postprocessing with
