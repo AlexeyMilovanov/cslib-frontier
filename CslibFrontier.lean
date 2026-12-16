@@ -14699,6 +14699,7 @@ public import CslibFrontier.Languages.Electrical.NetlistDecomposition.Check
 public import CslibFrontier.Computability.Circuit.Boolean.Barrington
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.Path
 public import CslibFrontier.Crypto.Primitives.PRG.NextBit
+public import CslibFrontier.Computability.WordRAM.WordSize.AddressSpace.Randomized
 public import CslibFrontier.Computability.Communication.FactorizationNorm.Approx
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DecisionTree.Batch
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.OptimalMSF.BaseOps

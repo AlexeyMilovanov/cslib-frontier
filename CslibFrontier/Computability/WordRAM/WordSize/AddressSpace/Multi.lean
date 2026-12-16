@@ -7,6 +7,7 @@ Authors: Renfei Zhou
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.WordRAM.AddressSpace.CodeMacro
 public import CslibFrontier.Computability.WordRAM.AddressSpace.Structured
 public import CslibFrontier.Computability.WordRAM.WordSize.Compile.MultiBase
 import Cslib.Foundations.Data.Fin.Tuple
@@ -37,9 +38,12 @@ with `asMultiCondClean` (whose `compileCondMulti` pass already leaves a canonica
 zeroing working scratch and the base register at loop headers and clearing flags at bodies and
 exits. Growth and shrink delegate to `WordSize.AddressSpace.growWordCode` and `shrinkWordCode`; the
 grown index together with `addressSpaceLen` and `addressSpaceWidth` are expanded into destination
-limbs by `splitWordCode` and `copyFromScratch`. A `compileRand` hook delegates `Atom.rand`
-translation and is irrelevant to `CodeExecPeak`; `compileMulti` installs a placeholder `rand`
-(faulting under `CodeExecPeak`).
+limbs by `splitWordCode` and `copyFromScratch`. Lowering is routed through `CodeMacro.compileCode`
+with `CondLowering.gadget` (`multiMacro`), and `multiMacroSound` proves the shared `CodeMacro.Sound`
+certificate parameterized by the `Atom.rand` gadget and its `(c, q)` `GeomExec` specification.
+`compileMulti` installs a placeholder `rand` (faulting under `CodeExecPeak`) and obtains a strict
+(`q = 0`) deterministic `SubprogSim` certificate (`compileMultiSubprogSim`) via
+`CodeMacro.Sound.toSubprogSimDet`, allowing unreached `Atom.rand` nodes in untaken branches.
 
 ## Main definitions
 
@@ -51,25 +55,33 @@ translation and is irrelevant to `CodeExecPeak`; `compileMulti` installs a place
 * `Cslib.WordRAM.WordSize.AddressSpace.ASMultiWorkZero`, `ASMultiScratchZero`, `clearASMultiFlags`,
   `clearASMultiAll`, `asMultiCondClean`: canonical scratch predicates, clearing epilogues, and
   normalized guard evaluation.
-* `Cslib.WordRAM.WordSize.AddressSpace.ASMultiRel`: multi-limb simulation invariant relating
-  `w₁`-bounded source data and `w₂`-bounded target data across all ports.
-* `Cslib.WordRAM.WordSize.AddressSpace.compileMultiWithRand`, `compileMulti`: structured
-  multi-limb compiler with pluggable `rand` hook and its deterministic specialization.
+* `Cslib.WordRAM.WordSize.AddressSpace.ASMultiRel`, `ASMultiSimRel`: multi-limb simulation
+  invariants relating `w₁`-bounded source data and `w₂`-bounded target data across all ports, with
+  zero-scratch, unused-slot, and below-`baseOf` header framing.
+* `Cslib.WordRAM.WordSize.AddressSpace.compileMultiOp`, `multiMacro`, `compileMultiWithRand`,
+  `compileMulti`: per-operation gadget, shared `CodeMacro`, structured multi-limb compiler with
+  pluggable `rand` hook, and its deterministic specialization.
+* `Cslib.WordRAM.WordSize.AddressSpace.multiMacroSound`, `compileMultiSubprogSim`: shared
+  `CodeMacro.Sound` certificate parameterized by `fRand` and `(c, q)`, and the deterministic
+  `SubprogSim` certificate for `compileMulti`.
 
 ## Main results
 
+* `Cslib.WordRAM.WordSize.AddressSpace.toMultiRelZero`, `asMultiRel_of_regZero`: restriction to and
+  reconstruction from the embedded `multiRegs r d` window for register-only updates.
 * `Cslib.WordRAM.WordSize.AddressSpace.clearASMultiFlags_execPeak`, `clearASMultiAll_execPeak`,
   `asMultiCondClean_execPeak`: scratch-clearing and guard-evaluation `CodeExecPeak` lemmas.
 * `Cslib.WordRAM.WordSize.AddressSpace.compileMultiWithRand_execPeak`,
-  `compileMultiWithRand_execPeak_loop`, `compileMulti_execPeak`: deterministic `CodeExecPeak`
-  simulation and synced loop-header form with exact per-run packed peaks, global per-port ceiling
-  bounds, scratch zeroing, unused `sizeReg` preservation, and preserved `< baseOf t` backgrounds.
+  `compileMulti_execPeak`: deterministic `CodeExecPeak` simulation with exact per-run packed peaks,
+  global per-port ceiling bounds, scratch zeroing, unused `sizeReg` preservation, and preserved
+  `< baseOf t` backgrounds.
 -/
 
 public section
 
 namespace Cslib.WordRAM.WordSize.AddressSpace
 
+open scoped ENNReal
 open Cslib.WordRAM.AddressSpace
 open Cslib.WordRAM.Multiword (radix value Bounded)
 open Cslib.WordRAM.Multiword.Exact (divModSteps)
@@ -132,6 +144,22 @@ constant atom is present). -/
   | Cslib.Program.Code.seq c₁ c₂ | Cslib.Program.Code.branch _ c₁ c₂ =>
     max (asMaxConstBits c₁) (asMaxConstBits c₂)
   | Cslib.Program.Code.loop _ body | Cslib.Program.Code.loopUntil _ body => asMaxConstBits body
+
+/-- Every data operation occurring in `c.ops` has literal bit length at most `asMaxConstBits c`. -/
+theorem asMaxConstBits_op_le_of_mem {B : Basis} {r : ℕ} {c : AddressSpace.Code σ B r}
+    {o : AddressSpace.Op σ B r} (ho : Atom.op o ∈ c.ops) :
+    asMaxConstBits (AddressSpace.Code.op o) ≤ asMaxConstBits c := by
+  induction c with
+  | skip => simp at ho
+  | op a =>
+    simp only [Cslib.Program.Code.ops, List.mem_singleton] at ho
+    cases ho
+    exact le_rfl
+  | seq _ _ ih₁ ih₂ | branch _ _ _ ih₁ ih₂ =>
+    simp only [Cslib.Program.Code.ops, List.mem_append] at ho
+    exact ho.elim (fun h => (ih₁ h).trans (le_max_left _ _))
+      (fun h => (ih₂ h).trans (le_max_right _ _))
+  | loop _ _ ih | loopUntil _ _ ih => exact ih ho
 
 /-- Per-source-step dilation factor of the address-space multi-limb compiler (`d = 3 * C`),
 including the per-op base-anchor `const` and `7 * d + 17`-step scratch and flag clear. -/
@@ -258,6 +286,21 @@ structure ASMultiRel {ι : Type*} (r d k w₁ w₂ : ℕ) (portIdx : ι → Fin 
   packed : ∀ t, PackedMem (baseOf t) (src.addressSpaces t).frontier w₁ w₂
     (src.addressSpaces t).mem (tgt.addressSpaces t).mem
 
+/-- Step-boundary simulation invariant for `multiMacroSound` and `compileMultiSubprogSim`, pairing
+`ASMultiRel` with canonical zeroed flags and scratch registers, framed unused `asMultiSizeReg` slots
+(`unusedOf`), and preserved per-port header cells strictly below `baseOf` (`hdrOf`). -/
+structure ASMultiSimRel {ι : Type*} (r d k w₁ w₂ : ℕ) (portIdx : ι → Fin k) (baseOf : ι → ℕ)
+    (hdrOf : ι → ℕ → ℕ) (unusedOf : Fin k → ℕ)
+    (src : AddressSpace.Data ι r) (tgt : AddressSpace.Data ι (asMultiRegs r d k)) : Prop where
+  /-- Core multi-limb register, width, frontier, and packed-memory relation. -/
+  rel : ASMultiRel r d k w₁ w₂ portIdx baseOf src tgt
+  /-- Flag, base-anchor, and working scratch registers are zero. -/
+  scratch_zero : ASMultiScratchZero r d k tgt
+  /-- Logical-frontier slots outside `Set.range portIdx` match `unusedOf`. -/
+  unused_eq : ∀ j : Fin k, j ∉ Set.range portIdx → tgt.regs (asMultiSizeReg r d k j) = unusedOf j
+  /-- Target memory cells strictly below `baseOf p` match `hdrOf p`. -/
+  hdr_eq : ∀ p a, a < baseOf p → (tgt.addressSpaces p).mem a = hdrOf p a
+
 private def multiLayout (r d k : ℕ) : ASLayout (multiRegs r d) (asMultiRegs r d k) k where
   embed := asMultiEmbed r d k
   baseSlot := multiBaseReg r d
@@ -314,13 +357,17 @@ private theorem mkMultiRel {r d base S w₁ w₂ : ℕ} {srcF : WordRAM.Data r}
     exact hreg.2 i
   packed := hpack
 
-private theorem toMultiRelZero {r d k w₁ w₂ : ℕ} {portIdx : ι → Fin k} {baseOf : ι → ℕ}
+/-- Restrict `ASMultiRel` to the `multiRegs r d` window over an empty (`S = 0`) zeroed flat memory,
+keeping `x.regs (asMultiBaseReg r d k)` as the base anchor. -/
+theorem toMultiRelZero {r d k w₁ w₂ : ℕ} {portIdx : ι → Fin k} {baseOf : ι → ℕ}
     {src : AddressSpace.Data ι r} {x : AddressSpace.Data ι (asMultiRegs r d k)}
-    (hw₂ : 0 < w₂) (hrel : ASMultiRel r d k w₁ w₂ portIdx baseOf src x) :
+    (hrel : ASMultiRel r d k w₁ w₂ portIdx baseOf src x) :
     MultiRel r d (x.regs (asMultiBaseReg r d k)) 0 w₁ w₂ ⟨src.regs, fun _ => 0⟩
-      ⟨(x.comap (asMultiEmbed r d k)).regs, fun _ => 0⟩ :=
+      ⟨x.regs ∘ asMultiEmbed r d k, fun _ => 0⟩ :=
   mkMultiRel ⟨(hrel.tgt_bounded.comap _).1, fun _ => fits_zero w₂⟩ hrel.src_bounded.1 rfl
-    hrel.width_eq ⟨hrel.limbs_bounded, hrel.reg_eq⟩ (packedMem_zero hw₂ fun _ _ _ => rfl)
+    hrel.width_eq ⟨hrel.limbs_bounded, hrel.reg_eq⟩
+    ⟨fun _ hi => absurd hi (Nat.not_lt_zero _), fun _ _ _ => Nat.two_pow_pos _,
+      fun _ _ hhi => by simp [packedWords_zero] at hhi⟩
 
 private theorem multiRegRel_of_multiRel {r d base S w₁ w₂ : ℕ} {srcF : WordRAM.Data r}
     {yd : WordRAM.Data (multiRegs r d)} (hryd : MultiRel r d base S w₁ w₂ srcF yd) :
@@ -340,45 +387,36 @@ private def storeKeptToLimbs {r d k : ℕ} (dst : Fin r) (s : Fin (asMultiRegs r
   .seq (.op (.copy (asMultiResizeMap r d k 4) s))
     ((AddressSpace.Code.ofCodeRegOnly (storeWordToLimbs r d dst)).rename (asMultiEmbed r d k))
 
+/-- Compile a single `AddressSpace.Op` over `wordBasis isExact` onto the multi-limb exact-basis
+layout (`3 * C` digits per source register), clearing flags and scratch afterward. -/
+def compileMultiOp (isExact : Bool) (C : ℕ) {r k : ℕ} (portIdx : ι → Fin k) (baseOf : ι → ℕ)
+    (o : AddressSpace.Op σ (wordBasis isExact) r) :
+    AddressSpace.Code σ .exact (asMultiRegs r (3 * C) k) :=
+  compilePortOp (multiLayout r (3 * C) k) (compileOpMulti isExact C)
+    (clearASMultiAll r (3 * C) k)
+    (fun dst s => .seq (storeKeptToLimbs dst s) (clearASMultiAll r (3 * C) k))
+    storeKeptToLimbs portIdx baseOf o
+
+/-- Shared `CodeMacro` lowering `wordBasis isExact` onto the multi-limb exact-basis layout (`3 * C`
+digits per source register) with caller-supplied `fRand` and `asMultiCondClean` / `asMultiFlag` /
+`clearASMultiFlags` condition lowering. -/
+@[expose] def multiMacro (isExact : Bool) (C : ℕ) {r k : ℕ} (portIdx : ι → Fin k)
+    (baseOf : ι → ℕ)
+    (fRand : Fin r → Fin r → AddressSpace.Code σ .exact (asMultiRegs r (3 * C) k)) :
+    CodeMacro σ (wordBasis isExact) r σ .exact (asMultiRegs r (3 * C) k) :=
+  ⟨compileMultiOp isExact C portIdx baseOf, fRand,
+    .gadget (asMultiCondClean r (3 * C) k) (fun _ => asMultiFlag r (3 * C) k)
+      (clearASMultiFlags r (3 * C) k)⟩
+
 /-- Compile structured address-space code over `wordBasis isExact` onto the multi-limb exact-basis
 target (`3 * C` digits per source register, valid for `2 ≤ w₂` and `w₁ ≤ C * w₂`), clearing scratch
 and flags and threading `Atom.rand` through `compileRand`. -/
-def compileMultiWithRand (isExact : Bool) (C : ℕ) {r k : ℕ} (portIdx : ι → Fin k)
+@[expose] def compileMultiWithRand (isExact : Bool) (C : ℕ) {r k : ℕ} (portIdx : ι → Fin k)
     (baseOf : ι → ℕ)
     (compileRand : Fin r → Fin r → AddressSpace.Code σ .exact (asMultiRegs r (3 * C) k)) :
     AddressSpace.Code σ (wordBasis isExact) r →
-      AddressSpace.Code σ .exact (asMultiRegs r (3 * C) k)
-  | Cslib.Program.Code.skip => .skip
-  | Cslib.Program.Code.op (.op o) =>
-    compilePortOp (multiLayout r (3 * C) k) (compileOpMulti isExact C)
-      (clearASMultiAll r (3 * C) k)
-      (fun dst s => .seq (storeKeptToLimbs dst s) (clearASMultiAll r (3 * C) k))
-      storeKeptToLimbs portIdx baseOf o
-  | Cslib.Program.Code.op (.rand dst s) => compileRand dst s
-  | Cslib.Program.Code.seq c₁ c₂ =>
-    .seq (compileMultiWithRand isExact C portIdx baseOf compileRand c₁)
-      (compileMultiWithRand isExact C portIdx baseOf compileRand c₂)
-  | Cslib.Program.Code.branch cd p q =>
-    .seq (asMultiCondClean r (3 * C) k cd)
-      (.branch (asMultiFlag r (3 * C) k)
-        (.seq (clearASMultiFlags r (3 * C) k)
-          (compileMultiWithRand isExact C portIdx baseOf compileRand p))
-        (.seq (clearASMultiFlags r (3 * C) k)
-          (compileMultiWithRand isExact C portIdx baseOf compileRand q)))
-  | Cslib.Program.Code.loop cd body =>
-    .seq (asMultiCondClean r (3 * C) k cd)
-      (.seq (.loop (asMultiFlag r (3 * C) k)
-        (.seq (clearASMultiFlags r (3 * C) k)
-          (.seq (compileMultiWithRand isExact C portIdx baseOf compileRand body)
-            (asMultiCondClean r (3 * C) k cd))))
-        (clearASMultiFlags r (3 * C) k))
-  | Cslib.Program.Code.loopUntil cd body =>
-    .seq (asMultiCondClean r (3 * C) k cd)
-      (.seq (.loopUntil (asMultiFlag r (3 * C) k)
-        (.seq (clearASMultiFlags r (3 * C) k)
-          (.seq (compileMultiWithRand isExact C portIdx baseOf compileRand body)
-            (asMultiCondClean r (3 * C) k cd))))
-        (clearASMultiFlags r (3 * C) k))
+      AddressSpace.Code σ .exact (asMultiRegs r (3 * C) k) :=
+  (multiMacro isExact C portIdx baseOf compileRand).compileCode
 
 /-- Deterministic specialization of `compileMultiWithRand`, emitting a target `rand` placeholder on
 `Atom.rand` as `compileCodeMulti` does (faulting under `CodeExecPeak`). -/
@@ -394,15 +432,13 @@ def compileMultiWithRand (isExact : Bool) (C : ℕ) {r k : ℕ} (portIdx : ι �
 @[simp] theorem compileMultiWithRand_skip (isExact : Bool) (C : ℕ) {r k : ℕ}
     (portIdx : ι → Fin k) (baseOf : ι → ℕ)
     (f : Fin r → Fin r → AddressSpace.Code σ .exact (asMultiRegs r (3 * C) k)) :
-    compileMultiWithRand isExact C portIdx baseOf f .skip = .skip := by
-  rw [compileMultiWithRand]
+    compileMultiWithRand isExact C portIdx baseOf f .skip = .skip := rfl
 
 /-- Equation lemma for `compileMultiWithRand` on `Code.rand`. -/
 @[simp] theorem compileMultiWithRand_rand (isExact : Bool) (C : ℕ) {r k : ℕ}
     (portIdx : ι → Fin k) (baseOf : ι → ℕ)
     (f : Fin r → Fin r → AddressSpace.Code σ .exact (asMultiRegs r (3 * C) k)) (dst s : Fin r) :
-    compileMultiWithRand isExact C portIdx baseOf f (.rand dst s) = f dst s := by
-  rw [compileMultiWithRand]
+    compileMultiWithRand isExact C portIdx baseOf f (.rand dst s) = f dst s := rfl
 
 /-- Equation lemma for `compileMultiWithRand` on `Code.seq`. -/
 @[simp] theorem compileMultiWithRand_seq (isExact : Bool) (C : ℕ) {r k : ℕ}
@@ -411,8 +447,7 @@ def compileMultiWithRand (isExact : Bool) (C : ℕ) {r k : ℕ} (portIdx : ι �
     (c₁ c₂ : AddressSpace.Code σ (wordBasis isExact) r) :
     compileMultiWithRand isExact C portIdx baseOf f (.seq c₁ c₂) =
       .seq (compileMultiWithRand isExact C portIdx baseOf f c₁)
-        (compileMultiWithRand isExact C portIdx baseOf f c₂) := by
-  rw [compileMultiWithRand]
+        (compileMultiWithRand isExact C portIdx baseOf f c₂) := rfl
 
 /-- Equation lemma for `compileMultiWithRand` on `Code.branch`. -/
 @[simp] theorem compileMultiWithRand_branch (isExact : Bool) (C : ℕ) {r k : ℕ}
@@ -425,8 +460,7 @@ def compileMultiWithRand (isExact : Bool) (C : ℕ) {r k : ℕ} (portIdx : ι �
           (.seq (clearASMultiFlags r (3 * C) k)
             (compileMultiWithRand isExact C portIdx baseOf f p))
           (.seq (clearASMultiFlags r (3 * C) k)
-            (compileMultiWithRand isExact C portIdx baseOf f q))) := by
-  rw [compileMultiWithRand]
+            (compileMultiWithRand isExact C portIdx baseOf f q))) := rfl
 
 /-- Equation lemma for `compileMultiWithRand` on `Code.loop`. -/
 @[simp] theorem compileMultiWithRand_loop (isExact : Bool) (C : ℕ) {r k : ℕ}
@@ -439,8 +473,7 @@ def compileMultiWithRand (isExact : Bool) (C : ℕ) {r k : ℕ} (portIdx : ι �
           (.seq (clearASMultiFlags r (3 * C) k)
             (.seq (compileMultiWithRand isExact C portIdx baseOf f body)
               (asMultiCondClean r (3 * C) k cd))))
-          (clearASMultiFlags r (3 * C) k)) := by
-  rw [compileMultiWithRand]
+          (clearASMultiFlags r (3 * C) k)) := rfl
 
 /-- Equation lemma for `compileMultiWithRand` on `Code.loopUntil`. -/
 @[simp] theorem compileMultiWithRand_loopUntil (isExact : Bool) (C : ℕ) {r k : ℕ}
@@ -453,8 +486,7 @@ def compileMultiWithRand (isExact : Bool) (C : ℕ) {r k : ℕ} (portIdx : ι �
           (.seq (clearASMultiFlags r (3 * C) k)
             (.seq (compileMultiWithRand isExact C portIdx baseOf f body)
               (asMultiCondClean r (3 * C) k cd))))
-          (clearASMultiFlags r (3 * C) k)) := by
-  rw [compileMultiWithRand]
+          (clearASMultiFlags r (3 * C) k)) := rfl
 
 /-! ## Clearing, condition cleaning, and lifting helpers -/
 
@@ -558,7 +590,6 @@ theorem clearASMultiAll_execPeak [DecidableEq ι] {r d k w₁ w₂ : ℕ} {portI
 private theorem liftRegZero_exec [DecidableEq ι] {r d k w₂ T : ℕ}
     {code : WordRAM.Code .exact (multiRegs r d)}
     {x : AddressSpace.Data ι (asMultiRegs r d k)} {yd : WordRAM.Data (multiRegs r d)}
-    (hx : x.Bounded w₂)
     (h : ExecBounded w₂ 0 code ⟨(x.comap (asMultiEmbed r d k)).regs, fun _ => 0⟩ yd T) :
     let y : AddressSpace.Data ι (asMultiRegs r d k) :=
       (⟨yd.regs, x.addressSpaces⟩ : AddressSpace.Data ι (multiRegs r d)).extend
@@ -566,29 +597,34 @@ private theorem liftRegZero_exec [DecidableEq ι] {r d k w₂ T : ℕ}
     CodeExecPeak (σ := σ) w₂
       ((AddressSpace.Code.ofCodeRegOnly code).rename (asMultiEmbed r d k)) x
       (fun u pk => u = y ∧ ∀ p, pk p = (x.addressSpaces p).frontier) T ∧
-    y.Bounded w₂ ∧ y.addressSpaces = x.addressSpaces ∧
+    y.addressSpaces = x.addressSpaces ∧
     (∀ i : Fin (multiRegs r d), y.regs (asMultiEmbed r d k i) = yd.regs i) ∧
-    ∀ q : Fin k, y.regs (asMultiSizeReg r d k q) = x.regs (asMultiSizeReg r d k q) := by
-  have he := (CodeExecPeak.of_execBounded_zero (σ := σ)
-    (x := x.comap (asMultiEmbed r d k)) h).rename_eq (asMultiEmbed_inj r d k)
-  obtain ⟨_, _, ⟨rfl, _⟩, hyb⟩ := (he.post_bounded hx).exists_post
-  exact ⟨he, hyb, rfl,
+    ∀ q : Fin k, y.regs (asMultiSizeReg r d k q) = x.regs (asMultiSizeReg r d k q) :=
+  ⟨(CodeExecPeak.of_execBounded_zero (σ := σ)
+      (x := x.comap (asMultiEmbed r d k)) h).rename_eq (asMultiEmbed_inj r d k),
+    rfl,
     fun i => AddressSpace.Data.extend_regs_apply (asMultiEmbed_inj r d k) _ _ i,
     fun q => AddressSpace.Data.extend_regs_of_notMem _ _ fun ⟨j, hj⟩ =>
       Fin.castAdd_ne_natAdd j q hj⟩
 
-private theorem asMultiRel_of_regZero {r d k base S w₁ w₂ : ℕ} {portIdx : ι → Fin k}
+/-- Rebuild `ASMultiRel` after a register-only update on the embedded `multiRegs r d` window that
+leaves all address spaces and `asMultiSizeReg` slots unchanged. -/
+theorem asMultiRel_of_regZero {r d k base S w₁ w₂ : ℕ} {portIdx : ι → Fin k}
     {baseOf : ι → ℕ} {src : AddressSpace.Data ι r} {srcF : WordRAM.Data r}
     {x y : AddressSpace.Data ι (asMultiRegs r d k)} {yd : WordRAM.Data (multiRegs r d)}
     (hrel : ASMultiRel r d k w₁ w₂ portIdx baseOf src x)
-    (hsrc' : (⟨srcF.regs, src.addressSpaces⟩ : AddressSpace.Data ι r).Bounded w₁)
-    (hryd : MultiRel r d base S w₁ w₂ srcF yd) (hyb : y.Bounded w₂)
+    (hryd : MultiRel r d base S w₁ w₂ srcF yd)
     (has : y.addressSpaces = x.addressSpaces)
     (hin : ∀ i : Fin (multiRegs r d), y.regs (asMultiEmbed r d k i) = yd.regs i)
     (hsz : ∀ q : Fin k, y.regs (asMultiSizeReg r d k q) = x.regs (asMultiSizeReg r d k q)) :
     ASMultiRel r d k w₁ w₂ portIdx baseOf ⟨srcF.regs, src.addressSpaces⟩ y := by
   have ⟨hlb, hre⟩ := multiRegRel_of_multiRel hryd
-  exact ⟨hsrc', hyb, hrel.src_width, fun p => has ▸ hrel.tgt_width p,
+  have hyb : y.Bounded w₂ :=
+    ⟨Fin.addCases (fun i => hin i ▸ hryd.tgt_bounded.1 i)
+        (fun q => hsz q ▸ hrel.tgt_bounded.1 (asMultiSizeReg r d k q)),
+      has ▸ hrel.tgt_bounded.2⟩
+  exact ⟨⟨hryd.src_regs_lt, hrel.src_bounded.2⟩, hyb, hrel.src_width,
+    fun p => has ▸ hrel.tgt_width p,
     (hin _).trans hryd.width_eq, fun i l => hin (multiLimb r d i l) ▸ hlb i l,
     fun i => by simpa only [asMultiLimb, hin] using hre i,
     fun p => has ▸ hrel.frontier_eq p, fun p => (hsz _).trans (hrel.size_eq p),
@@ -609,11 +645,11 @@ theorem asMultiCondClean_execPeak [DecidableEq ι] {r d k w₁ w₂ : ℕ} {port
       v.regs (asMultiCondReg r d k) = (if cd.Holds ⟨src.regs, fun _ => 0⟩ then 1 else 0) ∧
       ASMultiWorkZero r d k v ∧
       ∀ q : Fin k, v.regs (asMultiSizeReg r d k q) = x.regs (asMultiSizeReg r d k q) := by
-  have hmrel := toMultiRelZero (by omega) hrel
+  have hmrel := toMultiRelZero hrel
   obtain ⟨yd, hyd, hryd, _, hy1, hyle, hyiff⟩ :=
     compileCondMulti_execBounded (L := 0) hw₂ cd hmrel
-  obtain ⟨he1, hu₁b, hu₁as, hin, hu₁sz⟩ := liftRegZero_exec (σ := σ) hrel.tgt_bounded hyd
-  have hru₁ := asMultiRel_of_regZero hrel hrel.src_bounded hryd hu₁b hu₁as hin hu₁sz
+  obtain ⟨he1, hu₁as, hin, hu₁sz⟩ := liftRegZero_exec (σ := σ) hyd
+  have hru₁ := asMultiRel_of_regZero hrel hryd hu₁as hin hu₁sz
   have hc' : yd.regs (multiCondReg r d) =
       if cd.Holds ⟨src.regs, fun _ => 0⟩ then 1 else 0 := by
     by_cases hc : cd.Holds ⟨src.regs, fun _ => 0⟩
@@ -681,7 +717,7 @@ private theorem storeKeptToLimbs_exec [DecidableEq ι] {r d k w₁ w₂ v : ℕ}
       (hrel.tgt_bounded.set hv₂) rfl fun j hk =>
         Function.update_of_ne (fun h : j = asMultiResizeMap r d k 4 =>
           not_isKept_resize r d k 4 (h ▸ hk)) _ _)
-  have hmrel := toMultiRelZero (by omega) hru
+  have hmrel := toMultiRelZero hru
   let hm : d + 5 ≤ 7 * d + 14 := by omega
   let ux : WordRAM.Data (multiRegs r d) := ⟨(u.comap (asMultiEmbed r d k)).regs, fun _ => 0⟩
   have hin4 : (ux.comap (scratchEmbed r d (d + 5) hm)).regs (splitWordIn d) = v := by
@@ -695,12 +731,12 @@ private theorem storeKeptToLimbs_exec [DecidableEq ι] {r d k w₁ w₂ v : ℕ}
   change value (radix w₂) z (List.ofFn fun m : Fin d => ⟨5 + m.val, _⟩) = _ at hzval
   obtain ⟨yd, h₂, hr₂, _⟩ := copyFromScratch_exec (L := 0) (by omega) hr₁ dst hv
     (bounded_of_map_eq hext hzb) ((value_of_map_eq hext).trans (by rw [hzval, hin4, hmod]))
-  obtain ⟨hlift, hyb, has, hin, hsz⟩ :=
-    liftRegZero_exec (σ := σ) (code := storeWordToLimbs r d dst) hru.tgt_bounded (h₁.seq h₂)
+  obtain ⟨hlift, has, hin, hsz⟩ :=
+    liftRegZero_exec (σ := σ) (x := u) (code := storeWordToLimbs r d dst) (h₁.seq h₂)
   have hcpy := hs ▸ CodeExecPeak.copy (σ := σ) (B := .exact) (w := w₂) (x := tgt)
     (d := asMultiResizeMap r d k 4) (s := s)
   exact ⟨_, (CodeExecPeak.seq_eq_same hcpy (fun _ => le_rfl) hlift).mono_bound (by omega),
-    asMultiRel_of_regZero hru (hrel.src_bounded.set hv) hr₂ hyb has hin hsz, has,
+    asMultiRel_of_regZero hru hr₂ has hin hsz, has,
     fun q => (hsz q).trans (Function.update_of_ne (Fin.castAdd_ne_natAdd _ q).symm _ _)⟩
 
 private theorem storeKept_sim [DecidableEq ι] {C r k w₁ w₂ maxBits v : ℕ} {portIdx : ι → Fin k}
@@ -754,6 +790,120 @@ private theorem growAtom_exec [DecidableEq ι] {C r k w₁ w₂ maxBits : ℕ}
     (growPort_exec hpInj hC (@multiRegRel_congr r (3 * C) k w₂) hsk (multiRel_iff.mp hru₀)
       hu₀as hu₀sz hfitEnd hfitS₂ hpush hp)
     (fun h => clearASMultiAll_execPeak (σ := σ) (multiRel_iff.mpr h))).mono_bound (by omega)
+
+private theorem compileMultiOp_exec {isExact : Bool} [DecidableEq ι] {C r k w₁ w₂ maxBits : ℕ}
+    {portIdx : ι → Fin k} (hpInj : Function.Injective portIdx) (baseOf : ι → ℕ)
+    (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂) {S_peak : ι → ℕ}
+    (hfitEnd : ∀ p, Fits w₂ (baseOf p + packedWords (S_peak p) w₁ w₂))
+    {o : AddressSpace.Op σ (wordBasis isExact) r}
+    (hbits : asMaxConstBits (AddressSpace.Code.op o) ≤ maxBits)
+    {src src' : AddressSpace.Data ι r} {tgt : AddressSpace.Data ι (asMultiRegs r (3 * C) k)}
+    {post : AddressSpace.Data ι r → (ι → ℕ) → Prop}
+    (hrel : ASMultiRel r (3 * C) k w₁ w₂ portIdx baseOf src tgt)
+    (hS : ∀ p, max (src.addressSpaces p).frontier (src'.addressSpaces p).frontier ≤ S_peak p)
+    (he : o.eval w₁ src = some src')
+    (hp : post src' (fun p =>
+      max (src.addressSpaces p).frontier (src'.addressSpaces p).frontier)) :
+    CodeExecPeak w₂ (compileMultiOp isExact C portIdx baseOf o) tgt
+      (MSimPost r (3 * C) k w₁ w₂ portIdx baseOf tgt post) (asMultiStepFactor C maxBits) := by
+  have hge := asMultiStep_ge C maxBits
+  exact compilePortOp_exec hpInj (by omega) hC (@multiRegRel_congr r (3 * C) k w₂)
+    (multiFlatOpSim hw₂ hC hbits) (compileOpMulti_load_storeFree isExact C)
+    (fun h => clearASMultiAll_execPeak (σ := σ) (multiRel_iff.mpr h)) le_rfl (by omega)
+    (fun _ _ _ => storeKept_sim hw₂ hC hrel)
+    (fun _ _ _ _ => growAtom_exec hpInj hw₂ hC hrel) hfitEnd (multiRel_iff.mp hrel) hS he hp
+
+/-! ## Shared `CodeMacro.Sound` and deterministic `SubprogSim` -/
+
+/-- Shared `(c, q)` `CodeMacro.Sound` certificate for `multiMacro`, parameterized by the `Atom.rand`
+gadget `fRand`, its gate `randOk`, a step bound `c ≥ asMultiStepFactor C maxBits`, a retry bound
+`q < 1`, and the `GeomExec` specification of `fRand`. -/
+@[expose] def multiMacroSound {isExact : Bool} [DecidableEq ι] {C r k w₁ w₂ maxBits c : ℕ}
+    {portIdx : ι → Fin k} (hpInj : Function.Injective portIdx) (baseOf : ι → ℕ)
+    (hdrOf : ι → ℕ → ℕ) (unusedOf : Fin k → ℕ)
+    (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂) (hc : asMultiStepFactor C maxBits ≤ c)
+    (fRand : Fin r → Fin r → AddressSpace.Code σ .exact (asMultiRegs r (3 * C) k))
+    (randOk : Prop) (q : ℝ≥0∞) (hq : q < 1)
+    (hrand : randOk → ∀ {dst src x₁ x₂ p₂ pc₂},
+      ASMultiSimRel r (3 * C) k w₁ w₂ portIdx baseOf hdrOf unusedOf x₁ x₂ →
+      Fits w₁ (x₁.regs src) →
+      (∀ p, Fits w₂ (baseOf p + packedWords (x₁.addressSpaces p).frontier w₁ w₂)) →
+      Cslib.Program.Contains p₂ pc₂ ((fRand dst src).assemble pc₂) →
+      GeomExec w₂ p₂ ⟨pc₂, x₂⟩
+        (fun p => baseOf p + packedWords (x₁.addressSpaces p).frontier w₁ w₂) c q
+        (Cslib.ProbComp.unifFin (x₁.regs src)).eval
+        (fun j s₂' => s₂'.pc = pc₂ + (fRand dst src).size ∧
+          ASMultiSimRel r (3 * C) k w₁ w₂ portIdx baseOf hdrOf unusedOf
+            (x₁.set dst j.val) s₂'.data)) :
+    (multiMacro isExact C portIdx baseOf fRand).Sound w₁ w₂ where
+  dataRel := ASMultiSimRel r (3 * C) k w₁ w₂ portIdx baseOf hdrOf unusedOf
+  opOk o := asMaxConstBits (AddressSpace.Code.op o) ≤ maxBits
+  randOk := randOk
+  peakOk pk := ∀ p, Fits w₂ (baseOf p + packedWords (pk p) w₁ w₂)
+  peakOk_anti h hg p := by exact fits_packed_mono (hg p) (h p)
+  peakMap pk p := baseOf p + packedWords (pk p) w₁ w₂
+  peakMap_mono _ _ h p := Nat.add_le_add_left (packedWords_mono (h p) le_rfl) _
+  c := c
+  c_pos := by
+    have := asMultiStep_ge C maxBits
+    omega
+  q := q
+  q_lt_one := hq
+  frontier_le h p := (h.rel.frontier_eq p).le
+  op_size_pos _ := by
+    refine compilePortOp_size_pos _ _ _ _ _ _ _ (fun _ _ => ?_) _
+    simp only [storeKeptToLimbs, Cslib.Program.Code.size]
+    omega
+  op_sound {_ _ y₁ _} hbits h he hok := by
+    exact (compileMultiOp_exec hpInj baseOf hw₂ hC hok hbits h.rel (fun _ => le_rfl) he
+      (post := fun y pk => y = y₁ ∧ pk = _) ⟨rfl, rfl⟩).mono
+      (fun _ _ ⟨⟨_, _, ⟨rfl, rfl⟩, hr, hpk⟩, hclr, hout, hbg⟩ =>
+        ⟨⟨hr, hclr h.scratch_zero, fun j hj => (hout j hj).trans (h.unused_eq j hj),
+          fun p a ha => (hbg p a ha).trans (h.hdr_eq p a ha)⟩, fun p => (hpk p).le⟩) hc
+  rand_sound := hrand
+  condSound := .gadget
+    (fun cd x₁ x₂ =>
+      ASMultiRel r (3 * C) k w₁ w₂ portIdx baseOf x₁ x₂ ∧
+      x₂.regs (asMultiOneReg r (3 * C) k) = 1 ∧
+      x₂.regs (asMultiCondReg r (3 * C) k) =
+        (if cd.Holds ⟨x₁.regs, fun _ => 0⟩ then 1 else 0) ∧
+      ASMultiWorkZero r (3 * C) k x₂ ∧
+      (∀ j : Fin k, j ∉ Set.range portIdx →
+        x₂.regs (asMultiSizeReg r (3 * C) k j) = unusedOf j) ∧
+      ∀ p a, a < baseOf p → (x₂.addressSpaces p).mem a = hdrOf p a)
+    (13 * (3 * C) + 20) 2
+    (by
+      have := asMultiStep_ge C maxBits
+      omega)
+    (fun {cd _ _} h _ => by
+      obtain ⟨v, hev, hrv, hvas, hv1, hvc, hvw, hvsz⟩ :=
+        asMultiCondClean_execPeak (σ := σ) (by omega) cd h.rel
+      exact hev.mono (fun _ pk ⟨hz, hpk⟩ => hz ▸
+        ⟨⟨hrv, hv1, hvc, hvw, fun j hj => (hvsz j).trans (h.unused_eq j hj),
+          fun p a ha => hvas ▸ h.hdr_eq p a ha⟩,
+          fun p => ((hpk p).trans (h.rel.frontier_eq p)).le⟩) le_rfl)
+    (fun h => by exact flag_holds h.2.1 h.2.2.1)
+    (fun ⟨hrel, _, _, hwork, hunused, hhdr⟩ _ => by
+      obtain ⟨z, hez, hrz, hzas, _, _, hzs, hzsz⟩ := clearASMultiFlags_execPeak (σ := σ) hrel
+      exact hez.mono (fun _ pk ⟨hu, hpk⟩ => hu ▸
+        ⟨⟨hrz, hzs hwork, fun j hj => (hzsz j).trans (hunused j hj),
+          fun p a ha => hzas ▸ hhdr p a ha⟩,
+          fun p => ((hpk p).trans (hrel.frontier_eq p)).le⟩) le_rfl)
+
+/-- Strict (`q = 0`, `c = asMultiStepFactor C (asMaxConstBits code)`, `cExit = 0`) `SubprogSim`
+certificate for deterministically halting runs of `compileMulti` placed at any address `pc₂` of an
+enclosing flat program `p₂`, allowing unreached `Atom.rand` nodes in untaken branches. -/
+@[expose] def compileMultiSubprogSim {isExact : Bool} [DecidableEq ι] {C r k w₁ w₂ pc₂ : ℕ}
+    {portIdx : ι → Fin k} (hpInj : Function.Injective portIdx) (baseOf : ι → ℕ)
+    (hdrOf : ι → ℕ → ℕ) (unusedOf : Fin k → ℕ) (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
+    {code : AddressSpace.Code σ (wordBasis isExact) r}
+    {p₂ : AddressSpace.Program σ .exact (asMultiRegs r (3 * C) k)}
+    (hp₂ : Cslib.Program.Contains p₂ pc₂
+      ((compileMulti isExact C portIdx baseOf code).assemble pc₂)) :
+    SubprogSim w₁ w₂ code.program p₂
+      (pc₂ + (compileMulti isExact C portIdx baseOf code).size) :=
+  (multiMacroSound (maxBits := asMaxConstBits code) hpInj baseOf hdrOf unusedOf hw₂ hC le_rfl
+    _ False 0 zero_lt_one False.elim).toSubprogSimDet hp₂ (fun _ => asMaxConstBits_op_le_of_mem)
 
 /-! ## Structured simulation and synced loops -/
 
@@ -969,13 +1119,8 @@ private theorem compileMulti_exec_aux [DecidableEq ι] {isExact : Bool}
   | skip hp => exact ⟨fun hr => .skip (sim_refl hr hr.frontier_eq hp), trivial⟩
   | op he hp =>
     refine ⟨fun hr => ?_, trivial⟩
-    rw [compileMultiWithRand, Nat.mul_one]
-    have hge := asMultiStep_ge C maxBits
-    exact compilePortOp_exec hpInj (by omega) hC (@multiRegRel_congr r (3 * C) k w₂)
-      (multiFlatOpSim hw₂ hC hbits) (compileOpMulti_load_storeFree isExact C)
-      (fun h => clearASMultiAll_execPeak (σ := σ) (multiRel_iff.mpr h)) le_rfl (by omega)
-      (fun _ _ _ => storeKept_sim hw₂ hC hr)
-      (fun _ _ _ _ => growAtom_exec hpInj hw₂ hC hr) hfitEnd (multiRel_iff.mp hr)
+    rw [Nat.mul_one]
+    exact compileMultiOp_exec hpInj baseOf hw₂ hC hfitEnd hbits hr
       (hpeak _ _ hp (AddressSpace.Op.eval_bounded hr.src_bounded he)) he hp
   | seq _ h₂ ih₁ ih₂ =>
     simp only [asMaxConstBits, Nat.max_le] at hbits
@@ -1051,55 +1196,6 @@ theorem compileMultiWithRand_execPeak {isExact : Bool} [DecidableEq ι] {C r k w
     (fun _ _ ⟨⟨y, pk₁, hp, hr, hpk⟩, rest⟩ => ⟨⟨y, pk₁, hp, hr, hpk⟩,
       fun p => (hpk p).le.trans (Nat.add_le_add_left
         (packedWords_mono (hpeak y pk₁ hp hr.src_bounded p) le_rfl) _), rest⟩) le_rfl
-
-/-- Synced loop-header deterministic simulation when the guard flag for `cd` is already canonical
-and `ASMultiWorkZero` holds, saving the initial `asMultiCondClean` and trailing `clearASMultiFlags`
-(`13 * (3 * C) + 22` steps). -/
-theorem compileMultiWithRand_execPeak_loop {isExact : Bool} [DecidableEq ι] {C r k w₁ w₂ T : ℕ}
-    {portIdx : ι → Fin k} (hpInj : Function.Injective portIdx) (baseOf : ι → ℕ)
-    (compileRand : Fin r → Fin r → AddressSpace.Code σ .exact (asMultiRegs r (3 * C) k))
-    (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂) {S_peak : ι → ℕ}
-    (hfitEnd : ∀ p, Fits w₂ (baseOf p + packedWords (S_peak p) w₁ w₂))
-    (isUntil : Bool) (cd : Cond r) (body : AddressSpace.Code σ (wordBasis isExact) r)
-    {src : AddressSpace.Data ι r} {tgt : AddressSpace.Data ι (asMultiRegs r (3 * C) k)}
-    {post : AddressSpace.Data ι r → (ι → ℕ) → Prop}
-    (hrel : ASMultiRel r (3 * C) k w₁ w₂ portIdx baseOf src tgt)
-    (h1 : tgt.regs (asMultiOneReg r (3 * C) k) = 1)
-    (hc : tgt.regs (asMultiCondReg r (3 * C) k) =
-      if cd.Holds ⟨src.regs, fun _ => 0⟩ then 1 else 0)
-    (hwork : ASMultiWorkZero r (3 * C) k tgt)
-    (h : CodeExecPeak w₁ (if isUntil then .loopUntil cd body else .loop cd body) src post T)
-    (hpeak : ∀ y pk, post y pk → y.Bounded w₁ → ∀ p, pk p ≤ S_peak p) :
-    let d := 3 * C
-    let step := AddressSpace.Code.seq (clearASMultiFlags r d k)
-      (.seq (compileMultiWithRand isExact C portIdx baseOf compileRand body)
-        (asMultiCondClean r d k cd))
-    ∃ m, m + (13 * d + 22) ≤ asMultiStepFactor C (asMaxConstBits body) * T ∧
-      CodeExecPeak w₂
-        (if isUntil then .loopUntil (asMultiFlag r d k) step else .loop (asMultiFlag r d k) step)
-        tgt (fun z pk₂ =>
-          (∃ y pk₁, post y pk₁ ∧ ASMultiRel r d k w₁ w₂ portIdx baseOf y z ∧
-            z.regs (asMultiOneReg r d k) = 1 ∧
-            z.regs (asMultiCondReg r d k) =
-              (if cd.Holds ⟨y.regs, fun _ => 0⟩ then 1 else 0) ∧
-            ASMultiWorkZero r d k z ∧
-            ∀ p, pk₂ p = baseOf p + packedWords (pk₁ p) w₁ w₂) ∧
-          (∀ p, pk₂ p ≤ baseOf p + packedWords (S_peak p) w₁ w₂) ∧
-          (∀ j : Fin k, j ∉ Set.range portIdx →
-            z.regs (asMultiSizeReg r d k j) = tgt.regs (asMultiSizeReg r d k j)) ∧
-          ∀ p a, a < baseOf p → (z.addressSpaces p).mem a = (tgt.addressSpaces p).mem a) m := by
-  have hsp : LoopSpec C r k w₁ w₂ (asMaxConstBits body) portIdx baseOf compileRand isUntil cd body
-      src post T := by
-    cases isUntil
-    · exact (compileMulti_exec_aux (c := .loop cd body) hpInj baseOf compileRand hw₂ hC hfitEnd
-        h le_rfl hpeak).2
-    · exact (compileMulti_exec_aux (c := .loopUntil cd body) hpInj baseOf compileRand hw₂ hC
-        hfitEnd h le_rfl hpeak).2
-  refine ⟨_, (Nat.sub_add_cancel hsp.1).le, (hsp.2 ⟨hrel, h1, hc, hwork⟩).mono ?_ le_rfl⟩
-  rintro _ _ ⟨⟨y, pk₁, hp, ⟨hr, ho, hcf, hw⟩, hpk⟩, _, rest⟩
-  exact ⟨⟨y, pk₁, hp, hr, ho, hcf, hw, hpk⟩,
-    fun p => (hpk p).le.trans (Nat.add_le_add_left
-      (packedWords_mono (hpeak y pk₁ hp hr.src_bounded p) le_rfl) _), rest⟩
 
 /-- Deterministic `CodeExecPeak` simulation of `compileMulti` for `2 ≤ w₂` and `w₁ ≤ C * w₂`. -/
 theorem compileMulti_execPeak {isExact : Bool} [DecidableEq ι] {C r k w₁ w₂ T : ℕ}
@@ -1247,6 +1343,13 @@ private theorem exCode_exec : CodeExecPeak 5 exCode exSrc exPost 8 := by
   exact (CodeExecPeak.shrink (show 1 ≤ 1 by decide)).mono (fun _ pk ⟨hz, hpk⟩ => hz ▸
     ⟨rfl, rfl, rfl, rfl, (hpk false).le, (hpk true).le⟩) le_rfl
 
+private theorem exTgt_scratchZero : ASMultiScratchZero 3 6 2 exTgt := by
+  have hnk {j : Fin (asMultiRegs 3 6 2)} (hj : ¬IsKept 3 6 2 j) : exTgt.regs j = 0 :=
+    exTgt_regs_of_ne (fun h => hj (h.symm ▸ isKept_width 3 6 2))
+      (fun h => hj (h.symm ▸ isKept_size 3 6 2 0))
+  exact ⟨hnk (not_isKept_cond 3 6 2), hnk (not_isKept_one 3 6 2),
+    hnk (not_isKept_base 3 6 2), fun m => hnk (not_isKept_scratch 3 6 2 m)⟩
+
 -- Non-vacuity in the shrinking regime `w₁ = 5 > w₂ = 3` (`C = 2`, `d = 6`, `radix 3 = 2`):
 -- loads `18 ≥ 2 ^ w₂` from a `.readOnly` port, takes a multi-limb `lt` branch guarding `grow`,
 -- runs `store`/`addressSpaceLen`/`addressSpaceWidth`/`shrink` on a `.full` port with a preserved
@@ -1261,12 +1364,6 @@ private example : CodeExecPeak 3 (compileMulti true 2 exPortIdx exBaseOf exCode)
     (asMultiStepFactor 2 (asMaxConstBits exCode) * 8) := by
   have hinj : Function.Injective exPortIdx := by decide
   have hfit : ∀ p : Bool, Fits 3 (exBaseOf p + packedWords (cond p 1 2) 5 3) := by decide
-  have hnk {j : Fin (asMultiRegs 3 6 2)} (hj : ¬IsKept 3 6 2 j) : exTgt.regs j = 0 :=
-    exTgt_regs_of_ne (fun h => hj (h.symm ▸ isKept_width 3 6 2))
-      (fun h => hj (h.symm ▸ isKept_size 3 6 2 0))
-  have hsz : ASMultiScratchZero 3 6 2 exTgt :=
-    ⟨hnk (not_isKept_cond 3 6 2), hnk (not_isKept_one 3 6 2),
-      hnk (not_isKept_base 3 6 2), fun m => hnk (not_isKept_scratch 3 6 2 m)⟩
   refine (compileMulti_execPeak (C := 2) (S_peak := fun p => cond p 1 2) hinj exBaseOf
     (by decide) (by decide) hfit exRel exCode_exec
     (fun _ _ hp _ p => match p with
@@ -1276,7 +1373,47 @@ private example : CodeExecPeak 3 (compileMulti true 2 exPortIdx exBaseOf exCode)
   refine ⟨hrz.tgt_bounded, (hrz.reg_eq 0).trans hy0, (hrz.reg_eq 1).trans hy1,
     (hrz.reg_eq 2).trans hy2,
     (hrz.frontier_eq true).trans (by simp [exBaseOf, hyf]),
-    hbg true 0 (by decide), hclr hsz, hpk false, hpk true⟩
+    hbg true 0 (by decide), hclr exTgt_scratchZero, hpk false, hpk true⟩
+
+-- `compileMultiSubprogSim` handles a deterministic run with a dead `Atom.rand` in an untaken
+-- branch, preserving the header word below `baseOf true = 1` and packed peak bounds.
+private example :
+    let code : AddressSpace.Code exSig (wordBasis true) 3 :=
+      .branch (.eq 0 1) .skip (.rand 0 1)
+    let p₂ := (compileMulti true 2 exPortIdx exBaseOf code).program
+    HaltsPeak 3 p₂ ⟨0, exTgt⟩
+      (fun fin pk => (fin true).mem 0 = 7 ∧ pk false ≤ 4 ∧ pk true ≤ 1)
+      (asMultiStepFactor 2 0 * 1 + 0 + 1) := by
+  intro code p₂
+  have hinj : Function.Injective exPortIdx := by decide
+  have hdata : ASMultiSimRel 3 6 2 5 3 exPortIdx exBaseOf
+      (fun p => (exTgt.addressSpaces p).mem) (fun _ => 0) exSrc exTgt :=
+    ⟨exRel, exTgt_scratchZero,
+      fun j hj => absurd (match j with | 0 => ⟨false, rfl⟩ | 1 => ⟨true, rfl⟩) hj,
+      fun _ _ _ => rfl⟩
+  have hc : CodeExecPeak 5 code exSrc
+      (fun _ pk => pk false ≤ 2 ∧ pk true ≤ 0) 1 :=
+    (CodeExecPeak.branch_pos (by decide) (.skip ⟨le_rfl, le_rfl⟩)).mono_bound le_rfl
+  have hh := hc.program_halts
+  have hp₂ : Cslib.Program.Contains p₂ 0
+      ((compileMulti true 2 exPortIdx exBaseOf code).assemble 0) := ⟨[], [.halt], rfl, rfl⟩
+  let S := compileMultiSubprogSim (C := 2) (w₁ := 5) (w₂ := 3) hinj exBaseOf
+    (fun p => (exTgt.addressSpaces p).mem) (fun _ => 0) (by decide) (by decide) hp₂
+  refine S.haltsPeak_cont (T_cont := 1)
+    ⟨CodeMacro.Sound.blockRel_entry _ hdata, _, hh.mono (fun _ _ _ => trivial) le_rfl⟩
+    hh (fun _ pk ⟨_, _, hf, ht⟩ p => by
+      cases p
+      · exact fits_packed_mono (by decide : Fits 3 (0 + packedWords 2 5 3)) hf
+      · exact fits_packed_mono (by decide : Fits 3 (1 + packedWords 0 5 3)) ht) ?_
+  rintro _ y₂ pk₁ pk_sub ⟨_, _, hf, ht⟩ hex _ hend hsub
+  have hpf : S.peakMap pk₁ false ≤ 4 :=
+    (Nat.add_le_add_left (packedWords_mono (w₁ := 5) (w₂ := 3) hf le_rfl) 0).trans (by decide)
+  have hpt : S.peakMap pk₁ true ≤ 1 :=
+    (Nat.add_le_add_left (packedWords_mono (w₁ := 5) (w₂ := 3) ht le_rfl) 1).trans (by decide)
+  exact .halt (by simp [p₂, AddressSpace.Code.program])
+    ⟨hex.hdr_eq true 0 (by decide),
+      max_le ((hsub false).trans hpf) ((hend false).trans ((hsub false).trans hpf)),
+      max_le ((hsub true).trans hpt) ((hend true).trans ((hsub true).trans hpt))⟩
 
 end Examples
 

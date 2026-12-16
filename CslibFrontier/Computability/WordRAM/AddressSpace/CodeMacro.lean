@@ -1088,7 +1088,10 @@ private theorem blockRel_exit_step {s₁ : State ι₁ r₁} {s₂ : State ι₂
     rw [show s₂ = ⟨pc₂ + (M.compileCode code).size, s₂.data⟩ from State.ext h2 rfl]
     exact .refl (S.frontier_le hr)
 
-private theorem blockRel_at_rand (hp₂ : Contains p₂ pc₂ ((M.compileCode code).assemble pc₂))
+/-- Invert `BlockRel` at a source `Instr.rand` instruction, exposing `S.dataRel`, the assembled
+`M.fRand` gadget at `s₂.pc`, membership `Atom.rand dst src ∈ code.ops`, and the fall-through
+continuation back into `BlockRel`. -/
+theorem blockRel_at_rand (hp₂ : Contains p₂ pc₂ ((M.compileCode code).assemble pc₂))
     {s₁ : State ι₁ r₁} {s₂ : State ι₂ r₂} {dst src : Fin r₁}
     (hrel : S.BlockRel code pc₂ s₁ s₂) (hpc : code.program[s₁.pc]? = some (.rand dst src)) :
     S.dataRel s₁.data s₂.data ∧ Contains p₂ s₂.pc ((M.fRand dst src).assemble s₂.pc) ∧

@@ -56,7 +56,7 @@ variable {ι : Type*} {σ : AddressSpaceSig ι}
 /-! ## Peak propagation and simulation postconditions -/
 
 /-- Monotonicity of `Fits w₂ (base + packedWords s w₁ w₂)` in the logical frontier `s`. -/
-private theorem fits_packed_mono {base s₁ s₂ w₁ w₂ : ℕ}
+theorem fits_packed_mono {base s₁ s₂ w₁ w₂ : ℕ}
     (hf : Fits w₂ (base + packedWords s₂ w₁ w₂)) (hs : s₁ ≤ s₂) :
     Fits w₂ (base + packedWords s₁ w₁ w₂) := by
   have := packedWords_mono (w₁ := w₁) (w₂ := w₂) hs le_rfl
@@ -402,6 +402,20 @@ def compilePortOp {B : Basis} {r r₀ R k : ℕ} (L : ASLayout r₀ R k)
   | .shrink t hs => .seq (shrinkPortCode L (portIdx t) (baseOf t) t hs) clr
   | .addressSpaceLen d t => readKept d (L.sizeReg (portIdx t))
   | .addressSpaceWidth d _ => readKept d (L.embed L.widthSlot)
+
+/-- Every `AddressSpace.Op` lowered by `compilePortOp` assembles to at least one instruction
+whenever the metadata-read handler `readKept` does. -/
+theorem compilePortOp_size_pos {B : Basis} {r r₀ R k : ℕ} (L : ASLayout r₀ R k)
+    (compileFlat : WordRAM.Op B r → WordRAM.Code .exact r₀)
+    (clr : AddressSpace.Code σ .exact R)
+    (readKept growPre : Fin r → Fin R → AddressSpace.Code σ .exact R)
+    (portIdx : ι → Fin k) (baseOf : ι → ℕ)
+    (hread : ∀ d s, 0 < (readKept d s).size) (o : AddressSpace.Op σ B r) :
+    0 < (compilePortOp L compileFlat clr readKept growPre portIdx baseOf o).size := by
+  cases o <;>
+    simp only [compilePortOp, liftFlatOpRegCode, liftFlatOpCode, liftFlatOpROCode, growPortCode,
+      shrinkPortCode, setupResizeCode, Cslib.Program.Code.size] <;>
+    first | exact hread _ _ | omega
 
 /-! ## Flat-operation lifting -/
 

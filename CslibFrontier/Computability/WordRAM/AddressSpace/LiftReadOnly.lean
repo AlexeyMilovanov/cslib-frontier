@@ -232,6 +232,15 @@ theorem CodeExecPeak.of_execBounded_zero [DecidableEq ι] {w T : ℕ} {mem : ℕ
       [liftRegOnlyOp]) c)
     hex').mono (fun _ _ ⟨hz, hp⟩ => ⟨hz, congrFun hp⟩) hn
 
+/-- Register renaming commutes with `Code.ofCodeRegOnly`. -/
+theorem Code.rename_ofCodeRegOnly {ι : Type*} {σ : AddressSpaceSig ι} {r' : ℕ}
+    (f : Fin r → Fin r') (c : WordRAM.Code B r) :
+    (Code.ofCodeRegOnly (σ := σ) c).rename f = Code.ofCodeRegOnly (c.rename f) := by
+  induction c with
+  | op o => cases o <;> rfl
+  | _ => simp_all [Code.ofCodeRegOnly, Code.rename, WordRAM.Code.rename, GenericOp.rename,
+      Cslib.Program.Code.map, Atom.rename]
+
 /-! ## Boundary witness -/
 
 section Examples
