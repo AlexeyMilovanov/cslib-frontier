@@ -5251,6 +5251,7 @@ public import CslibFrontier.Computability.Automata.DPDA.Basic
 public import CslibFrontier.Computability.Circuit.Boolean.Polarization
 public import CslibFrontier.Foundations.Data.Finset.Average
 public import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
+public import CslibFrontier.Computability.WordRAM.Trace.CanonicalConsumer
 public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.GenerationTime
 public import CslibFrontier.Probability.JohnsonLindenstrauss
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.GallaiMilgramGallaiRoyRobbinsAndKonig
