@@ -1738,12 +1738,15 @@ theorem relayTurn_draws_arc (F : Formula n) (j : Fin (columns F))
     rw [alternate, Bool.bne_false, targetLabel] at h
     exact h
 
+/-- For a nonempty formula, the lower transfer starts at the last relay's exit label. -/
+abbrev relayToStationsSource (F : Formula n) : ℕ := 24 * F.length + 2 * (relayNames F).length - 1
+
 /-- For a nonempty formula, the lower transfer draws the last relay's basic
 exit arc to the first variable or spare station. -/
 theorem relayToStations_draws_arc (F : Formula n) (nonempty : F ≠ []) :
     let label := 24 * F.length + 2 * (relayNames F).length
-    (label - 1, label) ∈ (directedGraph F).edges ∧
-      (gridVertexPositions F)[label - 1]? = (relayToStations F).head? ∧
+    (relayToStationsSource F, label) ∈ (directedGraph F).edges ∧
+      (gridVertexPositions F)[relayToStationsSource F]? = (relayToStations F).head? ∧
       (gridVertexPositions F)[label]? = (relayToStations F).getLast? := by
   let lane : Fin (grouped F).length := ⟨0, by
     rw [grouped_length]
@@ -1753,8 +1756,8 @@ theorem relayToStations_draws_arc (F : Formula n) (nonempty : F ≠ []) :
   let label := 24 * F.length + 2 * (relayNames F).length
   have last : station.val = (relayNames F).length - 1 := relayId_final_first F nonempty
   have hlen := station.isLt
-  have source : 24 * F.length + 2 * station.val + 1 = label - 1 := by
-    dsimp only [label]
+  have source : 24 * F.length + 2 * station.val + 1 = relayToStationsSource F := by
+    dsimp only [relayToStationsSource]
     omega
   have dest : 24 * F.length + 2 * station.val + 1 + 1 = label := by
     dsimp only [label]
@@ -1928,7 +1931,7 @@ theorem relayExit_draws_arc (F : Formula n) (station : Fin (relayNames F).length
         omega
       have h := relayToStations_draws_arc F nonempty
       dsimp only at h
-      rw [label, Nat.add_sub_cancel] at h
+      simp only [relayToStationsSource, label, Nat.add_sub_cancel] at h
       have valid := relayToStations_valid F
       exact ⟨_, h.1, valid.1, valid.2, h.2.1, h.2.2, .toStations finalLane⟩
 
@@ -2987,7 +2990,7 @@ private example :
     rw [columns_eq]
     decide
   have transfer : (65, 66) ∈ (directedGraph connectorFixture).edges := by
-    simpa [relay_count, columns_eq, connectorFixture] using
+    simpa [relayToStationsSource, relay_count, columns_eq, connectorFixture] using
       (relayToStations_draws_arc connectorFixture (by decide)).1
   obtain ⟨route, _, _, first, last, family⟩ :=
     relaySource_draws_arc connectorFixture station true (y := 66) transfer
