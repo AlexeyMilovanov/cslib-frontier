@@ -43,7 +43,7 @@ namespace SpectralPoint
 /-- The product `f t = ∏ l, F (π l t) ^ θ l` of Proposition A.7 (prop:extend). -/
 private noncomputable def extendProduct (π : L → I' → I) (θ : L → ℝ) (F : SpectralPoint K I)
     (t : PartyTensor K I') : ℝ :=
-  ∏ l, F (push (π l) t) ^ θ l
+  ∏ l, F.pull (π l) t ^ θ l
 
 /-- The product `f` is nonnegative and multiplicative. -/
 private theorem extendProduct_spec (π : L → I' → I) (θ : L → ℝ)
@@ -54,56 +54,28 @@ private theorem extendProduct_spec (π : L → I' → I) (θ : L → ℝ)
     fun s t => ?_⟩
   · rw [extendProduct, extendProduct, extendProduct, ← Finset.prod_mul_distrib]
     refine Finset.prod_congr rfl fun l _ => ?_
-    rw [F.congr (antisymmRel_push_mul _ s t), F.map_mul, Real.mul_rpow (F.nonneg _) (F.nonneg _)]
-
-/-- A cover of `ιA` by `b_j` gives a cover of `A` by `a_j` with `a_j ≤ π_l b_j` for every `l`. As in
-the paper: if `ιA = ∑ s_j` with `s_j ≤ b_j`, then every `s_j` has trivial index sets outside
-`ι(I)`, like `ιA`, so `s_j = ιa_j` with `∑ a_j = A`; and push-forwards preserve restrictions. -/
-private theorem exists_cover_of_coveredBy_push (ι : I → I') {A : PartyTensor K I} {κ : Type}
-    [Fintype κ] {b : κ → PartyTensor K I'} (h : (push ι A).CoveredBy b) :
-    ∃ c : κ → PartyTensor K I, A.CoveredBy c ∧
-      ∀ k, ∀ π : I' → I, (∀ i, π (ι i) = i) → c k ≤ push π (b k) := by
-  obtain ⟨v, hv, hr⟩ := coveredBy_iff.1 h
-  let emb : (∀ i, A.Index i) → ∀ q, (push ι A).Index q := fun x _ j => x j.val
-  refine ⟨fun k => A.withEntry fun x => v k (emb x), CoveredBy.withEntry A _ fun x => hv (emb x),
-    fun k π hπ => ?_⟩
-  have h1 : push ι (A.withEntry fun x => v k (emb x)) ≤ (push ι A).withEntry (v k) :=
-    le_of_entry_eq (fun _ x => x) fun x => by
-      rw [push_entry]
-      refine congrArg (v k) (funext fun _ => funext fun ⟨_, heq⟩ => ?_)
-      subst heq
-      rfl
-  have h4 := antisymmRel_push_push π ι (A.withEntry fun x => v k (emb x))
-  rw [show π ∘ ι = id from funext hπ] at h4
-  exact (h4.trans (antisymmRel_push_id _)).ge.trans (push_le_push π (h1.trans (hr k)))
-
-/-- `φ(A) ≤ ∑ φ(a_j) ≤ ∑ f(b_j)` for every cover `(b_j)` of `ιA`. -/
-private theorem le_sum_extendProduct (ι : I → I') (π : L → I' → I) (hπ : ∀ l i, π l (ι i) = i)
-    (θ : L → ℝ) (hθ : ∀ l, 0 ≤ θ l) (hθ1 : ∑ l, θ l = 1) (F : SpectralPoint K I)
-    (A : PartyTensor K I) {κ : Type} [Fintype κ] (b : κ → PartyTensor K I')
-    (hb : (push ι A).CoveredBy b) : F A ≤ ∑ k, extendProduct π θ F (b k) := by
-  obtain ⟨a, ha, hr⟩ := exists_cover_of_coveredBy_push ι hb
-  refine (F.le_sum A a ha).trans (Finset.sum_le_sum fun k _ => ?_)
-  -- `F (a k)` is at most every factor `F (π l (b k))`, so at most their weighted geometric mean
-  calc
-    F (a k) = ∏ l, F (a k) ^ θ l := by
-      rw [← Real.rpow_sum_of_nonneg (F.nonneg _) (fun l _ => hθ l), hθ1, Real.rpow_one]
-    _ ≤ extendProduct π θ F (b k) := Finset.prod_le_prod₀
-      (fun l _ => Real.rpow_nonneg (F.nonneg _) _) fun l _ =>
-        Real.rpow_le_rpow (F.nonneg _) (F.monotone (hr k _ (hπ l))) (hθ l)
+    rw [map_mul, Real.mul_rpow ((F.pull (π l)).nonneg _) ((F.pull (π l)).nonneg _)]
 
 /-- `f(ιA) = φ(A)`, as `π_l ι = id`. -/
 private theorem extendProduct_push (ι : I → I') (π : L → I' → I) (hπ : ∀ l i, π l (ι i) = i)
     (θ : L → ℝ) (hθ : ∀ l, 0 ≤ θ l) (hθ1 : ∑ l, θ l = 1) (F : SpectralPoint K I)
     (A : PartyTensor K I) :
     extendProduct π θ F (push ι A) = F A := by
-  have retr (l : L) : AntisymmRel (· ≤ ·) (push (π l) (push ι A)) A := by
-    have h := antisymmRel_push_push (π l) ι A
-    rw [show π l ∘ ι = id from funext (hπ l)] at h
-    exact h.trans (antisymmRel_push_id _)
-  have h1 : extendProduct π θ F (push ι A) = ∏ l, F A ^ θ l :=
-    Finset.prod_congr rfl fun l _ => by rw [F.congr (retr l)]
-  rw [h1, ← Real.rpow_sum_of_nonneg (F.nonneg A) (fun l _ => hθ l), hθ1, Real.rpow_one]
+  have retr (l : L) : (F.pull (π l)).pull ι = F := by
+    rw [pull_comp, show π l ∘ ι = id from funext (hπ l), pull_id]
+  simp only [extendProduct, ← pull_apply, retr]
+  rw [← Real.rpow_sum_of_nonneg (F.nonneg A) (fun l _ => hθ l), hθ1, Real.rpow_one]
+
+/-- `φ(A) ≤ ∑ φ(a_j) ≤ ∑ f(b_j)` for every cover `(b_j)` of `ιA`. -/
+private theorem le_sum_extendProduct (ι : I → I') (π : L → I' → I) (hπ : ∀ l i, π l (ι i) = i)
+    (θ : L → ℝ) (hθ : ∀ l, 0 ≤ θ l) (hθ1 : ∑ l, θ l = 1) (F : SpectralPoint K I)
+    (A : PartyTensor K I) {κ : Type} [Fintype κ] (b : κ → PartyTensor K I')
+    (hb : (push ι A).CoveredBy b) : F A ≤ ∑ k, extendProduct π θ F (b k) := by
+  obtain ⟨a, ha, hr⟩ := push_coveredBy_iff.mp hb
+  refine (F.le_sum A a ha).trans (Finset.sum_le_sum fun k _ => ?_)
+  rw [← extendProduct_push ι π hπ θ hθ hθ1 F (a k)]
+  exact Finset.prod_le_prod₀ (fun l _ => Real.rpow_nonneg (F.nonneg _) _) fun l _ =>
+    Real.rpow_le_rpow (F.nonneg _) ((F.pull (π l)).monotone (hr k)) (hθ l)
 
 /-- A multiplicative cost on concrete tensors admits a spectral minorant with prescribed
 values on a multiplicative family, provided every cover of a family member costs at least
