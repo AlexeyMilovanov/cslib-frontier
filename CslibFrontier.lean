@@ -703,6 +703,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBase
 public import CslibFrontier.Foundations.Analysis.NewmanRational.AbsApprox
 public import CslibFrontier.Crypto.Computational.Falcon.Concrete
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.OutputContext
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.ParallelBase
 public import CslibFrontier.Crypto.Protocols.DistanceAwareOT.Basic
 public import CslibFrontier.Computability.Circuit.Boolean.AC0
 public import CslibFrontier.Foundations.RingTheory.MvPolynomial.OutputFiberSlice

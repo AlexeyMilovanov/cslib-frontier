@@ -21,6 +21,8 @@ import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Wrappers
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.HybridWrap
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Finite
 import CslibFrontier.Crypto.Protocols.UC.Quantum.Parallel
+import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.ParallelBase
+import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
 import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.Circuit
 import CslibFrontierTests.Crypto.UCPPT
 
@@ -263,6 +265,40 @@ example : ¬ (QMachine.Parallel.pair probe probe).IsBounded 1 := by
   exact Nat.not_succ_le_zero 0 (OracleComp.IsCostBounded.liftBind_iff.mp (first.2 0)).1
 
 end Paired
+
+/-! A private Hadamard followed by measurement. The second machine moves the measured
+wire to the other half of the register and stores the complement of the classical bit. -/
+
+namespace Reversed
+
+private abbrev wires := Fin 1 ⊕ Fin 1
+private abbrev ports := QPorts (wires ⊕ Empty) (fun _ : Empty => Empty) OracleSpec.empty
+
+private noncomputable abbrev read (i : Fin 1 ↪ wires) : ProbOracleComp ports Bool := do
+  let _ ← ProbOracleComp.query (spec := ports)
+    (.inl ⟨1, i.trans Function.Embedding.inl, .unitary Gate.hadamard⟩)
+  let m ← ProbOracleComp.query (spec := ports) (.inl ⟨1, i.trans Function.Embedding.inl, .measure⟩)
+  pure (m 0)
+
+private noncomputable abbrev first :
+    QMachine.Parallel.Closed wires (fun _ : Unit => Empty) (fun _ => Bool) where
+  State := Bool
+  init := pure false
+  handle _ s := (fun b => (s && b, !s)) <$> read Function.Embedding.inl
+
+private noncomputable abbrev second :
+    QMachine.Parallel.Closed wires (fun _ : Unit => Empty) (fun _ => Bool) where
+  State := Bool
+  init := pure true
+  handle _ s := (fun b => (!s && b, !s)) <$> read Function.Embedding.inr
+
+example : QMachine.RunEq first second := by
+  apply QMachine.runEq_of_place (Equiv.sumComm _ _) Bool.not
+  · simp [first, second]
+  · intro q s
+    cases s <;> rfl
+
+end Reversed
 
 end CslibFrontierTests.Crypto.UCQuantumPartyLend
 
@@ -645,6 +681,24 @@ private theorem bitProtocol_isQPT :
     · exact OracleComp.QueriesSatisfy.liftBind_iff.mpr
         ⟨trivial, fun _ => OracleComp.QueriesSatisfy.pure _⟩
 
+open CslibFrontierTests.Crypto.UCQuantumPartyLend.Paired in
+example (e : ℕ → Equiv.Perm (Fin 2)) :
+    QMachine.IsQPTFamily (n := 1) (fun k _ => probe.place (e k)) WordInterface.empty
+      (.net bitPort) (cardI := fun _ _ => 0) (fun _ i => i.elim)
+      (cardE := fun _ _ => 1) (fun _ _ => Equiv.refl _) := by
+  let _ : ∀ i, Finite (OracleSpec.empty i) := fun i => i.elim
+  let _ : Finite probe.State := inferInstanceAs (Finite (Fin 2))
+  apply QMachine.IsQPTFamily.place (M := fun _ _ => probe) e
+  refine ⟨fixedFiniteQPTCertificate (fun _ => probe) WordInterface.empty
+    (.net bitPort) (cardI := fun _ => 0) (fun i => i.elim) (fun _ => Equiv.refl _)
+    Fin.valEmbedding ?_ ?_ ?_⟩
+  · intro C
+    exact OracleComp.QueriesSatisfy.query (q := 1) ⟨1, rfl⟩
+  all_goals
+    intro C q s
+    exact OracleComp.QueriesSatisfy.liftBind_iff.mpr
+      ⟨trivial, fun _ => OracleComp.QueriesSatisfy.pure _⟩
+
 private abbrev routeRequest (b : Bool) : RoutedNetQ 1 Bool Bool :=
   if b then .inl (0, b) else .inr b
 
@@ -751,6 +805,33 @@ example :
       coinPartyPort unitPort (cardP := fun κ _ => κ) (fun _ _ => Equiv.refl _)
       (cardN := fun κ _ => κ) (fun _ _ => Equiv.refl _) :=
   coinStore_toQ_isQPT.toQProtocol
+
+/-! ### Placing a single gate in a two-wire register with a new port -/
+
+private noncomputable abbrev gateCall : ProbOracleComp
+    (QPorts (Fin 1) (fun _ : Empty => Empty) OracleSpec.empty) Unit :=
+  ProbOracleComp.query (spec := QPorts (Fin 1) (fun _ : Empty => Empty) OracleSpec.empty)
+    (.inl ⟨1, Function.Embedding.refl _, .unitary Gate.hadamard⟩)
+
+open FullParallel in
+example (f : Fin 1 ↪ Fin 2) :
+    let prog := ProbOracleComp.simulate
+      (deviceAt (L := fun _ => Fin 0) (E := netSpec Unit Unit) f) gateCall
+    OracleComp.QueriesSatisfy IsElementaryReq prog ∧
+    IsOraclePPTOn encUnit encUnit (fun _ =>
+      qLowerWith (.net unitPort) (lendCard := fun _ => 0) (fun _ => Equiv.refl _)
+        Fin.valEmbedding 0 prog) := by
+  intro prog
+  have hh : Elementary Gate.hadamard := ⟨1, ⟨false, true, 0, []⟩, _, rfl, rfl⟩
+  constructor
+  · apply elementary_deviceAt
+    exact OracleComp.QueriesSatisfy.query (q := Sum.inr (Sum.inl _)) hh
+  · simp only [prog, qLowerWith_deviceAt]
+    refine renameQuery_ppt ?_ _
+    refine (DeviceProgram.isOraclePPTOn_gate (Operation := WordInterface.empty.Channel)
+      encUnit (gateCodeAt Gate.hadamard (fun i => (f i).val))).of_eq fun _ => ?_
+    rw [gateCall, qLowerWith_query_inl, lowerOp_unitary _ _ hh]
+    rfl
 
 /-! ### A reachable reply cap for two calls
 
