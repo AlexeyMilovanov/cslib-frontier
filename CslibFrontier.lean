@@ -7656,6 +7656,7 @@ public import CslibFrontier.Computability.Communication.Lifting.FullRange
 public import CslibFrontier.Crypto.Computational.Kilian.MicaliConcrete
 public import CslibFrontier.Computability.Complexity.Classes.PH
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolySpace
+public import CslibFrontier.Crypto.Game.PiHybrid
 public import CslibFrontier.Computability.PCP.ReedSolomonRandomCheck.BasisProof
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ValPerm.Basic
 public import CslibFrontier.Algorithms.Lean.MaxFlow.CapacitatedBipartite
@@ -17543,6 +17544,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.MatrixPro
 public import CslibFrontier.Crypto.Primitives.Garbling.BinaryToOneHotObliviousness
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.BoxesFromLeaves
 public import CslibFrontier.Crypto.Computational.AggregateMAC.Scheme
+public import CslibFrontier.Crypto.Protocols.MPC.OTMultiplication.Basis
 public import CslibFrontier.Probability.BitString.LinearHash
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.GridPath
 public import CslibFrontier.Algorithms.WordRAM.Auction
