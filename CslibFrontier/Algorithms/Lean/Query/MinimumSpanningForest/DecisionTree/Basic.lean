@@ -15,7 +15,6 @@ import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.Nat.Bitwise
 import Mathlib.Data.Nat.Choose.Basic
-import Mathlib.Tactic.Ring
 
 /-!
 # Binary MSF Decision Trees, Bitmask Encodings, and Optimal Depth

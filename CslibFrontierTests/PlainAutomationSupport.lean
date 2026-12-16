@@ -23,7 +23,6 @@ import CslibFrontier.Computability.Probabilistic.PPT
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Tactic.PPT
-import CslibFrontier.Tactic.PolyTime
 import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
 meta import Lean
 

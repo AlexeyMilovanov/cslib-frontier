@@ -13,7 +13,6 @@ public import Batteries.Data.Nat.Basic
 public import Mathlib.Algebra.BigOperators.Ring.Finset
 import CslibFrontier.Foundations.Data.Nat.Radix
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Fixed-width packed words

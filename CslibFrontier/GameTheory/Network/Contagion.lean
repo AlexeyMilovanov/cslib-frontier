@@ -20,7 +20,6 @@ import Mathlib.Data.Finset.Lattice.Fold
 import Mathlib.Data.Set.Finite.Lattice
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
 
 /-!
 # Networked Coordination Games and Morris's 1/2 Contagion Threshold

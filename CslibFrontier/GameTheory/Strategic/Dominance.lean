@@ -13,7 +13,6 @@ import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.EquivFin
 import Mathlib.Order.RelClasses
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # Strategic dominance, iterated deletion, and swap-regret decay

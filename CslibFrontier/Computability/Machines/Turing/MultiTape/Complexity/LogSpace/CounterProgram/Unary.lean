@@ -104,10 +104,6 @@ section Runs
 
 variable {a b B : ℕ}
 
-private theorem encProd_unary (a b : ℕ) :
-    encProd encUnary encUnary (a, b) = delimit (List.replicate a true) ++ List.replicate b true :=
-  rfl
-
 private theorem length_input (a b : ℕ) :
     (encProd encUnary encUnary (a, b)).length = 2 * a + 1 + b := by
   simp [length_delimit]

@@ -20,7 +20,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.OutputToTa
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Sequential
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!

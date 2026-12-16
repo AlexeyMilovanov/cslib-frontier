@@ -17,7 +17,6 @@ public import Mathlib.Data.Finset.NAry
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Abel
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!

@@ -12,7 +12,6 @@ public import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.CubicMatching
 import CslibFrontier.Computability.Circuit.Frontier.Layouts.Support
 import CslibFrontier.Foundations.Data.Nat.Card
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring

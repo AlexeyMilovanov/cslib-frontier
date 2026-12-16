@@ -16,7 +16,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.B
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Subtraction
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySubtraction
-import Mathlib.Tactic.Linarith
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.ZipTransducer
 
 /-! # Binary subtraction and comparison

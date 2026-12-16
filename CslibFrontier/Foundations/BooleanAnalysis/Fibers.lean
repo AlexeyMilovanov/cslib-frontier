@@ -18,7 +18,6 @@ import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 import Mathlib.Logic.Equiv.Prod
 import Mathlib.Combinatorics.Pigeonhole
 
