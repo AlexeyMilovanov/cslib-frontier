@@ -69,15 +69,16 @@ $$\mathcal{C} \in \bigl\{\mathsf{TC}^0,\;\; \mathsf{NC}^k\ (k \ge 0),\;\;
    `Nat.log 2 T.length % 2 = b`) destroys `IsLarge` and `IsNatural PPoly` while preserving
    i.o.-nonemptiness, usefulness, and `P/O(log N)`-constructivity
    (`not_NEXP_subset_TC0_iff_exists_useful_nonLarge`).
-4. **Sharpness witnesses:**
+4. **Limiting examples:**
    * `exists_useful_PPoly_PWithAdvice_linear_unconditional`: hardwiring one Shannon-hard truth
      table per `n ≥ 16` unconditionally yields a `P/poly`-useful, non-large property in
-     `PWithAdvice id` (`N` bits of advice), showing why relaxing `O(log N)` advice to linear advice
-     trivializes the equivalence [Shannon1949].
+     `PWithAdvice id` (`N` bits of advice) [Shannon1949]. With `N` bits in place of `O(log N)`,
+     the existence of such a property therefore carries no information about `NEXP ⊄ P/poly`.
+     Advice lengths between `O(log N)` and `N` are not addressed.
    * `not_isUseful_unthinned_evenOdd_singleton`: an even-`false`/odd-`parity` language lies
      outside `AC⁰` [Hastad1986], yet its unthinned singleton property collides with `⊥ ∈ AC⁰` on
-     all even lengths and fails `IsUseful AC0`, demonstrating why the thinned diagonal schedule
-     `nSeq` is necessary.
+     all even lengths and fails `IsUseful AC0`. So `L ∉ Λ` alone does not make the unthinned
+     singleton property useful, which is why the engine restricts to a schedule `nSeq`.
 
 ## Model and scope notes
 
@@ -113,7 +114,8 @@ $$\mathcal{C} \in \bigl\{\mathsf{TC}^0,\;\; \mathsf{NC}^k\ (k \ge 0),\;\;
   original parity-thinning remark (`∃ᶠ n` vs. `∀ᶠ n` in `IsLarge`) instantiated at `TC⁰`.
 * `Cslib.Circuits.Boolean.exists_useful_PPoly_PWithAdvice_linear_unconditional`,
   `Cslib.Circuits.Boolean.not_isUseful_unthinned_evenOdd_singleton`:
-  advice-budget and diagonal-thinning sharpness witnesses.
+  an unconditional useful property with `N` bits of advice, and a language outside `AC⁰` whose
+  unthinned singleton property is not useful.
 
 ## References
 
@@ -640,12 +642,14 @@ theorem not_NEXP_subset_TC0_iff_exists_useful_nonLarge :
     dsimp only [C']
     rwa [ite_eq_left hlog_mod]
 
-/-! ### Part 5: Quantitative Sharpness Witnesses & Barriers -/
+/-! ### Part 5: Limiting examples for the advice length and the thinning -/
 
-/-- **Advice sharpness (`O(log N)` cannot be relaxed to `N`)** [Shannon1949]: unconditionally,
-hardwiring one Shannon-hard truth table per `n ≥ 16` yields an eventually-nonempty, non-large,
-`P/poly`-useful (hence `TC⁰`/`NC¹`/`ACC⁰`-useful) property in `PWithAdvice id` (`N` bits of
-advice), showing why Williams's `O(log N)` advice ceiling is tight against `P/poly`. -/
+/-- **An unconditional useful property with `N` bits of advice** [Shannon1949]: hardwiring one
+Shannon-hard truth table per `n ≥ 16` yields an eventually-nonempty, non-large, `P/poly`-useful
+(hence `TC⁰`/`NC¹`/`ACC⁰`-useful) property in `PWithAdvice id` (`N` bits of advice). So if `N` bits
+replace `O(log N)` in Williams's equivalence for `P/poly`, the side asserting a useful property
+holds unconditionally and says nothing about `NEXP ⊄ P/poly`. This does not show that `O(log N)`
+is optimal: advice lengths between `O(log N)` and `N` are not addressed. -/
 theorem exists_useful_PPoly_PWithAdvice_linear_unconditional :
     ∃ C : ∀ n, Set (BooleanFunction n),
       (∀ᶠ n in Filter.atTop, (C n).Nonempty) ∧
@@ -725,10 +729,10 @@ theorem exists_useful_PPoly_PWithAdvice_linear_unconditional :
       rw [hT_eq, ofFn_mem_truthTableLanguage, Equiv.symm_apply_apply]
       simp only [C, hm16, ↓reduceIte, Set.mem_singleton_iff]
 
-/-- **Dynamic-demand thinning sharpness**: the unthinned singleton property `{L_eo.slice n}` of
-an even-`false`/odd-`parity` language `L_eo` is nonempty for all `n`, yet `L_eo ∉ AC⁰`
-[Hastad1986] while `{L_eo.slice n}` collides with `⊥ ∈ AC⁰` on all even lengths and therefore
-fails `IsUseful AC0`, showing why thinning to a diagonalized schedule `nSeq` is necessary. -/
+/-- **Unthinned singleton properties can fail to be useful**: for an even-`false`/odd-`parity`
+language `L_eo`, the property `{L_eo.slice n}` is nonempty for all `n` and `L_eo ∉ AC⁰`
+[Hastad1986], yet `{L_eo.slice n}` collides with `⊥ ∈ AC⁰` on all even lengths and therefore fails
+`IsUseful AC0`. So `L ∉ AC⁰` alone does not make the unthinned singleton property useful. -/
 theorem not_isUseful_unthinned_evenOdd_singleton :
     ∃ L : Language Bool,
       L ∉ AC0 ∧
