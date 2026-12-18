@@ -102,12 +102,12 @@ theorem length_coreOut (g : List Bool → List Bool) (imgLen : ℕ → ℕ) (d �
 /-! ### Polynomial-time computability of the core block -/
 
 /-- Input bundle for evaluating the core extractor-hash block `coreOut` with unary numeric
-parameters `(d, γ_core, γ, k, ℓ)` and bitstring core seed `zc`. -/
+parameters `(d, γCore, γ, k, ℓ)` and bitstring core seed `zc`. -/
 structure CoreArgs where
   /-- The hash-gap parameter `d`. -/
   d : ℕ
-  /-- The stretch parameter `γ_core` bounding the second hash matrix. -/
-  γ_core : ℕ
+  /-- The stretch parameter (`γ_core` of `coreOut`) bounding the second hash matrix. -/
+  γCore : ℕ
   /-- The stretch parameter `γ`. -/
   γ : ℕ
   /-- The block index `k`. -/
@@ -117,10 +117,10 @@ structure CoreArgs where
   /-- The core seed. -/
   zc : List Bool
 
-/-- Framed unary `d`, `γ_core`, `γ`, `k`, `ℓ`, followed by the raw core seed. -/
+/-- Framed unary `d`, `γCore`, `γ`, `k`, `ℓ`, followed by the raw core seed. -/
 enc_structure eCoreArgs : CoreArgs where
   d : encUnary,
-  γ_core : encUnary,
+  γCore : encUnary,
   γ : encUnary,
   k : encUnary,
   ℓ : encUnary,
@@ -148,7 +148,7 @@ theorem computableInPolyTime_coreOut {g : List Bool → List Bool} {imgLen : ℕ
     (hg : ComputableInPolyTime g encBits encBits)
     (himgLen : ComputableInPolyTime imgLen encUnary encUnary) :
     ComputableInPolyTime
-      (fun a : CoreArgs => coreOut g imgLen a.d a.γ_core a.γ a.k a.ℓ a.zc)
+      (fun a : CoreArgs => coreOut g imgLen a.d a.γCore a.γ a.k a.ℓ a.zc)
       eCoreArgs encBits := by
   polytime [coreOut, l1Val, l2Val]
 
