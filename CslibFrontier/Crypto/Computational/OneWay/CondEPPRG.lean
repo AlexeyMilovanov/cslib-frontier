@@ -11,21 +11,15 @@ public import CslibFrontier.Crypto.Computational.Basic
 public import CslibFrontier.Crypto.Computational.OneWay
 public import CslibFrontier.Probability.Entropy.BitString
 import CslibFrontier.Foundations.Data.BitString.List.Injectivity
-import CslibFrontier.Crypto.Computational.OneWay.Normalize
 import CslibFrontier.Crypto.Computational.Pseudoentropy.OneWay
-import CslibFrontier.Crypto.Computational.GeneratorReindex
 import CslibFrontier.Computability.Probabilistic.LinearHash
 import CslibFrontier.Computability.Probabilistic.UniformNat
-import CslibFrontier.Computability.Probabilistic.CoinTape
 import CslibFrontier.Crypto.Primitives.PRG.NextBit
-import CslibFrontier.Crypto.Game.Statistical
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Pointwise
-import CslibFrontier.Probability.PMF.UniformImage
 import CslibFrontier.Tactic.UniformRelabel
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.EncLen
@@ -54,6 +48,8 @@ In `arXiv:2009.11514v1`, `Theorem` and `Definition` share one section counter wh
 * `Cslib.Crypto.regularityBucket`: regularity buckets partitioning $\{0, 1\}^n$ by logarithmic
   preimage fiber size $\lfloor \log_2 |f^{-1}(f(x))| \rfloor \in \{0, \dots, n\}$
   ([Liu and Pass, Lemma 5.2, §5.3, p. 15 of arXiv:2009.11514v1][LiuPass2020]).
+* `Cslib.Crypto.coreSeedLen`: the core seed length: the regularity header, the input and the two
+  hash matrices.
 
 ## Main results
 

@@ -13,6 +13,11 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 -- The scheduled proof uses the private parameter formulas, packed seeds, fibre hybrids,
 -- step inverter and quantitative error estimates of the base construction.
 import all CslibFrontier.Crypto.Computational.OneWay.CondEPPRG
+import CslibFrontier.Crypto.Computational.OneWay.Normalize
+import CslibFrontier.Computability.Probabilistic.CoinTape
+import CslibFrontier.Crypto.Game.Statistical
+import CslibFrontier.Probability.PMF.UniformImage
+import CslibFrontier.Foundations.Data.Nat.Asymptotics
 
 /-!
 # Conditional entropy-preserving generators under a seed schedule
@@ -413,8 +418,7 @@ private theorem entropy_fullGenS_ge {σ : ℕ → ℕ} {g : List Bool → List B
     (hS : ∀ k, (regularityBucket (finiteFn g imgLen k) (r k)).Nonempty)
     (hdense : ∀ k, 2 ^ k ≤ (k + 1) * (regularityBucket (finiteFn g imgLen k) (r k)).card)
     {n k : ℕ} (hk_eq : k = GeneratorReindex.parameter σ n)
-    (hn0 : σ 0 ≤ n) (hlog_n1 : 1 ≤ Nat.log 2 n)
-    (hk8 : 8 ≤ k) (hk_2d : 2 * (d * Nat.log 2 k) ≤ k)
+    (hn0 : σ 0 ≤ n) (hk8 : 8 ≤ k) (hk_2d : 2 * (d * Nat.log 2 k) ≤ k)
     (hgap : (r k).val + d * Nat.log 2 k ≤ k)
     (hσ_pow : σ (k + 1) ≤ k ^ E) :
     (n : ℝ) - ((2 * d + 4 : ℕ) : ℝ) * (Nat.log 2 n : ℝ) ≤
@@ -426,6 +430,7 @@ private theorem entropy_fullGenS_ge {σ : ℕ → ℕ} {g : List Bool → List B
   set k := GeneratorReindex.parameter σ n
   obtain ⟨hfits, -, hn_le_pow, hk_lt_n, hn_pos⟩ :=
     schedule_parameter_bounds (k := k) hL_le_σ rfl hn0 hσ_pow
+  have hlog_n1 : 1 ≤ Nat.log 2 n := Nat.le_log_of_pow_le Nat.one_lt_two (by rw [pow_one]; omega)
   have hsub_le_n : 2 * (d * Nat.log 2 k) + Nat.log 2 k + 1 < n := by
     have hh2 : 0 < h2Rows d γ_core k * k := by
       unfold h2Rows
@@ -844,13 +849,12 @@ end LiuPass
 attribute [local fun_prop] isPPTOn_stepAuxInverter
 
 /-- **Scheduled conditional entropy-preserving generator.** If `g` is a one-way function with
-output length `imgLen |x|`, `imgLen` polynomial-time and bounded by `c_i (k + 1)^{d_i}`, then for
+output length `imgLen |x|`, where `imgLen` is bounded by `c_i (k + 1)^{d_i}`, then for
 all `δ γ D`, with `E = d_i + D + 5`, `γ_core = 2 γ E`, `d = 2 (E (2δ + 4) + 4)` and the schedule
 `σ(k) = coreSeedLen imgLen d γ_core k · (k + 1)^D`, the generator `fullGenS σ g imgLen d γ_core γ`
 is a `(1 / n^δ, γ)`-conditional entropy-preserving generator with entropy loss `2 d + 4`. -/
 theorem OneWay.condEPPRG_fullGenS {g : List Bool → List Bool} {imgLen : ℕ → ℕ}
     (hg : OneWay g) (himgLen : ∀ x, (g x).length = imgLen x.length)
-    (himgLen_poly : ComputableInPolyTime imgLen encUnary encUnary)
     {c_i d_i : ℕ} (himg_le : ∀ k, imgLen k ≤ c_i * (k + 1) ^ d_i) (δ γ D : ℕ) :
     let E := d_i + D + 5
     let γ_core := γ * (2 * E)
@@ -858,6 +862,12 @@ theorem OneWay.condEPPRG_fullGenS {g : List Bool → List Bool} {imgLen : ℕ �
     CondEPPRG (fullGenS (fun k => coreSeedLen imgLen d γ_core k * (k + 1) ^ D)
       g imgLen d γ_core γ) (fun n => 1 / (n : ℝ) ^ δ) γ (2 * d + 4) := by
   intro E γ_core d
+  -- `imgLen k` is the length of `g` on `k` zeros, so it is polynomial-time with `g`.
+  have himgLen_poly : ComputableInPolyTime imgLen encUnary encUnary := by
+    have hg_poly := hg.polyTime
+    rw [show imgLen = fun k => (g (List.replicate k false)).length from
+      funext fun k => by rw [himgLen, List.length_replicate]]
+    fun_prop
   let σ := fun k => coreSeedLen imgLen d γ_core k * (k + 1) ^ D
   have hL_le_σ : ∀ k, coreSeedLen imgLen d γ_core k ≤ σ k := by
     intro k
@@ -901,23 +911,22 @@ theorem OneWay.condEPPRG_fullGenS {g : List Bool → List Bool} {imgLen : ℕ �
     exact advantage_fullGenS_le himgLen E δ γ d γ_core c_eval d_eval rfl rfl
       hL_le_σ r hS hdense evaluate adversary hlaw rfl hn0 hk_min hk_2d hgap
       hσ_pow' (by simpa only [Nat.cast_pow, Nat.cast_add, Nat.cast_one] using hinv_le)
-  · filter_upwards [eventually_ge_atTop (σ 0), hσ, Nat.eventually_le_log 1 Nat.one_lt_two,
-      hparam_tendsto.eventually hev_k_base] with
-      n hn0 ⟨hσ_pow', _⟩ hlog_n1 ⟨hk_min, hk_2d, hgap⟩
+  · filter_upwards [eventually_ge_atTop (σ 0), hσ, hparam_tendsto.eventually hev_k_base] with
+      n hn0 ⟨hσ_pow', _⟩ ⟨hk_min, hk_2d, hgap⟩
     exact entropy_fullGenS_ge himgLen E δ γ d γ_core rfl hL_le_σ r hS
-      hdense rfl hn0 hlog_n1 (by omega) hk_2d hgap hσ_pow'
+      hdense rfl hn0 (by omega) hk_2d hgap hσ_pow'
 
 /-- A step towards [Liu and Pass, Theorem 5.5, §5.3, p. 15 of arXiv:2009.11514v1][LiuPass2020].
 Each pair of natural parameters has its own polynomial time bound. A single polynomial
-valid for all pairs remains open. -/
+valid for all pairs remains open (#798). -/
 theorem OneWay.exists_condEPPRG {f : List Bool → List Bool} (hf : OneWay f) (δ γ : ℕ) :
     ∃ (G : List Bool → List Bool) (α : ℕ),
       CondEPPRG G (fun n => 1 / (n : ℝ) ^ δ) γ α := by
-  obtain ⟨g, imgLen, hg, himgLen, himgLen_poly⟩ := hf.exists_fixedOutputLength
+  obtain ⟨g, imgLen, hg, himgLen, -⟩ := hf.exists_fixedOutputLength
   obtain ⟨c_i, d_i, himg_raw⟩ := hg.polyTime.polyBounded_length.exists_le
   have himg_le : ∀ k, imgLen k ≤ c_i * (k + 1) ^ d_i := fun k => by
     simpa only [encBits_apply, himgLen, List.length_replicate] using
       himg_raw (List.replicate k false)
-  exact ⟨_, _, hg.condEPPRG_fullGenS himgLen himgLen_poly himg_le δ γ 0⟩
+  exact ⟨_, _, hg.condEPPRG_fullGenS himgLen himg_le δ γ 0⟩
 
 end Cslib.Crypto
