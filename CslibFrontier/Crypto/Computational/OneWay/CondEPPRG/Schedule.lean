@@ -9,15 +9,15 @@ module
 
 public import CslibFrontier.Crypto.Computational.OneWay.CondEPPRG
 public import CslibFrontier.Crypto.Computational.GeneratorReindex
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 -- The scheduled proof uses the private parameter formulas, packed seeds, fibre hybrids,
 -- step inverter and quantitative error estimates of the base construction.
 import all CslibFrontier.Crypto.Computational.OneWay.CondEPPRG
 import CslibFrontier.Crypto.Computational.OneWay.Normalize
 import CslibFrontier.Computability.Probabilistic.CoinTape
+import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Statistical
 import CslibFrontier.Probability.PMF.UniformImage
-import CslibFrontier.Foundations.Data.Nat.Asymptotics
+import Cslib.Foundations.Data.Nat.Asymptotics
 
 /-!
 # Conditional entropy-preserving generators under a seed schedule
@@ -41,19 +41,19 @@ polynomial of Theorem 5.5 or the rate-one time bound of Theorem 5.6 (#798).
 
 ## Main results
 
-* `Cslib.Crypto.length_fullGenS`, `Cslib.Crypto.computableInPolyTime_fullGenS`: exact output
-  length and polynomial-time computability.
-* `Cslib.Crypto.LiuPass.length_coreOut`, `Cslib.Crypto.LiuPass.fullGenS_eq_rawGenS`: core length
-  and the raw-generator agreement used by the witness construction.
+* `Cslib.Crypto.computableInPolyTime_fullGenS`: polynomial-time computability of the scheduled
+  generator.
 * `Cslib.Crypto.LiuPass.computableInPolyTime_coreOut`: polynomial-time computability of the core
   block.
-* `Cslib.Crypto.LiuPass.computableInPolyTime_coreSeedLen_args`: polynomial-time computability of
-  the core seed length on its unary parameters.
 * `Cslib.Crypto.LiuPass.eventually_stretchedSchedule_bounds`: polynomial and logarithmic
   bounds at the selected block.
 * `Cslib.Crypto.OneWay.condEPPRG_fullGenS`, `Cslib.Crypto.OneWay.exists_condEPPRG`:
   conditional pseudorandomness and entropy preservation for polynomial stretching and its
   unstretched case.
+
+The interface lemmas `Cslib.Crypto.length_fullGenS` and `Cslib.Crypto.LiuPass.length_coreOut` give
+the output lengths, and `Cslib.Crypto.LiuPass.fullGenS_eq_rawGenS` relates the generator to its
+form before the output-length adjustment.
 
 ## References
 
@@ -77,8 +77,8 @@ namespace LiuPass
 
 /-- The core extractor-hash block: the core seed `zc` is sliced into a regularity index `r`, an
 input `x` of length `k` and two hash matrices `h1`, `h2`; the output is
-`h1 ++ h1(g x) ++ h2 ++ h2(x)`, the two hashes having output lengths `l1Val d k r` and
-`l2Val d k r + mActual d γ k ℓ`. -/
+`h1 ++ h1(g x) ++ h2 ++ h2(x)`. The hash output lengths are those of Liu and Pass's construction
+at `k`, `r` and `ℓ`; the second includes the Goldreich–Levin bits. -/
 def coreOut (g : List Bool → List Bool) (imgLen : ℕ → ℕ) (d γ_core γ k ℓ : ℕ)
     (zc : List Bool) : List Bool :=
   let w := regWidth k
@@ -136,17 +136,6 @@ private theorem computableInPolyTime_coreIndex :
     ComputableInPolyTime (fun a : CoreArgs =>
       boundedBinaryValue a.k (a.zc.take (regWidth a.k))) eCoreArgs encUnary :=
   ComputableInPolyTime.bitsBoundedBinaryValueWithInput (by fun_prop) (by fun_prop)
-
-/-- The core seed length is polynomial-time computable from its three unary parameters. -/
-theorem computableInPolyTime_coreSeedLen_args {imgLen : ℕ → ℕ}
-    (himgLen : ComputableInPolyTime imgLen encUnary encUnary) :
-    ComputableInPolyTime
-      (fun (d, γ_core, k) => coreSeedLen imgLen d γ_core k)
-      (encProd encUnary (encProd encUnary encUnary)) encUnary := by
-  change ComputableInPolyTime
-    (fun p : ℕ × ℕ × ℕ => coreSeedLen imgLen p.1 p.2.1 p.2.2)
-    (encProd encUnary (encProd encUnary encUnary)) encUnary
-  fun_prop
 
 /-- The core extractor-hash block is computable in polynomial time when `g` and `imgLen` are. -/
 theorem computableInPolyTime_coreOut {g : List Bool → List Bool} {imgLen : ℕ → ℕ}

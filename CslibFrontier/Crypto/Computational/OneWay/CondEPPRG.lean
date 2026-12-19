@@ -13,7 +13,6 @@ public import CslibFrontier.Probability.Entropy.BitString
 import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Crypto.Computational.Pseudoentropy.OneWay
 import CslibFrontier.Computability.Probabilistic.LinearHash
-import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Primitives.PRG.NextBit
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Pointwise
@@ -57,8 +56,6 @@ In `arXiv:2009.11514v1`, `Theorem` and `Definition` share one section counter wh
   bucket $S_{n, r}$ has cardinality at least $2^n / (n + 1)$ and every $x \in S_{n, r}$ has fiber
   cardinality in $[2^r, 2^{r + 1})$
   ([Liu and Pass, Lemma 5.2 and Claim 3, §5.3, p. 15 of arXiv:2009.11514v1][LiuPass2020]).
-* `Cslib.Crypto.coreSeedLen_ge_succ`, `Cslib.Crypto.eventually_coreSeedLen_succ_le_pow`: lower and
-  eventual polynomial upper bounds for the core seed length.
 
 The construction and its security proof are in
 `CslibFrontier.Crypto.Computational.OneWay.CondEPPRG.Schedule`.
@@ -422,7 +419,9 @@ private def mMax (d γ_core k : ℕ) : ℕ :=
 /-- Total number of rows in the second universal hash matrix $h_2$ at core parameter $k$. -/
 private def h2Rows (d γ_core k : ℕ) : ℕ := k + mMax d γ_core k
 
-/-- Core seed length at input length `k`: the regularity header, input, and two hash matrices. -/
+/-- Core seed length at OWF input length $k$:
+$\mathrm{regWidth}(k) + k + k \cdot \mathrm{imgLen}(k) +
+\mathrm{h2Rows}(d, \gamma_{\text{core}}, k) \cdot k$. -/
 def coreSeedLen (imgLen : ℕ → ℕ) (d γ_core k : ℕ) : ℕ :=
   regWidth k + k + k * imgLen k + h2Rows d γ_core k * k
 
@@ -457,12 +456,12 @@ private theorem lhlPrefixLen_add_mActual {d γ k n : ℕ}
   unfold lhlPrefixLen mActual; omega
 
 /-- The core seed contains at least `k + 1` bits. -/
-theorem coreSeedLen_ge_succ (imgLen : ℕ → ℕ) (d γ_core k : ℕ) :
+private theorem coreSeedLen_ge_succ (imgLen : ℕ → ℕ) (d γ_core k : ℕ) :
     k + 1 ≤ coreSeedLen imgLen d γ_core k := by unfold coreSeedLen regWidth; omega
 
 /-- If `imgLen` has a polynomial bound, then the core seed length at `k + 1` is eventually
 bounded by a fixed power of `k`. -/
-theorem eventually_coreSeedLen_succ_le_pow {imgLen : ℕ → ℕ} {c_i d_i : ℕ}
+private theorem eventually_coreSeedLen_succ_le_pow {imgLen : ℕ → ℕ} {c_i d_i : ℕ}
     (himg : ∀ k, imgLen k ≤ c_i * (k + 1) ^ d_i) (d γ_core : ℕ) :
     ∀ᶠ k : ℕ in atTop, coreSeedLen imgLen d γ_core (k + 1) ≤ k ^ (d_i + 4) := by
   filter_upwards [eventually_ge_atTop (max 8 (c_i * 2 ^ d_i + 2 * d + γ_core + 4))] with k hk
